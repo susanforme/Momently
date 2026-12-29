@@ -20,9 +20,10 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
 @Composable
-internal fun MusicShelf(library: MusicLibrary) {
+internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     RecordShelf(
+        request = request,
         records = library.songs,
         id = { it.id },
         title = { it.details.title },

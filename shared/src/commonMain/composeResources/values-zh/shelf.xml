@@ -9,4 +9,7 @@
     <string name="shelf_no_results">没有符合条件的记录</string>
     <string name="shelf_back">返回列表</string>
     <string name="shelf_load_error">无法读取此分类的记录。</string>
+    <string name="search_action">搜索</string>
+    <string name="library_search">搜索全部媒体</string>
+    <string name="library_hint">输入名称、发行年份、平台、版本、艺人或专辑。</string>
 </resources>

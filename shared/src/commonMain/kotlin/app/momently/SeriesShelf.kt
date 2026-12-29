@@ -19,9 +19,10 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
 @Composable
-internal fun SeriesShelf(library: SeriesLibrary) {
+internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     RecordShelf(
+        request = request,
         records = library.entries,
         id = { it.id },
         title = { it.details.title },

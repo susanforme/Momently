@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -24,9 +25,9 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
 import app.momently.media.Movie
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import app.momently.media.MovieLibrary
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
@@ -35,29 +36,54 @@ import org.jetbrains.compose.resources.stringResource
 
 private object MoviePage : NavigationEventInfo()
 
-private enum class Collection { Movies, Games, Series, Music }
+private val MediaKind.tabTag: String
+    get() = when (this) {
+        MediaKind.MOVIE -> "categoryMovies"
+        MediaKind.GAME -> "categoryGames"
+        MediaKind.SERIES -> "categorySeries"
+        MediaKind.MUSIC -> "categoryMusic"
+    }
 
 @Composable
 fun App(library: MediaLibrary) {
-    var page by rememberSaveable { mutableStateOf(Collection.Movies) }
+    var page by rememberSaveable { mutableStateOf(MediaKind.MOVIE) }
     val pages = rememberSaveableStateHolder()
+    var searching by remember { mutableStateOf(false) }
+    var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
+    val tabs = @Composable {
+        CollectionTabs(page, search = { searching = true }) {
+            pendingId = null
+            page = it
+        }
+    }
     MovieTheme {
         Surface(Modifier.fillMaxSize()) {
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            if (searching) LibrarySearch(library, dismiss = { searching = false }) {
+                page = it.kind
+                pendingId = it.id
+                searching = false
+            }
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().onPreviewKeyEvent {
+                if (it.type == KeyEventType.KeyDown && (it.isCtrlPressed || it.isMetaPressed) && it.key == Key.K) {
+                    searching = true
+                    true
+                } else false
+            }) {
                 val compact = maxWidth < 840.dp
                 Column {
-                    if (!compact) CollectionTabs(page) { page = it }
+                    if (!compact) tabs()
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         pages.SaveableStateProvider(page.name) {
                             when (page) {
-                                Collection.Movies -> RecordFeed(library.movies) { MovieShelf(library, it) }
-                                Collection.Games -> GameShelf(library.games)
-                                Collection.Series -> SeriesShelf(library.series)
-                                Collection.Music -> MusicShelf(library.music)
+                                MediaKind.MOVIE -> RecordFeed(library.movies) { MovieShelf(library, it, request) }
+                                MediaKind.GAME -> GameShelf(library.games, request)
+                                MediaKind.SERIES -> SeriesShelf(library.series, request)
+                                MediaKind.MUSIC -> MusicShelf(library.music, request)
                             }
                         }
                     }
-                    if (compact) CollectionTabs(page) { page = it }
+                    if (compact) tabs()
                 }
             }
         }
@@ -65,27 +91,29 @@ fun App(library: MediaLibrary) {
 }
 
 @Composable
-private fun CollectionTabs(current: Collection, select: (Collection) -> Unit) {
-    val labels = listOf(Res.string.category_movie, Res.string.category_game,
-        Res.string.category_series, Res.string.category_music)
+private fun CollectionTabs(current: MediaKind, search: () -> Unit, select: (MediaKind) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Collection.entries.forEachIndexed { index, page ->
+            MediaKind.entries.forEach { page ->
                 Tab(
                     selected = page == current,
                     onClick = { select(page) },
-                    modifier = Modifier.weight(1f).testTag("category${page.name}"),
+                    modifier = Modifier.weight(1f).testTag(page.tabTag),
                     selectedContentColor = MaterialTheme.colorScheme.primary,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ) {
                     Text(
-                        stringResource(labels[index]),
+                        page.label(),
                         Modifier.padding(vertical = 14.dp),
                         fontWeight = if (page == current) FontWeight.Bold else FontWeight.Normal,
                     )
                     if (page == current) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.primary)
                 }
             }
+            TextButton(
+                search,
+                Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp).testTag("librarySearch"),
+            ) { Text(stringResource(Res.string.search_action)) }
         }
     }
 }
@@ -94,7 +122,7 @@ internal enum class Editor { New, Watch, Edit, Rating, Metadata }
 private enum class Filter { All, Watched, Later, Favorites }
 
 @Composable
-private fun MovieShelf(library: MovieLibrary, movies: List<Movie>) {
+private fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: OpenEntry?) {
     var timeline by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.All) }
@@ -114,6 +142,16 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>) {
     }
     val listState = rememberLazyListState()
     val search = remember { FocusRequester() }
+    LaunchedEffect(request?.id) {
+        if (request != null) {
+            timeline = false
+            query = ""
+            filter = Filter.All
+            selectedId = request.id
+            listState.scrollToItem(movies.indexOfFirst { it.id == request.id }.coerceAtLeast(0))
+            request.consumed()
+        }
+    }
     if (timeline) {
         ViewingHistory(movies, onBack = { timeline = false }) { movieId, id ->
             selectedId = movieId

@@ -42,9 +42,10 @@ private fun Game.summary() = listOf(
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
 @Composable
-internal fun GameShelf(library: GameLibrary) {
+internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     RecordShelf(
+        request = request,
         records = library.games,
         id = { it.id },
         title = { it.details.title },

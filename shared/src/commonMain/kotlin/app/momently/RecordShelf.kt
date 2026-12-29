@@ -3,6 +3,7 @@ package app.momently
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -60,6 +61,7 @@ private object EntryPage : NavigationEventInfo()
 
 @Composable
 internal fun <T : Any> RecordShelf(
+    request: OpenEntry?,
     records: Flow<List<T>>,
     id: (T) -> String,
     title: (T) -> String,
@@ -79,10 +81,18 @@ internal fun <T : Any> RecordShelf(
             val term = query.trim()
             entries.filter { (!favorites || favorite(it)) && (term.isEmpty() || matches(it, term)) }
         }
+        val listState = rememberLazyListState()
         val newest = entries.firstOrNull()?.let(id)
         var previous by rememberSaveable { mutableStateOf(newest) }
-        LaunchedEffect(newest) {
-            if (newest != previous && newest != null) {
+        LaunchedEffect(newest, request?.id) {
+            if (request != null) {
+                query = ""
+                favorites = false
+                selectedId = request.id
+                previous = newest
+                listState.scrollToItem(entries.indexOfFirst { id(it) == request.id }.coerceAtLeast(0))
+                request.consumed()
+            } else if (newest != previous && newest != null) {
                 selectedId = newest
                 previous = newest
             }
@@ -138,7 +148,7 @@ internal fun <T : Any> RecordShelf(
                             }
                         }
                         HorizontalDivider()
-                        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(Gap)) {
+                        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(Gap)) {
                             if (filtered.isEmpty()) item {
                                 Text(stringResource(Res.string.shelf_no_results))
                                 TextButton({ query = ""; favorites = false; selectedId = null }) {
@@ -172,7 +182,7 @@ internal fun <T : Any> RecordShelf(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gutter),
                         verticalArrangement = Arrangement.spacedBy(Gap),
                     ) {
-                        if (!wide) TextButton({ selectedId = null }) { Text(stringResource(Res.string.shelf_back)) }
+                        if (!wide) TextButton({ selectedId = null }, Modifier.testTag("entryBack")) { Text(stringResource(Res.string.shelf_back)) }
                         Text(title(selected), style = MaterialTheme.typography.headlineLarge)
                         if (filtered.none { id(it) == id(selected) }) {
                             Text(stringResource(Res.string.filtered_out))

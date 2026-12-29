@@ -9,4 +9,7 @@
     <string name="shelf_no_results">No matching entries</string>
     <string name="shelf_back">Back to list</string>
     <string name="shelf_load_error">Could not open this collection.</string>
+    <string name="search_action">Search</string>
+    <string name="library_search">Search all media</string>
+    <string name="library_hint">Find a title, release year, platform, edition, artist or album.</string>
 </resources>

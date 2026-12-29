@@ -1,0 +1,69 @@
+package app.momently
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import app.momently.data.openMovieLibrary
+import app.momently.media.GameDraft
+import app.momently.media.SongDraft
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlinx.coroutines.runBlocking
+
+@OptIn(ExperimentalTestApi::class)
+class LibrarySearchTest {
+    @Test
+    fun compactSearchOpensTheSelectedSongAndReturnsToItsCollection() {
+        val folder = Files.createTempDirectory("momently-search")
+        try {
+            val library = openMovieLibrary(folder.resolve("journal.db"))
+            try {
+                val gameId = runBlocking { library.games.saveGame(null, GameDraft("Ocean Road")) }
+                val songId = runBlocking { library.music.addSong(SongDraft("Ocean Air", "Pacific")) }
+                // Insert another song last so opening the newest entry would fail this test.
+                val otherId = runBlocking { library.music.addSong(SongDraft("Sunrise", "Hills")) }
+
+                runComposeUiTest {
+                    setContent {
+                        Box(Modifier.fillMaxSize()) {
+                            Box(Modifier.width(390.dp)) { App(library) }
+                        }
+                    }
+
+                    fun awaitTag(tag: String) {
+                        waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                            onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                        }
+                    }
+
+                    awaitTag("librarySearch")
+                    onNodeWithTag("librarySearch").performClick()
+                    awaitTag("libraryQuery")
+                    onNodeWithTag("libraryQuery").performTextInput("ocean")
+                    awaitTag("hit-$gameId")
+                    awaitTag("hit-$songId")
+                    onNodeWithTag("hit-$otherId").assertDoesNotExist()
+                    onNodeWithTag("hit-$songId").performClick()
+
+                    awaitTag("musicListen")
+                    onNodeWithText("Ocean Air").assertIsDisplayed()
+                    onNodeWithTag("entrySearch").assertDoesNotExist()
+                    onNodeWithTag("entryBack").performClick()
+
+                    awaitTag("entrySearch")
+                    onNodeWithTag("musicListen").assertDoesNotExist()
+                    onNodeWithText("Ocean Air").assertIsDisplayed()
+                    onNodeWithText("Sunrise").assertIsDisplayed()
+                }
+            } finally {
+                library.close()
+            }
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
+}
