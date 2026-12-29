@@ -1,6 +1,6 @@
 # Momently 协作约定
 
-当前是[产品与交互设计](docs/DESIGN.md)阶段。[规划](docs/PLAN.md)中的候选项须经确认。未获整体方案确认，不开始正式业务实现。不要凭候选 Skill 的脚手架决定技术栈。
+当前已获准实施项目，按[规划](docs/PLAN.md)与[交互设计](docs/DESIGN.md)逐步交付，先完成离线电影记录。
 
 - **范围**：只面向 macOS、Windows、Linux、Android、iOS。Kotlin Multiplatform、Compose Multiplatform、Material 3、SQLite + SQLDelight。三桌面共享产品形态，移动共享信息架构，保留平台习惯。
 - **纯客户端**：Momently 永久不建设或依赖自有后端、托管代理、令牌中转或云函数。无账号、无网络也能管理本地记录。第三方连接由用户主动配置。不得把应用共享密钥打包进客户端。
@@ -12,3 +12,10 @@
 - **交互先行**：先给出目标、完整路径、状态、错误恢复、撤销、焦点及无障碍验收，再实现页面。样式经 token 和基础组件。桌面覆盖鼠标、键盘和窗口变化，移动覆盖系统返回、手势与安全区。
 - **工作流程**：先读相关文档与现有变更，选已安装且适用的项目 Skill。直接使用现有工作区，仅在用户明确要求时创建 worktree。记录重要决策、证据与取舍。小步改动，更新文档。
 - **验证**：代码改动实际构建并运行相关测试。共享用例覆盖各目标，平台适配需实际运行。核实用例数量和结果，分列通过、失败、跳过和环境阻塞。文档检查、编译、模拟器与真机证据分别报告。分别比较编译耗时与运行时启动、列表、内存、数据库表现。
+
+## Git conventions
+
+- Use the authenticated contributor's own GitHub identity for both author and committer. Verify the repository-local identity before committing. Never substitute a bot identity or hardcode the owner's identity for other contributors.
+- Write commit subjects, bodies, footers and code comments in English. Localized UI strings and product documentation keep their intended languages. Leave vendored files unchanged.
+- Use Conventional Commits: `type(scope): imperative summary`. Scope is optional. Keep subjects within 72 characters, without a final period. Examples: `feat(media): log repeat movie viewings`, `test(data): verify SQLite persistence after reopening`.
+- Commit cohesive changes after relevant checks. For this workspace, push verified milestones to main with a fast-forward update. Do not rewrite published commits without explicit authorization.

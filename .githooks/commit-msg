@@ -1,0 +1,15 @@
+#!/bin/sh
+# Validate the English ASCII format. Human review still checks meaning.
+set -eu
+export LC_ALL=C
+message=$(git stripspace --strip-comments < "$1")
+subject=$(printf '%s\n' "$message" | head -n 1)
+case "$subject" in
+    "Merge "*|"Revert "*) exit 0 ;;
+esac
+if [ "${#subject}" -gt 72 ] || ! printf '%s\n' "$subject" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9_.-]+\))?!?: [A-Za-z].*[^.[:space:]]$' ||
+    printf '%s\n' "$message" | grep -q '[^[:print:][:space:]]'; then
+    echo "Use English Conventional Commits (ASCII, subject <=72, no final period)." >&2
+    echo "Example: feat(media): log repeat movie viewings" >&2
+    exit 1
+fi
