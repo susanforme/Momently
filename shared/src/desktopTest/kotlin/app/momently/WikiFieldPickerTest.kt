@@ -103,6 +103,55 @@ class WikiFieldPickerTest {
     }
 
     @Test
+    fun existingMovieKeepsPrivateAndManualFieldsWhenTheReviewIsCancelledAndReopened() {
+        val folder = Files.createTempDirectory("momently-wiki-edit")
+        val library = openMediaLibrary(folder.resolve("films.db"))
+        try {
+            val service = FactsService()
+            val sources = EntrySources(library.enrichment, service, NoDocuments)
+            val info = MovieInfo(directors = "Director of my cut", synopsis = "My synopsis", review = "Private review")
+            val initial = runBlocking {
+                library.movies.addMovie("My cut", 2001, 17, WatchDraft(null, "Private viewing"), source, info)
+                library.movies.entries.first().single()
+            }
+            val saved = AtomicReference<String>()
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalSources provides sources) {
+                        MomentlyTheme {
+                            MovieEditor(library.movies, listOf(initial), Editor.Metadata, initial, null, {}, saved::set)
+                        }
+                    }
+                }
+                fun click(tag: String) = await(tag).performScrollTo().performClick()
+                click("movieInfoToggle")
+                await("movieGenres").performScrollTo().performTextInput("Noir")
+                click("wikiLoad")
+                click("wikiRetry")
+                await("wiki-Directors-0").assertIsNotEnabled()
+                await("wiki-Genres-0").assertIsNotEnabled()
+                click("wiki-Cast-0")
+                await("wikiCancel").performClick()
+                await("movieGenres").assertTextContains("Noir")
+                click("wikiLoad")
+                await("wiki-Cast-0").assertIsNotSelected()
+                await("wikiApply").assertIsNotEnabled()
+                click("wiki-Original-0")
+                await("wikiApply").performClick()
+                await("movieOriginalTitle").assertTextContains("First name")
+                assertEquals(initial, runBlocking { library.movies.entries.first().single() })
+                click("save")
+                waitUntil(timeoutMillis = 10_000) { saved.get() == initial.id }
+            }
+            val expected = initial.copy(details = info.copy(originalTitle = "First name", genres = "Noir"))
+            assertEquals(expected, runBlocking { library.movies.entries.first().single() })
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun linkedGamePreservesDeveloperAndMakesDateAndPlatformExplicit() {
         val folder = Files.createTempDirectory("momently-wiki-game")
         val library = openMediaLibrary(folder.resolve("games.db"))

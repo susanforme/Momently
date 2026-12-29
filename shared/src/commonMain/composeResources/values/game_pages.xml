@@ -5,5 +5,6 @@
     <string name="game_page_invalid">Check the %1$s address. Remove query parameters and fragments.</string>
     <string name="game_page_discover">Find Steam and IGDB pages via Wikidata</string>
     <string name="game_page_check">Check the edition on the source page. A game can have several releases or add-ons.</string>
-    <string name="game_page_confirm">Link %1$s suggested by Wikidata %2$s? </string>
+    <string name="game_page_confirm">Link %1$s suggested by Wikidata %2$s?</string>
+    <string name="game_page_hide">Hide suggestions</string>
 </resources>

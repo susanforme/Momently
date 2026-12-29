@@ -303,8 +303,9 @@ private fun Sources(
     }
     val gameWiki = links.firstOrNull { it.provider == ProviderId.WIKIDATA && ref.kind == MediaKind.GAME }
     if (gameWiki != null) {
-        var choices by remember(ref, gameWiki.externalId) { mutableStateOf<List<MetadataCandidate>?>(null) }
+        var choices by remember(ref, gameWiki.externalId, preferred) { mutableStateOf<List<MetadataCandidate>?>(null) }
         OutlinedButton({
+            choices = null
             actions.run(Res.string.metadata_search_failed) {
                 choices = service.wikiFacts(ref.kind, gameWiki.externalId, preferred).gamePages
             }
@@ -312,18 +313,26 @@ private fun Sources(
             Text(stringResource(Res.string.game_page_discover))
         }
         choices?.let { candidates ->
-            Text(stringResource(if (candidates.isEmpty()) Res.string.metadata_none else Res.string.game_page_check))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(if (candidates.isEmpty()) Res.string.metadata_none else Res.string.game_page_check),
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                TextButton({ choices = null }, Modifier.testTag("wikiHidePages"), enabled = idle) {
+                    Text(stringResource(Res.string.game_page_hide))
+                }
+            }
             candidates.forEach { candidate ->
                 Candidate(candidate, actions) {
                     val previous = links.firstOrNull { it.provider == candidate.provider }
                     val confirm = stringResource(Res.string.game_page_confirm, candidate.title, gameWiki.externalId)
-                    val warning = if (previous == null) "" else stringResource(
+                    val warning = if (previous == null) "" else "\n" + stringResource(
                         Res.string.metadata_replace_prompt, previous.title, candidate.title,
                     )
                     TextButton({
-                        actions.confirmation = Confirmation(confirm + warning, Res.string.metadata_link) {
+                        val label = if (previous == null) Res.string.metadata_link else Res.string.metadata_replace
+                        actions.confirmation = Confirmation(confirm + warning, label) {
                             store.linkGamePage(ref, gameWiki.externalId, previous, candidate)
                             choices = null
+                            actions.scroll.scrollTo(0)
                         }
                     }, Modifier.testTag("wikiPage-" + candidate.externalId), enabled = idle && previous != candidate) {
                         Text(stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace))

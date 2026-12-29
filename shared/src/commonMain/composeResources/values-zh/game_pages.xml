@@ -6,4 +6,5 @@
     <string name="game_page_discover">从 Wikidata 查找 Steam 和 IGDB 页面</string>
     <string name="game_page_check">请打开来源核对版本。一个作品可能有多个发行版或附加内容。</string>
     <string name="game_page_confirm">关联 Wikidata %2$s 推荐的 %1$s 吗？</string>
+    <string name="game_page_hide">收起建议</string>
 </resources>

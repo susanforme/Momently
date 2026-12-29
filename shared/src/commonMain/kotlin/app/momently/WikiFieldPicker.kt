@@ -54,7 +54,10 @@ internal fun WikiFieldPicker(
 ) {
     if (owner == null && draft?.provider != ProviderId.WIKIDATA) return
     val sources = LocalSources.current
-    val language = preferredMetadataLanguage()
+    val preferred = preferredMetadataLanguage()
+    // Drafts follow the chosen snapshot. Reopening a saved item follows current preferences.
+    val language = draft?.language?.substringBefore('-')?.lowercase()
+        ?.takeIf { owner == null && (it == "zh" || it == "en") } ?: preferred
     val candidate = if (owner == null) draft else {
         val links by remember(kind, owner, sources.store) {
             sources.store.links(MediaRef(kind, owner)).catch { emit(emptyList()) }
@@ -116,7 +119,8 @@ private fun WikiReview(
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    Text(candidate.title + " · " + candidate.externalId, style = MaterialTheme.typography.titleMedium)
+                    Text(candidate.title + " · " + candidate.externalId + " · " + language,
+                        style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(Res.string.wiki_hint), style = MaterialTheme.typography.bodySmall)
                     val error = problem
                     when {
