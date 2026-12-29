@@ -25,6 +25,7 @@ kotlin {
             implementation(libs.sql.coroutines)
             implementation(libs.serialization.json)
             implementation(libs.ktor.core)
+            implementation("com.squareup.okio:okio:3.17.0")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -43,6 +44,7 @@ kotlin {
             dependencies {
                 implementation(libs.sql.desktop)
                 implementation(libs.ktor.okhttp)
+                implementation("net.java.dev.jna:jna:5.19.1")
             }
         }
     }
