@@ -22,12 +22,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - name: Run desktop tests and build the application
         shell: bash
         run: |
@@ -37,7 +37,7 @@ jobs:
           else
             "${cmd[@]}"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: tests-${{ matrix.os }}
@@ -48,12 +48,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - run: sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
       - run: ./gradlew :media:testAndroidHostTest :androidApp:assembleDebug
       - name: Enable emulator acceleration
@@ -77,12 +77,12 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 55
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - run: ./gradlew :media:iosSimulatorArm64Test :shared:linkDebugFrameworkIosArm64
       - name: Build and launch the iPhone simulator host
         working-directory: iosApp
@@ -99,7 +99,7 @@ jobs:
           sleep 6
           kill -0 "$pid"
           xcrun simctl io "$device" screenshot launch.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ios-launch
           path: iosApp/launch.png
