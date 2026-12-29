@@ -1,6 +1,7 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +18,7 @@ import app.momently.data.servers.TokenVault
 import app.momently.data.servers.openServers
 import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
+import app.momently.media.SearchFilter
 
 internal enum class ShellPage { Library, Records, Search, Settings }
 private enum class Utility { Backup, Servers, Manage, ManageAll }
@@ -48,6 +50,10 @@ fun App(
     var category by rememberSaveable { mutableStateOf(MediaKind.MOVIE) }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     val pages = rememberSaveableStateHolder()
+    // Keep private browsing state across tab switches, outside saved state and scoped to this library.
+    val query = remember(library) { TextFieldState() }
+    var filter by remember(library) { mutableStateOf(SearchFilter()) }
+    var period by remember(library) { mutableStateOf(ActivityPeriod()) }
     val searchFocus = remember { FocusRequester() }
     val firstTab = remember { FocusRequester() }
     val openServers = { utility = Utility.Servers }
@@ -124,8 +130,12 @@ fun App(
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 when (page) {
                                     ShellPage.Settings -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
-                                    ShellPage.Records -> ActivityTimeline(library, ::back) { select(it.kind, it.id) }
-                                    ShellPage.Search -> LibrarySearch(library, searchFocus, ::back) { select(it.kind, it.id) }
+                                    ShellPage.Records -> ActivityTimeline(
+                                        library, period, { period = it }, ::back,
+                                    ) { select(it.kind, it.id) }
+                                    ShellPage.Search -> LibrarySearch(
+                                        library, query, filter, { filter = it }, searchFocus, ::back,
+                                    ) { select(it.kind, it.id) }
                                     ShellPage.Library -> pages.SaveableStateProvider(category.name) {
                                         val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
                                         when (category) {

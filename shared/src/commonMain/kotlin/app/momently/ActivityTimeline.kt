@@ -61,13 +61,18 @@ private fun MediaLibrary.eventDays() = combine(
 }.flowOn(Dispatchers.Default)
 
 @Composable
-internal fun ActivityTimeline(library: MediaLibrary, back: () -> Unit, open: (MediaHit) -> Unit) {
+internal fun ActivityTimeline(
+    library: MediaLibrary,
+    period: ActivityPeriod,
+    onPeriodChange: (ActivityPeriod) -> Unit,
+    back: () -> Unit,
+    open: (MediaHit) -> Unit,
+) {
     val days = remember(library) { library.eventDays() }
     val gutter = if (LocalShellCompact.current) 16.dp else 24.dp
     val manager = library.management
     val scope = rememberCoroutineScope()
     var removed by rememberSaveable { mutableStateOf(false) }
-    var period by remember { mutableStateOf(ActivityPeriod()) }
     var confirm by remember { mutableStateOf<ActivityEntry?>(null) }
     var undo by remember { mutableStateOf<ActivityEntry?>(null) }
     var restored by remember { mutableStateOf(false) }
@@ -157,7 +162,7 @@ internal fun ActivityTimeline(library: MediaLibrary, back: () -> Unit, open: (Me
             } else {
                 val summary = remember(groups, period) { activitySummary(groups, period) }
                 LazyColumn(Modifier.fillMaxSize().testTag("activityRows"), contentPadding = PaddingValues(horizontal = gutter)) {
-                    item(key = "overview") { ActivityOverview(summary, period) { period = it } }
+                    item(key = "overview") { ActivityOverview(summary, period, onPeriodChange) }
                     if (summary.days.isEmpty()) item {
                         Text(stringResource(Res.string.stats_none), Modifier.padding(vertical = gutter),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)

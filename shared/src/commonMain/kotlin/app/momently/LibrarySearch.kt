@@ -54,14 +54,14 @@ internal fun SectionTitle(title: String, dismiss: () -> Unit, modifier: Modifier
 @Composable
 internal fun LibrarySearch(
     library: MediaLibrary,
+    query: TextFieldState,
+    filter: SearchFilter,
+    onFilterChange: (SearchFilter) -> Unit,
     focus: FocusRequester,
     dismiss: () -> Unit,
     open: (MediaHit) -> Unit,
 ) {
-    // Keep global queries in memory for the lifetime of this screen only.
-    val query = remember { TextFieldState() }
     val input = query.text.toString()
-    var filter by remember { mutableStateOf(SearchFilter()) }
     val kinds = filter.kinds
     val compact = LocalShellCompact.current
     val gutter = if (compact) 16.dp else 24.dp
@@ -101,7 +101,7 @@ internal fun LibrarySearch(
                 }
             }
             LaunchedEffect(focus) { focus.requestFocus() }
-            SearchFilterBar(filter, library.searchTags) { filter = it }
+            SearchFilterBar(filter, library.searchTags, onFilterChange)
         }
         HorizontalDivider()
         val term = input.trim()
