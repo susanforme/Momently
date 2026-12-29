@@ -11,6 +11,7 @@ data class Movie(
     val watches: List<Watch>,
     val favorite: Boolean = false,
     val seenWithoutHistory: Boolean = false,
+    val positionTicks: Long = 0,
 ) {
     val watched: Boolean get() = seenWithoutHistory || watches.isNotEmpty()
 }
@@ -33,5 +34,6 @@ interface MovieLibrary {
     suspend fun editMovie(movieId: String, title: String, year: Int?)
     suspend fun setFavorite(movieId: String, favorite: Boolean)
     suspend fun setSeenWithoutHistory(movieId: String, seen: Boolean)
+    suspend fun setPosition(movieId: String, ticks: Long)
     suspend fun setRating(movieId: String, rating: Int?)
 }

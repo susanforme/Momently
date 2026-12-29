@@ -10,7 +10,10 @@ import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 
 @OptIn(ExperimentalTestApi::class)
@@ -18,6 +21,38 @@ class ServerScreenTest {
     private class TestServer : ServerManager {
         override val profiles = MutableStateFlow(emptyList<ServerProfile>())
         override val connected = MutableStateFlow(emptySet<String>())
+        override val progress = MutableStateFlow(emptyMap<String, SyncProgress>())
+        var settings = SyncStatus()
+        var vaultAvailable = true
+        var pauseForTest = false
+        val checks = mutableListOf<SyncOptions>()
+
+        override suspend fun status(profile: ServerProfile) = settings
+
+        override suspend fun configure(profile: ServerProfile, options: SyncOptions) {
+            if (options.remember && !vaultAvailable) throw ServerFailure(ServerError.VAULT)
+            settings = settings.copy(options = options)
+        }
+
+        override suspend fun runSync(profile: ServerProfile): SyncReport {
+            checks += settings.options
+            progress.value = mapOf(profile.id to SyncProgress(1, 2, 0, 0))
+            fun record(outcome: SyncOutcome): SyncReport {
+                val result = SyncReport(1_800_000_000_000L + checks.size, outcome, 2, 0, 1)
+                settings = settings.copy(history = settings.history + result)
+                return result
+            }
+            try {
+                if (pauseForTest) awaitCancellation()
+                return record(SyncOutcome.SUCCESS)
+            } catch (cancelled: CancellationException) {
+                record(SyncOutcome.PAUSED)
+                throw cancelled
+            } finally {
+                progress.value = emptyMap()
+            }
+        }
+
         val match = ImportMatch(
             RemoteItem("film", MediaKind.MOVIE, "Lost city"), MatchKind.SUGGESTED,
             listOf(LocalMatch("target", "Lost city")),
@@ -94,18 +129,24 @@ class ServerScreenTest {
         var remote = true
         var played: Boolean? = null
         var ticks: Long? = null
+        var rating: Int? = null
+        val fieldChanges = mutableListOf<Pair<PlaybackField, SyncDirection>>()
         val playedChanges = mutableListOf<SyncDirection>()
         var failNext = false
         var reads = 0
         val directions = mutableListOf<SyncDirection>()
 
         val episodeSelections = mutableListOf<Set<String>>()
-        private val localEpisodes = mutableListOf(LocalEpisode(1, 1, false, 7))
+        val localEpisodes = mutableListOf(LocalEpisode(1, 1, false, 7))
+        var firstEpisode = RemoteEpisode("first", 1, 1, "First", true, null)
+        var episodeReads = 0
+        val episodeChanges = mutableListOf<Pair<PlaybackField, SyncDirection>>()
         override suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview {
             assertEquals(saved, expected)
+            episodeReads++
             val page = when (offset) {
                 0 -> EpisodePage(listOf(
-                    RemoteEpisode("first", 1, 1, "First", true, null),
+                    firstEpisode,
                     RemoteEpisode("regular", 1, 2, "Second", true, 8_999_999_999L),
                     RemoteEpisode("extra", 0, 1, "Bonus", false, null),
                 ), nextOffset = 4, total = 5, skipped = 1)
@@ -113,6 +154,24 @@ class ServerScreenTest {
                 else -> error("Unexpected offset")
             }
             return EpisodeReview(expected, offset, page, localEpisodes.toList())
+        }
+
+        override suspend fun syncEpisode(
+            profile: ServerProfile, review: EpisodeReview, remoteId: String, field: PlaybackField, direction: SyncDirection,
+        ) {
+            assertEquals(firstEpisode, review.page.items.single { it.id == remoteId })
+            assertEquals(localEpisodes, review.existing)
+            episodeChanges += field to direction
+            val local = localEpisodes.first()
+            val pull = direction == SyncDirection.PULL
+            when (field) {
+                PlaybackField.PLAYED -> if (pull) localEpisodes[0] = local.copy(watched = true)
+                    else firstEpisode = firstEpisode.copy(played = true)
+                PlaybackField.POSITION -> if (pull) localEpisodes[0] = local.copy(
+                    progressMinutes = (requireNotNull(firstEpisode.positionTicks) / 600_000_000L).toInt(),
+                ) else firstEpisode = firstEpisode.copy(positionTicks = local.progressMinutes * 600_000_000L)
+                PlaybackField.RATING -> error("Episodes have no ratings")
+            }
         }
 
         override suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int {
@@ -132,7 +191,21 @@ class ServerScreenTest {
         override suspend fun compare(profile: ServerProfile, expected: ServerBinding): FavoriteReview {
             assertEquals(saved, expected)
             reads++
-            return FavoriteReview(expected, remote, played, ticks)
+            return FavoriteReview(expected, remote, played, ticks, rating)
+        }
+
+        override suspend fun syncField(
+            profile: ServerProfile, review: FavoriteReview, field: PlaybackField, direction: SyncDirection,
+        ) {
+            assertEquals(saved, review.binding)
+            fieldChanges += field to direction
+            when (field) {
+                PlaybackField.PLAYED -> syncPlayed(profile, review, direction)
+                PlaybackField.RATING -> if (direction == SyncDirection.PUSH) rating = review.binding.localRating
+                    else saved = review.binding.copy(localRating = review.remoteRating)
+                PlaybackField.POSITION -> if (direction == SyncDirection.PUSH) ticks = review.binding.localPositionTicks
+                    else saved = review.binding.copy(localPositionTicks = review.positionTicks)
+            }
         }
 
         override suspend fun syncPlayed(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection) {
@@ -202,6 +275,8 @@ class ServerScreenTest {
         click("serverApply")
         click("serverDone")
         click("serverSignOut-p")
+        assertEquals(setOf("p"), manager.connected.value)
+        onNodeWithTag("serverConfirm").performClick()
         click("serverLogin-p")
         onNodeWithTag("serverAddress").assertDoesNotExist()
         onNodeWithTag("serverPassword").performTextInput("fixture")
@@ -282,7 +357,9 @@ class ServerScreenTest {
         val binding = checkNotNull(TestServer().saved).copy(localPlayed = true)
         val review = FavoriteReview(binding, false, false, 0L)
         assertEquals(SyncDirection.PUSH, review.playedDirection(ServerKind.JELLYFIN))
-        assertEquals(null, review.playedDirection(ServerKind.EMBY))
+        assertEquals(SyncDirection.PUSH, review.playedDirection(ServerKind.EMBY))
+        assertEquals(null, review.copy(positionTicks = 1L).playedDirection(ServerKind.EMBY))
+        assertEquals(null, review.copy(positionTicks = null).playedDirection(ServerKind.EMBY))
         assertEquals(null, review.copy(positionTicks = 1L).playedDirection(ServerKind.JELLYFIN))
         assertEquals(null, review.copy(positionTicks = null).playedDirection(ServerKind.JELLYFIN))
         assertEquals(null, review.copy(played = null).playedDirection(ServerKind.JELLYFIN))
@@ -417,6 +494,7 @@ class ServerScreenTest {
         onNodeWithTag("episodesApply").assertIsNotEnabled()
         scroll("episode-first").assertIsNotEnabled().assertTextContains("7", substring = true)
         scroll("episodesSelect").performClick()
+        scroll("episode-PLAYED-PULL-first").assertIsNotEnabled()
         scroll("episode-regular").assertIsOn().assertTextContains("14", substring = true)
         scroll("episode-extra").assertIsOff().performClick()
         onNodeWithTag("episodesBack").performClick()
@@ -524,5 +602,200 @@ class ServerScreenTest {
         onNodeWithTag("serverBack").performClick()
         find("serverView-library")
         onNodeWithTag("serverResume-library").assertDoesNotExist()
+    }
+
+    @Test
+    fun rememberedSessionsAndScheduledPullsRequireOptIn() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.profiles.value = listOf(profile)
+        manager.connected.value = setOf(profile.id)
+        manager.vaultAvailable = false
+        setContent { MomentlyTheme { ServerScreen(manager) {} } }
+
+        fun find(tag: String): SemanticsNodeInteraction {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            return onNodeWithTag(tag)
+        }
+        fun click(tag: String) {
+            find(tag).performScrollTo().assertIsEnabled().performClick()
+        }
+
+        click("serverSettings-p")
+        find("settingsInterval-15").assertIsNotEnabled()
+        click("settingsRemember")
+        find("settingsConfirm").performClick()
+        find("settingsNotice")
+        assertEquals(SyncOptions(), manager.settings.options)
+        assertTrue(manager.checks.isEmpty())
+        click("settingsRun")
+        find("settingsLatest")
+        assertEquals(listOf(SyncOptions()), manager.checks)
+
+        runOnIdle { manager.vaultAvailable = true }
+        click("settingsRemember")
+        find("settingsConfirm").performClick()
+        find("settingsForget")
+        click("settingsInterval-60")
+        click("settingsFavorites")
+        find("settingsCancel").performClick()
+        assertFalse(manager.settings.options.pullFavorites)
+        click("settingsFavorites")
+        find("settingsConfirm").performClick()
+        assertEquals(SyncOptions(true, 60, true), manager.settings.options)
+
+        runOnIdle { manager.pauseForTest = true }
+        click("settingsRun")
+        find("settingsProgress")
+        find("settingsStop").performClick()
+        find("settingsHistory-0")
+        assertEquals(SyncOutcome.PAUSED, manager.settings.history.last().outcome)
+        assertTrue(manager.directions.isEmpty())
+        click("settingsConflicts")
+        find("syncCompare-film")
+        find("syncBack").performClick()
+        find("settingsBack").performClick()
+        runOnIdle { manager.connected.value = emptySet() }
+        find("serverLogin-p")
+        click("serverSettings-p")
+        find("settingsInterval-60").assertIsSelected()
+        click("settingsForget")
+        find("settingsConfirm").performClick()
+        find("settingsRemember").assertIsNotEnabled()
+        assertFalse(manager.settings.options.remember)
+        assertEquals(0, manager.settings.options.intervalMinutes)
+    }
+
+    @Test
+    fun jellyfinPositionAndScoreEachRequireTheirOwnConfirmation() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.JELLYFIN, "Home", "https://example.org", "server", "user", "reader")
+        manager.connected.value = setOf(profile.id)
+        manager.saved = manager.saved?.copy(localRating = 17, localPositionTicks = 655_000_000L)
+        manager.rating = 12
+        manager.ticks = 0L
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile) {} } }
+        fun click(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(tag).performScrollTo().performClick()
+        }
+
+        click("syncCompare-film")
+        onNodeWithTag("syncPositionLocal").assertTextContains("5.5", substring = true)
+        click("syncPositionPull")
+        onNodeWithTag("syncFieldWarning").assertExists()
+        assertTrue(manager.fieldChanges.isEmpty())
+        onNodeWithTag("syncConfirm").performClick()
+        click("syncCompare-film")
+        assertEquals(0L, manager.saved?.localPositionTicks)
+        onNodeWithTag("syncRatingLocal").assertTextContains("8.5", substring = true)
+        click("syncRatingPush")
+        onNodeWithTag("syncFieldWarning").assertExists()
+        assertEquals(12, manager.rating)
+        onNodeWithTag("syncConfirm").performClick()
+        runOnIdle {
+            assertEquals(17, manager.rating)
+            assertEquals(listOf(PlaybackField.POSITION to SyncDirection.PULL,
+                PlaybackField.RATING to SyncDirection.PUSH), manager.fieldChanges)
+            manager.rating = 0
+            manager.ticks = 1_200_000_000L
+        }
+        click("syncCompare-film")
+        click("syncPositionPush")
+        onNodeWithTag("syncFieldWarning").assertExists()
+        onNodeWithTag("syncConfirm").performClick()
+        click("syncCompare-film")
+        assertEquals(0L, manager.ticks)
+        click("syncRatingPull")
+        onNodeWithTag("syncConfirm").performClick()
+        runOnIdle {
+            assertEquals(0, manager.saved?.localRating)
+            assertEquals(4, manager.reads)
+            assertTrue(manager.directions.isEmpty())
+        }
+    }
+
+    @Test
+    fun embyMarkRequiresExperimentalConsentAndNeverOffersNumericWrites() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.connected.value = setOf(profile.id)
+        manager.saved = manager.saved?.copy(localRating = 14, localPlayed = true, localPositionTicks = 120_000_000L)
+        manager.played = false
+        manager.ticks = 0L
+        manager.rating = 7
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile) {} } }
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(hasTestTag("syncCompare-film") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag("syncCompare-film").performScrollTo().performClick()
+        onNodeWithTag("syncRatingPush").assertDoesNotExist()
+        onNodeWithTag("syncPositionPush").assertDoesNotExist()
+        onNodeWithTag("syncPositionPull").assertExists()
+        onNodeWithTag("syncPlayedPush").performScrollTo().performClick()
+        onNodeWithTag("syncConfirm").assertIsNotEnabled()
+        assertTrue(manager.playedChanges.isEmpty())
+        onNodeWithTag("syncEmbyConsent").performScrollTo().performClick()
+        onNodeWithTag("syncConfirm").assertIsEnabled().performClick()
+        runOnIdle {
+            assertEquals(listOf(SyncDirection.PUSH), manager.playedChanges)
+            assertEquals(true, manager.played)
+        }
+    }
+
+    @Test
+    fun existingEpisodesRequireFreshReviewForEachPlaybackChange() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.JELLYFIN, "Home", "https://example.org", "server", "user", "reader")
+        val binding = manager.saved!!.copy(remoteId = "show", ref = MediaRef(MediaKind.SERIES, "series"))
+        manager.saved = binding
+        manager.connected.value = setOf(profile.id)
+        manager.firstEpisode = manager.firstEpisode.copy(positionTicks = 599_999_999L)
+        setContent { MomentlyTheme { EpisodeImportScreen(manager, profile, binding) {} } }
+
+        fun change(tag: String) {
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithTag("episodesApply").fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag("episodesList").performScrollToNode(hasTestTag(tag))
+            onNodeWithTag(tag).assertIsEnabled().performClick()
+        }
+
+        change("episode-POSITION-PULL-first")
+        onNodeWithTag("episodeWarning").assertExists()
+        onNodeWithTag("episodeCancel").performClick()
+        assertTrue(manager.episodeChanges.isEmpty())
+        change("episode-POSITION-PULL-first")
+        onNodeWithTag("episodeConfirm").performClick()
+        change("episode-PLAYED-PULL-first")
+        assertEquals(0, manager.localEpisodes.first().progressMinutes)
+        assertEquals(2, manager.episodeReads)
+        onNodeWithTag("episodeConfirm").performClick()
+        runOnIdle {
+            assertEquals(3, manager.episodeReads)
+            assertTrue(manager.localEpisodes.first().watched)
+            manager.firstEpisode = manager.firstEpisode.copy(played = false, positionTicks = 600_000_000L)
+        }
+        onNodeWithTag("episodesRefresh").performClick()
+        change("episode-POSITION-PUSH-first")
+        onNodeWithTag("episodeWarning").assertExists()
+        onNodeWithTag("episode-PLAYED-PUSH-first").assertDoesNotExist()
+        onNodeWithTag("episodeConfirm").performClick()
+        change("episode-PLAYED-PUSH-first")
+        assertEquals(0L, manager.firstEpisode.positionTicks)
+        onNodeWithTag("episodeConfirm").performClick()
+        runOnIdle {
+            assertEquals(true, manager.firstEpisode.played)
+            assertEquals(6, manager.episodeReads)
+            assertEquals(listOf(
+                PlaybackField.POSITION to SyncDirection.PULL, PlaybackField.PLAYED to SyncDirection.PULL,
+                PlaybackField.POSITION to SyncDirection.PUSH, PlaybackField.PLAYED to SyncDirection.PUSH,
+            ), manager.episodeChanges)
+            assertTrue(manager.episodeSelections.isEmpty())
+        }
     }
 }

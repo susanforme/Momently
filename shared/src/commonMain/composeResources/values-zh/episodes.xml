@@ -1,5 +1,5 @@
 <resources>
-    <string name="episodes_open">导入分集</string>
+    <string name="episodes_open">导入和同步分集</string>
     <string name="episodes_hint">仅可添加本地缺少的分集。请核对季和集编号，特别篇需逐项选择。</string>
     <string name="episodes_history">已看分集仅标记状态，不新增观看日期或次数。播放进度按整分钟向下取整。</string>
     <string name="episodes_select">选择缺少的常规分集</string>
@@ -14,4 +14,11 @@
     <string name="episodes_save_error">分集导入失败。请检查本机存储空间，刷新本页后重试。</string>
     <string name="episodes_discard">放弃本页选择？已添加到本机的分集会保留。</string>
     <string name="episodes_previous">上一页</string>
+    <string name="episodes_pending">请先清空选择或导入所选分集，再同步已有分集。</string>
+    <string name="episodes_refresh_failed">修改已保存，无法重新加载分集。请刷新后继续。</string>
+    <string name="episodes_sent">已向服务器回读确认分集修改。</string>
+    <string name="episodes_rounded">服务器进度（%1$s）将按整分钟向下取整保存到本机。</string>
+    <string name="episodes_pull">在本机将本集标为已看？不新增观看日期或次数，服务器保持不变。</string>
+    <string name="episodes_push">在 Jellyfin 上将本集标为已看？服务器可能会修改播放时间和次数。此操作无法在 Momently 中撤销。</string>
+    <string name="episodes_experimental">实验性写入 Emby。确定将本集标为已看？Emby 可能修改播放时间和次数。请确认当前会话中仅有此账号。此操作无法在 Momently 中撤销。</string>
 </resources>

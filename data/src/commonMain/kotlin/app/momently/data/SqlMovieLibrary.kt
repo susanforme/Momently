@@ -34,6 +34,7 @@ internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
                     rating = movie.rating?.toInt(),
                     favorite = movie.favorite == 1L,
                     seenWithoutHistory = movie.seen_without_history == 1L,
+                    positionTicks = movie.position_ticks,
                     watches = history.mapNotNull { row ->
                         row.watchId?.let { id ->
                             Watch(id, row.watched_on?.let { LocalDate.parse(it) }, row.note.orEmpty())
@@ -71,6 +72,13 @@ internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
         }
     }
 
+    override suspend fun setPosition(movieId: String, ticks: Long) = withContext(Dispatchers.IO) {
+        require(ticks >= 0)
+        queries.transaction {
+            check(queries.setMoviePosition(ticks, movieId).value == 1L) { "Movie no longer exists" }
+        }
+    }
+
     override suspend fun setRating(movieId: String, rating: Int?) = withContext(Dispatchers.IO) {
         validateRating(rating)
         queries.transaction {
@@ -103,5 +111,6 @@ internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
 
     private fun insertWatch(movieId: String, watch: WatchDraft) {
         queries.insertWatch(Uuid.random().toString(), movieId, watch.date?.toString(), watch.note)
+        queries.setMoviePosition(0, movieId)
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,6 +15,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -34,8 +36,19 @@ private object SyncPage : NavigationEventInfo()
 
 private sealed class Change(val binding: ServerBinding, val label: StringResource) {
     class Unlink(binding: ServerBinding) : Change(binding, Res.string.sync_unlink)
-    class Played(val review: FavoriteReview, val direction: SyncDirection) : Change(
-        review.binding, if (direction == SyncDirection.PULL) Res.string.sync_played_pull else Res.string.sync_played_push,
+    class Played(val review: FavoriteReview, val direction: SyncDirection, val experimental: Boolean) : Change(
+        review.binding, when {
+            direction == SyncDirection.PULL -> Res.string.sync_played_pull
+            experimental -> Res.string.comparison_emby_push
+            else -> Res.string.sync_played_push
+        },
+    )
+    class Field(val review: FavoriteReview, val field: PlaybackField, val direction: SyncDirection) : Change(
+        review.binding, when (field) {
+            PlaybackField.RATING -> if (direction == SyncDirection.PULL) Res.string.comparison_rating_pull else Res.string.comparison_rating_push
+            PlaybackField.POSITION -> if (direction == SyncDirection.PULL) Res.string.comparison_position_pull else Res.string.comparison_position_push
+            PlaybackField.PLAYED -> error("Use the watched status review")
+        },
     )
     class Favorite(val review: FavoriteReview, val direction: SyncDirection) : Change(
         review.binding, if (direction == SyncDirection.PULL) Res.string.sync_pull else Res.string.sync_push,
@@ -73,6 +86,8 @@ private class SyncFlow(
             } catch (failure: Exception) {
                 error = when {
                     rows == null -> Res.string.sync_load_failed
+                    failure is ServerFailure && failure.reason == ServerError.BUSY -> Res.string.settings_busy
+                    failure is ServerFailure && failure.reason == ServerError.VAULT -> Res.string.settings_vault
                     failure is ServerFailure && failure.reason == ServerError.UNSUPPORTED -> Res.string.server_unsupported
                     label == Res.string.sync_pushing -> Res.string.sync_uncertain
                     else -> when ((failure as? ServerFailure)?.reason) {
@@ -107,6 +122,7 @@ private class SyncFlow(
         val push = when (change) {
             is Change.Favorite -> change.direction == SyncDirection.PUSH
             is Change.Played -> change.direction == SyncDirection.PUSH
+            is Change.Field -> change.direction == SyncDirection.PUSH
             is Change.Unlink -> false
         }
         run(if (push) Res.string.sync_pushing else Res.string.server_saving) {
@@ -118,7 +134,16 @@ private class SyncFlow(
                 is Change.Played -> {
                     if (change.review.playedDirection(profile.kind) != change.direction) throw ServerFailure(ServerError.STALE)
                     manager.syncPlayed(profile, change.review, change.direction)
-                    notice = if (push) Res.string.sync_played_push_ok else Res.string.sync_played_pull_ok
+                    notice = when {
+                        !push -> Res.string.sync_played_pull_ok
+                        profile.kind == ServerKind.EMBY -> Res.string.comparison_emby_ok
+                        else -> Res.string.sync_played_push_ok
+                    }
+                }
+                is Change.Field -> {
+                    if (!change.allowed(profile.kind)) throw ServerFailure(ServerError.STALE)
+                    manager.syncField(profile, change.review, change.field, change.direction)
+                    notice = if (push) Res.string.comparison_verified else Res.string.comparison_updated
                 }
                 is Change.Favorite -> {
                     manager.syncFavorite(profile, change.review, change.direction)
@@ -235,7 +260,7 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                     ProfileLabel(profile)
                     BindingTitle(review.binding)
                     Text(stringResource(Res.string.sync_local, serverStatus(review.binding.localPlayed, review.binding.localFavorite, null)))
-                    Text(stringResource(Res.string.server_remote, serverStatus(review.played, review.remoteFavorite, review.positionTicks)))
+                    Text(stringResource(Res.string.server_remote, serverStatus(review.played, review.remoteFavorite, null)))
                     if (review.remoteFavorite == review.binding.localFavorite) {
                         Text(stringResource(Res.string.sync_equal))
                     } else {
@@ -247,7 +272,9 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                     }
                     if (review.binding.ref.kind == MediaKind.MOVIE) {
                         PlayedActions(profile, review, flow, online)
+                        FieldActions(profile, review, PlaybackField.POSITION, flow, online)
                     }
+                    if (profile.kind == ServerKind.JELLYFIN) FieldActions(profile, review, PlaybackField.RATING, flow, online)
                     if (!online) Text(stringResource(Res.string.sync_offline))
                 }
             }
@@ -255,6 +282,8 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
     }
     flow.pending?.let { change ->
         fun cancel() { flow.pending = null }
+        val experimental = change is Change.Played && change.experimental
+        var accepted by remember(change) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = ::cancel,
             text = {
@@ -263,10 +292,12 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                     BindingTitle(change.binding)
                     val message = when (change) {
                         is Change.Unlink -> stringResource(Res.string.sync_unlink_prompt)
-                        is Change.Played -> stringResource(
-                            if (change.direction == SyncDirection.PULL) Res.string.sync_played_pull_prompt
-                            else Res.string.sync_played_push_prompt,
-                        )
+                        is Change.Played -> stringResource(change.prompt())
+                        is Change.Field -> {
+                            Text(stringResource(change.heading()), style = MaterialTheme.typography.titleMedium)
+                            val action = if (change.direction == SyncDirection.PULL) Res.string.comparison_local else Res.string.comparison_remote
+                            stringResource(action, change.display(change.previous), change.display(change.value))
+                        }
                         is Change.Favorite -> {
                             val local = favorite(change.binding.localFavorite)
                             val remote = favorite(change.review.remoteFavorite)
@@ -275,13 +306,22 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                         }
                     }
                     Text(message)
+                    if (change is Change.Field) FieldWarning(change)
+                    if (experimental) {
+                        Row(Modifier.testTag("syncEmbyConsent").toggleable(accepted, role = Role.Checkbox) { accepted = it },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(accepted, onCheckedChange = null)
+                            Text(stringResource(Res.string.comparison_emby_consent))
+                        }
+                    }
                     if (change is Change.Favorite && change.direction == SyncDirection.PUSH && profile.kind == ServerKind.EMBY) {
                         Text(stringResource(Res.string.sync_emby_warning), color = MaterialTheme.colorScheme.error)
                     }
                 }
             },
             confirmButton = {
-                Button({ flow.confirm(change) }, Modifier.testTag("syncConfirm"), enabled = online || change is Change.Unlink) {
+                Button({ flow.confirm(change) }, Modifier.testTag("syncConfirm"),
+                    enabled = (online || change is Change.Unlink) && (!experimental || accepted)) {
                     Text(stringResource(change.label))
                 }
             },
@@ -307,7 +347,7 @@ private fun favorite(value: Boolean) = stringResource(
 internal fun FavoriteReview.playedDirection(kind: ServerKind): SyncDirection? = when {
     binding.ref.kind != MediaKind.MOVIE -> null
     binding.localPlayed == false && played == true -> SyncDirection.PULL
-    kind == ServerKind.JELLYFIN && binding.localPlayed == true && played == false && positionTicks == 0L -> SyncDirection.PUSH
+    kind in listOf(ServerKind.JELLYFIN, ServerKind.EMBY) && binding.localPlayed == true && played == false && positionTicks == 0L -> SyncDirection.PUSH
     else -> null
 }
 
@@ -320,18 +360,104 @@ private fun PlayedActions(profile: ServerProfile, review: FavoriteReview, flow: 
         val message = when {
             review.binding.localPlayed == null || review.played == null -> Res.string.sync_played_unknown
             review.binding.localPlayed == review.played -> Res.string.sync_played_equal
-            profile.kind == ServerKind.EMBY -> Res.string.sync_played_emby
-            else -> Res.string.sync_played_blocked
+            else -> Res.string.comparison_blocked
         }
         Text(stringResource(message), Modifier.testTag("syncPlayedReadOnly"))
     } else {
-        val change = Change.Played(review, direction)
         val pull = direction == SyncDirection.PULL
-        Text(stringResource(if (pull) Res.string.sync_played_pull_prompt else Res.string.sync_played_push_prompt))
+        val change = Change.Played(review, direction, !pull && profile.kind == ServerKind.EMBY)
+        Text(stringResource(change.prompt()))
         OutlinedButton(
             { flow.pending = change },
             Modifier.testTag(if (pull) "syncPlayedPull" else "syncPlayedPush"),
             enabled = online && flow.idle,
         ) { Text(stringResource(change.label)) }
     }
+}
+
+private fun Change.Played.prompt() = when {
+    direction == SyncDirection.PULL -> Res.string.sync_played_pull_prompt
+    experimental -> Res.string.comparison_emby_prompt
+    else -> Res.string.sync_played_push_prompt
+}
+
+private val Change.Field.local: Long?
+    get() = if (field == PlaybackField.RATING) binding.localRating?.toLong() else binding.localPositionTicks
+private val Change.Field.remote: Long?
+    get() = if (field == PlaybackField.RATING) review.remoteRating?.toLong() else review.positionTicks
+private val Change.Field.value get() = if (direction == SyncDirection.PULL) remote else local
+private val Change.Field.previous get() = if (direction == SyncDirection.PULL) local else remote
+
+private fun Change.Field.allowed(kind: ServerKind): Boolean {
+    val target = value ?: return false
+    if (target == previous) return false
+    return when (field) {
+        PlaybackField.POSITION -> binding.ref.kind == MediaKind.MOVIE && previous != null && target >= 0 &&
+            (direction == SyncDirection.PULL || kind == ServerKind.JELLYFIN)
+        PlaybackField.RATING -> kind == ServerKind.JELLYFIN && target in 0L..20L &&
+            binding.ref.kind in listOf(MediaKind.MOVIE, MediaKind.SERIES)
+        PlaybackField.PLAYED -> false
+    }
+}
+
+private fun Change.Field.heading() =
+    if (field == PlaybackField.RATING) Res.string.comparison_rating else Res.string.comparison_position
+
+@Composable
+private fun Change.Field.display(value: Long?): String {
+    if (value == null) return stringResource(Res.string.sync_unknown)
+    if (field == PlaybackField.RATING) return ratingText(value.toInt()) + " / 10"
+    return comparisonTime(value)
+}
+
+@Composable
+internal fun comparisonTime(value: Long): String {
+    val seconds = value / 10_000_000L
+    val fraction = (value % 10_000_000L).toString().padStart(7, '0').trimEnd('0')
+    val suffix = if (fraction.isEmpty()) "" else "." + fraction
+    return stringResource(Res.string.comparison_time, (seconds / 60).toString(), (seconds % 60).toString() + suffix)
+}
+
+@Composable
+private fun FieldActions(
+    profile: ServerProfile,
+    review: FavoriteReview,
+    field: PlaybackField,
+    flow: SyncFlow,
+    online: Boolean,
+) {
+    val pull = Change.Field(review, field, SyncDirection.PULL)
+    val push = Change.Field(review, field, SyncDirection.PUSH)
+    val tag = if (field == PlaybackField.RATING) "syncRating" else "syncPosition"
+    HorizontalDivider()
+    Text(stringResource(pull.heading()), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(Res.string.sync_local, pull.display(pull.local)), Modifier.testTag(tag + "Local"))
+    Text(stringResource(Res.string.server_remote, pull.display(pull.remote)), Modifier.testTag(tag + "Remote"))
+    if (pull.remote == null) Text(stringResource(Res.string.comparison_missing))
+    else if (pull.remote == pull.local) Text(stringResource(Res.string.comparison_same))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        if (pull.allowed(profile.kind)) {
+            OutlinedButton({ flow.pending = pull }, Modifier.testTag(tag + "Pull"), enabled = online && flow.idle) {
+                Text(stringResource(pull.label))
+            }
+        }
+        if (push.allowed(profile.kind)) {
+            OutlinedButton({ flow.pending = push }, Modifier.testTag(tag + "Push"), enabled = online && flow.idle) {
+                Text(stringResource(push.label))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldWarning(change: Change.Field) {
+    val next = change.value ?: return
+    val warning = when {
+        change.field == PlaybackField.RATING && change.direction == SyncDirection.PUSH -> Res.string.comparison_rating_warning
+        change.field != PlaybackField.POSITION -> return
+        next == 0L -> Res.string.comparison_clear
+        next < (change.previous ?: 0L) -> Res.string.comparison_rewind
+        else -> return
+    }
+    Text(stringResource(warning), Modifier.testTag("syncFieldWarning"), color = MaterialTheme.colorScheme.error)
 }

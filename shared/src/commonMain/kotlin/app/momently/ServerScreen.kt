@@ -46,7 +46,8 @@ private class ConfirmationRequest(val message: String, val action: StringResourc
 
 private sealed class Step(val title: StringResource) {
     object Index : Step(Res.string.server_title)
-    class Sync(val profile: ServerProfile) : Step(Res.string.server_sync)
+    class Sync(val profile: ServerProfile, val origin: Step = Index) : Step(Res.string.server_sync)
+    class Settings(val profile: ServerProfile) : Step(Res.string.settings_action)
     class Login(val profile: ServerProfile?) : Step(if (profile == null) Res.string.server_add else Res.string.server_signin)
     class Browse(val profile: ServerProfile, val views: List<ServerView>) : Step(Res.string.server_libraries)
     class Review(val source: Browse, val view: ServerView, val offset: Int, val page: ImportPage) : Step(Res.string.server_preview) {
@@ -93,7 +94,7 @@ private class ServerFlow(
         if (!idle) return
         when (val current = step) {
             is Step.Index -> exit()
-            is Step.Login, is Step.Browse, is Step.Sync -> navigate(Step.Index)
+            is Step.Login, is Step.Browse, is Step.Sync, is Step.Settings -> navigate(Step.Index)
             is Step.Receipt -> navigate(current.source)
             is Step.Review -> leaveReview(current, discard) { navigate(current.source) }
         }
@@ -120,6 +121,8 @@ private class ServerFlow(
                 throw cancelled
             } catch (failure: ServerFailure) {
                 error = when (failure.reason) {
+                    ServerError.BUSY -> Res.string.settings_busy
+                    ServerError.VAULT -> Res.string.settings_vault
                     ServerError.ADDRESS -> Res.string.server_invalid_address
                     ServerError.AUTH -> if (step is Step.Login) Res.string.server_auth_error else {
                         navigate(Step.Index)
@@ -180,7 +183,13 @@ internal fun ServerScreen(
     val backFocus = remember { FocusRequester() }
     val step = flow.step
     if (step is Step.Sync) {
-        ServerSyncScreen(manager, step.profile) { flow.navigate(Step.Index) }
+        ServerSyncScreen(manager, step.profile) { flow.navigate(step.origin) }
+        return
+    }
+    if (step is Step.Settings) {
+        SyncSettingsScreen(manager, step.profile,
+            onLinkedMedia = { flow.navigate(Step.Sync(step.profile, step)) },
+            onBack = { flow.navigate(Step.Index) })
         return
     }
     val list = rememberLazyListState()
@@ -235,7 +244,7 @@ internal fun ServerScreen(
                     }
                 }
                 when (step) {
-                    is Step.Sync -> Unit
+                    is Step.Sync, is Step.Settings -> Unit
                     Step.Index -> {
                         item { ServerAccounts(flow) }
                         item { serverPermissions() }
@@ -315,7 +324,9 @@ private fun ServerAccounts(flow: ServerFlow) {
         }
         for (profile in accounts.profiles) {
             val active = profile.id in accounts.connected
-            val prompt = stringResource(Res.string.server_remove_prompt, profile.name + " · " + profile.username)
+            val account = profile.name + " · " + profile.username
+            val prompt = stringResource(Res.string.server_remove_prompt, account)
+            val signOut = stringResource(Res.string.server_signout_prompt, account)
             Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(profile)
@@ -328,9 +339,11 @@ private fun ServerAccounts(flow: ServerFlow) {
                                 Text(stringResource(Res.string.server_browse))
                             }
                             OutlinedButton({
-                                flow.start(Res.string.server_signing_out) {
-                                    flow.manager.signOut(profile)
-                                    flow.notice = Res.string.server_signout_notice
+                                flow.confirmation = ConfirmationRequest(signOut, Res.string.server_signout) {
+                                    flow.start(Res.string.server_signing_out) {
+                                        flow.manager.signOut(profile)
+                                        flow.notice = Res.string.server_signout_notice
+                                    }
                                 }
                             }, Modifier.testTag("serverSignOut-" + profile.id), enabled = flow.idle) {
                                 Text(stringResource(Res.string.server_signout))
@@ -342,6 +355,10 @@ private fun ServerAccounts(flow: ServerFlow) {
                         OutlinedButton({ flow.navigate(Step.Sync(profile)) },
                             Modifier.testTag("serverSync-" + profile.id), enabled = flow.idle) {
                             Text(stringResource(Res.string.server_sync))
+                        }
+                        OutlinedButton({ flow.navigate(Step.Settings(profile)) },
+                            Modifier.testTag("serverSettings-" + profile.id), enabled = flow.idle) {
+                            Text(stringResource(Res.string.settings_action))
                         }
                         TextButton({
                             flow.confirmation = ConfirmationRequest(prompt, Res.string.server_remove) {
@@ -392,7 +409,7 @@ private fun SignIn(profile: ServerProfile?, flow: ServerFlow) {
         OutlinedSecureTextField(password, Modifier.fillMaxWidth().testTag("serverPassword"),
             label = { Text(stringResource(Res.string.server_password)) },
             textObfuscationMode = TextObfuscationMode.Hidden, enabled = flow.idle)
-        Text(stringResource(Res.string.server_security), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(Res.string.settings_signin), style = MaterialTheme.typography.bodySmall)
         Button({
             val submitted = password.text.toString()
             password.clearText()

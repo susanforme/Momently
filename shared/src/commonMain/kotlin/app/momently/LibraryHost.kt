@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.momently.data.servers.TokenVault
 import app.momently.media.MediaLibrary
 import app.momently.resources.Res
 import app.momently.resources.library_open_failed
@@ -35,6 +36,8 @@ import org.jetbrains.compose.resources.stringResource
 fun LibraryHost(
     files: BackupFiles,
     serverPermissions: @Composable () -> Unit = {},
+    vault: TokenVault? = null,
+    schedule: (Boolean) -> Unit = {},
     open: () -> MediaLibrary,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
@@ -59,7 +62,7 @@ fun LibraryHost(
 
     val active = library
     if (active != null) {
-        App(active, files, serverPermissions)
+        App(active, files, serverPermissions, vault, schedule)
         return
     }
 

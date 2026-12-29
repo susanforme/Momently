@@ -11,7 +11,7 @@ SELECT (SELECT count(*) FROM movie) + (SELECT count(*) FROM personal_movie) +
 
 -- Ordered arrays preserve insertion order, including ties on an event date.
 backupMovies:
-SELECT m.id, m.title, m.release_year, p.rating, p.favorite, p.seen_without_history
+SELECT m.id, m.title, m.release_year, p.rating, p.favorite, p.seen_without_history, p.position_ticks
 FROM movie AS m JOIN personal_movie AS p ON p.movie_id = m.id ORDER BY m.sequence;
 
 backupMovieWatches:
@@ -55,7 +55,7 @@ SELECT id, song_id, listened_on, note FROM music_listen ORDER BY sequence;
 
 -- Restore uses plain inserts. Conflicts must abort the entire transaction.
 restoreMovieRecord:
-INSERT INTO personal_movie(movie_id, rating, favorite, seen_without_history) VALUES (?, ?, ?, ?);
+INSERT INTO personal_movie(movie_id, rating, favorite, seen_without_history, position_ticks) VALUES (?, ?, ?, ?, ?);
 
 restoreSeriesRecord:
 INSERT INTO personal_series(series_id, rating, favorite, note) VALUES (?, ?, ?, ?);

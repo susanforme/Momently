@@ -61,6 +61,12 @@ private fun JsonObject.userData(id: String): JsonObject? {
 
 private fun JsonObject?.played() = (this?.get("Played") as? JsonPrimitive)?.booleanOrNull
 
+private fun JsonObject?.score(): Int? {
+    val score = (this?.get("Rating") as? JsonPrimitive)?.doubleOrNull ?: return null
+    if (score !in 0.0..10.0 || score * 2 != (score * 2).toInt().toDouble()) return null
+    return (score * 2).toInt()
+}
+
 private fun JsonObject?.position() =
     (this?.get("PlaybackPositionTicks") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }
 
@@ -130,31 +136,29 @@ internal class JellyfinApi(client: HttpClient) : LibraryApi(client, ServerKind.J
     override fun scope(userId: String) = mapOf("userId" to userId)
     override fun param(key: String) = key.replaceFirstChar { it.lowercaseChar() }
 
-    // Jellyfin propagates MarkPlayed to every participant. A login-time check can become stale.
-    private suspend fun verifySoloSession(session: ServerSession) {
-        val profile = session.profile
-        val expected = session.sessionId ?: fail(ServerError.UNSUPPORTED)
-        val response = try {
-            requestJson(profile, "/Sessions", HttpMethod.Get, session, mapOf("deviceId" to profile.id))
-        } catch (_: ServerFailure) {
-            fail(ServerError.UNSUPPORTED)
+    override suspend fun updateField(session: ServerSession, id: String, field: PlaybackField, value: Long) {
+        val patch = buildJsonObject {
+            when (field) {
+                PlaybackField.POSITION -> {
+                    if (value < 0L) fail()
+                    put("PlaybackPositionTicks", value)
+                }
+                PlaybackField.RATING -> {
+                    if (value !in 0..20) fail()
+                    put("Rating", value / 2.0)
+                }
+                PlaybackField.PLAYED -> fail(ServerError.UNSUPPORTED)
+            }
         }
-        val row = (response as? JsonArray)?.singleOrNull() as? JsonObject ?: fail(ServerError.UNSUPPORTED)
-        val others = row["AdditionalUsers"] as? JsonArray ?: fail(ServerError.UNSUPPORTED)
-        if (row.text("Id") != expected || row.text("UserId") != profile.userId ||
-            row.text("DeviceId") != profile.id || row.text("ServerId") != profile.serverId ||
-            row["IsActive"] != JsonPrimitive(true) || others.isNotEmpty()
-        ) fail(ServerError.UNSUPPORTED)
+        val profile = session.profile
+        val result = request(profile, "/UserItems/" + id.checkedId() + "/UserData", HttpMethod.Post,
+            session, scope(profile.userId), patch)
+        if (result.text("ItemId") != id) fail(ServerError.STALE)
+        if (field == PlaybackField.POSITION && result.position() != value ||
+            field == PlaybackField.RATING && result.score() != value.toInt()
+        ) fail(ServerError.STALE)
     }
 
-    // The manager confirms the movie and checks for a pending resume position before this call.
-    override suspend fun markPlayed(session: ServerSession, remoteId: String) {
-        val profile = session.profile
-        val path = "/UserPlayedItems/" + remoteId.checkedId()
-        verifySoloSession(session)
-        val result = request(profile, path, HttpMethod.Post, session, scope(profile.userId))
-        if (result.text("ItemId") != remoteId || result["Played"] != JsonPrimitive(true)) fail(ServerError.STALE)
-    }
 }
 
 /** Only the common wire fields and response guards are shared across server families. */
@@ -258,6 +262,40 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         return ServerSession(profile.copy(serverId = serverId, userId = userId, username = account), token, sessionId)
     }
 
+    override suspend fun restore(profile: ServerProfile, token: String): ServerSession {
+        val candidate = ServerSession(profile, token, restored = true)
+        val path = if (kind == ServerKind.JELLYFIN) "/Users/Me" else "/Users/" + profile.userId.checkedId()
+        val user = request(profile, path, HttpMethod.Get, candidate)
+        if (user.id("Id") != profile.userId || user.id("ServerId") != profile.serverId ||
+            !user.name().equals(profile.username, ignoreCase = true)
+        ) fail(ServerError.ACCOUNT)
+        return candidate
+    }
+
+    // MarkPlayed may propagate to every session participant, even if login was single-user.
+    private suspend fun verifySoloSession(session: ServerSession) {
+        val profile = session.profile
+        if (session.sessionId == null && !session.restored) fail(ServerError.UNSUPPORTED)
+        val result = requestJson(profile, "/Sessions", HttpMethod.Get, session, mapOf(param("DeviceId") to profile.id))
+        val row = (result as? JsonArray)?.singleOrNull() as? JsonObject ?: fail(ServerError.UNSUPPORTED)
+        val others = row["AdditionalUsers"] as? JsonArray ?: fail(ServerError.UNSUPPORTED)
+        if (row.text("Id")?.let(identifier::matches) != true ||
+            session.sessionId != null && row.text("Id") != session.sessionId ||
+            row.text("UserId") != profile.userId || row.text("DeviceId") != profile.id ||
+            row.text("ServerId") != profile.serverId || others.isNotEmpty() ||
+            kind == ServerKind.JELLYFIN && row["IsActive"] != JsonPrimitive(true)
+        ) fail(ServerError.UNSUPPORTED)
+    }
+
+    override suspend fun markPlayed(session: ServerSession, remoteId: String) {
+        val profile = session.profile
+        val path = if (kind == ServerKind.JELLYFIN) "/UserPlayedItems/" else "/Users/" + profile.userId.checkedId() + "/PlayedItems/"
+        remoteId.checkedId()
+        verifySoloSession(session)
+        val result = request(profile, path + remoteId, HttpMethod.Post, session, scope(profile.userId))
+        if (result.text("ItemId") != remoteId || result["Played"] != JsonPrimitive(true)) fail(ServerError.STALE)
+    }
+
     override suspend fun logout(session: ServerSession) {
         request(session.profile, "/Sessions/Logout", HttpMethod.Post, session)
     }
@@ -320,9 +358,11 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
     override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
         val profile = session.profile
         val path = itemsPath(profile.userId) + "/" + remoteId.checkedId()
-        val item = request(profile, path, HttpMethod.Get, session, scope(profile.userId)).remoteItem(profile.serverId)
+        val result = request(profile, path, HttpMethod.Get, session, scope(profile.userId))
+        val item = result.remoteItem(profile.serverId)
         if (item.id != remoteId) fail(ServerError.STALE)
-        return item
+        if (kind == ServerKind.EMBY) return item
+        return item.copy(rating = (result["UserData"] as? JsonObject).score())
     }
 
     override suspend fun favorite(session: ServerSession, remoteId: String, value: Boolean) {

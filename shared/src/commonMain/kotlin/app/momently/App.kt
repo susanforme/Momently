@@ -31,6 +31,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.data.servers.TokenVault
 import app.momently.data.servers.openServers
 import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
@@ -52,8 +53,16 @@ private val MediaKind.tabTag: String
     }
 
 @Composable
-fun App(library: MediaLibrary, files: BackupFiles, serverPermissions: @Composable () -> Unit = {}) {
-    val servers = remember(library) { openServers(library.servers) }
+fun App(
+    library: MediaLibrary,
+    files: BackupFiles,
+    serverPermissions: @Composable () -> Unit = {},
+    vault: TokenVault? = null,
+    schedule: (Boolean) -> Unit = {},
+) {
+    val scheduler by rememberUpdatedState(schedule)
+    val servers = remember(library, vault) { openServers(library.servers, vault) { scheduler(it) } }
+    LaunchedEffect(servers) { servers.maintain() }
     DisposableEffect(servers) { onDispose { servers.close() } }
     var serversOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
@@ -332,6 +341,7 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Open
                             onBack = { selectedId = null },
                             filteredOut = filtered.none { it.id == selected.id },
                             clearFilters = { query = ""; filter = Filter.All },
+                            onPosition = { library.setPosition(selected.id, it) },
                             onSeen = { seen ->
                                 selectedId = selected.id
                                 library.setSeenWithoutHistory(selected.id, seen)
@@ -426,6 +436,7 @@ private fun MovieDetails(
     onBack: () -> Unit,
     filteredOut: Boolean,
     clearFilters: () -> Unit,
+    onPosition: suspend (Long) -> Unit,
     onSeen: suspend (Boolean) -> Unit,
     onFavorite: suspend (Boolean) -> Unit,
     onEdit: (Editor, String?) -> Unit,
@@ -493,6 +504,7 @@ private fun MovieDetails(
                         )
                     }
                 }
+                MovieResume(movie.positionTicks, !saving) { ticks -> update { onPosition(ticks) } }
                 EntryMetadata(MediaKind.MOVIE, movie.id, movie.title)
                 if (failed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
                 Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -528,4 +540,47 @@ private fun MovieDetails(
             Modifier.fillMaxWidth().padding(vertical = Gutter).heightIn(min = 48.dp).testTag("logWatch"),
         ) { Text(stringResource(if (!movie.watched) Res.string.first_viewing else Res.string.rewatch)) }
     }
+}
+
+@Composable
+private fun MovieResume(ticks: Long, enabled: Boolean, save: (Long) -> Unit) {
+    val seconds = ticks / 10_000_000L
+    val display = (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
+    var editing by remember(ticks) { mutableStateOf(false) }
+    TextButton({ editing = true }, enabled = enabled, modifier = Modifier.testTag("movieResume")) {
+        Text(stringResource(Res.string.movie_resume) + "  " + display)
+    }
+    if (!editing) return
+    var minutes by remember { mutableStateOf((seconds / 60).toString()) }
+    var remainder by remember { mutableStateOf((seconds % 60).toString()) }
+    val minute = minutes.toLongOrNull()
+    val second = remainder.toLongOrNull()
+    val target = if (minute != null && second != null && second in 0..59) minute * 60 + second else null
+    AlertDialog(
+        onDismissRequest = { editing = false },
+        title = { Text(stringResource(Res.string.movie_resume)) },
+        text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                OutlinedTextField(
+                    minutes, { if (it.length <= 8 && it.all(Char::isDigit)) minutes = it },
+                    Modifier.weight(1f).testTag("resumeMinutes"), singleLine = true,
+                    label = { Text(stringResource(Res.string.resume_minutes)) },
+                )
+                OutlinedTextField(
+                    remainder, { if (it.length <= 2 && it.all(Char::isDigit)) remainder = it },
+                    Modifier.weight(1f).testTag("resumeSeconds"), singleLine = true, isError = (second ?: 0) > 59,
+                    label = { Text(stringResource(Res.string.resume_seconds)) },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton({
+                editing = false
+                if (target != null) save(target * 10_000_000L)
+            }, enabled = enabled && target != null && target != seconds, modifier = Modifier.testTag("saveResume")) {
+                Text(stringResource(Res.string.save_local))
+            }
+        },
+        dismissButton = { TextButton({ editing = false }) { Text(stringResource(Res.string.cancel_label)) } },
+    )
 }

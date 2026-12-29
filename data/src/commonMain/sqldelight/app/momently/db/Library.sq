@@ -10,7 +10,8 @@ CREATE TABLE personal_movie (
     movie_id TEXT NOT NULL PRIMARY KEY REFERENCES movie(id) ON DELETE CASCADE,
     rating INTEGER CHECK(rating BETWEEN 0 AND 20),
     favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0, 1)),
-    seen_without_history INTEGER NOT NULL DEFAULT 0 CHECK(seen_without_history IN (0, 1))
+    seen_without_history INTEGER NOT NULL DEFAULT 0 CHECK(seen_without_history IN (0, 1)),
+    position_ticks INTEGER NOT NULL DEFAULT 0 CHECK(position_ticks >= 0)
 );
 
 CREATE TABLE viewing (
@@ -24,7 +25,7 @@ CREATE TABLE viewing (
 CREATE INDEX viewing_history ON viewing(movie_id, watched_on DESC, sequence DESC);
 
 library:
-SELECT m.id AS movieId, m.title, m.release_year, p.rating, p.favorite, p.seen_without_history,
+SELECT m.id AS movieId, m.title, m.release_year, p.rating, p.favorite, p.seen_without_history, p.position_ticks,
        v.id AS watchId, v.watched_on, v.note
 FROM movie AS m
 JOIN personal_movie AS p ON p.movie_id = m.id
@@ -54,3 +55,6 @@ UPDATE personal_movie SET favorite = ? WHERE movie_id = ?;
 
 updateSeenWithoutHistory:
 UPDATE personal_movie SET seen_without_history = ? WHERE movie_id = ?;
+
+setMoviePosition:
+UPDATE personal_movie SET position_ticks = ? WHERE movie_id = ?;

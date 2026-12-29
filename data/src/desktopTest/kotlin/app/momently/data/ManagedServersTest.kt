@@ -346,7 +346,7 @@ class ManagedServersTest {
     }
 
     @Test
-    fun adoptingPlayedDoesNotCreateViewingsOrWriteToEmby() = withLibrary {
+    fun adoptingPlayedDoesNotCreateViewingsAndEmbyPushNeedsExplicitReview() = withLibrary {
         val profile = link(emby)
         emby.remote = emby.remote.copy(played = true)
         manager.syncPlayed(profile, review(profile), PULL)
@@ -354,8 +354,9 @@ class ManagedServersTest {
         assertTrue(movie.seenWithoutHistory)
         assertTrue(movie.watches.isEmpty())
         emby.remote = emby.remote.copy(played = false)
-        rejected(ServerError.UNSUPPORTED) { manager.syncPlayed(profile, review(profile), PUSH) }
         assertTrue(emby.playedWrites.isEmpty())
+        manager.syncPlayed(profile, review(profile), PUSH)
+        assertEquals(listOf(profile.id), emby.playedWrites)
         assertEquals(movie, library.movies.entries.first().single())
     }
 

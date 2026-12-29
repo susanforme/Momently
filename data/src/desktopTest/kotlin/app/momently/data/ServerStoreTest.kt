@@ -602,6 +602,7 @@ class ServerStoreTest {
                 film.copy(title = "Edited"), film.copy(remoteTitle = "Different"),
                 film.copy(localFavorite = true), film.copy(remoteFavorite = null),
                 film.copy(localPlayed = true), film.copy(played = null), film.copy(positionTicks = null),
+                film.copy(localRating = 0), film.copy(localPositionTicks = null),
             )) {
                 assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
                     servers.verifyBinding(changed, movie)
@@ -636,6 +637,91 @@ class ServerStoreTest {
             }
             servers.unlink(film)
             assertFailsWith<ServerFailure> { servers.verifyBinding(film, movie) }
+        }
+    }
+
+    @Test
+    fun movieResumeAndScoreCheckReviewedStateAndPreservePrivateHistory() = withDatabase { path ->
+        val ticks = 1_799_999_999L
+        val reviewed = path.useLibrary {
+            servers.save(jelly)
+            servers.apply(jelly.id, "films", listOf(ImportChoice(movie, null)))
+            val initial = servers.bindings(jelly.id).single()
+            assertEquals(0L, initial.localPositionTicks)
+            assertNull(initial.localRating)
+            assertFailsWith<IllegalArgumentException> { movies.setPosition(initial.ref.id, -1) }
+            assertFailsWith<ServerFailure> { servers.commitPosition(initial, ticks, pull = false) }
+            servers.commitPosition(initial, ticks, pull = true)
+            assertFailsWith<ServerFailure> { servers.commitRating(initial, 17) }
+            val pulled = initial.copy(positionTicks = ticks, localPositionTicks = ticks)
+            assertFailsWith<ServerFailure> { servers.commitRating(pulled, 21) }
+            servers.commitRating(pulled, 17)
+            assertFailsWith<ServerFailure> { servers.commitPosition(pulled, 0, pull = true) }
+            pulled.copy(localRating = 17)
+        }
+        path.useLibrary {
+            assertEquals(reviewed, servers.bindings(jelly.id).single())
+            val id = reviewed.ref.id
+            movies.addWatch(id, WatchDraft(null, "Private"))
+            val completed = movies.entries.first().single()
+            assertEquals(0L, completed.positionTicks)
+            assertEquals(17, completed.rating)
+            movies.setPosition(id, 123)
+            movies.editWatch(completed.watches.single().id, WatchDraft(null, "Corrected"))
+            val resumed = reviewed.copy(localPlayed = true, localPositionTicks = 123)
+            servers.commitPosition(resumed, 123, pull = false)
+            assertEquals(resumed.copy(positionTicks = 123), servers.bindings(jelly.id).single())
+            assertEquals("Corrected", movies.entries.first().single().watches.single().note)
+        }
+    }
+
+    @Test
+    fun seriesScoreKeepsPrivateDetailsAndRejectsMoviePosition() = withDatabase { path ->
+        path.useLibrary {
+            val show = boundShow()
+            val draft = SeriesDraft("A show", 20, favorite = true, note = "Keep")
+            series.editSeries(show.ref.id, draft)
+            val reviewed = servers.bindings(jelly.id).single()
+            assertNull(reviewed.localPositionTicks)
+            assertEquals(20, reviewed.localRating)
+            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> {
+                servers.commitPosition(reviewed, 123, pull = true)
+            }.reason)
+            servers.commitRating(reviewed, 0)
+            assertEquals(draft.copy(rating = 0), series.entries.first().single().details)
+            assertEquals(reviewed.copy(localRating = 0), servers.bindings(jelly.id).single())
+            assertFailsWith<ServerFailure> { servers.commitRating(reviewed, 12) }
+        }
+    }
+
+    @Test
+    fun episodePlaybackRequiresExactExistingStateAndNeverInventsOrReplacesHistory() = withDatabase { path ->
+        path.useLibrary {
+            val show = boundShow()
+            val original = LocalEpisode(0, 1, false, 13)
+            assertFailsWith<ServerFailure> { servers.commitEpisode(show, original, PlaybackField.PLAYED, 0) }
+            assertTrue(servers.episodeStates(show).isEmpty())
+            series.saveProgress(show.ref.id, 0, 1, 13)
+            for (ticks in listOf(-1L, Long.MAX_VALUE)) {
+                assertFailsWith<ServerFailure> { servers.commitEpisode(show, original, PlaybackField.POSITION, ticks) }
+            }
+            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> {
+                servers.commitEpisode(show, original, PlaybackField.RATING, 0)
+            }.reason)
+            servers.commitEpisode(show, original, PlaybackField.POSITION, 1_799_999_999L)
+            val resumed = original.copy(progressMinutes = 2)
+            assertEquals(resumed, servers.episodeStates(show).single())
+            assertFailsWith<ServerFailure> { servers.commitEpisode(show, original, PlaybackField.PLAYED, 0) }
+            servers.commitEpisode(show, resumed, PlaybackField.PLAYED, 0)
+            assertEquals(resumed.copy(watched = true), servers.episodeStates(show).single())
+            assertFailsWith<ServerFailure> { servers.commitEpisode(show, resumed, PlaybackField.POSITION, 0) }
+            assertTrue(series.entries.first().single().seasons.single().episodes.single().watches.isEmpty())
+            series.recordEpisode(show.ref.id, 0, 1, WatchDraft(null, "Keep"))
+            val watched = servers.episodeStates(show).single()
+            servers.commitEpisode(show, watched, PlaybackField.POSITION, 600_000_000)
+            val episode = series.entries.first().single().seasons.single().episodes.single()
+            assertEquals(1, episode.progressMinutes)
+            assertEquals("Keep", episode.watches.single().note)
         }
     }
 }

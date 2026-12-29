@@ -1,5 +1,5 @@
 <resources>
-    <string name="episodes_open">Import episodes</string>
+    <string name="episodes_open">Import and sync episodes</string>
     <string name="episodes_hint">Only missing episodes can be added. Check the season and episode numbers. Select specials individually.</string>
     <string name="episodes_history">Watched episodes get a status only. No viewing dates or counts are added. Resume positions are rounded down to whole minutes.</string>
     <string name="episodes_select">Select missing regular episodes</string>
@@ -14,4 +14,11 @@
     <string name="episodes_save_error">Could not import episodes. Check local storage and refresh this page before trying again.</string>
     <string name="episodes_discard">Discard the selections on this page? Previously added episodes will stay on this device.</string>
     <string name="episodes_previous">Previous page</string>
+    <string name="episodes_pending">Clear or import selected episodes before syncing an existing episode.</string>
+    <string name="episodes_refresh_failed">Change saved. Could not reload the episode list. Refresh before continuing.</string>
+    <string name="episodes_sent">Server confirmed the episode update.</string>
+    <string name="episodes_rounded">The server position (%1$s) will be rounded down to whole minutes on this device.</string>
+    <string name="episodes_pull">Mark this episode watched on this device? No viewing date or count will be added. The server will stay unchanged.</string>
+    <string name="episodes_push">Mark this episode watched on Jellyfin? The server may update the playback time and count. Momently cannot undo this change.</string>
+    <string name="episodes_experimental">Experimental Emby write. Mark this episode watched? Emby may change playback time and count. Confirm this is the only user in the session. Momently cannot undo this change.</string>
 </resources>

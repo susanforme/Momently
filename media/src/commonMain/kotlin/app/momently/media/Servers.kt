@@ -26,6 +26,7 @@ data class RemoteItem(
     val favorite: Boolean? = null,
     val played: Boolean? = null,
     val positionTicks: Long? = null,
+    val rating: Int? = null,
 )
 
 data class ServerPage(val items: List<RemoteItem>, val nextOffset: Int?, val total: Int? = null)
@@ -55,7 +56,7 @@ data class EpisodeReview(
     val existing: List<LocalEpisode>,
 )
 
-enum class ServerError { ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED }
+enum class ServerError { VAULT, BUSY, ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED }
 class ServerFailure(val reason: ServerError) : Exception(reason.name)
 
 enum class MatchKind { CONFLICT, LINKED, EXTERNAL, SUGGESTED, AMBIGUOUS, NEW }
@@ -84,9 +85,14 @@ data class ServerBinding(
     val played: Boolean?,
     val positionTicks: Long?,
     val localPlayed: Boolean? = null,
+    val localRating: Int? = null,
+    val localPositionTicks: Long? = null,
 )
 
 interface ServerSyncStore {
+    suspend fun commitPosition(expected: ServerBinding, ticks: Long, pull: Boolean)
+    suspend fun commitRating(expected: ServerBinding, rating: Int)
+    suspend fun commitEpisode(expected: ServerBinding, original: LocalEpisode, field: PlaybackField, ticks: Long)
     suspend fun verifyBinding(expected: ServerBinding, fresh: RemoteItem)
     suspend fun bindings(profileId: String): List<ServerBinding>
     suspend fun commitPlayed(expected: ServerBinding, pull: Boolean)
@@ -118,9 +124,10 @@ data class FavoriteReview(
     val remoteFavorite: Boolean,
     val played: Boolean?,
     val positionTicks: Long?,
+    val remoteRating: Int? = null,
 )
 
-interface ServerManager {
+interface ServerManager : SyncControls, PlaybackControls {
     suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview
     suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int
@@ -138,4 +145,14 @@ interface ServerManager {
     suspend fun views(profile: ServerProfile): List<ServerView>
     suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int): ImportPage
     suspend fun importItems(profile: ServerProfile, view: ServerView, choices: List<ImportChoice>): ImportResult
+}
+
+
+enum class PlaybackField { POSITION, PLAYED, RATING }
+
+interface PlaybackControls {
+    suspend fun syncField(profile: ServerProfile, review: FavoriteReview, field: PlaybackField, direction: SyncDirection)
+    suspend fun syncEpisode(
+        profile: ServerProfile, review: EpisodeReview, remoteId: String, field: PlaybackField, direction: SyncDirection,
+    ) { throw ServerFailure(ServerError.UNSUPPORTED) }
 }

@@ -33,8 +33,6 @@
     <string name="sync_played_push_prompt">Mark this movie watched on Jellyfin? The server may update the last played time and change the play count. This action cannot be undone in Momently.</string>
     <string name="sync_played_pull_ok">Marked watched on this device. No viewing event was added.</string>
     <string name="sync_played_push_ok">Jellyfin confirmed this movie is watched.</string>
-    <string name="sync_played_blocked">Server progress is missing or in progress. Marking this movie watched on Jellyfin is unavailable.</string>
-    <string name="sync_played_emby">Sending watched status to Emby is unavailable.</string>
     <string name="sync_played_unknown">Watched status is unknown. This item cannot be updated.</string>
     <string name="sync_played_equal">Watched status already matches.</string>
     <string name="sync_emby_warning">Experimental Emby write. Use a test account first to check how your server handles favorites.</string>

@@ -94,3 +94,13 @@ clearEpisodeSeenFlag:
 UPDATE tv_episode SET seen_without_history = 0
 WHERE id = ? AND seen_without_history = 1
   AND NOT EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = tv_episode.id);
+
+episodeForReview:
+SELECT e.id, e.progress_minutes,
+       CASE WHEN e.seen_without_history = 1 OR EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = e.id)
+            THEN 1 ELSE 0 END AS watched
+FROM tv_season AS s JOIN tv_episode AS e ON e.season_id = s.id
+WHERE s.series_id = ? AND s.season_number = ? AND e.episode_number = ?;
+
+markEpisodeSeen:
+UPDATE tv_episode SET seen_without_history = 1 WHERE id = ?;

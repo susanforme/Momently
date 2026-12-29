@@ -33,8 +33,6 @@
     <string name="sync_played_push_prompt">在 Jellyfin 将此电影标为已看？服务器可能更新上次播放时间并改变播放次数。此操作无法在 Momently 中撤销。</string>
     <string name="sync_played_pull_ok">已在本机标为已看，未新增观看记录。</string>
     <string name="sync_played_push_ok">已向 Jellyfin 回读确认此电影为已看。</string>
-    <string name="sync_played_blocked">未获取到播放进度或播放尚未结束，无法在 Jellyfin 标为已看。</string>
-    <string name="sync_played_emby">暂不支持向 Emby 写入观看状态。</string>
     <string name="sync_played_unknown">观看状态未知，无法同步此项。</string>
     <string name="sync_played_equal">两端的观看状态一致。</string>
     <string name="sync_emby_warning">Emby 收藏写回仍属实验功能，建议先用测试账号确认服务器行为。</string>

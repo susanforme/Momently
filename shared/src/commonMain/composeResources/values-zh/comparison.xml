@@ -1,0 +1,23 @@
+<resources>
+    <string name="comparison_rating">评分</string>
+    <string name="comparison_position">播放进度</string>
+    <string name="comparison_rating_pull">采用 Jellyfin 评分</string>
+    <string name="comparison_rating_push">向 Jellyfin 写入评分</string>
+    <string name="comparison_position_pull">采用服务器进度</string>
+    <string name="comparison_position_push">向 Jellyfin 写入进度</string>
+    <string name="comparison_rating_warning">修改 Jellyfin 评分也可能改变此作品的喜欢或不喜欢状态。</string>
+    <string name="comparison_clear">此操作将清除已保存的播放进度。</string>
+    <string name="comparison_rewind">此操作将使已保存的播放进度回退。</string>
+    <string name="comparison_time">%1$s 分 %2$s 秒</string>
+    <string name="comparison_local">将本机的「%1$s」改为「%2$s」？服务器保持不变。</string>
+    <string name="comparison_remote">将此 Jellyfin 账号的「%1$s」改为「%2$s」？使用同一账号的其他应用也会看到此修改。</string>
+    <string name="comparison_same">两端数值一致。</string>
+    <string name="comparison_missing">服务器未提供此项数据。</string>
+    <string name="comparison_updated">本机数据已更新。</string>
+    <string name="comparison_verified">已向 Jellyfin 回读确认修改。</string>
+    <string name="comparison_emby_push">在 Emby 标为已看（实验性）</string>
+    <string name="comparison_emby_prompt">实验性写入 Emby。确定将此电影标为已看？Emby 可能修改播放时间和次数。请确认当前会话中仅有此账号。此操作无法在 Momently 中撤销。</string>
+    <string name="comparison_emby_consent">我已了解此次实验性写入的风险。</string>
+    <string name="comparison_emby_ok">已向 Emby 回读确认此电影为已看。</string>
+    <string name="comparison_blocked">服务器进度未知或不为零，无法写入已看状态。</string>
+</resources>

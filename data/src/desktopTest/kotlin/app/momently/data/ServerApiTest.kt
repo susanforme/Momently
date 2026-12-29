@@ -330,21 +330,37 @@ class ServerApiTest {
             val unavailable = ServerSession(session.profile, session.token)
             assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { markPlayed(unavailable, "42") }.reason)
             assertEquals(0, checks)
-            repeat(rows.size + 1) {
+            repeat(rows.size) {
                 assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
             }
+            assertEquals(ServerError.FORBIDDEN, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
             assertEquals(rows.size + 1, checks)
         }
     }
 
     @Test
-    fun declinesEmbyPlayedWritesAndSharedJellyfinSessions() {
+    fun checksEmbyPlayedScopeAndDeclinesSharedJellyfinSessions() {
         fixture(ServerKind.EMBY, { request ->
-            assertEquals("/proxy/emby/Users/AuthenticateByName", request.url.encodedPath)
-            respond(auth, headers = json)
+            when (request.url.encodedPath) {
+                "/proxy/emby/Users/AuthenticateByName" -> respond(auth, headers = json)
+                "/proxy/emby/Sessions" -> {
+                    assertEquals("device1", request.url.parameters["DeviceId"])
+                    respond("[$solo]", headers = json)
+                }
+                "/proxy/emby/Users/user1/PlayedItems/42" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    respond("""{"ItemId":"42","Played":true}""", headers = json)
+                }
+                else -> fail("Unexpected endpoint")
+            }
         }) {
             val session = login()
-            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
+            markPlayed(session, "42")
+            for (field in PlaybackField.entries) {
+                assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> {
+                    updateField(session, "42", field, 1)
+                }.reason)
+            }
         }
         fixture(ServerKind.JELLYFIN, {
             val group = auth.replace(""""SessionInfo":{""", """"SessionInfo":{"AdditionalUsers":[{"UserId":"other"}],""")

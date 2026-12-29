@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,21 +54,28 @@ internal fun EpisodeImportScreen(
     var busy by remember { mutableStateOf<StringResource?>(null) }
     var failure by remember { mutableStateOf<StringResource?>(null) }
     var discard by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pending by remember { mutableStateOf<EpisodeChange?>(null) }
+    var success by remember { mutableStateOf<StringResource?>(null) }
     val current = selection
-    val saving = busy == Res.string.server_saving
+    val saving = busy == Res.string.server_saving || busy == Res.string.sync_pushing
 
     fun run(label: StringResource, block: suspend () -> Unit) {
         if (busy != null) return
         busy = label
         failure = null
+        success = null
         scope.launch {
             try {
                 block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (label == Res.string.server_saving) current?.stale = true
-                failure = when ((error as? ServerFailure)?.reason) {
+                if (label != Res.string.server_loading) current?.stale = true
+                failure = if (success != null) Res.string.episodes_refresh_failed
+                else if (label == Res.string.sync_pushing) Res.string.sync_uncertain
+                else when ((error as? ServerFailure)?.reason) {
+                    ServerError.BUSY -> Res.string.settings_busy
+                    ServerError.VAULT -> Res.string.settings_vault
                     ServerError.AUTH -> Res.string.server_expired
                     ServerError.ACCOUNT -> Res.string.server_mismatch
                     ServerError.FORBIDDEN -> Res.string.server_denied
@@ -87,20 +96,28 @@ internal fun EpisodeImportScreen(
         else action()
     }
 
+    suspend fun readPage(offset: Int) {
+        val result = manager.episodes(profile, binding, offset)
+        if (result.binding != binding || result.offset != offset) throw ServerFailure(ServerError.STALE)
+        selection = EpisodeSelection(result)
+    }
+
     fun load(path: List<Int>) {
         leave {
             offsets = path
             selection = null
             run(Res.string.server_loading) {
-                val result = manager.episodes(profile, binding, path.last())
-                if (result.binding != binding || result.offset != path.last()) throw ServerFailure(ServerError.STALE)
-                selection = EpisodeSelection(result)
+                readPage(path.last())
             }
         }
     }
 
     fun back() {
-        if (discard != null) discard = null else leave(onBack)
+        when {
+            pending != null -> pending = null
+            discard != null -> discard = null
+            else -> leave(onBack)
+        }
     }
 
     if (LocalNavigationEventDispatcherOwner.current != null) {
@@ -128,9 +145,9 @@ internal fun EpisodeImportScreen(
                 }
             }
             if (busy != null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            val notice = busy ?: failure
+            val notice = busy ?: failure ?: success
             if (notice != null) {
-                Text(stringResource(notice), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                Text(stringResource(notice), Modifier.testTag("episodesNotice").semantics { liveRegion = LiveRegionMode.Polite },
                     color = if (failure == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
             val editable = current != null && current.submitted == null && !current.stale && busy == null
@@ -146,7 +163,7 @@ internal fun EpisodeImportScreen(
                     val page = review.page
                     item { EpisodeHeader(current, editable) }
                     items(page.items) { episode ->
-                        EpisodeRow(episode, current, editable)
+                        EpisodeRow(episode, current, editable, profile.kind) { pending = it }
                     }
                 }
                 item {
@@ -173,6 +190,22 @@ internal fun EpisodeImportScreen(
                 }, Modifier.fillMaxWidth().padding(vertical = Gap).heightIn(min = 48.dp).testTag("episodesApply"),
                     enabled = editable && current.selected.isNotEmpty()) {
                     Text(stringResource(Res.string.episodes_apply, current.selected.size))
+                }
+            }
+        }
+    }
+    pending?.let { change ->
+        if (current != null) {
+            EpisodeConfirm(profile, binding, change, onCancel = { pending = null }) {
+                if (pending === change && busy == null && !current.stale && current.selected.isEmpty()) {
+                    pending = null
+                    val push = change.direction == SyncDirection.PUSH
+                    run(if (push) Res.string.sync_pushing else Res.string.server_saving) {
+                        current.stale = true
+                        manager.syncEpisode(profile, current.review, change.remote.id, change.field, change.direction)
+                        success = if (push) Res.string.episodes_sent else Res.string.comparison_updated
+                        readPage(current.review.offset)
+                    }
                 }
             }
         }
@@ -210,6 +243,9 @@ private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean) {
         if (review.binding.remoteTitle != title) Text(stringResource(Res.string.sync_title, review.binding.remoteTitle))
         if (page.skipped > 0) Text(stringResource(Res.string.episodes_skipped, page.skipped))
         if (page.items.isEmpty()) Text(stringResource(Res.string.episodes_empty))
+        if (selection.selected.isNotEmpty() && selection.submitted == null && selection.existing.isNotEmpty()) {
+            Text(stringResource(Res.string.episodes_pending), style = MaterialTheme.typography.bodySmall)
+        }
         val count = selection.submitted
         if (count != null) {
             Text(stringResource(Res.string.episodes_added, count),
@@ -231,7 +267,13 @@ private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean) {
 }
 
 @Composable
-private fun EpisodeRow(episode: RemoteEpisode, selection: EpisodeSelection, editable: Boolean) {
+private fun EpisodeRow(
+    episode: RemoteEpisode,
+    selection: EpisodeSelection,
+    editable: Boolean,
+    kind: ServerKind,
+    onChange: (EpisodeChange) -> Unit,
+) {
     val local = selection.existing[episode.season to episode.number]
     val selected = episode.id in selection.selected
     val heading = if (episode.season == 0) stringResource(Res.string.series_special_label, episode.number)
@@ -240,20 +282,133 @@ private fun EpisodeRow(episode: RemoteEpisode, selection: EpisodeSelection, edit
     val enabled = editable && local == null && episode in selection.missing
     Surface(Modifier.fillMaxWidth(), shape = PanelShape,
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().testTag("episode-" + episode.id)
-            .toggleable(selected, enabled = enabled, role = Role.Checkbox) { checked ->
-                selection.selected = if (checked) selection.selected + episode.id else selection.selected - episode.id
-            }.padding(Gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            Checkbox(selected, onCheckedChange = null, enabled = enabled)
-            Column(Modifier.weight(1f)) {
-                Text(heading, style = MaterialTheme.typography.labelLarge)
-                if (episode.title.isNotBlank()) Text(episode.title, style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(Res.string.server_remote, remote.ifBlank { stringResource(Res.string.sync_unknown) }))
-                if (local != null) {
-                    val status = serverStatus(local.watched, null, local.progressMinutes.toLong() * 600_000_000L)
-                    Text(stringResource(Res.string.episodes_existing, status), style = MaterialTheme.typography.bodySmall)
+        Column {
+            Row(Modifier.fillMaxWidth().testTag("episode-" + episode.id)
+                .toggleable(selected, enabled = enabled, role = Role.Checkbox) { checked ->
+                    selection.selected = if (checked) selection.selected + episode.id else selection.selected - episode.id
+                }.padding(Gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                Checkbox(selected, onCheckedChange = null, enabled = enabled)
+                Column(Modifier.weight(1f)) {
+                    Text(heading, style = MaterialTheme.typography.labelLarge)
+                    if (episode.title.isNotBlank()) Text(episode.title, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(Res.string.server_remote, remote.ifBlank { stringResource(Res.string.sync_unknown) }))
+                    if (local != null) {
+                        val status = serverStatus(local.watched, null, local.progressMinutes.toLong() * 600_000_000L)
+                        Text(stringResource(Res.string.episodes_existing, status), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
+            }
+            if (local != null && selection.submitted == null) {
+                EpisodeActions(episode, local, kind, editable && selection.selected.isEmpty(), onChange)
             }
         }
     }
+}
+
+private const val EpisodeMinute = 600_000_000L
+
+private class EpisodeChange(
+    val remote: RemoteEpisode,
+    val local: LocalEpisode,
+    val field: PlaybackField,
+    val direction: SyncDirection,
+    val label: StringResource,
+)
+
+@Composable
+private fun EpisodeActions(
+    episode: RemoteEpisode,
+    local: LocalEpisode,
+    kind: ServerKind,
+    enabled: Boolean,
+    onChange: (EpisodeChange) -> Unit,
+) {
+    val serverMinutes = episode.positionTicks?.div(EpisodeMinute)
+    val canChangePosition = serverMinutes != null && serverMinutes != local.progressMinutes.toLong()
+    val jellyfin = kind == ServerKind.JELLYFIN
+    FlowRow(Modifier.padding(horizontal = Gap), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        @Composable
+        fun action(field: PlaybackField, direction: SyncDirection, label: StringResource) {
+            OutlinedButton({ onChange(EpisodeChange(episode, local, field, direction, label)) },
+                Modifier.testTag("episode-${field.name}-${direction.name}-${episode.id}"), enabled = enabled) {
+                Text(stringResource(label))
+            }
+        }
+        if (episode.played == true && !local.watched) {
+            action(PlaybackField.PLAYED, SyncDirection.PULL, Res.string.sync_played_pull)
+        }
+        if (episode.played == false && local.watched) {
+            if (episode.positionTicks == 0L) {
+                action(PlaybackField.PLAYED, SyncDirection.PUSH,
+                    if (jellyfin) Res.string.sync_played_push else Res.string.comparison_emby_push)
+            } else {
+                Text(stringResource(Res.string.comparison_blocked), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (canChangePosition) {
+            action(PlaybackField.POSITION, SyncDirection.PULL, Res.string.comparison_position_pull)
+            if (jellyfin) action(PlaybackField.POSITION, SyncDirection.PUSH, Res.string.comparison_position_push)
+        }
+    }
+}
+
+@Composable
+private fun EpisodeConfirm(
+    profile: ServerProfile,
+    binding: ServerBinding,
+    change: EpisodeChange,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val row = change.remote
+    val pull = change.direction == SyncDirection.PULL
+    val experimental = !pull && profile.kind == ServerKind.EMBY
+    var accepted by remember(change) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                ProfileLabel(profile)
+                Text(binding.title, style = MaterialTheme.typography.titleMedium)
+                val number = if (row.season == 0) stringResource(Res.string.series_special_label, row.number)
+                    else stringResource(Res.string.series_label, row.season, row.number)
+                Text(listOf(number, row.title, row.id).filter { it.isNotBlank() }.joinToString(" · "))
+                if (change.field == PlaybackField.POSITION) {
+                    val server = requireNotNull(row.positionTicks)
+                    val device = change.local.progressMinutes * EpisodeMinute
+                    val previous = if (pull) device else server
+                    val target = if (pull) server / EpisodeMinute * EpisodeMinute else device
+                    Text(stringResource(Res.string.comparison_position), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(if (pull) Res.string.comparison_local else Res.string.comparison_remote,
+                        comparisonTime(previous), comparisonTime(target)))
+                    if (pull) Text(stringResource(Res.string.episodes_rounded, comparisonTime(server)))
+                    if (target < previous) {
+                        Text(stringResource(if (target == 0L) Res.string.comparison_clear else Res.string.comparison_rewind),
+                            Modifier.testTag("episodeWarning"), color = MaterialTheme.colorScheme.error)
+                    }
+                } else {
+                    Text(stringResource(when {
+                        pull -> Res.string.episodes_pull
+                        experimental -> Res.string.episodes_experimental
+                        else -> Res.string.episodes_push
+                    }))
+                }
+                if (experimental) {
+                    Row(Modifier.testTag("episodeEmbyConsent").toggleable(accepted, role = Role.Checkbox) { accepted = it },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(accepted, onCheckedChange = null)
+                        Text(stringResource(Res.string.comparison_emby_consent))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onConfirm, Modifier.testTag("episodeConfirm"), enabled = !experimental || accepted) {
+                Text(stringResource(change.label))
+            }
+        },
+        dismissButton = {
+            TextButton(onCancel, Modifier.testTag("episodeCancel")) { Text(stringResource(Res.string.cancel_label)) }
+        },
+    )
 }

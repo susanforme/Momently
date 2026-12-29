@@ -315,11 +315,11 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     }
 
     private fun readBindings(profileId: String) = queries.serverBindings(profileId) {
-        view, remote, kind, local, title, remoteTitle, favorite, remoteFavorite, played, position, localPlayed ->
+        view, remote, kind, local, title, remoteTitle, favorite, remoteFavorite, played, position, localPlayed, rating, localPosition ->
         ServerBinding(
             profileId, view, remote, MediaRef(MediaKind.valueOf(kind), local), title, remoteTitle,
             favorite == 1L, remoteFavorite?.let { it == 1L }, played?.let { it == 1L }, position,
-            localPlayed = localPlayed?.let { it == 1L },
+            localPlayed = localPlayed?.let { it == 1L }, localRating = rating?.toInt(), localPositionTicks = localPosition,
         )
     }.executeAsList()
 
@@ -333,7 +333,8 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             row.view_id == expected.viewId && row.remote_title == expected.remoteTitle &&
                 row.local_title == expected.title && row.local_favorite == expected.localFavorite.flag() &&
                 row.remote_favorite == expected.remoteFavorite?.flag() && row.played == expected.played?.flag() &&
-                row.position_ticks == expected.positionTicks &&
+                row.position_ticks == expected.positionTicks && row.local_rating == expected.localRating?.toLong() &&
+                row.local_position_ticks == expected.localPositionTicks &&
                 expected.localPlayed == (if (ref.kind == MediaKind.MOVIE) row.local_played == 1L else null),
         )
         return LinkedIdentity(ref, row.remote_title, row.release_year?.toInt())
@@ -414,6 +415,55 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         val updated = queries.updateServerFavorite(value.flag(), expected.profileId, ref.kind.name, expected.remoteId, ref.id)
         requireCurrent(updated.value == 1L)
         sync.agreeFavorite(expected.profileId, ref.kind.name, expected.remoteId, ref.id, value.flag())
+    }
+
+    override suspend fun commitPosition(expected: ServerBinding, ticks: Long, pull: Boolean) = write {
+        if (expected.ref.kind != MediaKind.MOVIE) throw ServerFailure(ServerError.UNSUPPORTED)
+        requireBinding(expected)
+        requireCurrent(ticks >= 0)
+        if (pull) {
+            requireCurrent(database.libraryQueries.setMoviePosition(ticks, expected.ref.id).value == 1L)
+        } else {
+            requireCurrent(expected.localPositionTicks == ticks)
+        }
+        val updated = queries.updateServerMoviePosition(ticks, expected.profileId, expected.remoteId, expected.ref.id)
+        requireCurrent(updated.value == 1L)
+    }
+
+    override suspend fun commitRating(expected: ServerBinding, rating: Int) = write {
+        requireBinding(expected)
+        requireCurrent(rating in 0..20)
+        val updated = when (expected.ref.kind) {
+            MediaKind.MOVIE -> database.libraryQueries.updateRating(rating.toLong(), expected.ref.id)
+            MediaKind.SERIES -> queries.updateSeriesRating(rating.toLong(), expected.ref.id)
+            else -> throw ServerFailure(ServerError.UNSUPPORTED)
+        }
+        requireCurrent(updated.value == 1L)
+    }
+
+    override suspend fun commitEpisode(
+        expected: ServerBinding,
+        original: LocalEpisode,
+        field: PlaybackField,
+        ticks: Long,
+    ) = write {
+        requireSeries(expected)
+        val series = database.seriesQueries
+        val row = series.episodeForReview(expected.ref.id, original.season.toLong(), original.number.toLong())
+            .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
+        requireCurrent(row.progress_minutes == original.progressMinutes.toLong() && row.watched == original.watched.flag())
+        val updated = when (field) {
+            PlaybackField.POSITION -> {
+                requireCurrent(ticks >= 0 && ticks / TICKS_PER_MINUTE <= Int.MAX_VALUE)
+                series.setEpisodePosition(ticks / TICKS_PER_MINUTE, row.id)
+            }
+            PlaybackField.PLAYED -> {
+                requireCurrent(!original.watched)
+                series.markEpisodeSeen(row.id)
+            }
+            PlaybackField.RATING -> throw ServerFailure(ServerError.UNSUPPORTED)
+        }
+        requireCurrent(updated.value == 1L)
     }
 
     override suspend fun commitPlayed(expected: ServerBinding, pull: Boolean) = write {

@@ -59,6 +59,14 @@ class MovieFlowTest {
                     onNodeWithTag("movieRating").performTextInput("8.5")
                     saveAndClose()
                     awaitNode(hasText("8.5 / 10"))
+
+                    onNodeWithTag("movieResume").performScrollTo().performClick()
+                    onNodeWithTag("resumeMinutes").performTextReplacement("12")
+                    onNodeWithTag("resumeSeconds").performTextReplacement("60")
+                    onNodeWithTag("saveResume").assertIsNotEnabled()
+                    onNodeWithTag("resumeSeconds").performTextReplacement("59")
+                    onNodeWithTag("saveResume").assertIsEnabled().performClick()
+                    awaitNode(hasTestTag("movieResume") and hasText("12:59", substring = true))
                 }
             } finally {
                 library.close()
@@ -69,6 +77,7 @@ class MovieFlowTest {
                 val film = runBlocking { reopened.movies.entries.first() }.single()
                 assertEquals("Northern Light", film.title)
                 assertEquals(17, film.rating)
+                assertEquals(759 * 10_000_000L, film.positionTicks)
                 assertEquals(LocalDate(2025, 3, 14), film.watches.single().date)
                 assertEquals("Friday show", film.watches.single().note)
             } finally {

@@ -47,4 +47,7 @@
     <string name="edit_label">Edit</string>
     <string name="unrated_label">Unrated</string>
     <string name="watch_date_unknown">Watched · Date unknown</string>
+    <string name="movie_resume">Resume position</string>
+    <string name="resume_minutes">Minutes</string>
+    <string name="resume_seconds">Seconds</string>
 </resources>

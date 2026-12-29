@@ -1,0 +1,23 @@
+<resources>
+    <string name="comparison_rating">Rating</string>
+    <string name="comparison_position">Resume position</string>
+    <string name="comparison_rating_pull">Use Jellyfin rating</string>
+    <string name="comparison_rating_push">Send rating to Jellyfin</string>
+    <string name="comparison_position_pull">Use server position</string>
+    <string name="comparison_position_push">Send position to Jellyfin</string>
+    <string name="comparison_rating_warning">Changing a Jellyfin rating may also change whether you like or dislike this title.</string>
+    <string name="comparison_clear">This will clear the saved resume position.</string>
+    <string name="comparison_rewind">This will move the saved resume position backwards.</string>
+    <string name="comparison_time">%1$s min %2$s sec</string>
+    <string name="comparison_local">Replace %1$s with %2$s on this device? The server will stay unchanged.</string>
+    <string name="comparison_remote">Replace %1$s with %2$s on this Jellyfin account? Other apps using this account will see the change.</string>
+    <string name="comparison_same">Values already match.</string>
+    <string name="comparison_missing">The server did not provide this value.</string>
+    <string name="comparison_updated">Local value updated.</string>
+    <string name="comparison_verified">Jellyfin update verified.</string>
+    <string name="comparison_emby_push">Mark watched on Emby (experimental)</string>
+    <string name="comparison_emby_prompt">Experimental Emby write. Mark this movie watched? Emby may update playback time and count. Confirm this is the only user in the session. Momently cannot undo this change.</string>
+    <string name="comparison_emby_consent">I understand the risks of this experimental write.</string>
+    <string name="comparison_emby_ok">Emby confirmed this movie is watched.</string>
+    <string name="comparison_blocked">Server progress is unknown or nonzero. Marking watched is unavailable.</string>
+</resources>

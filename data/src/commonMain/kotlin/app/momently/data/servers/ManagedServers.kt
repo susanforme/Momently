@@ -3,12 +3,13 @@ package app.momently.data.servers
 import app.momently.media.*
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.uuid.Uuid
 
+private fun unsupported(): Nothing = throw ServerFailure(ServerError.UNSUPPORTED)
 private fun stale(): Nothing = throw ServerFailure(ServerError.STALE)
 
 private class PendingImport(
@@ -25,16 +26,108 @@ private class Connection(val api: ServerApi, val session: ServerSession) {
     var episodes: EpisodeReview? = null
 }
 
-/** One manager per open local library. Only non-secret account details survive disposal. */
+/** One manager per open local library. Secrets are persisted only by explicit consent. */
 class ManagedServers internal constructor(
     private val store: ServerStore,
     private val adapter: (ServerKind) -> ServerApi,
     private val dispose: () -> Unit = {},
+    private val vault: TokenVault? = null,
+    private val schedule: (Boolean) -> Unit = {},
 ) : ServerManager {
     private val mutex = Mutex()
     private val connections = MutableStateFlow<Map<String, Connection>?>(emptyMap())
     override val connected = connections.map { it.orEmpty().keys }.distinctUntilChanged()
     override val profiles = store.profiles
+
+    private val runner = SyncRunner(store, { profile -> mutex.withLock { restore(profile) } }) { profile, id ->
+        online(profile) { api.item(session, id) }
+    }
+    override val progress = runner.progress.asStateFlow()
+    override suspend fun status(profile: ServerProfile) = store.status(profile.id)
+
+    private suspend fun <T> secure(action: suspend TokenVault.() -> T): T = try {
+        checkNotNull(vault).action()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        throw ServerFailure(ServerError.VAULT)
+    }
+
+    private suspend fun restore(profile: ServerProfile) {
+        checkSaved(profile)
+        connections.value?.get(profile.id)?.let {
+            if (it.session.profile != profile) throw ServerFailure(ServerError.ACCOUNT)
+            return
+        }
+        if (!status(profile).options.remember) throw ServerFailure(ServerError.AUTH)
+        val token = secure { read(profile) } ?: throw ServerFailure(ServerError.AUTH)
+        val api = adapter(profile.kind)
+        val session = api.restore(profile, token)
+        if (session.profile != profile) throw ServerFailure(ServerError.ACCOUNT)
+        if (status(profile).options.remember) attach(api, session) else stale()
+    }
+
+    private suspend fun reschedule() {
+        schedule(profiles.first().any { status(it).options.intervalMinutes > 0 })
+    }
+
+    private suspend fun saveOptions(profile: ServerProfile, options: SyncOptions) = withContext(NonCancellable) {
+        val old = status(profile).options
+        if (options.remember && !old.remember) {
+            val session = connections.value?.get(profile.id)?.session ?: throw ServerFailure(ServerError.AUTH)
+            if (session.profile != profile) throw ServerFailure(ServerError.ACCOUNT)
+            secure { write(profile, session.token) }
+            try {
+                store.configure(profile.id, options)
+            } catch (failure: Exception) {
+                secure { delete(profile) }
+                throw failure
+            }
+        } else {
+            if (!options.remember && old.remember) secure { delete(profile) }
+            store.configure(profile.id, options)
+        }
+        reschedule()
+    }
+
+    override suspend fun configure(profile: ServerProfile, options: SyncOptions) = mutex.withLock {
+        checkSaved(profile)
+        saveOptions(profile, options)
+    }
+
+    override suspend fun runSync(profile: ServerProfile): SyncReport {
+        checkSaved(profile)
+        return runner.run(profile, manual = true)
+    }
+
+    internal suspend fun runDue() = runner.due()
+
+    suspend fun maintain() {
+        var startup = true
+        while (currentCoroutineContext().isActive) {
+            try {
+                if (startup) {
+                    reschedule()
+                    for (profile in profiles.first()) {
+                        val status = status(profile)
+                        if (!status.options.remember || status.options.intervalMinutes > 0 && status.nextAt == 0L) continue
+                        try {
+                            mutex.withLock { restore(profile) }
+                        } catch (_: ServerFailure) {
+                            // Keep the profile available for manual reauthentication when offline.
+                        }
+                    }
+                    startup = false
+                }
+                runDue()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A transient platform or database error must not terminate the foreground timer.
+            }
+            delay(60_000)
+        }
+    }
 
     private suspend fun checkSaved(profile: ServerProfile) {
         if (profile !in profiles.first()) throw ServerFailure(ServerError.ACCOUNT)
@@ -84,7 +177,13 @@ class ManagedServers internal constructor(
             release(api, session)
             throw ServerFailure(ServerError.ACCOUNT)
         }
-        attach(api, ServerSession(profile, session.token, session.sessionId))
+        try {
+            if (status(profile).options.remember) secure { write(profile, session.token) }
+            attach(api, ServerSession(profile, session.token, session.sessionId))
+        } catch (failure: Exception) {
+            release(api, session)
+            throw failure
+        }
     }
 
     private suspend fun detach(profile: ServerProfile) {
@@ -95,11 +194,13 @@ class ManagedServers internal constructor(
 
     override suspend fun signOut(profile: ServerProfile) = mutex.withLock {
         checkSaved(profile)
+        saveOptions(profile, SyncOptions())
         detach(profile)
     }
 
     override suspend fun remove(profile: ServerProfile) = mutex.withLock {
         checkSaved(profile)
+        saveOptions(profile, SyncOptions())
         store.remove(profile.id)
         detach(profile)
     }
@@ -189,7 +290,7 @@ class ManagedServers internal constructor(
     private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {
         val remote = verifyItem(expected)
         val favorite = remote.favorite ?: throw ServerFailure(ServerError.UNSUPPORTED)
-        return FavoriteReview(expected, favorite, remote.played, remote.positionTicks)
+        return FavoriteReview(expected, favorite, remote.played, remote.positionTicks, remote.rating)
     }
 
     override suspend fun compare(profile: ServerProfile, expected: ServerBinding) = online(profile) {
@@ -223,7 +324,7 @@ class ManagedServers internal constructor(
                 throw ServerFailure(ServerError.UNSUPPORTED)
             }
             // MarkPlayed resets playback position. Never send it if the resume state is unknown or nonzero.
-            if (!pull && (profile.kind != ServerKind.JELLYFIN || review.positionTicks != 0L)) {
+            if (!pull && review.positionTicks != 0L) {
                 throw ServerFailure(ServerError.UNSUPPORTED)
             }
             if (read(binding) != review) stale()
@@ -233,6 +334,79 @@ class ManagedServers internal constructor(
             }
             store.commitPlayed(binding, pull)
         }
+
+    override suspend fun syncField(
+        profile: ServerProfile, review: FavoriteReview, field: PlaybackField, direction: SyncDirection,
+    ) {
+        if (field == PlaybackField.PLAYED) return syncPlayed(profile, review, direction)
+        online(profile) {
+            if (this.review !== review) stale()
+            this.review = null
+            val binding = review.binding
+            val pull = direction == SyncDirection.PULL
+            if ((!pull || field == PlaybackField.RATING) && profile.kind != ServerKind.JELLYFIN) unsupported()
+            if (read(binding) != review) stale()
+            when (field) {
+                PlaybackField.POSITION -> {
+                    if (binding.ref.kind != MediaKind.MOVIE) unsupported()
+                    val local = binding.localPositionTicks ?: unsupported()
+                    val remote = review.positionTicks ?: unsupported()
+                    if (!pull && remote != local) {
+                        api.updateField(session, binding.remoteId, field, local)
+                        if (read(binding) != review.copy(positionTicks = local)) stale()
+                    }
+                    store.commitPosition(binding, if (pull) remote else local, pull)
+                }
+                PlaybackField.RATING -> if (pull) {
+                    store.commitRating(binding, review.remoteRating ?: unsupported())
+                } else {
+                    val target = binding.localRating ?: unsupported()
+                    if (target != review.remoteRating) {
+                        api.updateField(session, binding.remoteId, field, target.toLong())
+                        if (read(binding) != review.copy(remoteRating = target)) stale()
+                    }
+                }
+                PlaybackField.PLAYED -> unsupported()
+            }
+        }
+    }
+
+    override suspend fun syncEpisode(
+        profile: ServerProfile, review: EpisodeReview, remoteId: String, field: PlaybackField, direction: SyncDirection,
+    ) {
+        online(profile) {
+            if (episodes !== review) stale()
+            episodes = null
+            val row = review.page.items.singleOrNull { it.id == remoteId } ?: stale()
+            val local = review.existing.singleOrNull { it.season == row.season && it.number == row.number } ?: stale()
+            suspend fun current() = episodePage(review.binding, review.offset).items.singleOrNull { it.id == remoteId }
+            if (current() != row || local !in store.episodeStates(review.binding)) stale()
+            val pull = direction == SyncDirection.PULL
+            when (field) {
+                PlaybackField.RATING -> unsupported()
+                PlaybackField.PLAYED -> {
+                    if (local.watched != !pull || row.played != pull) unsupported()
+                    if (pull) store.commitEpisode(review.binding, local, field, 0L)
+                    else {
+                        if (row.positionTicks != 0L) unsupported()
+                        api.markPlayed(session, remoteId)
+                        if (current() != row.copy(played = true)) stale()
+                    }
+                }
+                PlaybackField.POSITION -> {
+                    val ticks = row.positionTicks ?: unsupported()
+                    if (ticks / 600_000_000L == local.progressMinutes.toLong()) unsupported()
+                    if (pull) store.commitEpisode(review.binding, local, field, ticks)
+                    else {
+                        if (profile.kind != ServerKind.JELLYFIN) unsupported()
+                        val target = local.progressMinutes * 600_000_000L
+                        api.updateField(session, remoteId, field, target)
+                        if (current() != row.copy(positionTicks = target)) stale()
+                    }
+                }
+            }
+        }
+    }
 
     private suspend fun Connection.episodePage(binding: ServerBinding, offset: Int): EpisodePage {
         if (binding.ref.kind != MediaKind.SERIES) throw ServerFailure(ServerError.UNSUPPORTED)
@@ -268,7 +442,9 @@ class ManagedServers internal constructor(
     }
 }
 
-fun openServers(store: ServerStore): ManagedServers {
+fun openServers(
+    store: ServerStore, vault: TokenVault? = null, schedule: (Boolean) -> Unit = {},
+): ManagedServers {
     val client = lazy {
         HttpClient {
             followRedirects = false
@@ -284,5 +460,5 @@ fun openServers(store: ServerStore): ManagedServers {
             ServerKind.EMBY -> EmbyApi(client.value)
             ServerKind.JELLYFIN -> JellyfinApi(client.value)
         }
-    }, { if (client.isInitialized()) client.value.close() })
+    }, { if (client.isInitialized()) client.value.close() }, vault, schedule)
 }

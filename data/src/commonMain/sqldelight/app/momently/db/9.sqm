@@ -1,0 +1,1 @@
+ALTER TABLE personal_movie ADD COLUMN position_ticks INTEGER NOT NULL DEFAULT 0 CHECK(position_ticks >= 0);

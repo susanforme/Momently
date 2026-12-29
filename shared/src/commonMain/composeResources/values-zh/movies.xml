@@ -47,4 +47,7 @@
     <string name="edit_label">编辑</string>
     <string name="unrated_label">未评分</string>
     <string name="watch_date_unknown">已看过 · 日期未知</string>
+    <string name="movie_resume">续播位置</string>
+    <string name="resume_minutes">分钟</string>
+    <string name="resume_seconds">秒</string>
 </resources>
