@@ -1,0 +1,72 @@
+package app.momently
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import app.momently.data.openMovieLibrary
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+
+@OptIn(ExperimentalTestApi::class)
+class MovieFlowTest {
+    @Test
+    fun addViewCorrectAndRate() {
+        val folder = Files.createTempDirectory("momently-flow")
+        val db = folder.resolve("journal.db")
+        try {
+            val library = openMovieLibrary(db)
+            try {
+                runComposeUiTest {
+                    setContent { App(library) }
+
+                    fun awaitNode(matcher: SemanticsMatcher) {
+                        waitUntil(timeoutMillis = 10_000) {
+                            onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+                        }
+                    }
+
+                    awaitNode(hasTestTag("addMovie"))
+                    onNodeWithTag("addMovie").performClick()
+                    onNodeWithTag("movieTitle").performTextInput("Northern Light")
+                    onNodeWithTag("save").performClick()
+
+                    awaitNode(hasTestTag("logWatch"))
+                    onNodeWithTag("logWatch").performClick()
+                    onNodeWithTag("watchDate").performTextReplacement("2025-03-10")
+                    onNodeWithTag("watchNote").performTextInput("Friday show")
+                    onNodeWithTag("save").performClick()
+
+                    awaitNode(hasTestTag("editWatch"))
+                    onNodeWithTag("editWatch").performClick()
+                    onNodeWithTag("watchNote").assertTextContains("Friday show")
+                    onNodeWithTag("watchDate").performTextReplacement("2025-03-14")
+                    onNodeWithTag("save").performClick()
+
+                    awaitNode(hasText("2025-03-14", substring = true) and !hasSetTextAction())
+                    onNodeWithTag("editRating").performClick()
+                    onNodeWithTag("movieRating").performTextInput("8.5")
+                    onNodeWithTag("save").performClick()
+                    awaitNode(hasText("8.5 / 10"))
+                }
+            } finally {
+                library.close()
+            }
+
+            val reopened = openMovieLibrary(db)
+            try {
+                val film = runBlocking { reopened.movies.first() }.single()
+                assertEquals("Northern Light", film.title)
+                assertEquals(17, film.rating)
+                assertEquals(LocalDate(2025, 3, 14), film.watches.single().date)
+                assertEquals("Friday show", film.watches.single().note)
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
+}

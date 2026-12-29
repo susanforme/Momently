@@ -1,0 +1,78 @@
+package app.momently
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.momently.media.MovieLibrary
+import app.momently.resources.Res
+import app.momently.resources.library_open_failed
+import app.momently.resources.library_retry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.stringResource
+
+/** The platform root owns one database connection for the lifetime of its composition. */
+@Composable
+fun LibraryHost(open: () -> MovieLibrary) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var library by remember(attempt) { mutableStateOf<MovieLibrary?>(null) }
+    var failed by remember(attempt) { mutableStateOf(false) }
+
+    LaunchedEffect(attempt) {
+        var connection: MovieLibrary? = null
+        try {
+            // Retain the connection even if cancellation races the dispatcher handoff.
+            withContext(Dispatchers.Default) { connection = open() }
+            library = connection
+            awaitCancellation()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            withContext(NonCancellable + Dispatchers.Default) { connection?.close() }
+        }
+    }
+
+    val active = library
+    if (active != null) {
+        App(active)
+        return
+    }
+
+    MovieTheme {
+        Surface(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.safeDrawingPadding().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            ) {
+                if (failed) {
+                    Text(stringResource(Res.string.library_open_failed))
+                    Button(onClick = { attempt++ }) { Text(stringResource(Res.string.library_retry)) }
+                } else {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+    }
+}

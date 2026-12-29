@@ -1,0 +1,213 @@
+package app.momently
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import app.momently.media.Movie
+import app.momently.media.MovieLibrary
+import app.momently.media.WatchDraft
+import app.momently.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
+
+internal fun ratingText(halfPoints: Int): String =
+    if (halfPoints % 2 == 0) (halfPoints / 2).toString() else (halfPoints / 2.0).toString()
+
+private fun parseRating(value: String): Int? {
+    if (!Regex("""(?:[0-9]|10)(?:[.,][05])?""").matches(value)) return null
+    return (value.replace(',', '.').toDouble() * 2).toInt().takeIf { it <= 20 }
+}
+
+@Composable
+internal fun MovieEditor(
+    library: MovieLibrary,
+    movies: List<Movie>,
+    mode: Editor,
+    movie: Movie?,
+    watchId: String?,
+    onDismiss: () -> Unit,
+    onSaved: (String) -> Unit,
+) {
+    val original = movie?.watches?.firstOrNull { it.id == watchId }
+    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    val isNew = mode == Editor.New
+    val showRating = isNew || mode == Editor.Rating
+    val initialRating = if (isNew) "" else movie?.rating?.let(::ratingText).orEmpty()
+    val initialDate = if (mode == Editor.Edit) original?.date else today
+    var title by rememberSaveable { mutableStateOf("") }
+    var year by rememberSaveable { mutableStateOf("") }
+    var rating by rememberSaveable { mutableStateOf(initialRating) }
+    var watched by rememberSaveable { mutableStateOf(!isNew) }
+    var dateText by rememberSaveable { mutableStateOf((initialDate ?: today).toString()) }
+    var unknown by rememberSaveable { mutableStateOf(initialDate == null) }
+    var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
+    var discard by rememberSaveable { mutableStateOf(false) }
+    var duplicate by remember { mutableStateOf(false) }
+    var validated by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val showWatch = watched && mode != Editor.Rating
+    val date = if (unknown) null else runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
+    val score = parseRating(rating.trim())
+    val badTitle = isNew && title.isBlank()
+    val badYear = year.isNotBlank() && (year.length != 4 || year.toIntOrNull() !in 1000..9999)
+    val badRating = showRating && rating.isNotBlank() && score == null
+    val badDate = showWatch && !unknown && (date == null || date > today)
+    val dirty = title.isNotEmpty() || year.isNotEmpty() || rating != initialRating ||
+        watched != !isNew || dateText != (initialDate ?: today).toString() ||
+        unknown != (initialDate == null) || note != original?.note.orEmpty()
+
+    fun dismiss() {
+        when {
+            saving -> return
+            duplicate || discard -> { duplicate = false; discard = false }
+            dirty -> discard = true
+            else -> onDismiss()
+        }
+    }
+
+    fun save() {
+        if (saving) return
+        validated = true
+        if (badTitle || badYear || badRating || badDate) return
+        val sameMovie = isNew && movies.any { it.title.equals(title.trim(), ignoreCase = true) }
+        val sameDay = mode == Editor.Watch && date != null && movie?.watches?.any { it.date == date } == true
+        if ((sameMovie || sameDay) && !duplicate) {
+            duplicate = true
+            return
+        }
+        duplicate = false
+        failed = false
+        saving = true
+        scope.launch {
+            try {
+                val draft = WatchDraft(date, note.trim())
+                val id = when (mode) {
+                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, draft.takeIf { showWatch })
+                    Editor.Watch -> requireNotNull(movie).id.also { library.addWatch(it, draft) }
+                    Editor.Edit -> requireNotNull(movie).id.also { library.editWatch(requireNotNull(original).id, draft) }
+                    Editor.Rating -> requireNotNull(movie).id.also { library.setRating(it, score) }
+                }
+                onSaved(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    Dialog(onDismissRequest = ::dismiss) {
+        Surface(
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding(),
+            shape = PanelShape,
+        ) {
+            val scroll = rememberScrollState()
+            Column(
+                Modifier.verticalScroll(scroll).padding(Gutter),
+                verticalArrangement = Arrangement.spacedBy(Gap),
+            ) {
+                if (discard || duplicate) {
+                    Text(stringResource(when {
+                        discard -> Res.string.confirm_discard
+                        isNew -> Res.string.confirm_duplicate
+                        else -> Res.string.repeat_watch
+                    }))
+                    Button(if (discard) onDismiss else ::save, Modifier.fillMaxWidth()) {
+                        Text(stringResource(if (discard) Res.string.discard else Res.string.save_anyway))
+                    }
+                    TextButton(::dismiss, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.continue_edit)) }
+                    return@Column
+                }
+                Text(
+                    stringResource(when (mode) {
+                        Editor.New -> Res.string.add_movie
+                        Editor.Watch -> if (movie?.watches.isNullOrEmpty()) Res.string.first_viewing else Res.string.rewatch
+                        Editor.Edit -> Res.string.edit_watch
+                        Editor.Rating -> Res.string.edit_rating
+                    }),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                if (isNew) {
+                    OutlinedTextField(
+                        title, { title = it }, Modifier.fillMaxWidth().testTag("movieTitle"),
+                        enabled = !saving, label = { Text(stringResource(Res.string.movie_title)) },
+                        singleLine = true, isError = validated && badTitle,
+                    )
+                    if (validated && badTitle) ErrorLabel(stringResource(Res.string.title_error))
+                    OutlinedTextField(
+                        year, { year = it }, Modifier.fillMaxWidth(), enabled = !saving,
+                        label = { Text(stringResource(Res.string.release_year)) },
+                        singleLine = true, isError = validated && badYear,
+                    )
+                    if (validated && badYear) ErrorLabel(stringResource(Res.string.year_error))
+                    Text(stringResource(Res.string.choose_status), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                        FilterChip(!watched, { watched = false }, {
+                            Text(stringResource(Res.string.filter_later))
+                        }, enabled = !saving)
+                        FilterChip(watched, { watched = true }, {
+                            Text(stringResource(Res.string.filter_watched))
+                        }, enabled = !saving)
+                    }
+                } else {
+                    Text(movie?.title.orEmpty(), color = MaterialTheme.colorScheme.primary)
+                }
+                if (showRating) {
+                    OutlinedTextField(
+                        rating, { rating = it }, Modifier.fillMaxWidth().testTag("movieRating"),
+                        enabled = !saving, label = { Text(stringResource(Res.string.rating_range)) },
+                        singleLine = true, isError = validated && badRating,
+                    )
+                    if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error))
+                }
+                if (showWatch) {
+                    if (!unknown) {
+                        OutlinedTextField(
+                            dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("watchDate"),
+                            enabled = !saving, label = { Text(stringResource(Res.string.watched_on)) },
+                            placeholder = { Text(stringResource(Res.string.date_hint)) },
+                            isError = validated && badDate, singleLine = true,
+                        )
+                        if (validated && badDate) ErrorLabel(stringResource(Res.string.date_error))
+                    }
+                    FilterChip(unknown, { unknown = !unknown }, {
+                        Text(stringResource(Res.string.unknown_date))
+                    }, enabled = !saving)
+                    OutlinedTextField(
+                        note, { note = it }, Modifier.fillMaxWidth().testTag("watchNote"),
+                        enabled = !saving, label = { Text(stringResource(Res.string.watch_note)) },
+                        minLines = 2, maxLines = 5,
+                    )
+                }
+                if (failed) ErrorLabel(stringResource(Res.string.save_error))
+                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Button(::save, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save"), enabled = !saving) {
+                    Text(stringResource(Res.string.save_local))
+                }
+                TextButton(::dismiss, Modifier.fillMaxWidth(), enabled = !saving) { Text(stringResource(Res.string.cancel_label)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorLabel(message: String) {
+    Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+}
