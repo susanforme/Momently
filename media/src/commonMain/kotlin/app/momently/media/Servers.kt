@@ -104,6 +104,7 @@ interface ServerSyncStore {
 data class WatchedLink(val remoteId: String, val title: String, val local: LocalEpisode)
 
 interface ServerStore : ServerSyncStore, SyncStore {
+    suspend fun claimReview(profileId: String, now: Long): SyncLease?
     suspend fun watchedLinks(expected: ServerBinding): List<WatchedLink>
     suspend fun verifyWatched(lease: SyncLease, expected: ServerBinding, now: Long, link: WatchedLink? = null)
     suspend fun adoptWatched(lease: SyncLease, expected: ServerBinding, link: WatchedLink?, now: Long)

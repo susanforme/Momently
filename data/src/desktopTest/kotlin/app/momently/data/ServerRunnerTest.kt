@@ -159,12 +159,14 @@ class ServerRunnerTest {
     }
 
     @Test
-    fun restoringAStoredSessionHonorsDueTimeWithoutAutomaticPushOrUnrequestedPull() = withLibrary {
+    fun restoringAStoredSessionHonorsDueTimeWithoutWritingOnEitherSide() = withLibrary {
         val profile = seed(periodic)
         val id = library.servers.bindings(profile.id).single { it.remoteId == "a" }.ref.id
         library.movies.setFavorite(id, true)
         library.movies.setRating(id, 15)
+        library.movies.addWatch(id, WatchDraft(null, "Local viewing"))
         library.movies.setPosition(id, 482)
+        api.catalog["a"] = api.catalog.getValue("a").copy(played = false, positionTicks = 0)
         api.catalog["b"] = api.catalog.getValue("b").copy(favorite = true, played = true, positionTicks = 35)
         val original = library.movies.entries.first()
         restart()
@@ -174,7 +176,6 @@ class ServerRunnerTest {
         val report = manager.status(profile).history.single()
         assertEquals(SyncOutcome.SUCCESS, report.outcome)
         assertEquals(2, report.conflicts)
-        assertEquals(0, report.pulled)
         assertEquals(original, library.movies.entries.first())
         assertTrue(manager.runDue())
         assertEquals(listOf("a", "b", "c"), api.reads)
@@ -187,7 +188,7 @@ class ServerRunnerTest {
 
     @Test
     fun cancellationRecordsAPauseAndReleasesTheLeaseForManualResumeAfterRestart() = withLibrary {
-        val profile = seed(periodic.copy(pullFavorites = true))
+        val profile = seed(periodic)
         api.catalog["a"] = api.catalog.getValue("a").copy(favorite = true)
         val started = CompletableDeferred<Unit>()
         api.beforeRead = {
@@ -206,8 +207,8 @@ class ServerRunnerTest {
         assertTrue(manager.progress.first().isEmpty())
         val paused = manager.status(profile).history.single()
         assertEquals(SyncOutcome.PAUSED, paused.outcome)
-        assertEquals(1, paused.pulled)
-        assertEquals(1, library.movies.entries.first().count { it.favorite })
+        assertEquals(1, paused.conflicts)
+        assertTrue(library.movies.entries.first().none { it.favorite })
         api.beforeRead = {}
         restart()
         val resumed = manager.runSync(profile)

@@ -5,8 +5,6 @@ import kotlinx.coroutines.flow.Flow
 data class SyncOptions(
     val remember: Boolean = false,
     val intervalMinutes: Int = 0,
-    val pullFavorites: Boolean = false,
-    val syncWatched: Boolean = false,
 ) {
     init {
         require(intervalMinutes in listOf(0, 15, 60, 360, 1440))
@@ -34,15 +32,23 @@ data class SyncStatus(
 
 data class SyncProgress(val checked: Int, val total: Int, val pulled: Int, val conflicts: Int, val watched: Int = 0)
 
+data class WatchedSuggestion(val id: String, val title: String, val direction: SyncDirection)
+open class WatchedPreview(val items: List<WatchedSuggestion>)
+data class WatchedResult(val applied: Int, val skipped: Int)
+
 interface SyncControls {
+    suspend fun previewWatched(profile: ServerProfile): WatchedPreview = throw ServerFailure(ServerError.UNSUPPORTED)
+    suspend fun confirmWatched(
+        profile: ServerProfile, preview: WatchedPreview, selectedIds: Set<String>,
+    ): WatchedResult = throw ServerFailure(ServerError.UNSUPPORTED)
     suspend fun status(profile: ServerProfile): SyncStatus
     suspend fun configure(profile: ServerProfile, options: SyncOptions)
     suspend fun runSync(profile: ServerProfile): SyncReport
     val progress: Flow<Map<String, SyncProgress>>
 }
 
-data class SyncLease(val profileId: String, val id: String, val cursor: String? = null)
-enum class SyncChange { SAME, PULLED, CONFLICT }
+data class SyncLease(val profileId: String, val id: String, val cursor: String? = null, val review: Boolean = false)
+enum class SyncChange { SAME, CONFLICT }
 
 interface SyncStore {
     suspend fun status(profileId: String): SyncStatus

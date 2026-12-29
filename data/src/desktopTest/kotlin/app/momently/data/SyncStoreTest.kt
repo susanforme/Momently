@@ -13,7 +13,7 @@ import kotlinx.coroutines.runBlocking
 class SyncStoreTest {
     private val home = ServerProfile("one", ServerKind.JELLYFIN, "Home", "https://example.org", "s", "u", "Alice")
     private val other = home.copy(id = "two", userId = "b", username = "Bob")
-    private val options = SyncOptions(remember = true, intervalMinutes = 15, pullFavorites = true)
+    private val options = SyncOptions(remember = true, intervalMinutes = 15)
     private val film = RemoteItem("1", MediaKind.MOVIE, "Film", 2001, favorite = false)
     private val show = RemoteItem("2", MediaKind.SERIES, "Show", favorite = false)
     private val success = SyncReport(1000, SyncOutcome.SUCCESS, 1, 0, 0)
@@ -125,7 +125,7 @@ class SyncStoreTest {
     }
 
     @Test
-    fun autoPullChangesOnlyAgreedFavoritesAndPreservesHistoryAndNotes() = withDatabase { path ->
+    fun checksReportFavoriteDifferencesWithoutChangingPersonalRecords() = withDatabase { path ->
         path.open {
             servers.seed(film, show)
             val movieId = movies.entries.first().single().id
@@ -138,16 +138,16 @@ class SyncStoreTest {
             for (row in servers.bindings(home.id).sortedBy { it.cursorKey() }) {
                 val item = if (row.ref.kind == MediaKind.MOVIE) film else show
                 val fresh = item.copy(favorite = true, played = false, positionTicks = 42)
-                assertEquals(SyncChange.PULLED, servers.refresh(claim, row, fresh, 101))
+                assertEquals(SyncChange.CONFLICT, servers.refresh(claim, row, fresh, 101))
             }
-            assertEquals(movie.copy(favorite = true), movies.entries.first().single())
-            assertEquals(details.copy(favorite = true), series.entries.first().single().details)
+            assertEquals(movie, movies.entries.first().single())
+            assertEquals(details, series.entries.first().single().details)
             assertTrue(servers.bindings(home.id).all { it.remoteFavorite == true && it.positionTicks == 42L })
         }
     }
 
     @Test
-    fun togglingAwayAndBackStillInvalidatesBothFavoriteBaselines() = withDatabase { path ->
+    fun checksPreserveManualEditsEvenIfTheValueReturnsToItsOriginalState() = withDatabase { path ->
         path.open {
             servers.seed(film, show)
             val movie = movies.entries.first().single()
@@ -203,7 +203,6 @@ class SyncStoreTest {
     fun conflictClearsOnlyOnFavoriteResolutionOrANewCleanSnapshot() = withDatabase { path ->
         path.open {
             servers.seed(film, show)
-            servers.configure(home.id, options.copy(pullFavorites = false))
             val lease = assertNotNull(servers.claim(home.id, 100, manual = false))
             for (row in servers.bindings(home.id).sortedBy { it.cursorKey() }) {
                 val item = if (row.ref.kind == MediaKind.MOVIE) film else show
@@ -224,37 +223,62 @@ class SyncStoreTest {
     }
 
     @Test
-    fun watchedMovieRequiresLiveOptInAndPreservesPositionUntilTheServerSnapshotIsRefreshed() = withDatabase { path ->
-        val optedIn = options.copy(syncWatched = true)
+    fun reviewIsExclusiveAndLeavesAnInterruptedChecksCursorAndScheduleIntact() = withDatabase { path ->
+        val cursor = path.open {
+            servers.seed(film, show)
+            val row = servers.bindings(home.id).first { it.ref.kind == MediaKind.MOVIE }
+            val check = assertNotNull(servers.claim(home.id, 100, manual = false))
+            assertFalse(check.review)
+            assertNull(servers.claimReview(home.id, 101))
+            assertFailsWith<ServerFailure> { servers.adoptWatched(check, row, null, 102) }
+            servers.refresh(check, row, film, 103)
+            servers.finish(check, success.copy(at = 104, outcome = SyncOutcome.RETRY))
+            val review = assertNotNull(servers.claimReview(home.id, 105))
+            assertTrue(review.review)
+            assertNull(review.cursor)
+            assertNull(servers.claim(home.id, 106, manual = true))
+            assertFailsWith<ServerFailure> { servers.finish(review.copy(review = false), success) }
+            assertEquals(SyncChange.CONFLICT, servers.refresh(review, row, film.copy(favorite = true), 107))
+            servers.finish(review, success.copy(at = 108))
+            row.cursorKey()
+        }
+        path.open {
+            assertFalse(movies.entries.first().single().favorite)
+            assertEquals(60_104L, servers.status(home.id).nextAt)
+            val resumed = assertNotNull(servers.claim(home.id, 60_104, manual = false))
+            assertEquals(cursor, resumed.cursor)
+            servers.finish(resumed, success.copy(at = 60_105, outcome = SyncOutcome.RETRY))
+            assertEquals(180_105L, servers.status(home.id).nextAt)
+        }
+    }
+
+    @Test
+    fun watchedMovieRequiresManualReviewAndUpdatesSnapshotWithoutResettingPosition() = withDatabase { path ->
         path.open {
             servers.seed(film)
             val original = servers.bindings(home.id).single()
             val disabled = assertNotNull(servers.claim(home.id, 100, manual = true))
             assertFailsWith<ServerFailure> { servers.verifyWatched(disabled, original, 101) }
             assertFailsWith<ServerFailure> { servers.adoptWatched(disabled, original, null, 101) }
-            servers.configure(home.id, optedIn)
-            assertFailsWith<ServerFailure> { servers.verifyWatched(disabled, original, 102) }
-            val lease = assertNotNull(servers.claim(home.id, 103, manual = false))
+            assertFailsWith<ServerFailure> { servers.adoptWatched(disabled.copy(review = true), original, null, 101) }
+            servers.finish(disabled, success.copy(at = 102))
+            val lease = assertNotNull(servers.claimReview(home.id, 103))
             movies.setPosition(original.ref.id, 123)
             assertFailsWith<ServerFailure> { servers.adoptWatched(lease, original, null, 104) }
             val row = original.copy(localPositionTicks = 123)
             assertFailsWith<ServerFailure> { servers.verifyWatched(lease.copy(profileId = other.id), row, 104) }
             servers.verifyWatched(lease, row, 119_000)
             servers.adoptWatched(lease, row, null, 130_000)
-            val marked = row.copy(localPlayed = true)
+            val marked = row.copy(localPlayed = true, played = true)
             assertEquals(marked, servers.bindings(home.id).single())
             assertFailsWith<ServerFailure> { servers.adoptWatched(lease, marked, null, 130_001) }
-            val refreshed = servers.refresh(lease, marked, film.copy(played = true), 130_002)
-            assertEquals(SyncChange.SAME, refreshed)
-            val completed = marked.copy(played = true)
-            assertEquals(completed, servers.bindings(home.id).single())
-            assertFailsWith<ServerFailure> { servers.verifyWatched(lease, completed, 130_003) }
             servers.finish(lease, success.copy(at = 130_004, watched = 1))
+            assertFailsWith<ServerFailure> { servers.verifyWatched(lease, marked, 130_005) }
         }
         path.open {
             val status = servers.status(home.id)
-            assertEquals(optedIn, status.options)
-            assertEquals(1, status.history.single().watched)
+            assertEquals(options, status.options)
+            assertEquals(1, status.history.first().watched)
             val movie = movies.entries.first().single()
             assertTrue(movie.seenWithoutHistory)
             assertTrue(movie.watches.isEmpty())
@@ -270,10 +294,9 @@ class SyncStoreTest {
             val episode = RemoteEpisode("a", 0, 1, "Special", false, 600_000_000)
             servers.addEpisodes(row, listOf(episode, episode.copy(id = "b", number = 2)))
             val (first, second) = servers.watchedLinks(row)
-            servers.configure(home.id, options.copy(syncWatched = true))
-            val expired = assertNotNull(servers.claim(home.id, 0, manual = false))
+            val expired = assertNotNull(servers.claimReview(home.id, 0))
             assertFailsWith<ServerFailure> { servers.adoptWatched(expired, row, first, 120_000) }
-            val lease = assertNotNull(servers.claim(home.id, 120_001, manual = false))
+            val lease = assertNotNull(servers.claimReview(home.id, 120_001))
             for (invalid in listOf(null, first.copy(remoteId = "b"), first.copy(title = "Other"), first.copy(local = second.local))) {
                 assertFailsWith<ServerFailure> { servers.adoptWatched(lease, row, invalid, 120_002) }
             }

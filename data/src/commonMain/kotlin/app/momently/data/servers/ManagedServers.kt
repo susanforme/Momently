@@ -27,6 +27,7 @@ private class Connection(val api: ServerApi, val session: ServerSession) {
     var preview: PendingImport? = null
     var review: FavoriteReview? = null
     var episodes: EpisodeReview? = null
+    var watchedToken: String? = null
 }
 
 /** One manager per open local library. Secrets are persisted only by explicit consent. */
@@ -54,17 +55,6 @@ class ManagedServers internal constructor(
         store,
         connect = { profile -> account(profile).withLock { restore(profile) } },
         fetch = { profile, id -> online(profile) { api.item(session, id) } },
-        watched = WatchedSync(
-            store,
-            movie = { profile, row -> online(profile) { verifyItem(row) } },
-            page = { profile, row, offset -> online(profile) { episodePage(row, offset) } },
-            mark = { profile, lease, row, link ->
-                online(profile) {
-                    store.verifyWatched(lease, row, nowMillis(), link)
-                    api.markPlayed(session, link?.remoteId ?: row.remoteId)
-                }
-            },
-        ),
     )
     override val progress = runner.progress.asStateFlow()
     override suspend fun status(profile: ServerProfile) = store.status(profile.id)
@@ -136,6 +126,30 @@ class ManagedServers internal constructor(
     override suspend fun runSync(profile: ServerProfile): SyncReport {
         checkSaved(profile)
         return runner.run(profile, manual = true)
+    }
+
+    private fun Connection.watchedSync() = WatchedSync(
+        store,
+        movie = { verifyItem(it) },
+        page = { row, offset -> episodePage(row, offset) },
+        mark = { id -> api.markPlayed(session, id) },
+    )
+
+    override suspend fun previewWatched(profile: ServerProfile): WatchedPreview {
+        account(profile).withLock { restore(profile) }
+        return online(profile) {
+            watchedToken = null
+            watchedSync().preview(profile).also { watchedToken = it.token }
+        }
+    }
+
+    override suspend fun confirmWatched(
+        profile: ServerProfile, preview: WatchedPreview, selectedIds: Set<String>,
+    ): WatchedResult = online(profile) {
+        if (preview !is PendingWatched || watchedToken != preview.token) stale()
+        // Bind a single decision to this connection. Never persist or replay it on reconnect.
+        watchedToken = null
+        watchedSync().confirm(profile, preview, selectedIds.toSet())
     }
 
     internal suspend fun runDue() = runner.due()

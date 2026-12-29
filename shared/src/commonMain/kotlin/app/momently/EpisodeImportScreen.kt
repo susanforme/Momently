@@ -30,7 +30,7 @@ import org.jetbrains.compose.resources.stringResource
 
 private object EpisodeImportPage : NavigationEventInfo()
 
-private class EpisodeSelection(val review: EpisodeReview, val automaticWatched: Boolean) {
+private class EpisodeSelection(val review: EpisodeReview) {
     var expanded by mutableStateOf(false)
     val existing = review.existing.associateBy { it.season to it.number }
     val missing = review.page.items.filter { it.season >= 0 && it.number > 0 && (it.season to it.number) !in existing }
@@ -100,7 +100,7 @@ internal fun EpisodeImportScreen(
     suspend fun readPage(offset: Int) {
         val result = manager.episodes(profile, binding, offset)
         if (result.binding != binding || result.offset != offset) throw ServerFailure(ServerError.STALE)
-        selection = EpisodeSelection(result, manager.status(profile).options.syncWatched)
+        selection = EpisodeSelection(result)
     }
 
     fun load(path: List<Int>) {
@@ -248,7 +248,7 @@ private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean) {
             Text(stringResource(Res.string.episodes_pending), style = MaterialTheme.typography.bodySmall)
         }
         if (selection.submitted == null && page.items.any { (it.season to it.number) in selection.existing }) {
-            WatchedControls(selection.automaticWatched, episodes = true, expanded = selection.expanded) {
+            WatchedControls(selection.expanded) {
                 selection.expanded = !selection.expanded
             }
         }
@@ -308,7 +308,7 @@ private fun EpisodeRow(
             }
             if (local != null && selection.submitted == null) {
                 EpisodeActions(episode, local, kind, editable && selection.selected.isEmpty(),
-                    selection.expanded && !selection.automaticWatched, onChange)
+                    selection.expanded, onChange)
             }
         }
     }

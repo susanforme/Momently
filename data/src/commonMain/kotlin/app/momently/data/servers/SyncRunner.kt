@@ -20,7 +20,6 @@ internal class SyncRunner(
     private val store: ServerStore,
     private val connect: suspend (ServerProfile) -> Unit,
     private val fetch: suspend (ServerProfile, String) -> RemoteItem,
-    private val watched: WatchedSync,
 ) {
     val progress = MutableStateFlow<Map<String, SyncProgress>>(emptyMap())
 
@@ -34,7 +33,6 @@ internal class SyncRunner(
         try {
             publish()
             connect(profile)
-            val syncWatched = store.status(id).options.syncWatched
             val rows = store.bindings(id).filter { it.cursorKey() > lease.cursor.orEmpty() }
                 .sortedBy { it.cursorKey() }
             state = state.copy(total = rows.size)
@@ -47,18 +45,11 @@ internal class SyncRunner(
                     if (failure.reason !in setOf(ServerError.STALE, ServerError.UNSUPPORTED)) throw failure
                     null
                 }
-                val snapshot = if (syncWatched && remote != null) {
-                    watched.merge(profile, lease, row, remote) {
-                        state = state.copy(watched = state.watched + 1)
-                        publish()
-                    }
-                } else WatchSnapshot(row, remote)
-                val change = store.refresh(lease, snapshot.binding, snapshot.remote, nowMillis())
-                state = SyncProgress(
-                    state.checked + 1, rows.size,
-                    state.pulled + if (change == SyncChange.PULLED) 1 else 0,
-                    state.conflicts + if (change == SyncChange.CONFLICT) 1 else 0,
-                    state.watched,
+                // A check records source snapshots only. It cannot grant consent for an edit.
+                val change = store.refresh(lease, row, remote, nowMillis())
+                state = state.copy(
+                    checked = state.checked + 1,
+                    conflicts = state.conflicts + if (change == SyncChange.CONFLICT) 1 else 0,
                 )
                 publish()
             }

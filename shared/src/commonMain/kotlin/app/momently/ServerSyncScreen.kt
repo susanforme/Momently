@@ -66,7 +66,6 @@ private class SyncFlow(
 ) {
     var rows by mutableStateOf<List<ServerBinding>?>(null)
     var review by mutableStateOf<FavoriteReview?>(null)
-    var automaticWatched by mutableStateOf(false)
     var pending by mutableStateOf<Change?>(null)
     var progress by mutableStateOf<StringResource?>(null)
     var notice by mutableStateOf<StringResource?>(null)
@@ -114,7 +113,6 @@ private class SyncFlow(
     fun refresh() = run(Res.string.server_loading) { load() }
 
     fun compare(row: ServerBinding) = run(Res.string.sync_comparing) {
-        automaticWatched = manager.status(profile).options.syncWatched
         val fresh = manager.compare(profile, row)
         if (fresh.binding != row) throw ServerFailure(ServerError.STALE)
         review = fresh
@@ -399,14 +397,9 @@ internal fun FavoriteReview.playedDirection(kind: ServerKind): SyncDirection? {
 }
 
 @Composable
-internal fun WatchedControls(automatic: Boolean, episodes: Boolean, expanded: Boolean, onToggle: () -> Unit) {
-    if (automatic) {
-        Text(stringResource(if (episodes) Res.string.settings_watched_episodes else Res.string.settings_watched_auto),
-            Modifier.testTag("syncPlayedAutomatic"), style = MaterialTheme.typography.bodySmall)
-    } else {
-        TextButton(onToggle, Modifier.testTag("syncPlayedAdvanced")) {
-            Text(stringResource(if (expanded) Res.string.settings_watched_hide else Res.string.settings_watched_manual))
-        }
+internal fun WatchedControls(expanded: Boolean, onToggle: () -> Unit) {
+    TextButton(onToggle, Modifier.testTag("syncPlayedAdvanced")) {
+        Text(stringResource(if (expanded) Res.string.settings_watched_hide else Res.string.settings_watched_manual))
     }
 }
 
@@ -414,8 +407,8 @@ internal fun WatchedControls(automatic: Boolean, episodes: Boolean, expanded: Bo
 private fun PlayedActions(profile: ServerProfile, review: FavoriteReview, flow: SyncFlow, online: Boolean) {
     var expanded by remember(review) { mutableStateOf(false) }
     HorizontalDivider()
-    WatchedControls(flow.automaticWatched, episodes = false, expanded = expanded) { expanded = !expanded }
-    if (flow.automaticWatched || !expanded) return
+    WatchedControls(expanded) { expanded = !expanded }
+    if (!expanded) return
     Text(stringResource(Res.string.sync_played), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     val direction = review.playedDirection(profile.kind)
     if (direction == null) {

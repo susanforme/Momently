@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.first
 
 class ObservableDriverTest {
     @Test
-    fun committedWorkerPullsReachActiveShelvesBeforeTheRunFinishes() = runBlocking {
+    fun confirmedFavoriteChangesReachActiveShelvesAcrossConnections() = runBlocking {
         val folder = Files.createTempDirectory("momently-observers")
         val file = folder.resolve("shared.db")
         val ui = openMediaLibrary(file)
@@ -25,8 +25,6 @@ class ObservableDriverTest {
                 val store = worker.servers
                 store.save(profile)
                 store.apply(profile.id, "films", items.map { ImportChoice(it, null) })
-                store.configure(profile.id, SyncOptions(remember = true, intervalMinutes = 15, pullFavorites = true))
-                val lease = assertNotNull(store.claim(profile.id, 100, manual = false))
                 withTimeout(10_000) {
                     val movieReady = CompletableDeferred<Unit>()
                     val seriesReady = CompletableDeferred<Unit>()
@@ -44,14 +42,12 @@ class ObservableDriverTest {
                     }
                     movieReady.await()
                     seriesReady.await()
-                    for (row in store.bindings(profile.id).sortedBy { it.cursorKey() }) {
-                        val fresh = items.single { it.id == row.remoteId }.copy(favorite = true)
-                        assertEquals(SyncChange.PULLED, store.refresh(lease, row, fresh, 101))
+                    for (row in store.bindings(profile.id)) {
+                        store.commitFavorite(row, value = true, pull = true)
                     }
                     assertTrue(movie.await().favorite)
                     assertTrue(series.await().details.favorite)
                 }
-                store.finish(lease, SyncReport(102, SyncOutcome.PAUSED, 2, 2, 0))
             } finally {
                 worker.close()
             }

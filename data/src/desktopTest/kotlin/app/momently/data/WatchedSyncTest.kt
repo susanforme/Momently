@@ -21,6 +21,8 @@ class WatchedSyncTest {
         )
         val pages = mutableListOf<Int>()
         val writes = mutableListOf<String>()
+        var blocked: ServerError? = null
+        var acknowledge = true
 
         override suspend fun authenticate(
             id: String, name: String, baseUrl: String, username: String, password: String,
@@ -47,7 +49,9 @@ class WatchedSyncTest {
 
         override suspend fun markPlayed(session: ServerSession, remoteId: String) {
             assertEquals(profile, session.profile)
+            blocked?.let { throw ServerFailure(it) }
             writes += remoteId
+            if (!acknowledge) return
             if (remote.kind == MediaKind.MOVIE) {
                 assertEquals(remote.id, remoteId)
                 remote = remote.copy(played = true)
@@ -66,18 +70,21 @@ class WatchedSyncTest {
             return binding.ref.id
         }
 
-        suspend fun enable() {
-            manager.configure(profile, SyncOptions(syncWatched = true))
-            assertTrue(manager.status(profile).options.syncWatched)
-        }
+        suspend fun preview() = manager.previewWatched(profile)
 
-        suspend fun sync(expected: Int) {
+        suspend fun confirm(preview: WatchedPreview, ids: Set<String> = preview.items.map { it.id }.toSet()) =
+            manager.confirmWatched(profile, preview, ids)
+
+        suspend fun scan() {
             val report = manager.runSync(profile)
             assertEquals(SyncOutcome.SUCCESS, report.outcome)
-            assertEquals(expected, report.watched)
             assertEquals(0, report.conflicts)
             assertEquals(0L, manager.status(profile).unresolved)
         }
+    }
+
+    private suspend fun stale(block: suspend () -> Unit) {
+        assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { block() }.reason)
     }
 
     private fun withLibrary(test: suspend Fixture.() -> Unit) = runBlocking {
@@ -96,40 +103,100 @@ class WatchedSyncTest {
     }
 
     @Test
-    fun moviePushRequiresConsentAndKnownZeroPositionAndNeverReplays() = withLibrary {
+    fun moviePushRequiresExplicitConsentAndAConfirmedZeroResumePoint() = withLibrary {
         val movieId = link()
         library.movies.addWatch(movieId, WatchDraft(null, "Local viewing"))
         val original = library.movies.entries.first().single()
-        assertFalse(manager.status(profile).options.syncWatched)
-        sync(0)
-        enable()
+        scan()
         for (ticks in listOf(600_000_000L, null)) {
             remote = remote.copy(positionTicks = ticks)
-            sync(0)
+            assertTrue(preview().items.isEmpty())
         }
+        remote = remote.copy(played = null, positionTicks = 0)
+        assertTrue(preview().items.isEmpty())
+        remote = remote.copy(played = false)
+        val batch = preview()
+        assertEquals(SyncDirection.PUSH, batch.items.single().direction)
         assertTrue(writes.isEmpty())
         assertEquals(original, library.movies.entries.first().single())
-        remote = remote.copy(positionTicks = 0)
-        sync(1)
-        assertEquals(1, manager.status(profile).history.first().watched)
-        sync(0)
+        assertEquals(WatchedResult(1, 0), confirm(batch))
+        stale { confirm(batch) }
+        scan()
+        assertTrue(preview().items.isEmpty())
         assertEquals(listOf("film"), writes)
         assertEquals(original, library.movies.entries.first().single())
     }
 
     @Test
-    fun anotherUserOnTheSameServerDoesNotInheritWatchedConsent() = withLibrary {
-        link()
-        enable()
+    fun reviewCannotCrossAccountsBeForgedOrBeReusedAfterSkippingAll() = withLibrary {
+        library.movies.setSeenWithoutHistory(link(), true)
         val bob = manager.login(ServerKind.JELLYFIN, "Home", "https://media.invalid", "Bob", "synthetic")
-        library.servers.apply(bob.id, "view", listOf(ImportChoice(remote, null)))
-        val bobMovie = library.servers.bindings(bob.id).single().ref.id
-        library.movies.setSeenWithoutHistory(bobMovie, true)
-        assertFalse(manager.status(bob).options.syncWatched)
-        val report = manager.runSync(bob)
-        assertEquals(SyncOutcome.SUCCESS, report.outcome)
-        assertEquals(0, report.watched)
+        val aliceBatch = preview()
+        stale { manager.confirmWatched(bob, aliceBatch, setOf(aliceBatch.items.single().id)) }
+        stale { confirm(WatchedPreview(aliceBatch.items)) }
+        val next = preview()
+        stale { confirm(aliceBatch) }
+        stale { confirm(next, setOf(next.items.single().id, "not-a-candidate")) }
+        val skipped = preview()
+        assertEquals(WatchedResult(0, 1), confirm(skipped, emptySet()))
+        stale { confirm(skipped) }
         assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun newRemoteResumePointOrLocalChangeInvalidatesSelection() = withLibrary {
+        val id = link()
+        library.movies.setSeenWithoutHistory(id, true)
+        val beforePlayback = preview()
+        remote = remote.copy(positionTicks = 1)
+        assertEquals(WatchedResult(0, 1), confirm(beforePlayback))
+        remote = remote.copy(positionTicks = 0)
+        val beforeEdit = preview()
+        library.movies.setSeenWithoutHistory(id, false)
+        assertEquals(WatchedResult(0, 1), confirm(beforeEdit))
+        assertFalse(library.movies.entries.first().single().watched)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun unavailableWritesAreSkippedAndRequireFreshConsent() = withLibrary {
+        library.movies.setSeenWithoutHistory(link(), true)
+        for (reason in listOf(ServerError.UNSUPPORTED, ServerError.FORBIDDEN)) {
+            val batch = preview()
+            blocked = reason
+            assertEquals(WatchedResult(0, 1), confirm(batch))
+            blocked = null
+            stale { confirm(batch) }
+        }
+        assertTrue(writes.isEmpty())
+        assertTrue(library.movies.entries.first().single().watched)
+    }
+
+    @Test
+    fun ambiguousServerAcknowledgementRequiresNewConsent() = withLibrary {
+        library.movies.setSeenWithoutHistory(link(), true)
+        val batch = preview()
+        blocked = ServerError.STALE
+        stale { confirm(batch) }
+        assertEquals(SyncOutcome.FAILED, manager.status(profile).history.first().outcome)
+        blocked = null
+        stale { confirm(batch) }
+        scan()
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun uncertainWriteIsNeitherReportedAsSkippedNorRetriedByAScan() = withLibrary {
+        library.movies.setSeenWithoutHistory(link(), true)
+        val batch = preview()
+        acknowledge = false
+        stale { confirm(batch) }
+        val report = manager.status(profile).history.first()
+        assertEquals(SyncOutcome.FAILED, report.outcome)
+        assertEquals(0, report.watched)
+        stale { confirm(batch) }
+        scan()
+        assertEquals(listOf("film"), writes)
     }
 
     @Test
@@ -137,11 +204,12 @@ class WatchedSyncTest {
         val movieId = link()
         library.movies.setPosition(movieId, 1234)
         remote = remote.copy(played = true)
-        sync(0)
+        scan()
+        val batch = preview()
+        assertEquals(SyncDirection.PULL, batch.items.single().direction)
         assertFalse(library.movies.entries.first().single().watched)
-        enable()
-        sync(1)
-        sync(0)
+        assertEquals(WatchedResult(1, 0), confirm(batch))
+        assertTrue(preview().items.isEmpty())
         val movie = library.movies.entries.first().single()
         assertTrue(movie.seenWithoutHistory)
         assertTrue(movie.watches.isEmpty())
@@ -150,23 +218,46 @@ class WatchedSyncTest {
     }
 
     @Test
-    fun importedEpisodesSyncBothWaysAcrossPagesWithoutChangingSeriesOrHistory() = withLibrary {
+    fun pagedEpisodesApplyOnlySelectedRowsWithoutMarkingSeriesOrCreatingHistory() = withLibrary {
         val seriesId = link(show = true)
         library.series.recordEpisode(seriesId, 1, 1, WatchDraft(null, "First viewing"))
         library.series.saveProgress(seriesId, 1, 2, 9)
         rows = listOf(rows.first(), rows.last().copy(played = true))
-        val first = library.series.entries.first().single().seasons.single().episodes.single { it.number == 1 }
-        enable()
-        sync(2)
-        sync(0)
+        val original = library.series.entries.first().single()
+        scan()
+        val batch = preview()
+        assertEquals(2, batch.items.size)
+        assertEquals(2, batch.items.map { it.id }.distinct().size)
         assertTrue(pages.containsAll(listOf(0, 1)))
+        assertTrue(writes.isEmpty())
+        assertEquals(original, library.series.entries.first().single())
+        val push = batch.items.single { it.direction == SyncDirection.PUSH }
+        assertEquals(WatchedResult(1, 1), confirm(batch, setOf(push.id)))
+        assertEquals(original, library.series.entries.first().single())
+        val remaining = preview()
+        assertEquals(SyncDirection.PULL, remaining.items.single().direction)
+        assertEquals(WatchedResult(1, 0), confirm(remaining))
+        assertTrue(preview().items.isEmpty())
         assertEquals(listOf("first"), writes)
         val episodes = library.series.entries.first().single().seasons.single().episodes
-        assertEquals(first, episodes.single { it.number == 1 })
+        assertEquals(original.seasons.single().episodes.single { it.number == 1 }, episodes.single { it.number == 1 })
         val second = episodes.single { it.number == 2 }
         assertTrue(second.seenWithoutHistory)
         assertTrue(second.watches.isEmpty())
         assertEquals(9, second.progressMinutes)
+    }
+
+    @Test
+    fun oneStaleEpisodeDoesNotInvalidateTheOtherSelectedRow() = withLibrary {
+        val seriesId = link(show = true)
+        library.series.recordEpisode(seriesId, 1, 1, WatchDraft(null))
+        rows = listOf(rows.first(), rows.last().copy(played = true))
+        val batch = preview()
+        assertEquals(2, batch.items.size)
+        rows = listOf(rows.first().copy(positionTicks = 1), rows.last())
+        assertEquals(WatchedResult(1, 1), confirm(batch))
+        assertTrue(writes.isEmpty())
+        assertEquals(2, library.series.entries.first().single().watchedCount)
     }
 
     @Test
@@ -179,8 +270,7 @@ class WatchedSyncTest {
             RemoteEpisode("third", 1, 3, "Local number matches but never imported", false, 0),
         )
         val original = library.series.entries.first()
-        enable()
-        sync(0)
+        assertTrue(preview().items.isEmpty())
         assertTrue(writes.isEmpty())
         assertEquals(original, library.series.entries.first())
     }
@@ -191,10 +281,8 @@ class WatchedSyncTest {
         library.series.recordEpisode(seriesId, 1, 1, WatchDraft(null))
         val original = library.series.entries.first()
         rows = listOf(rows.first().copy(id = "replacement"), rows.last().copy(number = 3, played = true))
-        enable()
-        val result = manager.runSync(profile)
+        assertTrue(preview().items.isEmpty())
         assertTrue(pages.isNotEmpty())
-        assertEquals(0, result.watched)
         assertTrue(writes.isEmpty())
         assertEquals(original, library.series.entries.first())
     }

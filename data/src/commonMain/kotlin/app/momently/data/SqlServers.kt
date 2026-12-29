@@ -268,12 +268,6 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             val remote = item.copy(year = index.yearForSnapshot(item))
             val localId = target ?: create(item)
             snapshot(profileId, viewId, remote, localId, refresh)
-            val favorite = queries.bindingState(profileId, item.kind.name, item.id, localId).executeAsOne().local_favorite
-            if (favorite != null && item.favorite?.flag() == favorite) {
-                sync.agreeFavorite(profileId, item.kind.name, item.id, localId, favorite)
-            } else {
-                sync.forgetFavorite(profileId, item.kind.name, item.id)
-            }
         }
         if (checkpoint == null) {
             queries.clearCheckpoint(profileId, viewId)
@@ -415,8 +409,8 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     }
 
     private fun requireWatched(lease: SyncLease, expected: ServerBinding, now: Long) {
-        requireCurrent(expected.profileId == lease.profileId)
-        val renewed = sync.renewWatched(now + LEASE_MS, lease.profileId, lease.id, now, expected.cursorKey())
+        requireCurrent(lease.review && expected.profileId == lease.profileId)
+        val renewed = sync.renewReview(now + LEASE_MS, lease.profileId, lease.id, now)
         requireCurrent(renewed.value == 1L)
         requireBinding(expected)
     }
@@ -453,6 +447,7 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         requireWatched(lease, expected, now)
         val mark = if (link == null) {
             requireCurrent(expected.ref.kind == MediaKind.MOVIE && expected.localPlayed == false)
+            markServerPlayed(expected)
             database.libraryQueries.updateSeenWithoutHistory(1, expected.ref.id)
         } else {
             requireCurrent(!link.local.watched)
@@ -476,7 +471,6 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         if (pull) updateLocalFavorite(ref, value) else requireCurrent(value == expected.localFavorite)
         val updated = queries.updateServerFavorite(value.flag(), expected.profileId, ref.kind.name, expected.remoteId, ref.id)
         requireCurrent(updated.value == 1L)
-        sync.agreeFavorite(expected.profileId, ref.kind.name, expected.remoteId, ref.id, value.flag())
     }
 
     override suspend fun commitPosition(expected: ServerBinding, ticks: Long, pull: Boolean) = write {
@@ -536,6 +530,10 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             val mark = database.libraryQueries.updateSeenWithoutHistory(1, expected.ref.id)
             requireCurrent(mark.value == 1L)
         }
+        markServerPlayed(expected)
+    }
+
+    private fun markServerPlayed(expected: ServerBinding) {
         val updated = queries.markServerMoviePlayed(expected.profileId, expected.remoteId, expected.ref.id)
         requireCurrent(updated.value == 1L)
     }
@@ -552,28 +550,31 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             val history = sync.recentReports(profileId) { at, outcome, checked, pulled, conflicts, watched ->
                 SyncReport(at, SyncOutcome.valueOf(outcome), checked.toInt(), pulled.toInt(), conflicts.toInt(), watched.toInt())
             }.executeAsList()
-            val options = SyncOptions(
-                state.remember == 1L, state.interval_minutes.toInt(), state.pull_favorites == 1L, state.sync_watched == 1L,
-            )
+            val options = SyncOptions(state.remember == 1L, state.interval_minutes.toInt())
             SyncStatus(options, state.next_at, history, sync.openConflicts(profileId).executeAsOne())
         }
     }
 
     override suspend fun configure(profileId: String, options: SyncOptions) = write {
         sync.ensureJob(profileId)
-        val changed = sync.configureJob(
-            options.remember.flag(), options.intervalMinutes.toLong(), options.pullFavorites.flag(),
-            options.syncWatched.flag(), profileId,
-        )
+        val changed = sync.configureJob(options.remember.flag(), options.intervalMinutes.toLong(), profileId)
         requireCurrent(changed.value == 1L)
     }
 
-    override suspend fun claim(profileId: String, now: Long, manual: Boolean): SyncLease? = write {
+    override suspend fun claim(profileId: String, now: Long, manual: Boolean) =
+        claimJob(profileId, now, manual, review = false)
+
+    override suspend fun claimReview(profileId: String, now: Long) =
+        claimJob(profileId, now, manual = true, review = true)
+
+    private suspend fun claimJob(profileId: String, now: Long, manual: Boolean, review: Boolean): SyncLease? = write {
         // Write before reading: the SQLite transaction serializes claims across separate driver instances.
         sync.ensureJob(profileId)
         val token = Uuid.random().toString()
-        if (sync.claimJob(token, now + LEASE_MS, profileId, now, manual.flag()).value != 1L) return@write null
-        SyncLease(profileId, token, sync.syncState(profileId).executeAsOne().cursor_key)
+        val claimed = sync.claimJob(token, now + LEASE_MS, review.flag(), profileId, now, manual.flag())
+        if (claimed.value != 1L) return@write null
+        val cursor = if (review) null else sync.syncState(profileId).executeAsOne().cursor_key
+        SyncLease(profileId, token, cursor, review)
     }
 
     override suspend fun refresh(
@@ -584,8 +585,12 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     ) = write {
         val profile = lease.profileId
         requireCurrent(expected.profileId == profile)
-        val advanced = sync.advanceJob(now + LEASE_MS, expected.cursorKey(), profile, lease.id, now)
-        requireCurrent(advanced.value == 1L)
+        val renewed = if (lease.review) {
+            sync.renewReview(now + LEASE_MS, profile, lease.id, now)
+        } else {
+            sync.advanceJob(now + LEASE_MS, expected.cursorKey(), profile, lease.id, now)
+        }
+        requireCurrent(renewed.value == 1L)
         val prior = try {
             requireBinding(expected)
         } catch (_: ServerFailure) {
@@ -606,26 +611,8 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             return@write flagConflict()
         }
         val remote = fresh.favorite
-        val result = when {
-            remote == null -> SyncChange.SAME
-            remote == expected.localFavorite -> {
-                sync.agreeFavorite(profile, ref.kind.name, fresh.id, ref.id, remote.flag())
-                SyncChange.SAME
-            }
-            else -> {
-                val baseline = sync.favoriteBaseline(profile, ref.kind.name, fresh.id, ref.id).executeAsOneOrNull()
-                if (sync.syncState(profile).executeAsOne().pull_favorites == 1L &&
-                    baseline == expected.localFavorite.flag() && expected.remoteFavorite == expected.localFavorite
-                ) {
-                    updateLocalFavorite(ref, remote)
-                    sync.agreeFavorite(profile, ref.kind.name, fresh.id, ref.id, remote.flag())
-                    SyncChange.PULLED
-                } else {
-                    sync.forgetFavorite(profile, ref.kind.name, fresh.id)
-                    SyncChange.CONFLICT
-                }
-            }
-        }
+        // A discrepancy belongs in the review queue. Only commitFavorite applies a user decision.
+        val result = if (remote != null && remote != expected.localFavorite) SyncChange.CONFLICT else SyncChange.SAME
         val refreshed = fresh.copy(
             year = fresh.year ?: prior.year,
             favorite = remote ?: expected.remoteFavorite,
@@ -638,17 +625,19 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
 
     override suspend fun finish(lease: SyncLease, report: SyncReport): Unit = write {
         val profile = lease.profileId
-        requireCurrent(sync.releaseJob(profile, lease.id, report.at).value == 1L)
-        val state = sync.syncState(profile).executeAsOne()
-        val retry = report.outcome == SyncOutcome.RETRY
-        val delayMinutes = when (report.outcome) {
-            SyncOutcome.RETRY -> minOf(60L, 1L shl state.failures.coerceIn(0, 6).toInt())
-            SyncOutcome.PAUSED -> 1L
-            else -> state.interval_minutes
+        requireCurrent(sync.releaseJob(profile, lease.id, report.at, lease.review.flag()).value == 1L)
+        if (!lease.review) {
+            val state = sync.syncState(profile).executeAsOne()
+            val retry = report.outcome == SyncOutcome.RETRY
+            val delayMinutes = when (report.outcome) {
+                SyncOutcome.RETRY -> minOf(60L, 1L shl state.failures.coerceIn(0, 6).toInt())
+                SyncOutcome.PAUSED -> 1L
+                else -> state.interval_minutes
+            }
+            val next = if (delayMinutes == 0L) 0L else report.at + delayMinutes * MINUTE_MS
+            val cursor = if (report.outcome == SyncOutcome.SUCCESS) null else state.cursor_key
+            sync.scheduleJob(next, if (retry) minOf(6L, state.failures + 1) else 0L, cursor, profile)
         }
-        val next = if (delayMinutes == 0L) 0L else report.at + delayMinutes * MINUTE_MS
-        val cursor = if (report.outcome == SyncOutcome.SUCCESS) null else state.cursor_key
-        sync.scheduleJob(next, if (retry) minOf(6L, state.failures + 1) else 0L, cursor, profile)
         sync.recordReport(
             profile, report.at, report.outcome.name, report.checked.toLong(), report.pulled.toLong(),
             report.conflicts.toLong(), report.watched.toLong(),

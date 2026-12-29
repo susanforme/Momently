@@ -1,0 +1,24 @@
+-- Discard legacy write consent and expired owners. Keep read-only scheduling and resume state.
+DROP TRIGGER invalidate_movie_favorite;
+DROP TRIGGER invalidate_series_favorite;
+DROP TRIGGER invalidate_replaced_series_favorite;
+DROP TABLE sync_favorite;
+
+CREATE TABLE sync_job_review (
+    profile_id TEXT NOT NULL PRIMARY KEY REFERENCES server_profile(id) ON DELETE CASCADE,
+    remember INTEGER NOT NULL DEFAULT 0 CHECK(remember IN (0, 1)),
+    interval_minutes INTEGER NOT NULL DEFAULT 0 CHECK(interval_minutes IN (0, 15, 60, 360, 1440)),
+    next_at INTEGER NOT NULL DEFAULT 0,
+    failures INTEGER NOT NULL DEFAULT 0,
+    lease_id TEXT,
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    cursor_key TEXT,
+    review_active INTEGER NOT NULL DEFAULT 0 CHECK(review_active IN (0, 1)),
+    CHECK(interval_minutes = 0 OR remember = 1)
+);
+
+INSERT INTO sync_job_review(profile_id, remember, interval_minutes, next_at, failures, cursor_key)
+SELECT profile_id, remember, interval_minutes, next_at, failures, cursor_key FROM sync_job;
+
+DROP TABLE sync_job;
+ALTER TABLE sync_job_review RENAME TO sync_job;

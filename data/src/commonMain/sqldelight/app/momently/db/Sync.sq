@@ -1,46 +1,13 @@
--- A baseline certifies that the server and the device agreed, with no subsequent local edit.
-CREATE TABLE sync_favorite (
-    profile_id TEXT NOT NULL,
-    media_kind TEXT NOT NULL,
-    remote_id TEXT NOT NULL,
-    local_id TEXT NOT NULL,
-    favorite INTEGER NOT NULL CHECK(favorite IN (0, 1)),
-    PRIMARY KEY (profile_id, media_kind, remote_id),
-    FOREIGN KEY (profile_id, media_kind, remote_id)
-        REFERENCES server_item(profile_id, media_kind, remote_id) ON DELETE CASCADE
-);
-
-CREATE INDEX sync_favorite_local ON sync_favorite(media_kind, local_id);
-
-CREATE TRIGGER invalidate_movie_favorite AFTER UPDATE OF favorite ON personal_movie
-WHEN old.favorite <> new.favorite
-BEGIN
-    DELETE FROM sync_favorite WHERE media_kind = 'MOVIE' AND local_id = new.movie_id;
-END;
-
-CREATE TRIGGER invalidate_series_favorite AFTER UPDATE OF favorite ON personal_series
-WHEN old.favorite <> new.favorite
-BEGIN
-    DELETE FROM sync_favorite WHERE media_kind = 'SERIES' AND local_id = new.series_id;
-END;
-
--- The series editor uses INSERT OR REPLACE for both new and edited records.
-CREATE TRIGGER invalidate_replaced_series_favorite AFTER INSERT ON personal_series
-BEGIN
-    DELETE FROM sync_favorite WHERE media_kind = 'SERIES' AND local_id = new.series_id AND favorite <> new.favorite;
-END;
-
 CREATE TABLE sync_job (
     profile_id TEXT NOT NULL PRIMARY KEY REFERENCES server_profile(id) ON DELETE CASCADE,
     remember INTEGER NOT NULL DEFAULT 0 CHECK(remember IN (0, 1)),
     interval_minutes INTEGER NOT NULL DEFAULT 0 CHECK(interval_minutes IN (0, 15, 60, 360, 1440)),
-    pull_favorites INTEGER NOT NULL DEFAULT 0 CHECK(pull_favorites IN (0, 1)),
     next_at INTEGER NOT NULL DEFAULT 0,
     failures INTEGER NOT NULL DEFAULT 0,
     lease_id TEXT,
     lease_until INTEGER NOT NULL DEFAULT 0,
     cursor_key TEXT,
-    sync_watched INTEGER NOT NULL DEFAULT 0 CHECK(sync_watched IN (0, 1)),
+    review_active INTEGER NOT NULL DEFAULT 0 CHECK(review_active IN (0, 1)),
     CHECK(interval_minutes = 0 OR remember = 1)
 );
 
@@ -89,51 +56,39 @@ linkedEpisodeId:
 SELECT episode_id FROM server_episode
 WHERE profile_id = ? AND remote_series_id = ? AND remote_episode_id = ? AND title = ?;
 
-favoriteBaseline:
-SELECT favorite FROM sync_favorite
-WHERE profile_id = ? AND media_kind = ? AND remote_id = ? AND local_id = ?;
-
-agreeFavorite:
-INSERT OR REPLACE INTO sync_favorite(profile_id, media_kind, remote_id, local_id, favorite)
-VALUES (?, ?, ?, ?, ?);
-
-forgetFavorite:
-DELETE FROM sync_favorite WHERE profile_id = ? AND media_kind = ? AND remote_id = ?;
-
 openConflicts:
 SELECT count(*) FROM server_item WHERE profile_id = ? AND sync_conflict = 1;
 
 syncState:
-SELECT remember, interval_minutes, pull_favorites, next_at, failures, cursor_key, sync_watched
+SELECT remember, interval_minutes, next_at, failures, cursor_key
 FROM sync_job WHERE profile_id = ?;
 
 ensureJob:
 INSERT OR IGNORE INTO sync_job(profile_id) SELECT id FROM server_profile WHERE id = ?;
 
 configureJob:
-UPDATE sync_job SET remember = ?, interval_minutes = ?, pull_favorites = ?, sync_watched = ?,
+UPDATE sync_job SET remember = ?, interval_minutes = ?, review_active = 0,
     next_at = 0, failures = 0, lease_id = NULL, lease_until = 0, cursor_key = NULL
 WHERE profile_id = ?;
 
 claimJob:
-UPDATE sync_job SET lease_id = :token, lease_until = :expires
+UPDATE sync_job SET lease_id = :token, lease_until = :expires, review_active = :review
 WHERE profile_id = :profile AND lease_until <= :now
   AND (:manual = 1 OR (remember = 1 AND interval_minutes > 0 AND next_at <= :now));
 
--- A season may take multiple requests. Renew without advancing until its parent is reconciled.
-renewWatched:
+-- A review is exclusive but does not consume or rewind an interrupted check's cursor.
+renewReview:
 UPDATE sync_job SET lease_until = ?
-WHERE profile_id = ? AND lease_id = ? AND lease_until > ? AND sync_watched = 1
-  AND (cursor_key IS NULL OR cursor_key < ?);
+WHERE profile_id = ? AND lease_id = ? AND lease_until > ? AND review_active = 1;
 
 advanceJob:
 UPDATE sync_job SET lease_until = :expires, cursor_key = :nextKey
-WHERE profile_id = :profile AND lease_id = :token AND lease_until > :now
+WHERE profile_id = :profile AND lease_id = :token AND lease_until > :now AND review_active = 0
   AND (cursor_key IS NULL OR cursor_key < :nextKey);
 
 releaseJob:
-UPDATE sync_job SET lease_id = NULL, lease_until = 0
-WHERE profile_id = ? AND lease_id = ? AND lease_until > ?;
+UPDATE sync_job SET lease_id = NULL, lease_until = 0, review_active = 0
+WHERE profile_id = ? AND lease_id = ? AND lease_until > ? AND review_active = ?;
 
 scheduleJob:
 UPDATE sync_job SET next_at = ?, failures = ?, cursor_key = ? WHERE profile_id = ?;

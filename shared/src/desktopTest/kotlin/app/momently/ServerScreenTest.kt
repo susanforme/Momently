@@ -36,10 +36,9 @@ class ServerScreenTest {
 
         override suspend fun runSync(profile: ServerProfile): SyncReport {
             checks += settings.options
-            val watched = if (settings.options.syncWatched) 7 else 0
-            progress.value = mapOf(profile.id to SyncProgress(1, 2, 0, 0, watched))
+            progress.value = mapOf(profile.id to SyncProgress(1, 2, 0, 0))
             fun record(outcome: SyncOutcome): SyncReport {
-                val result = SyncReport(1_800_000_000_000L + checks.size, outcome, 2, 0, 1, watched)
+                val result = SyncReport(1_800_000_000_000L + checks.size, outcome, 2, 0, 1)
                 settings = settings.copy(history = settings.history + result, unresolved = 1)
                 return result
             }
@@ -52,6 +51,26 @@ class ServerScreenTest {
             } finally {
                 progress.value = emptyMap()
             }
+        }
+
+        val watchedPreviews = mutableListOf<WatchedPreview>()
+        val selections = mutableListOf<Set<String>>()
+        var failBatch = false
+        override suspend fun previewWatched(profile: ServerProfile): WatchedPreview {
+            val rows = listOf(
+                WatchedSuggestion("film", "Lost city", SyncDirection.PULL),
+                WatchedSuggestion("episode", "First episode", SyncDirection.PUSH),
+            )
+            return WatchedPreview(rows).also { watchedPreviews += it }
+        }
+
+        override suspend fun confirmWatched(
+            profile: ServerProfile, preview: WatchedPreview, selectedIds: Set<String>,
+        ): WatchedResult {
+            assertTrue(preview === watchedPreviews.last())
+            selections += selectedIds
+            if (failBatch) throw ServerFailure(ServerError.OFFLINE)
+            return WatchedResult(selectedIds.size, 0)
         }
 
         val match = ImportMatch(
@@ -615,7 +634,7 @@ class ServerScreenTest {
     }
 
     @Test
-    fun rememberedSessionsAndScheduledPullsRequireOptIn() = runComposeUiTest {
+    fun rememberedSessionsAndReadOnlyChecksRequireOptIn() = runComposeUiTest {
         val manager = TestServer()
         val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
         manager.profiles.value = listOf(profile)
@@ -649,33 +668,20 @@ class ServerScreenTest {
         find("settingsConfirm").performClick()
         find("settingsForget")
         click("settingsInterval-60")
-        click("settingsFavorites")
-        find("settingsCancel").performClick()
-        assertFalse(manager.settings.options.pullFavorites)
-        click("settingsFavorites")
-        find("settingsConfirm").performClick()
-        assertEquals(SyncOptions(true, 60, true), manager.settings.options)
-
-        click("settingsWatched")
-        find("settingsWatchedWarning")
-        find("settingsWatchedEmby")
-        find("settingsCancel").performClick()
-        assertFalse(manager.settings.options.syncWatched)
-        click("settingsWatched")
-        find("settingsConfirm").performClick()
         waitForIdle()
-        assertEquals(SyncOptions(true, 60, true, true), manager.settings.options)
+        assertEquals(SyncOptions(true, 60), manager.settings.options)
+        onNodeWithTag("settingsFavorites").assertDoesNotExist()
+        onNodeWithTag("settingsWatched").assertDoesNotExist()
         assertEquals(1, manager.checks.size)
         runOnIdle { manager.pauseForTest = true }
         click("settingsRun")
         find("settingsProgress")
-        find("settingsProgressTotals").assertTextContains("7", substring = true)
+        find("settingsProgressTotals")
         find("settingsStop").performClick()
         find("settingsHistory-0")
-        find("settingsLatestTotals").assertTextContains("7", substring = true)
-        click("settingsWatched")
-        waitForIdle()
-        assertEquals(SyncOptions(true, 60, true, false), manager.settings.options)
+        find("settingsLatestTotals")
+        assertTrue(manager.watchedPreviews.isEmpty())
+        assertTrue(manager.selections.isEmpty())
         assertEquals(SyncOutcome.PAUSED, manager.settings.history.last().outcome)
         assertTrue(manager.directions.isEmpty())
         runOnIdle { manager.saved = manager.saved?.copy(conflict = true) }
@@ -869,10 +875,9 @@ class ServerScreenTest {
     }
 
     @Test
-    fun automaticWatchedSyncDoesNotPromptOrWriteDuringReview() = runComposeUiTest {
+    fun manualWatchedControlsStayCollapsedUntilRequested() = runComposeUiTest {
         val manager = TestServer()
         val profile = ServerProfile("p", ServerKind.JELLYFIN, "Home", "https://example.org", "server", "user", "reader")
-        manager.settings = SyncStatus(SyncOptions(syncWatched = true))
         manager.connected.value = setOf(profile.id)
         manager.saved = manager.saved!!.copy(localPlayed = true, localPositionTicks = 600_000_000L)
         manager.other = manager.saved!!.copy(remoteId = "show", ref = MediaRef(MediaKind.SERIES, "series"),
@@ -891,19 +896,77 @@ class ServerScreenTest {
         find("syncQuery")
         onNodeWithTag("syncBindings").performScrollToNode(hasTestTag("syncCompare-film"))
         find("syncCompare-film").performScrollTo().performClick()
-        find("syncPlayedAutomatic")
-        onNodeWithTag("syncPlayedAdvanced").assertDoesNotExist()
+        find("syncPlayedAdvanced")
         onNodeWithTag("syncPlayedPush").assertDoesNotExist()
         onNodeWithText("Unwatched", substring = true).assertDoesNotExist()
         onNodeWithTag("syncPositionPush").assertExists()
         onNodeWithTag("syncBack").performClick()
         find("syncEpisodes-show").performScrollTo().performClick()
-        find("syncPlayedAutomatic")
+        find("syncPlayedAdvanced")
         onNodeWithTag("episodesList").performScrollToNode(hasTestTag("episode-first"))
         onNodeWithTag("episode-PLAYED-PULL-first").assertDoesNotExist()
-        onNodeWithTag("syncPlayedAdvanced").assertDoesNotExist()
+        onNodeWithTag("episodesList").performScrollToNode(hasTestTag("syncPlayedAdvanced"))
+        onNodeWithTag("syncPlayedAdvanced").performClick()
+        onNodeWithTag("episodesList").performScrollToNode(hasTestTag("episode-PLAYED-PULL-first"))
+        onNodeWithTag("episode-PLAYED-PULL-first").assertExists()
         assertTrue(manager.episodeChanges.isEmpty())
         assertTrue(manager.playedChanges.isEmpty())
+        assertTrue(manager.checks.isEmpty())
+    }
+
+    @Test
+    fun watchedPreviewCanSkipAllOrConfirmOnlyTheSelectedActions() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.connected.value = setOf(profile.id)
+        setContent { MomentlyTheme { SyncSettingsScreen(manager, profile, {}, {}) } }
+
+        fun find(tag: String): SemanticsNodeInteraction {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            return onNodeWithTag(tag)
+        }
+        fun open() {
+            find("settingsWatchedPreview").performScrollTo().performClick()
+            find("watchedTotal").assertTextContains("2", substring = true)
+        }
+        fun row(id: String): SemanticsNodeInteraction {
+            onNodeWithTag("watchedList").performScrollToNode(hasTestTag("watched-" + id))
+            return onNodeWithTag("watched-" + id)
+        }
+
+        open()
+        row("film").assertIsOn().assertTextContains("Lost city")
+        row("episode").assertIsOn().assertTextContains("First episode")
+        find("watchedSkipAll").performClick()
+        open()
+        assertTrue(manager.selections.isEmpty())
+        find("watchedReview").performClick()
+        find("watchedWarning")
+        find("watchedEmby")
+        find("watchedCancel").performClick()
+        assertTrue(manager.selections.isEmpty())
+        row("episode").performClick()
+        find("watchedReview").performClick()
+        onNodeWithTag("watchedWarning").assertDoesNotExist()
+        find("watchedConfirm").performClick()
+        find("watchedResult")
+        assertEquals(listOf(setOf("film")), manager.selections)
+
+        find("watchedBack").performClick()
+        runOnIdle { manager.failBatch = true }
+        open()
+        find("watchedReview").performClick()
+        find("watchedConfirm").performClick()
+        find("watchedError")
+        onNodeWithTag("watchedReview").assertDoesNotExist()
+        find("watchedRetry").performClick()
+        find("watchedTotal")
+        assertEquals(4, manager.watchedPreviews.size)
+        find("watchedBack").performClick()
+        find("settingsWatchedPreview")
+        assertEquals(2, manager.selections.size)
         assertTrue(manager.checks.isEmpty())
     }
 }
