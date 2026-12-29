@@ -1,0 +1,7 @@
+<resources>
+    <string name="art_drop">Drop one PNG or JPEG here to preview · %1$s</string>
+    <string name="art_drop_active">Release to preview · %1$s</string>
+    <string name="art_drop_invalid">Drop one local PNG or JPEG file, up to 5 MiB. Check its dimensions and permissions. Folders and links are not supported.</string>
+    <string name="art_drop_confirm">Save a local copy of this image for “%1$s” (%2$s)? The original file stays in place.</string>
+    <string name="art_drop_save">Save copy</string>
+</resources>

@@ -71,5 +71,9 @@ fun FrameWindowScope.MomentlyWindow(
             }
         },
     )
-    CompositionLocalProvider(LocalDesktopWindow provides controls, content = content)
+    CompositionLocalProvider(
+        LocalDesktopWindow provides controls,
+        LocalArtworkDropTarget provides DesktopArtworkDrop,
+        content = content,
+    )
 }

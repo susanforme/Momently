@@ -519,6 +519,7 @@ private fun Covers(
 ) {
     var url by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<Artwork?>(null) }
+    var dropped by remember { mutableStateOf(false) }
     val idle = !actions.busy
     val pending = preview
     val showing = pending ?: cover
@@ -540,6 +541,19 @@ private fun Covers(
             val fetched = service.download(source, address)
             preview = if (source == ArtworkSource.COVER_ART_ARCHIVE || source == ArtworkSource.FREETOGAME)
                 fetched.copy(linkedId = origin) else fetched
+        }
+    }
+    val dropTarget = LocalArtworkDropTarget.current
+    if (dropTarget != null && pending == null) {
+        val decoder = LocalDecoder.current ?: remember { CoverDecoder() }
+        dropTarget.Area(roleLabel, idle && actions.confirmation == null) { read ->
+            if (!actions.busy && actions.confirmation == null && preview == null) {
+                actions.run(Res.string.art_drop_invalid) {
+                    val image = decoder.localFile(read())
+                    dropped = true
+                    preview = image
+                }
+            }
         }
     }
     if (showing != null) {
@@ -576,8 +590,10 @@ private fun Covers(
                 Text(stringResource(Res.string.metadata_rights), Modifier.padding(start = 8.dp))
             }
         }
-        val prompt = cover?.let {
-            stringResource(Res.string.metadata_replace_cover_prompt, title, roleLabel, artworkLabel(it))
+        val prompt = when {
+            cover != null -> stringResource(Res.string.metadata_replace_cover_prompt, title, roleLabel, artworkLabel(cover))
+            dropped -> stringResource(Res.string.art_drop_confirm, title, roleLabel)
+            else -> null
         }
         val apply: suspend () -> Unit = {
             store.setArtwork(ref, pending, role)
@@ -585,12 +601,15 @@ private fun Covers(
         }
         Button({
             if (prompt == null) actions.run(task = apply)
-            else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace_cover, apply)
+            else actions.confirmation = Confirmation(prompt,
+                if (cover == null) Res.string.art_drop_save else Res.string.metadata_replace_cover, apply)
         }, Modifier.testTag("artworkApply"), enabled = idle && (!restricted || allowed)) {
             Text(if (cover == null) stringResource(Res.string.metadata_set, roleLabel)
                 else stringResource(Res.string.metadata_replace_cover))
         }
-        TextButton({ preview = null }, enabled = idle) { Text(stringResource(Res.string.cancel_label)) }
+        TextButton({ dropped = false; preview = null }, Modifier.testTag("artworkCancelPreview"), enabled = idle) {
+            Text(stringResource(Res.string.cancel_label))
+        }
         return
     }
     if (cover != null) {

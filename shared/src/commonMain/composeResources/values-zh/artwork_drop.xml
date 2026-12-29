@@ -1,0 +1,7 @@
+<resources>
+    <string name="art_drop">拖入一张 PNG 或 JPEG 预览 · %1$s</string>
+    <string name="art_drop_active">松开预览 · %1$s</string>
+    <string name="art_drop_invalid">请拖入一张不超过 5 MiB 的本机 PNG 或 JPEG 图片，检查图片尺寸及读取权限。不支持文件夹或链接。</string>
+    <string name="art_drop_confirm">将这张图片的副本保存为《%1$s》的%2$s？原文件将保留在原处。</string>
+    <string name="art_drop_save">保存副本</string>
+</resources>

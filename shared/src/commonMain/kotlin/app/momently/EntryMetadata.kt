@@ -53,11 +53,7 @@ internal fun EntryMetadata(kind: MediaKind, id: String, title: String) {
     val ref = MediaRef(kind, id)
     CompositionLocalProvider(LocalDecoder provides images.decoder) {
         MetadataPanel(ref, title, sources.store, images) {
-            sources.files.openImage()?.let { bytes ->
-                withContext(Dispatchers.Default) {
-                    inspectArtwork(bytes).also { images.decoder.decode(it) }
-                }
-            }
+            sources.files.openImage()?.let { images.decoder.localFile(it) }
         }
         CustomFields(ref, sources.store)
     }
@@ -73,13 +69,17 @@ private class CheckedImages(private val remote: MetadataService) : MetadataServi
     }
 }
 
-private val LocalDecoder = staticCompositionLocalOf<CoverDecoder?> { null }
+internal val LocalDecoder = staticCompositionLocalOf<CoverDecoder?> { null }
 
 // Share a single decoded bitmap between validation, preview and the active detail view.
 // Storage may deliver a fresh byte array for exactly the same image after an insert.
 internal class CoverDecoder {
     private val lock = Mutex()
     private var last: Pair<ByteArray, ImageBitmap>? = null
+
+    suspend fun localFile(bytes: ByteArray): Artwork = withContext(Dispatchers.Default) {
+        inspectArtwork(bytes).also { decode(it) }
+    }
 
     suspend fun decode(artwork: Artwork): ImageBitmap = withContext(Dispatchers.Default) {
         val bytes = requireNotNull(artwork.bytes)
