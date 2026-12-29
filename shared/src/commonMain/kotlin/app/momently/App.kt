@@ -52,7 +52,7 @@ private val MediaKind.tabTag: String
     }
 
 @Composable
-fun App(library: MediaLibrary, files: BackupFiles) {
+fun App(library: MediaLibrary, files: BackupFiles, serverPermissions: @Composable () -> Unit = {}) {
     val servers = remember(library) { openServers(library.servers) }
     DisposableEffect(servers) { onDispose { servers.close() } }
     var serversOpen by rememberSaveable { mutableStateOf(false) }
@@ -78,7 +78,7 @@ fun App(library: MediaLibrary, files: BackupFiles) {
         Surface(Modifier.fillMaxSize()) {
             if (serversOpen) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    ServerScreen(servers) { serversOpen = false }
+                    ServerScreen(servers, serverPermissions) { serversOpen = false }
                 }
                 return@Surface
             }

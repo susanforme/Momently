@@ -25,4 +25,6 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":data"))
     implementation(libs.activity)
+    implementation(libs.foundation)
+    implementation(libs.material3)
 }

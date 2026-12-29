@@ -1,0 +1,5 @@
+<resources>
+    <string name="network_permission_info">Allow local network access to connect to Emby or Jellyfin on your home network. Public servers work without it.</string>
+    <string name="network_permission_request">Allow local network access</string>
+    <string name="network_permission_settings">Local network access is off. You can still use public servers. To connect at home, allow Nearby devices in the app permissions in Android settings.</string>
+</resources>

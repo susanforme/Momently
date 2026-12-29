@@ -12,7 +12,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val files = AndroidBackupFiles(this)
         setContent {
-            LibraryHost(files = files) { openMediaLibrary(applicationContext) }
+            LibraryHost(files = files, serverPermissions = { ServerPermissions() }) {
+                openMediaLibrary(applicationContext)
+            }
         }
     }
 }

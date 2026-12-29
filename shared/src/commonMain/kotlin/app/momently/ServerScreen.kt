@@ -156,7 +156,11 @@ private class ServerFlow(
 }
 
 @Composable
-internal fun ServerScreen(manager: ServerManager, onBack: () -> Unit) {
+internal fun ServerScreen(
+    manager: ServerManager,
+    serverPermissions: @Composable () -> Unit = {},
+    onBack: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val exit by rememberUpdatedState(onBack)
     val flow = remember(manager) { ServerFlow(manager, scope) { exit() } }
@@ -215,7 +219,10 @@ internal fun ServerScreen(manager: ServerManager, onBack: () -> Unit) {
                 }
                 when (step) {
                     is Step.Sync -> Unit
-                    Step.Index -> item { ServerAccounts(flow) }
+                    Step.Index -> {
+                        item { ServerAccounts(flow) }
+                        item { serverPermissions() }
+                    }
                     is Step.Login -> item(key = "login") { SignIn(step.profile, flow) }
                     is Step.Browse -> {
                         item {

@@ -1,0 +1,5 @@
+<resources>
+    <string name="network_permission_info">连接家中局域网里的 Emby 或 Jellyfin 需要授权访问本地网络。连接公网服务器无需此权限。</string>
+    <string name="network_permission_request">允许访问本地网络</string>
+    <string name="network_permission_settings">本地网络访问已关闭，仍可连接公网服务器。如需连接家中的服务器，可在 Android 设置的应用权限中允许访问「附近的设备」。</string>
+</resources>
