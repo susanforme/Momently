@@ -1,0 +1,11 @@
+<resources>
+    <string name="wiki_load">Preview fields from Wikidata · %1$s</string>
+    <string name="wiki_review">Choose Wikidata fields</string>
+    <string name="wiki_hint">Select values for empty fields only. Check dates and credits for the correct edition. Save the form to keep your changes.</string>
+    <string name="wiki_kept">Keeping your value · %1$s</string>
+    <string name="wiki_choose_one">Choose one value</string>
+    <string name="wiki_year">Only dates matching the entered year (%1$s) can be selected. Change or clear the year in the form to use other dates.</string>
+    <string name="wiki_failed">Could not load Wikidata details. Retry or enter them manually.</string>
+    <string name="wiki_empty">No matching details available. You can fill in the form manually.</string>
+    <string name="wiki_apply">Fill selected fields · %1$d</string>
+</resources>

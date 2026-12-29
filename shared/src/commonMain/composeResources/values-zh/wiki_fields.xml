@@ -1,0 +1,11 @@
+<resources>
+    <string name="wiki_load">从 Wikidata 预览资料 · %1$s</string>
+    <string name="wiki_review">选择 Wikidata 资料</string>
+    <string name="wiki_hint">仅可填入空白项。请核对版本、日期与署名，返回表单并保存后才会写入资料库。</string>
+    <string name="wiki_kept">保留已填内容 · %1$s</string>
+    <string name="wiki_choose_one">请选择一项</string>
+    <string name="wiki_year">仅可选择与已填年份（%1$s）一致的日期。若要选择其他日期，请先修改或清空表单中的年份。</string>
+    <string name="wiki_failed">无法获取 Wikidata 资料，请重试或手动填写。</string>
+    <string name="wiki_empty">暂无可补全的资料，可以在表单中手动填写。</string>
+    <string name="wiki_apply">填入所选的 %1$d 个字段</string>
+</resources>

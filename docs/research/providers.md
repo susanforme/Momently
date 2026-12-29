@@ -115,3 +115,11 @@
 2. **可选备份**：优先验证用户选择目录的导出与恢复。若后续支持直连 GitHub，仅考虑用户单独授权的私有数据仓库，与源码仓库隔离。默认排除图片缓存、受限元数据、服务器地址、凭据和任务队列。提供上传清单和隐私提示。远程私密内容建议先在客户端加密，恢复密钥由用户保管并验证换机恢复。私有仓库仍有历史版本，删除当前文件不保证历史消失。
 3. **跨设备合并**：备份只解决恢复。需要多端编辑时再评估分记录文件或不可变变更批次，携带稳定记录 ID、变更 ID、基线版本和删除标记。读取新版本后本地合并，同字段并发修改交用户处理。网络中断、陈旧基线、重放、删除后离线编辑都需测试。不要直接以时间戳或 Git 文本合并决定用户数据。
 4. **可行性边界**：[GitHub Free](https://docs.github.com/en/get-started/learning-about-github/githubs-plans)有私有仓库，但免费不代表容量或频率无限。[仓库限制](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)建议生成文件存放在 Git 之外，另需遵守[可接受使用政策](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies)。因此暂不推荐高频推送、全库二进制快照或大量图片。若评估小规模文件版本管理，[Contents API](https://docs.github.com/en/rest/repos/contents)更新需原文件 blob SHA，遇 409 重新读取并检查冲突；逐文件调用不能视为跨文件事务。需实测授权最小范围、历史增长、隐私、离线冲突和恢复成本，条件不合适则保留通用文件导出。
+
+## Wikidata 分字段预览
+
+电影和游戏先由用户确认 QID。点击补全按钮才向 [Wikibase Action API](https://www.mediawiki.org/wiki/Wikibase/API) 发送该 QID，请求 `wbgetentities` 的 claims。再按用途选取至多 50 个关联 ID，一次获取首选语言与回退语言的标签。不会上传笔记、评分或本机 ID。候选来自社区维护的 [CC0 结构化数据](https://www.wikidata.org/wiki/Wikidata:Copyright)，需人工核对作品、地区和发行版。
+
+- 电影使用 P1476、P136、P577、P57 和 P161，分别对应标题、类型、日期、导演及部分演员。游戏另取 P178、P123 和 P400。跳过弃用声明、缺失值、非公历、不确定日期和精度不足一天的日期。可选多种平台和多个发布日期时，用户指定一个具体版本。字段只填入表单空白处，仍需手动保存。
+- 关联 Wikidata 的游戏可单独查询 P1733 和 P5794，生成 Steam 与 IGDB 的候选页面。仅接受合法编号或页面短名。确认前再次核对本机 QID 和原有页面关联。全程不使用 Steam 或 IGDB 的应用密钥，也不复制图片。
+- 公开 GET 实测 Q49740 的 claims 和中英文标题返回 HTTP 200，第二次标签请求返回 36 个关联项。属性名也经实体接口核对。该单例不代表六类游戏的覆盖率。离线测试覆盖字段映射、语言回退、不精确日期、跨类隔离及过期关联保护。

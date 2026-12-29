@@ -301,6 +301,38 @@ private fun Sources(
         }
         HorizontalDivider()
     }
+    val gameWiki = links.firstOrNull { it.provider == ProviderId.WIKIDATA && ref.kind == MediaKind.GAME }
+    if (gameWiki != null) {
+        var choices by remember(ref, gameWiki.externalId) { mutableStateOf<List<MetadataCandidate>?>(null) }
+        OutlinedButton({
+            actions.run(Res.string.metadata_search_failed) {
+                choices = service.wikiFacts(ref.kind, gameWiki.externalId, preferred).gamePages
+            }
+        }, Modifier.testTag("wikiGamePages"), enabled = idle) {
+            Text(stringResource(Res.string.game_page_discover))
+        }
+        choices?.let { candidates ->
+            Text(stringResource(if (candidates.isEmpty()) Res.string.metadata_none else Res.string.game_page_check))
+            candidates.forEach { candidate ->
+                Candidate(candidate, actions) {
+                    val previous = links.firstOrNull { it.provider == candidate.provider }
+                    val confirm = stringResource(Res.string.game_page_confirm, candidate.title, gameWiki.externalId)
+                    val warning = if (previous == null) "" else stringResource(
+                        Res.string.metadata_replace_prompt, previous.title, candidate.title,
+                    )
+                    TextButton({
+                        actions.confirmation = Confirmation(confirm + warning, Res.string.metadata_link) {
+                            store.linkGamePage(ref, gameWiki.externalId, previous, candidate)
+                            choices = null
+                        }
+                    }, Modifier.testTag("wikiPage-" + candidate.externalId), enabled = idle && previous != candidate) {
+                        Text(stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace))
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+    }
     SearchSources(ref.kind, title, service, actions) { match, clear ->
         val existing = links.filter { it.provider == match.provider }
         val previous = existing.firstOrNull {
@@ -332,7 +364,7 @@ internal fun MovieLookup(
     SourceDialog(Res.string.metadata_movie_lookup, title, dismiss) { actions ->
         SearchSources(MediaKind.MOVIE, title, service, actions) { match, _ ->
             OutlinedButton({ pick(match) }, Modifier.testTag("pickMovie-" + match.externalId), enabled = !actions.busy) {
-                Text(stringResource(Res.string.metadata_use_title))
+                Text(stringResource(if (title.isBlank()) Res.string.metadata_use_title else Res.string.lookup_pick))
             }
         }
     }

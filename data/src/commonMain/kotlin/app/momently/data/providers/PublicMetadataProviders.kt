@@ -221,3 +221,17 @@ internal suspend fun tmdbResults(
         )
     }.distinctBy { it.sourceUrl }.take(RESULT_LIMIT).toList()
 }
+
+internal suspend fun wikiEntities(
+    http: MetadataHttp, ids: List<String>, props: String, languages: List<String>,
+): JsonObject {
+    require(ids.size in 1..50 && ids.all(itemId::matches))
+    val response = wikiGate.get(
+        http, "https://www.wikidata.org/w/api.php",
+        mapOf(
+            "action" to "wbgetentities", "format" to "json", "ids" to ids.joinToString("|"),
+            "props" to props, "languages" to languages.joinToString("|"),
+        ),
+    )
+    return (response as? JsonObject)?.get("entities") as? JsonObject ?: error("Invalid entity response")
+}

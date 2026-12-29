@@ -84,7 +84,7 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
         color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(durationLabel(game.totalMinutes), style = MaterialTheme.typography.headlineSmall)
     ShelfActions(stringResource(Res.string.game_log), "gameLog", { logging = true },
-        stringResource(Res.string.game_edit), { editing = true })
+        stringResource(Res.string.game_edit), { editing = true }, editTag = "gameEdit")
     val facts = listOf(
         Res.string.game_developer to details.developer,
         Res.string.game_publisher to details.publisher,
@@ -215,6 +215,16 @@ private fun GameEditor(
             edition, { edition = it }, Modifier.fillMaxWidth().testTag("gameEdition"), singleLine = true,
             label = { Text(stringResource(Res.string.game_edition)) },
         )
+        WikiFieldPicker(
+            kind = MediaKind.GAME, owner = game?.id, draft = source.value,
+            targets = listOf(
+                WikiTarget(WikiField.Platform, { platform }) { platform = it },
+                WikiTarget(WikiField.Developer, { developer }) { developer = it },
+                WikiTarget(WikiField.Publisher, { publisher }) { publisher = it },
+                WikiTarget(WikiField.Genre, { genre }) { genre = it },
+                WikiTarget(WikiField.Release, { release }) { release = it },
+            ),
+        ) { expanded = true }
         TextButton({ expanded = !expanded }, Modifier.testTag("gameInfo")) {
             Text(stringResource(Res.string.game_info))
             StitchIcon(if (expanded) Glyph.Close else Glyph.ChevronRight)

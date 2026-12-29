@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.ProviderId
 import app.momently.media.Movie
@@ -156,7 +157,7 @@ internal fun MovieEditor(
     if (lookup) {
         MovieLookup(title, LocalSources.current.service, { lookup = false }) { match ->
             source = match
-            title = match.title
+            if (title.isBlank()) title = match.title
             lookup = false
         }
     }
@@ -235,6 +236,17 @@ internal fun MovieEditor(
                     )
                     if (validated && badYear) ErrorLabel(stringResource(Res.string.year_error))
                     if (yearConflict) ErrorLabel(stringResource(Res.string.movie_year_conflict, checkNotNull(premiereDate).year))
+                    WikiFieldPicker(
+                        kind = MediaKind.MOVIE, owner = if (isNew) null else movie?.id, draft = source,
+                        enabled = !saving, year = year,
+                        targets = listOf(
+                            WikiTarget(WikiField.Original, { originalTitle }) { originalTitle = it },
+                            WikiTarget(WikiField.Premiere, { premiere }) { premiere = it },
+                            WikiTarget(WikiField.Genres, { genres }) { genres = it },
+                            WikiTarget(WikiField.Directors, { directors }) { directors = it },
+                            WikiTarget(WikiField.Cast, { cast }) { cast = it },
+                        ),
+                    ) { expanded = true }
                     TextButton(
                         { expanded = !expanded }, Modifier.testTag("movieInfoToggle"), enabled = !saving,
                     ) {

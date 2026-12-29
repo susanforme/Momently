@@ -143,6 +143,10 @@ class OnlineMetadata : MetadataService {
         providers.getValue(provider).search(kind, query, language)
     }
 
+    override suspend fun wikiFacts(kind: MediaKind, itemId: String, language: String) = withContext(Dispatchers.Default) {
+        loadWikiFacts(transport, kind, itemId, language)
+    }
+
     override suspend fun episodes(provider: ProviderId, showId: String) = withContext(Dispatchers.Default) {
         require(provider == ProviderId.TVMAZE)
         tvMazeEpisodes(transport, showId)
