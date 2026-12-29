@@ -1,0 +1,250 @@
+package app.momently.data.servers
+
+import app.momently.media.*
+import io.ktor.client.HttpClient
+import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.*
+import io.ktor.http.content.TextContent
+import io.ktor.utils.io.readRemaining
+import kotlinx.coroutines.CancellationException
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.*
+
+private const val PAGE_SIZE = 40
+private const val MAX_BYTES = 2 * 1024 * 1024
+private val identifier = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+private val tokenPattern = Regex("[A-Za-z0-9._~+/=-]{1,1024}")
+private val endpoint = Regex("https://([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?((?:/[A-Za-z0-9._~-]+)*)/?")
+private val dnsLabel = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+private val knownProviders = setOf("tmdb", "imdb", "tvdb", "wikidata", "tvmaze")
+
+private fun fail(reason: ServerError = ServerError.RESPONSE): Nothing = throw ServerFailure(reason)
+private fun String.checkedId() = takeIf(identifier::matches) ?: fail()
+
+internal fun serverBaseUrl(kind: ServerKind, address: String): String {
+    val input = address.trim()
+    if (input.length > 1024) fail(ServerError.ADDRESS)
+    val match = endpoint.matchEntire(input) ?: fail(ServerError.ADDRESS)
+    val host = match.groupValues[1].lowercase()
+    val labels = host.split('.')
+    if (host.length > 253 || labels.any { !dnsLabel.matches(it) }) fail(ServerError.ADDRESS)
+    if (labels.last().all { it in '0'..'9' }) {
+        if (labels.size != 4 || labels.any { (it.toIntOrNull() ?: -1) !in 0..255 || it.toInt().toString() != it }) {
+            fail(ServerError.ADDRESS)
+        }
+    }
+    val port = match.groupValues[2].ifEmpty { "443" }.toInt()
+    if (port !in 1..65535) fail(ServerError.ADDRESS)
+    val path = match.groupValues[3]
+    if (path.split('/').any { it == "." || it == ".." }) fail(ServerError.ADDRESS)
+    val prefix = if (kind == ServerKind.EMBY && !path.endsWith("/emby", ignoreCase = true)) "/emby" else ""
+    return "https://$host" + (if (port == 443) "" else ":$port") + path + prefix
+}
+
+private fun JsonObject.text(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun JsonObject.id(key: String) = text(key)?.checkedId() ?: fail()
+private fun JsonObject.name() = text("Name")?.trim()?.takeIf { it.length in 1..512 } ?: fail()
+private fun JsonObject.rows() = this["Items"] as? JsonArray ?: fail()
+
+private fun JsonObject.verifyServer(expected: String) {
+    if (text("ServerId")?.let { it != expected } == true) fail(ServerError.ACCOUNT)
+}
+
+private fun JsonObject.remoteItem(serverId: String): RemoteItem {
+    verifyServer(serverId)
+    val id = id("Id")
+    val type = when (text("Type")) {
+        "Movie" -> MediaKind.MOVIE
+        "Series" -> MediaKind.SERIES
+        else -> fail(ServerError.UNSUPPORTED)
+    }
+    val external = (this["ProviderIds"] as? JsonObject).orEmpty().entries
+        .groupBy { it.key.lowercase() }
+        .mapNotNull { (key, entries) ->
+            if (key !in knownProviders) return@mapNotNull null
+            val value = (entries.singleOrNull()?.value as? JsonPrimitive)?.contentOrNull
+            value?.takeIf(identifier::matches)?.let { key to it }
+        }.toMap()
+    val user = this["UserData"] as? JsonObject
+    if (user?.text("ItemId")?.let { it != id } == true) fail()
+    return RemoteItem(
+        id, type, name(), (this["ProductionYear"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..9999 },
+        external, (user?.get("IsFavorite") as? JsonPrimitive)?.booleanOrNull,
+        (user?.get("Played") as? JsonPrimitive)?.booleanOrNull,
+        (user?.get("PlaybackPositionTicks") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 },
+    )
+}
+
+private fun clientInfo(deviceId: String) =
+    "Client=\"Momently\", Device=\"Momently\", DeviceId=\"$deviceId\", Version=\"0.1\""
+
+internal class EmbyApi(client: HttpClient) : LibraryApi(client, ServerKind.EMBY) {
+    override fun authorize(builder: HttpRequestBuilder, deviceId: String, session: ServerSession?) {
+        val user = session?.let { ", UserId=\"" + it.profile.userId + "\"" }.orEmpty()
+        builder.header(HttpHeaders.Authorization, "Emby " + clientInfo(deviceId) + user)
+        if (session != null) builder.header("X-Emby-Token", session.token)
+    }
+
+    override fun viewsPath(userId: String) = "/Users/$userId/Views"
+    override fun itemsPath(userId: String) = "/Users/$userId/Items"
+    override fun favoritePath(userId: String, id: String) = "/Users/$userId/FavoriteItems/$id"
+    override fun scope(userId: String) = emptyMap<String, String>()
+    override fun param(key: String) = key
+}
+
+internal class JellyfinApi(client: HttpClient) : LibraryApi(client, ServerKind.JELLYFIN) {
+    override fun authorize(builder: HttpRequestBuilder, deviceId: String, session: ServerSession?) {
+        val token = session?.let { ", Token=\"" + it.token + "\"" }.orEmpty()
+        builder.header(HttpHeaders.Authorization, "MediaBrowser " + clientInfo(deviceId) + token)
+    }
+
+    override fun viewsPath(userId: String) = "/UserViews"
+    override fun itemsPath(userId: String) = "/Items"
+    override fun favoritePath(userId: String, id: String) = "/UserFavoriteItems/$id"
+    override fun scope(userId: String) = mapOf("userId" to userId)
+    override fun param(key: String) = key.replaceFirstChar { it.lowercaseChar() }
+}
+
+/** Only the common wire fields and response guards are shared across server families. */
+internal abstract class LibraryApi(private val client: HttpClient, private val kind: ServerKind) : ServerApi {
+    protected abstract fun authorize(builder: HttpRequestBuilder, deviceId: String, session: ServerSession?)
+    protected abstract fun viewsPath(userId: String): String
+    protected abstract fun itemsPath(userId: String): String
+    protected abstract fun favoritePath(userId: String, id: String): String
+    protected abstract fun scope(userId: String): Map<String, String>
+    protected abstract fun param(key: String): String
+
+    private suspend fun request(
+        profile: ServerProfile,
+        path: String,
+        method: HttpMethod,
+        session: ServerSession? = null,
+        params: Map<String, String> = emptyMap(),
+        credentials: JsonObject? = null,
+    ): JsonObject {
+        if (profile.kind != kind || serverBaseUrl(kind, profile.baseUrl) != profile.baseUrl) fail(ServerError.ACCOUNT)
+        profile.id.checkedId()
+        if (session != null) {
+            profile.userId.checkedId()
+            profile.serverId.checkedId()
+            if (!tokenPattern.matches(session.token)) fail(ServerError.AUTH)
+        }
+        // Do not propagate HTTP engine diagnostics or parser excerpts to UI or logs.
+        try {
+            return client.prepareRequest(profile.baseUrl + path) {
+                this.method = method
+                authorize(this, profile.id, session)
+                header(HttpHeaders.Accept, "application/json")
+                params.forEach { (key, value) -> parameter(key, value) }
+                if (credentials != null) setBody(TextContent(credentials.toString(), ContentType.Application.Json))
+            }.execute { response ->
+                when (response.status.value) {
+                    200, 204 -> Unit
+                    401 -> fail(ServerError.AUTH)
+                    403 -> fail(ServerError.FORBIDDEN)
+                    404 -> fail(if (session == null) ServerError.ADDRESS else ServerError.STALE)
+                    408, 429, in 500..599 -> fail(ServerError.OFFLINE)
+                    in 300..399 -> fail(ServerError.ADDRESS)
+                    else -> fail()
+                }
+                if (path == "/Sessions/Logout") return@execute JsonObject(emptyMap())
+                if (response.contentType()?.withoutParameters() != ContentType.Application.Json) fail()
+                response.contentLength()?.let { if (it !in 1L..MAX_BYTES.toLong()) fail() }
+                val bytes = response.bodyAsChannel().readRemaining(MAX_BYTES.toLong() + 1).readByteArray()
+                if (bytes.size !in 1..MAX_BYTES) fail()
+                try {
+                    Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as? JsonObject ?: fail()
+                } catch (_: Exception) {
+                    fail()
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: ServerFailure) {
+            throw failure
+        } catch (_: Exception) {
+            fail(ServerError.OFFLINE)
+        }
+    }
+
+    override suspend fun authenticate(
+        id: String, name: String, baseUrl: String, username: String, password: String,
+    ): ServerSession {
+        val profile = ServerProfile(id, kind, name.trim(), serverBaseUrl(kind, baseUrl), "", "", username.trim())
+        val result = request(profile, "/Users/AuthenticateByName", HttpMethod.Post, credentials = buildJsonObject {
+            put("Username", profile.username)
+            put("Pw", password)
+        })
+        val user = result["User"] as? JsonObject ?: fail()
+        val serverId = result.id("ServerId")
+        val userId = user.id("Id")
+        val account = user.name()
+        if (!profile.username.equals(account, ignoreCase = true)) fail(ServerError.ACCOUNT)
+        user.verifyServer(serverId)
+        (result["SessionInfo"] as? JsonObject)?.let {
+            it.verifyServer(serverId)
+            if (it.text("UserId")?.let { value -> value != userId } == true) fail(ServerError.ACCOUNT)
+            if (it.text("DeviceId")?.let { value -> value != id } == true) fail(ServerError.ACCOUNT)
+        }
+        val token = result.text("AccessToken")?.takeIf(tokenPattern::matches) ?: fail()
+        return ServerSession(profile.copy(serverId = serverId, userId = userId, username = account), token)
+    }
+
+    override suspend fun logout(session: ServerSession) {
+        request(session.profile, "/Sessions/Logout", HttpMethod.Post, session)
+    }
+
+    override suspend fun views(session: ServerSession): List<ServerView> {
+        val profile = session.profile
+        val body = request(profile, viewsPath(profile.userId), HttpMethod.Get, session, scope(profile.userId))
+        return body.rows().mapNotNull {
+            val view = it as? JsonObject ?: fail()
+            view.verifyServer(profile.serverId)
+            if (view.text("CollectionType")?.lowercase() !in setOf(null, "", "movies", "tvshows", "mixed", "unknown")) {
+                return@mapNotNull null
+            }
+            ServerView(view.id("Id"), view.name())
+        }.distinctBy { it.id }
+    }
+
+    override suspend fun items(session: ServerSession, viewId: String, offset: Int): ServerPage {
+        val profile = session.profile
+        if (offset !in 0..(Int.MAX_VALUE - PAGE_SIZE)) fail()
+        val params = scope(profile.userId) + mapOf(
+            param("ParentId") to viewId.checkedId(), param("Recursive") to "true",
+            param("IncludeItemTypes") to "Movie,Series", param("Fields") to "ProviderIds",
+            param("EnableUserData") to "true", param("EnableImages") to "false",
+            param("SortBy") to "SortName", param("SortOrder") to "Ascending",
+            param("StartIndex") to offset.toString(), param("Limit") to PAGE_SIZE.toString(),
+        )
+        val result = request(profile, itemsPath(profile.userId), HttpMethod.Get, session, params)
+        val rows = result.rows()
+        if (rows.size > PAGE_SIZE) fail()
+        val items = rows.map { (it as? JsonObject ?: fail()).remoteItem(profile.serverId) }
+        if (items.distinctBy { it.id }.size != items.size) fail()
+        val total = (result["TotalRecordCount"] as? JsonPrimitive)?.intOrNull
+        val next = offset + items.size
+        val more = if (total == null) items.size == PAGE_SIZE else next < total
+        return ServerPage(items, next.takeIf { items.isNotEmpty() && more })
+    }
+
+    override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
+        val profile = session.profile
+        val path = itemsPath(profile.userId) + "/" + remoteId.checkedId()
+        val item = request(profile, path, HttpMethod.Get, session, scope(profile.userId)).remoteItem(profile.serverId)
+        if (item.id != remoteId) fail(ServerError.STALE)
+        return item
+    }
+
+    override suspend fun favorite(session: ServerSession, remoteId: String, value: Boolean) {
+        val profile = session.profile
+        val path = favoritePath(profile.userId, remoteId.checkedId())
+        val method = if (value) HttpMethod.Post else HttpMethod.Delete
+        val result = request(profile, path, method, session, scope(profile.userId))
+        if (result.text("ItemId")?.let { it != remoteId } == true) fail(ServerError.STALE)
+        if ((result["IsFavorite"] as? JsonPrimitive)?.booleanOrNull != value) fail(ServerError.STALE)
+    }
+}

@@ -1,0 +1,220 @@
+package app.momently.data
+
+import app.momently.data.servers.*
+import app.momently.media.*
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.*
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.*
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.*
+import kotlin.test.*
+
+class ServerApiTest {
+    private val json = headersOf(HttpHeaders.ContentType, "application/json; charset=utf-8")
+    private val auth = """{"User":{"Id":"user1","Name":"Guest","ServerId":"s1"},
+        "AccessToken":"sample-token","ServerId":"s1","SessionInfo":{"UserId":"user1","DeviceId":"device1"}}"""
+    private val movie = """{"Type":"Movie","Id":"42","ServerId":"s1","Name":"示例","ProductionYear":2024,
+        "ProviderIds":{"Tmdb":"30","Imdb":"tt123","Unsupported":"15"},
+        "UserData":{"ItemId":"42","IsFavorite":false,"Played":true,"PlaybackPositionTicks":12000000000}}"""
+    private val views = """{"Items":[{"Id":"lib1","Name":"Movies","CollectionType":"movies"},
+        {"Id":"lib2","Name":"TV","CollectionType":"tvshows"},{"Id":"lib3","Name":"Audio","CollectionType":"music"}]}"""
+
+    private fun fixture(
+        kind: ServerKind,
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+        block: suspend ServerApi.() -> Unit,
+    ) = runBlocking {
+        HttpClient(MockEngine) {
+            followRedirects = false
+            engine { addHandler(handler) }
+        }.use { client ->
+            val api = if (kind == ServerKind.EMBY) EmbyApi(client) else JellyfinApi(client)
+            withTimeout(10_000) { api.block() }
+        }
+    }
+
+    private suspend fun ServerApi.login() =
+        authenticate("device1", " Home ", "https://MEDIA.test:8920/proxy/", "guest", "p&ss\"示例")
+
+    @Test
+    fun distinguishesScopedEndpointsAndCredentialsAcrossBothFamilies() {
+        for (kind in ServerKind.entries) {
+            val emby = kind == ServerKind.EMBY
+            val root = if (emby) "/proxy/emby" else "/proxy"
+            val viewPath = if (emby) "/Users/user1/Views" else "/UserViews"
+            val itemsPath = if (emby) "/Users/user1/Items" else "/Items"
+            val favoritePath = if (emby) "/Users/user1/FavoriteItems/42" else "/UserFavoriteItems/42"
+            val mutations = mutableListOf<HttpMethod>()
+            fixture(kind, { request ->
+                assertEquals("media.test", request.url.host)
+                assertEquals(8920, request.url.port)
+                assertTrue(request.url.encodedPath.startsWith("$root/"))
+                val path = request.url.encodedPath.removePrefix(root)
+                val authorization = request.headers[HttpHeaders.Authorization].orEmpty()
+                assertTrue(authorization.startsWith(if (emby) "Emby " else "MediaBrowser "))
+                assertTrue(authorization.contains("DeviceId=\"device1\""))
+                assertFalse(request.url.toString().contains("sample-token"))
+                val params = request.url.parameters
+                if (path == "/Users/AuthenticateByName") {
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertTrue(params.isEmpty())
+                    assertNull(request.headers["X-Emby-Token"])
+                    assertFalse(authorization.contains("Token="))
+                    val payload = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    assertEquals("p&ss\"示例", payload["Pw"]?.jsonPrimitive?.content)
+                    assertEquals("guest", payload["Username"]?.jsonPrimitive?.content)
+                    return@fixture respond(auth, headers = json)
+                }
+                if (emby) {
+                    assertEquals("sample-token", request.headers["X-Emby-Token"])
+                    assertTrue(authorization.contains("UserId=\"user1\""))
+                    assertNull(params["userId"])
+                } else {
+                    assertNull(request.headers["X-Emby-Token"])
+                    assertTrue(authorization.contains("Token=\"sample-token\""))
+                    if (path != "/Sessions/Logout") assertEquals("user1", params["userId"])
+                }
+                when (path) {
+                    viewPath -> respond(views, headers = json)
+                    itemsPath -> {
+                        assertEquals(HttpMethod.Get, request.method)
+                        assertEquals("Movie,Series", params[if (emby) "IncludeItemTypes" else "includeItemTypes"])
+                        assertEquals("lib1", params[if (emby) "ParentId" else "parentId"])
+                        assertEquals("40", params[if (emby) "StartIndex" else "startIndex"])
+                        assertEquals("40", params[if (emby) "Limit" else "limit"])
+                        respond("""{"Items":[$movie,{"Id":"43","Name":"Series","Type":"Series"}],"TotalRecordCount":50}""", headers = json)
+                    }
+                    "$itemsPath/42" -> respond(movie, headers = json)
+                    favoritePath -> {
+                        mutations += request.method
+                        val favorite = request.method == HttpMethod.Post
+                        respond("""{"ItemId":"42","IsFavorite":$favorite}""", headers = json)
+                    }
+                    "/Sessions/Logout" -> {
+                        assertEquals(HttpMethod.Post, request.method)
+                        respond("", if (emby) HttpStatusCode.OK else HttpStatusCode.NoContent)
+                    }
+                    else -> fail("Unexpected request")
+                }
+            }) {
+                val session = login()
+                assertEquals("https://media.test:8920$root", session.profile.baseUrl)
+                assertEquals("Guest", session.profile.username)
+                assertEquals("s1", session.profile.serverId)
+                assertFalse(session.toString().contains(session.token))
+                assertEquals(listOf("lib1", "lib2"), views(session).map { it.id })
+                val page = items(session, "lib1", 40)
+                assertEquals(42, page.nextOffset)
+                val result = item(session, "42")
+                assertEquals(result, page.items.first())
+                assertEquals(MediaKind.MOVIE, result.kind)
+                assertEquals(2024, result.year)
+                assertEquals(mapOf("imdb" to "tt123", "tmdb" to "30"), result.externalIds)
+                assertEquals(12000000000L, result.positionTicks)
+                assertEquals(true, result.played)
+                assertEquals(false, result.favorite)
+                assertEquals(MediaKind.SERIES, page.items.last().kind)
+                assertNull(page.items.last().favorite)
+                assertTrue(mutations.isEmpty())
+                favorite(session, "42", true)
+                favorite(session, "42", false)
+                assertEquals(listOf(HttpMethod.Post, HttpMethod.Delete), mutations)
+                logout(session)
+            }
+        }
+    }
+
+    @Test
+    fun normalizesProxyPathsAndRejectsAmbiguousOrInsecureAddresses() {
+        val kind = ServerKind.EMBY
+        assertEquals("https://nas.lan/emby", serverBaseUrl(kind, "https://NAS.lan:443/emby/"))
+        assertEquals("https://10.0.0.2:8920/a/b/emby", serverBaseUrl(kind, "https://10.0.0.2:8920/a/b/"))
+        for (url in listOf(
+            "http://test", "https://a.test?token=secret", "https://foo@bar", "https://127.1",
+            "https://a.test/../api", "https://a.test/%2f", "https://example.com:0",
+            "https://example.com:70000", "https://a.test/#secret", "https://a.test\\@b.test",
+            "https://bad..test", "https://01.002.3.4", "https://a.test//api",
+        )) {
+            assertEquals(ServerError.ADDRESS, assertFailsWith<ServerFailure> { serverBaseUrl(kind, url) }.reason)
+        }
+    }
+
+    @Test
+    fun rejectsMismatchedIdentityAndUntrustedPathsBeforeSendingTokens() {
+        var count = 0
+        fixture(ServerKind.JELLYFIN, {
+            val result = when (++count) {
+                1 -> auth.replaceFirst("s1", "different")
+                2 -> auth.replace("Guest", "Other")
+                3 -> auth.replace("sample-token", "token\\nheader")
+                else -> auth
+            }
+            respond(result, headers = json)
+        }) {
+            repeat(2) { assertEquals(ServerError.ACCOUNT, assertFailsWith<ServerFailure> { login() }.reason) }
+            assertEquals(ServerError.RESPONSE, assertFailsWith<ServerFailure> { login() }.reason)
+            val session = login()
+            assertFailsWith<ServerFailure> { item(session, "../bad") }
+            assertFailsWith<ServerFailure> { favorite(session, "42?userId=other", true) }
+            assertFailsWith<ServerFailure> { items(session, "lib/escape", 0) }
+            assertFailsWith<ServerFailure> { items(session, "lib", -1) }
+            val wrong = ServerSession(session.profile.copy(kind = ServerKind.EMBY), session.token)
+            assertEquals(ServerError.ACCOUNT, assertFailsWith<ServerFailure> { views(wrong) }.reason)
+            assertEquals(4, count)
+        }
+    }
+
+    @Test
+    fun rejectsRedirectsAndOversizeResponsesAndSanitizesFailures() {
+        var count = 0
+        fixture(ServerKind.EMBY, {
+            when (++count) {
+                1 -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://other.test"))
+                2 -> respond("secret", HttpStatusCode.Unauthorized)
+                3 -> respond("secret", HttpStatusCode.Forbidden)
+                4 -> respond("secret", HttpStatusCode.ServiceUnavailable)
+                5 -> respond(ByteArray(2 * 1024 * 1024 + 1), headers = json)
+                6 -> respond("""{"secret":""", headers = json)
+                else -> error("secret")
+            }
+        }) {
+            for (reason in listOf(
+                ServerError.ADDRESS, ServerError.AUTH, ServerError.FORBIDDEN, ServerError.OFFLINE,
+                ServerError.RESPONSE, ServerError.RESPONSE, ServerError.OFFLINE,
+            )) {
+                val failure = assertFailsWith<ServerFailure> { login() }
+                assertEquals(reason, failure.reason)
+                assertEquals(reason.name, failure.message)
+                assertNull(failure.cause)
+            }
+            assertEquals(7, count)
+        }
+    }
+
+    @Test
+    fun protectsItemIdentityAndDoesNotAcceptWrongFavoriteResult() {
+        var count = 0
+        fixture(ServerKind.EMBY, {
+            val data = when (++count) {
+                1 -> auth
+                2 -> movie.replace("s1", "s2")
+                3 -> movie.replace("Movie", "Episode")
+                4 -> movie
+                5 -> """{"ItemId":"42","IsFavorite":false}"""
+                else -> """{"Items":[],"TotalRecordCount":0}"""
+            }
+            respond(data, headers = json)
+        }) {
+            val session = login()
+            assertEquals(ServerError.ACCOUNT, assertFailsWith<ServerFailure> { item(session, "42") }.reason)
+            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { item(session, "42") }.reason)
+            assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { item(session, "43") }.reason)
+            assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { favorite(session, "42", true) }.reason)
+            assertEquals(ServerPage(emptyList(), null), items(session, "lib", 0))
+        }
+    }
+}
