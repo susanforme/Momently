@@ -27,6 +27,7 @@ internal class SqlMovieLibrary(private val driver: SqlDriver) : MediaLibrary {
     override val series = SqlSeriesLibrary(database)
     override val music = SqlMusicLibrary(database)
     private val queries = database.libraryQueries
+    override fun search(term: String) = database.searchMedia(term)
 
     override val movies: Flow<List<Movie>> = queries.library()
         .asFlow()

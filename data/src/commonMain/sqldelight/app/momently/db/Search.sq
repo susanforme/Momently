@@ -1,0 +1,26 @@
+-- One row per entry. Keep event histories out of both the projection and the joins.
+findMedia:
+SELECT 'MOVIE' AS kind, m.id AS mediaId, m.title AS mediaTitle,
+       COALESCE(CAST(m.release_year AS TEXT), '') AS detail, '' AS extra
+FROM movie AS m
+WHERE m.title LIKE :pattern ESCAPE '!' OR CAST(m.release_year AS TEXT) LIKE :pattern ESCAPE '!'
+UNION ALL
+SELECT 'GAME', g.id, g.title, g.platform, g.edition
+FROM game_entry AS g
+WHERE g.title LIKE :pattern ESCAPE '!' OR g.platform LIKE :pattern ESCAPE '!'
+   OR g.edition LIKE :pattern ESCAPE '!' OR g.notes LIKE :pattern ESCAPE '!'
+UNION ALL
+SELECT 'SERIES', s.id, s.title, '', ''
+FROM tv_series AS s
+JOIN personal_series AS p ON p.series_id = s.id
+WHERE s.title LIKE :pattern ESCAPE '!' OR p.note LIKE :pattern ESCAPE '!'
+UNION ALL
+SELECT 'MUSIC', r.id, r.title, a.name, COALESCE(b.title, '')
+FROM music_song AS r
+JOIN music_artist AS a ON a.id = r.artist_id
+JOIN music_record AS n ON n.song_id = r.id
+LEFT JOIN music_track AS t ON t.song_id = r.id
+LEFT JOIN music_album AS b ON b.id = t.album_id
+WHERE r.title LIKE :pattern ESCAPE '!' OR a.name LIKE :pattern ESCAPE '!'
+   OR b.title LIKE :pattern ESCAPE '!' OR n.note LIKE :pattern ESCAPE '!'
+ORDER BY mediaTitle COLLATE NOCASE, kind, mediaId;
