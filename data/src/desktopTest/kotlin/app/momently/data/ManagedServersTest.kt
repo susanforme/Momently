@@ -210,6 +210,20 @@ class ManagedServersTest {
     }
 
     @Test
+    fun replacedServerItemInvalidatesImportAndRequiresANewPreview() = withLibrary {
+        val profile = login()
+        val view = manager.views(profile).first()
+        val row = manager.preview(profile, view, 0).rows.single()
+        val choices = listOf(ImportChoice(row.item, null, row))
+        jelly.remote = jelly.remote.copy(externalIds = mapOf("tmdb" to "42"))
+        rejected(ServerError.STALE) { manager.importItems(profile, view, choices) }
+        jelly.remote = row.item
+        rejected(ServerError.STALE) { manager.importItems(profile, view, choices) }
+        assertTrue(manager.bindings(profile).isEmpty())
+        assertTrue(library.movies.entries.first().isEmpty())
+    }
+
+    @Test
     fun resumesConfirmedPageAfterRestartAndClearsCheckpointAfterLastImport() = withLibrary {
         val (profile, view) = resumeAfterFirstPage()
         val page = manager.preview(profile, view, checkNotNull(view.resumeOffset))

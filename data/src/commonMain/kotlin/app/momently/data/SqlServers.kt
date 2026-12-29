@@ -46,10 +46,21 @@ private fun RemoteItem.identities() = externalIds.mapNotNull { (key, value) -> e
 private val whitespace = Regex("\\s+")
 private fun String.titleKey() = trim().lowercase().replace(whitespace, " ")
 
+private class LinkedIdentity(val ref: MediaRef, val title: String, val year: Int?) {
+    val keys = mutableSetOf<ExternalKey>()
+
+    fun conflicts(item: RemoteItem, incoming: List<ExternalKey>): Boolean {
+        if (year != null && item.year != null && year != item.year) return true
+        if (keys.any { prior -> incoming.any { it.provider == prior.provider && it.id != prior.id } }) return true
+        // A reused server ID and a matching year alone cannot establish a renamed work.
+        return title.titleKey() != item.title.titleKey() && incoming.none { it in keys }
+    }
+}
+
 // Build one lightweight index per page to avoid a query for each item or episode.
 private class ImportIndex(database: MomentlyDatabase, profileId: String) {
     private val local = mutableMapOf<MediaRef, LocalMatch>()
-    private val linked = mutableMapOf<MediaRef, MediaRef>()
+    private val linked = mutableMapOf<MediaRef, LinkedIdentity>()
     private val linkedTargets = mutableSetOf<MediaRef>()
     private val evidence = mutableMapOf<MediaRef, MutableSet<ExternalKey>>()
     private val external = mutableMapOf<ExternalKey, MutableSet<MediaRef>>()
@@ -66,7 +77,7 @@ private class ImportIndex(database: MomentlyDatabase, profileId: String) {
         for (row in queries.serverLinks(profileId).executeAsList()) {
             val kind = MediaKind.valueOf(row.media_kind)
             val ref = MediaRef(kind, row.local_id)
-            linked[MediaRef(kind, row.remote_id)] = ref
+            linked[MediaRef(kind, row.remote_id)] = LinkedIdentity(ref, row.title, row.release_year?.toInt())
             linkedTargets.add(ref)
         }
         for (row in queries.metadataIdentities().executeAsList()) {
@@ -74,6 +85,11 @@ private class ImportIndex(database: MomentlyDatabase, profileId: String) {
         }
         for (row in queries.serverIdentities().executeAsList()) {
             record(row.media_kind, row.local_id, row.provider, row.external_id)
+            if (row.profile_id == profileId) {
+                val remote = MediaRef(MediaKind.valueOf(row.media_kind), row.remote_id)
+                val key = externalKey(remote.kind, row.provider, row.external_id) ?: continue
+                linked[remote]?.keys?.add(key)
+            }
         }
     }
 
@@ -90,16 +106,21 @@ private class ImportIndex(database: MomentlyDatabase, profileId: String) {
         evidence.getOrPut(ref) { mutableSetOf() }.add(key)
     }
 
+    fun contains(kind: MediaKind, match: LocalMatch) = local[MediaRef(kind, match.id)] == match
+
+    fun yearForSnapshot(item: RemoteItem) = item.year ?: linked[MediaRef(item.kind, item.id)]?.year
+
     fun match(item: RemoteItem): ImportMatch {
         if (item.kind != MediaKind.MOVIE && item.kind != MediaKind.SERIES) throw ServerFailure(ServerError.UNSUPPORTED)
         if (!serverKey.matches(item.id) || item.title.isBlank() || (item.year ?: 1) !in 1..9999 ||
             (item.positionTicks ?: 0L) < 0L
         ) throw ServerFailure(ServerError.RESPONSE)
-        linked[MediaRef(item.kind, item.id)]?.let { ref ->
-            val existing = local[ref] ?: throw ServerFailure(ServerError.STALE)
-            return ImportMatch(item, MatchKind.LINKED, listOf(existing))
-        }
         val keys = item.identities()
+        linked[MediaRef(item.kind, item.id)]?.let { prior ->
+            val existing = local[prior.ref] ?: throw ServerFailure(ServerError.STALE)
+            val match = if (prior.conflicts(item, keys)) MatchKind.CONFLICT else MatchKind.LINKED
+            return ImportMatch(item, match, listOf(existing))
+        }
         val refs = keys.flatMap { external[it].orEmpty() }.distinct()
         val exact = refs.mapNotNull { local[it] }
         val candidates = exact.ifEmpty {
@@ -163,6 +184,19 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
 
     private fun requireProfile(profileId: String) = requireCurrent(accounts.executeAsList().any { it.id == profileId })
 
+    override suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch> = withContext(Dispatchers.IO) {
+        val text = query.trim()
+        if (text.isEmpty()) return@withContext emptyList()
+        val pattern = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        when (kind) {
+            MediaKind.MOVIE -> queries.findLocalMovies(pattern) { id, title, year ->
+                LocalMatch(id, title, year?.toInt())
+            }.executeAsList()
+            MediaKind.SERIES -> queries.findLocalSeries(pattern) { id, title -> LocalMatch(id, title) }.executeAsList()
+            else -> emptyList()
+        }
+    }
+
     override suspend fun preview(profileId: String, items: List<RemoteItem>) = withContext(Dispatchers.IO) {
         database.transactionWithResult {
             requireProfile(profileId)
@@ -175,7 +209,9 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             // Separate server items sharing a work ID can be different cuts on the same page.
             val counts = rows.flatMap { it.item.identities() }.groupingBy { it }.eachCount()
             rows.map { row ->
-                if (row.match != MatchKind.LINKED && row.item.identities().any { counts.getValue(it) > 1 }) {
+                if (row.match != MatchKind.LINKED && row.match != MatchKind.CONFLICT &&
+                    row.item.identities().any { counts.getValue(it) > 1 }
+                ) {
                     row.copy(match = MatchKind.AMBIGUOUS)
                 } else row
             }
@@ -208,20 +244,26 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             val item = choice.item
             if (!seen.add(MediaRef(item.kind, item.id))) throw ServerFailure(ServerError.DUPLICATE)
             val match = index.match(item)
+            requireCurrent(match.match != MatchKind.CONFLICT)
             // A sibling edition that forced manual review may have been omitted.
             val expected = choice.expected
             requireCurrent(expected == null || expected == match ||
                 match.match != MatchKind.LINKED && expected == match.copy(match = MatchKind.AMBIGUOUS))
             val target = choice.localId
             val refresh = match.match == MatchKind.LINKED
-            if (target == null) {
+            val manual = choice.manual
+            if (manual != null) {
+                requireCurrent(expected != null && !refresh && target == manual.id && index.contains(item.kind, manual))
+                linked++
+            } else if (target == null) {
                 requireCurrent(!refresh)
                 created++
             } else {
                 requireCurrent(match.candidates.any { it.id == target })
                 if (refresh) refreshed++ else linked++
             }
-            snapshot(profileId, viewId, item, target ?: create(item), refresh)
+            val remote = item.copy(year = index.yearForSnapshot(item))
+            snapshot(profileId, viewId, remote, target ?: create(item), refresh)
         }
         if (checkpoint == null) {
             queries.clearCheckpoint(profileId, viewId)
@@ -251,7 +293,6 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
                 profile, kind, item.id, local,
             )
             requireCurrent(updated.value == 1L)
-            queries.clearServerIdentities(profile, kind, item.id)
         } else {
             queries.insertServerItem(
                 profile, kind, item.id, view, local, item.title, item.year?.toLong(),

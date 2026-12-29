@@ -66,6 +66,14 @@ SELECT id, title, release_year FROM movie ORDER BY sequence;
 seriesCandidates:
 SELECT id, title FROM tv_series ORDER BY sequence;
 
+findLocalMovies:
+SELECT id, title, release_year FROM movie WHERE title LIKE ? ESCAPE '!'
+ORDER BY title COLLATE NOCASE, release_year, id LIMIT 25;
+
+findLocalSeries:
+SELECT id, title FROM tv_series WHERE title LIKE ? ESCAPE '!'
+ORDER BY title COLLATE NOCASE, id LIMIT 25;
+
 metadataIdentities:
 SELECT media_kind, media_id, provider, external_id FROM metadata_link
 WHERE media_kind IN ('MOVIE', 'SERIES');
@@ -84,10 +92,10 @@ removeProfile:
 DELETE FROM server_profile WHERE id = ?;
 
 serverLinks:
-SELECT media_kind, remote_id, local_id FROM server_item WHERE profile_id = ?;
+SELECT media_kind, remote_id, local_id, title, release_year FROM server_item WHERE profile_id = ?;
 
 serverIdentities:
-SELECT e.media_kind, s.local_id, e.provider, e.external_id
+SELECT e.media_kind, s.local_id, e.provider, e.external_id, e.profile_id, e.remote_id
 FROM server_external AS e JOIN server_item AS s
 ON s.profile_id = e.profile_id AND s.media_kind = e.media_kind AND s.remote_id = e.remote_id;
 
@@ -99,11 +107,9 @@ refreshServerItem:
 UPDATE server_item SET view_id = ?, title = ?, release_year = ?, favorite = ?, played = ?, position_ticks = ?
 WHERE profile_id = ? AND media_kind = ? AND remote_id = ? AND local_id = ?;
 
-clearServerIdentities:
-DELETE FROM server_external WHERE profile_id = ? AND media_kind = ? AND remote_id = ?;
-
+-- A partial response must not erase prior identity evidence.
 insertServerIdentity:
-INSERT INTO server_external(profile_id, media_kind, remote_id, provider, external_id)
+INSERT OR IGNORE INTO server_external(profile_id, media_kind, remote_id, provider, external_id)
 VALUES (?, ?, ?, ?, ?);
 
 serverBindings:

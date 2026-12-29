@@ -21,7 +21,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -30,7 +32,9 @@ import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -50,7 +54,7 @@ private sealed class Step(val title: StringResource) {
             val target = when (row.match) {
                 MatchKind.LINKED, MatchKind.EXTERNAL -> row.candidates.firstOrNull()?.id ?: return@mapNotNull null
                 MatchKind.NEW -> null
-                MatchKind.SUGGESTED, MatchKind.AMBIGUOUS -> return@mapNotNull null
+                MatchKind.SUGGESTED, MatchKind.AMBIGUOUS, MatchKind.CONFLICT -> return@mapNotNull null
             }
             row.item to ImportChoice(row.item, target, row)
         }.toMap()
@@ -172,8 +176,13 @@ internal fun ServerScreen(
         return
     }
     val list = rememberLazyListState()
+    var matching by remember(step) { mutableStateOf<ImportMatch?>(null) }
     fun back() {
-        if (flow.confirmation != null) flow.confirmation = null else flow.back(discard)
+        when {
+            matching != null -> matching = null
+            flow.confirmation != null -> flow.confirmation = null
+            else -> flow.back(discard)
+        }
     }
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(ServersPage), onBackCompleted = ::back)
@@ -236,12 +245,18 @@ internal fun ServerScreen(
                     }
                     is Step.Review -> {
                         item { ReviewHeader(step, flow, discard) }
-                        items(step.page.rows) { row -> MatchCard(row, step, flow.idle) }
+                        items(step.page.rows) { row -> MatchCard(row, step, flow.idle) { matching = row } }
                         item { ReviewFooter(step, flow, discard) }
                     }
                     is Step.Receipt -> item { Receipt(step, flow) }
                 }
             }
+        }
+    }
+    if (step is Step.Review) matching?.let { row ->
+        LocalMatchDialog(manager, row.item, dismiss = { matching = null }) { result ->
+            step.choices[row.item] = ImportChoice(row.item, result.id, row, manual = result)
+            matching = null
         }
     }
     flow.confirmation?.let { request ->
@@ -449,10 +464,11 @@ private fun ReviewHeader(review: Step.Review, flow: ServerFlow, discard: String)
 }
 
 @Composable
-private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean) {
+private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean, findLocal: () -> Unit) {
     val item = row.item
     val selected = review.choices[item]
-    val matchLabel = when (row.match) {
+    val matchLabel = if (selected?.manual != null) Res.string.server_manual else when (row.match) {
+        MatchKind.CONFLICT -> Res.string.server_conflict
         MatchKind.LINKED -> Res.string.server_linked
         MatchKind.EXTERNAL -> Res.string.server_external
         MatchKind.SUGGESTED -> Res.string.server_suggested
@@ -471,6 +487,16 @@ private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean) {
                 style = MaterialTheme.typography.bodySmall)
             if (item.externalIds.isNotEmpty()) Text(item.externalIds.entries.joinToString(" · ") { it.key + " " + it.value },
                 style = MaterialTheme.typography.bodySmall)
+            if (row.match == MatchKind.CONFLICT) {
+                Text(stringResource(Res.string.server_conflict_hint), Modifier.testTag("serverConflict-" + item.id),
+                    color = MaterialTheme.colorScheme.error)
+                return@Column
+            }
+            selected?.manual?.let {
+                Text(stringResource(Res.string.server_manual_target, it.displayLabel()),
+                    Modifier.testTag("serverTarget-" + item.id).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.titleSmall)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 val fixed = row.match == MatchKind.LINKED || row.match == MatchKind.EXTERNAL
                 for (candidate in if (fixed) row.candidates.take(1) else row.candidates) {
@@ -491,6 +517,61 @@ private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean) {
                 FilterChip(selected == null, { review.choices.remove(item) },
                     { Text(stringResource(Res.string.server_skip)) },
                     Modifier.testTag("serverSkip-" + item.id), enabled = enabled)
+                if (row.match != MatchKind.LINKED) {
+                    TextButton(findLocal, Modifier.testTag("serverFind-" + item.id), enabled = enabled) {
+                        Text(stringResource(Res.string.server_find))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun LocalMatch.displayLabel() = listOfNotNull(title, year, id.takeLast(8)).joinToString(" · ")
+
+@Composable
+private fun LocalMatchDialog(
+    manager: ServerManager,
+    item: RemoteItem,
+    dismiss: () -> Unit,
+    select: (LocalMatch) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    Dialog(onDismissRequest = dismiss) {
+        Surface(Modifier.widthIn(max = 520.dp).imePadding(), shape = PanelShape) {
+            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                Text(item.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("serverLocalQuery").focusRequester(focus),
+                    label = { Text(stringResource(Res.string.server_find)) }, singleLine = true)
+                LaunchedEffect(focus) { focus.requestFocus() }
+                val term = query.trim()
+                if (term.isEmpty()) {
+                    Text(stringResource(Res.string.server_find_hint))
+                } else key(term) {
+                    val hits = remember(manager, item.kind) {
+                        flow {
+                            delay(150)
+                            emit(manager.findLocal(item.kind, term))
+                        }
+                    }
+                    Box(Modifier.weight(1f, fill = false).heightIn(max = 400.dp)) {
+                        RecordFeed(hits) { matches ->
+                            if (matches.isEmpty()) Text(stringResource(Res.string.shelf_no_results))
+                            LazyColumn {
+                                items(matches, key = { it.id }) { match ->
+                                    OutlinedButton({ select(match) },
+                                        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverResult-" + match.id)) {
+                                        Text(match.displayLabel())
+                                    }
+                                }
+                                if (matches.size == 25) item { Text(stringResource(Res.string.server_find_limit)) }
+                            }
+                        }
+                    }
+                }
+                TextButton(dismiss, Modifier.testTag("serverFindCancel")) { Text(stringResource(Res.string.cancel_label)) }
             }
         }
     }

@@ -81,4 +81,11 @@
     <string name="server_resume_stale">The server library has changed. Start from the beginning to review the updated list.</string>
     <string name="server_saved_position">You can resume at item %1$d from the library list.</string>
     <string name="server_skip_hint">Skipping a page keeps your saved position. Import a page to update it.</string>
+    <string name="server_manual">Manual match</string>
+    <string name="server_manual_target">Selected local entry · %1$s</string>
+    <string name="server_find">Find on this device</string>
+    <string name="server_find_hint">Search local titles in the same category. Check the year and ID before choosing a match.</string>
+    <string name="server_find_limit">Showing the first 25 matches. Narrow your search for more precise results.</string>
+    <string name="server_conflict">Link conflict · Skipped</string>
+    <string name="server_conflict_hint">External IDs or the release year differ from the saved link. Verify the title, then unlink it in Linked media before matching again.</string>
 </resources>

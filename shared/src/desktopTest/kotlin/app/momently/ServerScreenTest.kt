@@ -23,6 +23,14 @@ class ServerScreenTest {
             listOf(LocalMatch("target", "Lost city")),
         )
         var imports = emptyList<ImportChoice>()
+        var withConflict = false
+        val translated = LocalMatch("local-01234567", "Ciudad perdida", 2022)
+
+        override suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch> {
+            assertEquals(MediaKind.MOVIE, kind)
+            val other = LocalMatch("local-87654321", translated.title, 1990)
+            return listOf(other, translated).filter { it.title.contains(query, ignoreCase = true) }
+        }
 
         override suspend fun login(
             kind: ServerKind, name: String, baseUrl: String, username: String, password: String,
@@ -55,6 +63,10 @@ class ServerScreenTest {
 
         override suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int): ImportPage {
             offsets += offset
+            if (withConflict) {
+                val conflict = match.copy(item = match.item.copy(id = "conflict"), match = MatchKind.CONFLICT)
+                return ImportPage(listOf(match, conflict), null, total = 2)
+            }
             if (offset == 0) return ImportPage(listOf(match), 1, total = 2)
             if (staleBoundary) throw ServerFailure(ServerError.STALE)
             assertEquals(1, offset)
@@ -419,5 +431,41 @@ class ServerScreenTest {
         scroll("episode-regular").assertIsNotEnabled()
         onNodeWithTag("episodesApply").assertDoesNotExist()
         assertEquals(1, manager.episodeSelections.size)
+    }
+
+    @Test
+    fun manualTitleMatchIsReviewedBeforeImportAndConflictingLinksAreSkipped() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.profiles.value = listOf(profile)
+        manager.connected.value = setOf(profile.id)
+        manager.withConflict = true
+        setContent { MomentlyTheme { ServerScreen(manager) {} } }
+
+        fun find(tag: String): SemanticsNodeInteraction {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            return onNodeWithTag(tag)
+        }
+
+        find("serverBrowse-p").performScrollTo().performClick()
+        find("serverView-library").performScrollTo().performClick()
+        find("serverFind-film").performScrollTo().performClick()
+        find("serverLocalQuery").performTextInput("Ciudad")
+        val result = manager.translated
+        find("serverResult-" + result.id)
+            .assertTextContains("2022", substring = true)
+            .assertTextContains("01234567", substring = true)
+            .performClick()
+        find("serverTarget-film").assertTextContains(result.title, substring = true)
+        assertTrue(manager.imports.isEmpty())
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverConflict-conflict"))
+        onNodeWithTag("serverFind-conflict").assertDoesNotExist()
+        onNodeWithTag("serverCreate-conflict").assertDoesNotExist()
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverApply"))
+        find("serverApply").performScrollTo().performClick()
+        find("serverReceipt")
+        assertEquals(listOf(ImportChoice(manager.match.item, result.id, manager.match, manual = result)), manager.imports)
     }
 }

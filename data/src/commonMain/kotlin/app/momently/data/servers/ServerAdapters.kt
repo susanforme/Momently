@@ -130,12 +130,29 @@ internal class JellyfinApi(client: HttpClient) : LibraryApi(client, ServerKind.J
     override fun scope(userId: String) = mapOf("userId" to userId)
     override fun param(key: String) = key.replaceFirstChar { it.lowercaseChar() }
 
+    // Jellyfin propagates MarkPlayed to every participant. A login-time check can become stale.
+    private suspend fun verifySoloSession(session: ServerSession) {
+        val profile = session.profile
+        val expected = session.sessionId ?: fail(ServerError.UNSUPPORTED)
+        val response = try {
+            requestJson(profile, "/Sessions", HttpMethod.Get, session, mapOf("deviceId" to profile.id))
+        } catch (_: ServerFailure) {
+            fail(ServerError.UNSUPPORTED)
+        }
+        val row = (response as? JsonArray)?.singleOrNull() as? JsonObject ?: fail(ServerError.UNSUPPORTED)
+        val others = row["AdditionalUsers"] as? JsonArray ?: fail(ServerError.UNSUPPORTED)
+        if (row.text("Id") != expected || row.text("UserId") != profile.userId ||
+            row.text("DeviceId") != profile.id || row.text("ServerId") != profile.serverId ||
+            row["IsActive"] != JsonPrimitive(true) || others.isNotEmpty()
+        ) fail(ServerError.UNSUPPORTED)
+    }
+
     // The manager confirms the movie and checks for a pending resume position before this call.
     override suspend fun markPlayed(session: ServerSession, remoteId: String) {
         val profile = session.profile
-        val result = request(
-            profile, "/UserPlayedItems/" + remoteId.checkedId(), HttpMethod.Post, session, scope(profile.userId),
-        )
+        val path = "/UserPlayedItems/" + remoteId.checkedId()
+        verifySoloSession(session)
+        val result = request(profile, path, HttpMethod.Post, session, scope(profile.userId))
         if (result.text("ItemId") != remoteId || result["Played"] != JsonPrimitive(true)) fail(ServerError.STALE)
     }
 }
@@ -156,7 +173,16 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         session: ServerSession? = null,
         params: Map<String, String> = emptyMap(),
         credentials: JsonObject? = null,
-    ): JsonObject {
+    ): JsonObject = requestJson(profile, path, method, session, params, credentials) as? JsonObject ?: fail()
+
+    protected suspend fun requestJson(
+        profile: ServerProfile,
+        path: String,
+        method: HttpMethod,
+        session: ServerSession?,
+        params: Map<String, String>,
+        credentials: JsonObject? = null,
+    ): JsonElement {
         if (profile.kind != kind || serverBaseUrl(kind, profile.baseUrl) != profile.baseUrl) fail(ServerError.ACCOUNT)
         profile.id.checkedId()
         if (session != null) {
@@ -188,7 +214,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
                 val bytes = response.bodyAsChannel().readRemaining(MAX_BYTES.toLong() + 1).readByteArray()
                 if (bytes.size !in 1..MAX_BYTES) fail()
                 try {
-                    Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as? JsonObject ?: fail()
+                    Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
                 } catch (_: Exception) {
                     fail()
                 }
@@ -216,7 +242,8 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         val account = user.name()
         if (!profile.username.equals(account, ignoreCase = true)) fail(ServerError.ACCOUNT)
         user.verifyServer(serverId)
-        (result["SessionInfo"] as? JsonObject)?.let {
+        val info = result["SessionInfo"] as? JsonObject
+        info?.let {
             it.verifyServer(serverId)
             if (it.text("UserId")?.let { value -> value != userId } == true) fail(ServerError.ACCOUNT)
             if (it.text("DeviceId")?.let { value -> value != id } == true) fail(ServerError.ACCOUNT)
@@ -227,7 +254,8 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
             ) fail(ServerError.ACCOUNT)
         }
         val token = result.text("AccessToken")?.takeIf(tokenPattern::matches) ?: fail()
-        return ServerSession(profile.copy(serverId = serverId, userId = userId, username = account), token)
+        val sessionId = info?.text("Id")?.takeIf(identifier::matches)
+        return ServerSession(profile.copy(serverId = serverId, userId = userId, username = account), token, sessionId)
     }
 
     override suspend fun logout(session: ServerSession) {

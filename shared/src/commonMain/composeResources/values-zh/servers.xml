@@ -81,4 +81,11 @@
     <string name="server_resume_stale">服务器媒体库已变化，请从头开始核对更新后的列表。</string>
     <string name="server_saved_position">下次可从媒体库列表继续导入第 %1$d 项。</string>
     <string name="server_skip_hint">跳过本页会保留续传位置。导入一页后才会更新位置。</string>
+    <string name="server_manual">手动匹配</string>
+    <string name="server_manual_target">已选本地条目 · %1$s</string>
+    <string name="server_find">查找本地条目</string>
+    <string name="server_find_hint">在同一分类中搜索本地标题。请核对年份和编号后再选择。</string>
+    <string name="server_find_limit">已显示前 25 项，请缩小搜索范围。</string>
+    <string name="server_conflict">关联冲突 · 已跳过</string>
+    <string name="server_conflict_hint">外部编号或年份与原关联不符。请先核实作品，在「关联媒体」中解除关联后再重新匹配。</string>
 </resources>

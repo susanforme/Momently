@@ -16,7 +16,8 @@ import kotlin.test.*
 class ServerApiTest {
     private val json = headersOf(HttpHeaders.ContentType, "application/json; charset=utf-8")
     private val auth = """{"User":{"Id":"user1","Name":"Guest","ServerId":"s1"},
-        "AccessToken":"sample-token","ServerId":"s1","SessionInfo":{"UserId":"user1","DeviceId":"device1"}}"""
+        "AccessToken":"sample-token","ServerId":"s1","SessionInfo":{"Id":"sid1","UserId":"user1","DeviceId":"device1"}}"""
+    private val solo = """{"Id":"sid1","ServerId":"s1","DeviceId":"device1","UserId":"user1","IsActive":true,"AdditionalUsers":[]}"""
     private val movie = """{"Type":"Movie","Id":"42","ServerId":"s1","Name":"示例","ProductionYear":2024,
         "ProviderIds":{"Tmdb":"30","Imdb":"tt123","Unsupported":"15"},
         "UserData":{"ItemId":"42","IsFavorite":false,"Played":true,"PlaybackPositionTicks":12000000000}}"""
@@ -266,8 +267,17 @@ class ServerApiTest {
     @Test
     fun jellyfinMarksOneItemForTheAuthenticatedUserWithoutSupplyingAPlayDate() {
         var writes = 0
+        var checks = 0
         fixture(ServerKind.JELLYFIN, { request ->
             if (request.url.encodedPath.endsWith("/AuthenticateByName")) return@fixture respond(auth, headers = json)
+            if (request.url.encodedPath == "/proxy/Sessions") {
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals(setOf("deviceId"), request.url.parameters.names())
+                assertEquals("device1", request.url.parameters["deviceId"])
+                assertEquals(writes, checks++)
+                return@fixture respond("[$solo]", headers = json)
+            }
+            assertEquals(writes + 1, checks)
             assertEquals("/proxy/UserPlayedItems/42", request.url.encodedPath)
             assertEquals(HttpMethod.Post, request.method)
             assertEquals(setOf("userId"), request.url.parameters.names())
@@ -282,13 +292,48 @@ class ServerApiTest {
             respond(result, headers = json)
         }) {
             val session = login()
+            assertEquals("sid1", session.sessionId)
             assertFailsWith<ServerFailure> { markPlayed(session, "../42") }
             assertEquals(0, writes)
+            assertEquals(0, checks)
             markPlayed(session, "42")
             repeat(3) {
                 assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
             }
             assertEquals(4, writes)
+            assertEquals(4, checks)
+        }
+    }
+
+    @Test
+    fun jellyfinNeverPostsIfCurrentSessionCannotBeVerifiedAsPrivate() {
+        val rows = listOf(
+            "[]", "{}", "[$solo,$solo]",
+            "[$solo]".replace("sid1", "stale"),
+            "[$solo]".replace("user1", "other"),
+            "[$solo]".replace("device1", "other"),
+            "[$solo]".replace("s1", "other"),
+            "[$solo]".replace("true", "false"),
+            "[$solo]".replace("AdditionalUsers", "Unknown"),
+            "[$solo]".replace("[]", "null"),
+            "[$solo]".replace("[]", """[{"UserId":"other"}]"""),
+        )
+        var checks = 0
+        fixture(ServerKind.JELLYFIN, { request ->
+            if (request.url.encodedPath.endsWith("/AuthenticateByName")) return@fixture respond(auth, headers = json)
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/proxy/Sessions", request.url.encodedPath)
+            val result = rows.getOrNull(checks++)
+            if (result == null) respond("", HttpStatusCode.Forbidden) else respond(result, headers = json)
+        }) {
+            val session = login()
+            val unavailable = ServerSession(session.profile, session.token)
+            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { markPlayed(unavailable, "42") }.reason)
+            assertEquals(0, checks)
+            repeat(rows.size + 1) {
+                assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
+            }
+            assertEquals(rows.size + 1, checks)
         }
     }
 

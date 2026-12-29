@@ -493,4 +493,96 @@ class ServerStoreTest {
             assertTrue(series.entries.first().single().seasons.isEmpty())
         }
     }
+
+    @Test
+    fun localTitleSearchIsLiteralBoundedAndSeparatesMovieAndSeries() = withDatabase { path ->
+        path.useLibrary {
+            val movieId = movies.addMovie("远岸 100%_! Dawn", 1999, null, null)
+            val showId = series.addSeries(SeriesDraft("远岸 100%_! Dawn"))
+            movies.addMovie("远岸 10000 Dawn", 2000, null, null)
+            assertEquals(listOf(LocalMatch(movieId, "远岸 100%_! Dawn", 1999)),
+                servers.findLocal(MediaKind.MOVIE, " 100%_! dAWn "))
+            assertEquals(listOf(LocalMatch(showId, "远岸 100%_! Dawn")),
+                servers.findLocal(MediaKind.SERIES, "远岸"))
+            assertTrue(servers.findLocal(MediaKind.MOVIE, "   ").isEmpty())
+            assertTrue(servers.findLocal(MediaKind.GAME, "Dawn").isEmpty())
+            repeat(27) { movies.addMovie("Dawn $it", null, null, null) }
+            assertEquals(25, servers.findLocal(MediaKind.MOVIE, "dawn").size)
+        }
+    }
+
+    @Test
+    fun translatedTitlesRequireExplicitCurrentLocalSelectionAndCannotRebind() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            val id = movies.addMovie("另一种译名", 1999, 18, WatchDraft(null, "Keep this note"))
+            val showId = series.addSeries(SeriesDraft("另一种译名"))
+            val selected = servers.findLocal(MediaKind.MOVIE, "译名").single()
+            val show = servers.findLocal(MediaKind.SERIES, "译名").single()
+            assertEquals(showId, show.id)
+            val row = servers.match(emby, movie)
+            assertEquals(MatchKind.NEW, row.match)
+            val choice = ImportChoice(movie, id, row, selected)
+            suspend fun stale(invalid: ImportChoice) {
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                    servers.apply(emby.id, "films", listOf(invalid))
+                }.reason)
+            }
+            stale(choice.copy(expected = null))
+            stale(choice.copy(localId = null))
+            stale(choice.copy(localId = "different"))
+            stale(choice.copy(localId = show.id, manual = show))
+            stale(choice.copy(manual = selected.copy(year = 2002)))
+            movies.editMovie(id, "更新后的译名", 1999)
+            stale(choice)
+            assertTrue(servers.bindings(emby.id).isEmpty())
+            val current = servers.findLocal(MediaKind.MOVIE, "译名").single()
+            val before = movies.entries.first()
+            assertEquals(ImportResult(0, 1, 0),
+                servers.apply(emby.id, "films", listOf(choice.copy(manual = current))))
+            assertEquals(id, servers.bindings(emby.id).single().ref.id)
+            assertEquals(before, movies.entries.first())
+            val linked = servers.match(emby, movie)
+            assertEquals(MatchKind.LINKED, linked.match)
+            stale(choice.copy(expected = linked, manual = current))
+        }
+    }
+
+    @Test
+    fun conflictingScopedIdentitiesBlockRefreshEvenAfterPartialResponses() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            servers.save(jelly)
+            servers.apply(emby.id, "films", listOf(ImportChoice(movie, null)))
+            val id = servers.bindings(emby.id).single().ref.id
+            val partial = movie.copy(year = null, externalIds = emptyMap())
+            servers.apply(emby.id, "films", listOf(ImportChoice(partial, id)))
+            val before = servers.bindings(emby.id)
+            for (changed in listOf(
+                partial.copy(year = 2025),
+                partial.copy(title = "Replacement"),
+                movie.copy(externalIds = mapOf("tmdb" to "147", "imdb" to "tt2345678")),
+                movie.copy(externalIds = mapOf("tmdb" to "148")),
+            )) {
+                val conflict = servers.match(emby, changed)
+                assertEquals(MatchKind.CONFLICT, conflict.match)
+                for (target in listOf(id, null)) {
+                    assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                        servers.apply(emby.id, "films", listOf(ImportChoice(changed, target, conflict)))
+                    }.reason)
+                }
+            }
+            val samePage = listOf(movie.copy(year = 2025), movie.copy(id = "43"))
+            assertEquals(MatchKind.CONFLICT, servers.preview(emby.id, samePage).first().match)
+            assertEquals(before, servers.bindings(emby.id))
+            val renamed = movie.copy(title = "Translated title", externalIds = mapOf("tmdb" to "147"))
+            assertEquals(MatchKind.LINKED, servers.match(emby, renamed).match)
+            assertEquals(MatchKind.EXTERNAL, servers.match(jelly, renamed).match)
+            val separate = movie.copy(title = "Other film", year = 1993, externalIds = mapOf("tmdb" to "148"))
+            assertEquals(MatchKind.NEW, servers.match(jelly, separate).match)
+            servers.apply(jelly.id, "movies", listOf(ImportChoice(separate, null)))
+            assertEquals(MatchKind.LINKED, servers.match(jelly, separate).match)
+            assertEquals(MatchKind.CONFLICT, servers.match(emby, separate).match)
+        }
+    }
 }

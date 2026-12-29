@@ -58,13 +58,18 @@ data class EpisodeReview(
 enum class ServerError { ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED }
 class ServerFailure(val reason: ServerError) : Exception(reason.name)
 
-enum class MatchKind { LINKED, EXTERNAL, SUGGESTED, AMBIGUOUS, NEW }
+enum class MatchKind { CONFLICT, LINKED, EXTERNAL, SUGGESTED, AMBIGUOUS, NEW }
 data class LocalMatch(val id: String, val title: String, val year: Int? = null)
 data class ImportMatch(val item: RemoteItem, val match: MatchKind, val candidates: List<LocalMatch>)
 data class ImportPage(val rows: List<ImportMatch>, val nextOffset: Int?, val total: Int? = null)
 
 // Omitting a row skips it. A null target explicitly requests a new local entry.
-data class ImportChoice(val item: RemoteItem, val localId: String?, val expected: ImportMatch? = null)
+data class ImportChoice(
+    val item: RemoteItem,
+    val localId: String?,
+    val expected: ImportMatch? = null,
+    val manual: LocalMatch? = null,
+)
 data class ImportResult(val created: Int, val linked: Int, val refreshed: Int)
 
 data class ServerBinding(
@@ -89,6 +94,7 @@ interface ServerSyncStore {
 }
 
 interface ServerStore : ServerSyncStore {
+    suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodeStates(expected: ServerBinding): List<LocalEpisode>
     suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>): Int
     val profiles: Flow<List<ServerProfile>>
@@ -114,6 +120,7 @@ data class FavoriteReview(
 )
 
 interface ServerManager {
+    suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview
     suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int
     suspend fun bindings(profile: ServerProfile): List<ServerBinding>

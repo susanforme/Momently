@@ -2,7 +2,7 @@ package app.momently.data.servers
 
 import app.momently.media.*
 
-internal class ServerSession(val profile: ServerProfile, val token: String)
+internal class ServerSession(val profile: ServerProfile, val token: String, val sessionId: String? = null)
 
 internal interface ServerApi {
     suspend fun authenticate(id: String, name: String, baseUrl: String, username: String, password: String): ServerSession

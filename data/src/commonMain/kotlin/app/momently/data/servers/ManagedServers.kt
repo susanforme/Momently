@@ -11,7 +11,12 @@ import kotlin.uuid.Uuid
 
 private fun stale(): Nothing = throw ServerFailure(ServerError.STALE)
 
-private class PendingImport(val viewId: String, val rows: List<ImportMatch>, val next: ImportCheckpoint?)
+private class PendingImport(
+    val viewId: String,
+    val offset: Int,
+    val rows: List<ImportMatch>,
+    val next: ImportCheckpoint?,
+)
 
 private class Connection(val api: ServerApi, val session: ServerSession) {
     var views: List<ServerView> = emptyList()
@@ -79,7 +84,7 @@ class ManagedServers internal constructor(
             release(api, session)
             throw ServerFailure(ServerError.ACCOUNT)
         }
-        attach(api, ServerSession(profile, session.token))
+        attach(api, ServerSession(profile, session.token, session.sessionId))
     }
 
     private suspend fun detach(profile: ServerProfile) {
@@ -112,6 +117,8 @@ class ManagedServers internal constructor(
         }
     }
 
+    override suspend fun findLocal(kind: MediaKind, query: String) = store.findLocal(kind, query)
+
     override suspend fun views(profile: ServerProfile) = online(profile) {
         preview = null
         val saved = store.checkpoints(profile.id)
@@ -119,6 +126,7 @@ class ManagedServers internal constructor(
     }
 
     override suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int) = online(profile) {
+        preview = null
         if (views.none { it.id == view.id && it.name == view.name }) stale()
         if (offset > 0) {
             val saved = store.checkpoints(profile.id)[view.id]
@@ -130,7 +138,7 @@ class ManagedServers internal constructor(
         }
         val page = api.items(session, view.id, offset)
         val rows = store.preview(profile.id, page.items)
-        preview = PendingImport(view.id, rows, page.nextOffset?.let { ImportCheckpoint(it, page.items.last().id) })
+        preview = PendingImport(view.id, offset, rows, page.nextOffset?.let { ImportCheckpoint(it, page.items.last().id) })
         ImportPage(rows, page.nextOffset, page.total)
     }
 
@@ -140,6 +148,15 @@ class ManagedServers internal constructor(
             if (pending.viewId != view.id || choices.isEmpty() ||
                 choices.any { it.expected?.item != it.item || it.expected !in pending.rows }
             ) stale()
+            // Verify the reviewed identities and page boundary before advancing the cursor.
+            val fresh = api.items(session, view.id, pending.offset)
+            val previous = pending.rows.map { it.item }
+            if (fresh.nextOffset != pending.next?.nextOffset || fresh.items.map { it.id } != previous.map { it.id } ||
+                choices.any { it.item !in fresh.items }
+            ) {
+                preview = null
+                stale()
+            }
             store.apply(profile.id, view.id, choices, pending.next).also { preview = null }
         }
 
@@ -162,6 +179,8 @@ class ManagedServers internal constructor(
         if (expected.profileId != session.profile.id) stale()
         val remote = api.item(session, expected.remoteId)
         if (remote.kind != expected.ref.kind || remote.id != expected.remoteId || remote.title != expected.remoteTitle) stale()
+        val match = store.preview(expected.profileId, listOf(remote)).singleOrNull() ?: stale()
+        if (match.match != MatchKind.LINKED || match.candidates.singleOrNull()?.id != expected.ref.id) stale()
         return remote
     }
 
