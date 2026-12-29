@@ -24,7 +24,9 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.media.MediaLibrary
 import app.momently.media.Movie
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import app.momently.media.MovieLibrary
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
@@ -33,35 +35,55 @@ import org.jetbrains.compose.resources.stringResource
 
 private object MoviePage : NavigationEventInfo()
 
+private enum class Collection { Movies, Games, Series, Music }
+
 @Composable
-fun App(library: MovieLibrary) {
+fun App(library: MediaLibrary) {
+    var page by rememberSaveable { mutableStateOf(Collection.Movies) }
+    val pages = rememberSaveableStateHolder()
     MovieTheme {
         Surface(Modifier.fillMaxSize()) {
-            var movies by remember(library) { mutableStateOf<List<Movie>?>(null) }
-            var failed by remember(library) { mutableStateOf(false) }
-            var attempt by remember { mutableIntStateOf(0) }
-            LaunchedEffect(library, attempt) {
-                failed = false
-                try {
-                    library.movies.collect { movies = it }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    failed = true
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                val compact = maxWidth < 840.dp
+                Column {
+                    if (!compact) CollectionTabs(page) { page = it }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        pages.SaveableStateProvider(page.name) {
+                            when (page) {
+                                Collection.Movies -> RecordFeed(library.movies) { MovieShelf(library, it) }
+                                Collection.Games -> GameShelf(library.games)
+                                Collection.Series -> SeriesShelf(library.series)
+                                Collection.Music -> MusicShelf(library.music)
+                            }
+                        }
+                    }
+                    if (compact) CollectionTabs(page) { page = it }
                 }
             }
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                if (failed) {
-                    Row(Modifier.padding(Gap), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.load_error), Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.load_again)) }
-                    }
-                }
-                val current = movies
-                if (current != null) {
-                    MovieShelf(library, current)
-                } else if (!failed) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
+    }
+}
+
+@Composable
+private fun CollectionTabs(current: Collection, select: (Collection) -> Unit) {
+    val labels = listOf(Res.string.category_movie, Res.string.category_game,
+        Res.string.category_series, Res.string.category_music)
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Collection.entries.forEachIndexed { index, page ->
+                Tab(
+                    selected = page == current,
+                    onClick = { select(page) },
+                    modifier = Modifier.weight(1f).testTag("category${page.name}"),
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Text(
+                        stringResource(labels[index]),
+                        Modifier.padding(vertical = 14.dp),
+                        fontWeight = if (page == current) FontWeight.Bold else FontWeight.Normal,
+                    )
+                    if (page == current) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -223,7 +245,7 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>) {
 }
 
 @Composable
-private fun Brand() {
+internal fun Brand() {
     Text(
         stringResource(Res.string.app_name),
         style = MaterialTheme.typography.headlineMedium,

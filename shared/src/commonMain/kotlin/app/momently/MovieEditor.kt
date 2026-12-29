@@ -25,7 +25,7 @@ import kotlin.time.Clock
 internal fun ratingText(halfPoints: Int): String =
     if (halfPoints % 2 == 0) (halfPoints / 2).toString() else (halfPoints / 2.0).toString()
 
-private fun parseRating(value: String): Int? {
+internal fun parseRating(value: String): Int? {
     if (!Regex("""(?:[0-9]|10)(?:[.,][05])?""").matches(value)) return null
     return (value.replace(',', '.').toDouble() * 2).toInt().takeIf { it <= 20 }
 }

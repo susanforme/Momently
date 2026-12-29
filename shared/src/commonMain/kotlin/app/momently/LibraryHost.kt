@@ -19,7 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.momently.media.MovieLibrary
+import app.momently.media.MediaLibrary
 import app.momently.resources.Res
 import app.momently.resources.library_open_failed
 import app.momently.resources.library_retry
@@ -32,13 +32,13 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The platform root owns one database connection for the lifetime of its composition. */
 @Composable
-fun LibraryHost(open: () -> MovieLibrary) {
+fun LibraryHost(open: () -> MediaLibrary) {
     var attempt by remember { mutableIntStateOf(0) }
-    var library by remember(attempt) { mutableStateOf<MovieLibrary?>(null) }
+    var library by remember(attempt) { mutableStateOf<MediaLibrary?>(null) }
     var failed by remember(attempt) { mutableStateOf(false) }
 
     LaunchedEffect(attempt) {
-        var connection: MovieLibrary? = null
+        var connection: MediaLibrary? = null
         try {
             // Retain the connection even if cancellation races the dispatcher handoff.
             withContext(Dispatchers.Default) { connection = open() }

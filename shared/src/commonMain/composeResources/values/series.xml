@@ -1,0 +1,21 @@
+<resources>
+    <string name="series_add">Add series</string>
+    <string name="series_edit">Edit series</string>
+    <string name="series_name">Series title</string>
+    <string name="series_count">Episodes watched · %1$d</string>
+    <string name="series_log">Log an episode</string>
+    <string name="series_season">Season</string>
+    <string name="series_number">Episode</string>
+    <string name="series_special">Use season 0 for specials</string>
+    <string name="series_label">Season %1$d · Episode %2$d</string>
+    <string name="series_special_label">Special %1$d</string>
+    <string name="series_resume">Resume at %1$d min</string>
+    <string name="series_position">Resume position (minutes)</string>
+    <string name="series_progress">In progress</string>
+    <string name="series_complete">Watched</string>
+    <string name="series_again">This adds a rewatch and clears the resume position.</string>
+    <string name="series_empty">Log an episode or save your place to start your history.</string>
+    <string name="series_note">Series notes</string>
+    <string name="series_bad_number">Enter season 0 or higher and episode 1 or higher.</string>
+    <string name="series_bad_minutes">Enter a whole number of minutes.</string>
+</resources>

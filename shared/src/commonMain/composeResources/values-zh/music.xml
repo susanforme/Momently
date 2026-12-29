@@ -1,0 +1,19 @@
+<resources>
+    <string name="music_title">歌曲名称</string>
+    <string name="music_artist">艺术家</string>
+    <string name="music_single">单曲</string>
+    <string name="music_album">专辑（单曲留空）</string>
+    <string name="music_track">曲序（可选）</string>
+    <string name="music_track_value">第 %1$d 首</string>
+    <string name="music_track_error">请填写专辑和正整数曲序，或清空曲序。</string>
+    <string name="music_note">歌曲短评（可选）</string>
+    <string name="music_add">添加歌曲</string>
+    <string name="music_edit">编辑歌曲</string>
+    <string name="music_log">记一次收听</string>
+    <string name="music_date">收听日期</string>
+    <string name="music_listen_note">本次收听笔记（可选）</string>
+    <string name="music_repeat">这天已有记录，保存会再记一次收听。</string>
+    <string name="music_empty">暂无收听记录，点上方按钮记下第一次收听。</string>
+    <string name="music_history">收听历史</string>
+    <string name="music_more">查看更早的收听记录</string>
+</resources>

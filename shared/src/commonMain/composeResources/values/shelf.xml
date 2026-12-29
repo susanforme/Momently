@@ -1,0 +1,12 @@
+<resources>
+    <string name="category_movie">Movies</string>
+    <string name="category_game">Games</string>
+    <string name="category_series">TV series</string>
+    <string name="category_music">Music</string>
+    <string name="shelf_search">Search this collection</string>
+    <string name="shelf_empty">Start your collection</string>
+    <string name="shelf_empty_hint">Your entries and history stay on this device.</string>
+    <string name="shelf_no_results">No matching entries</string>
+    <string name="shelf_back">Back to list</string>
+    <string name="shelf_load_error">Could not open this collection.</string>
+</resources>

@@ -1,0 +1,12 @@
+<resources>
+    <string name="category_movie">电影</string>
+    <string name="category_game">游戏</string>
+    <string name="category_series">剧集</string>
+    <string name="category_music">音乐</string>
+    <string name="shelf_search">在此分类中搜索</string>
+    <string name="shelf_empty">开始第一条记录</string>
+    <string name="shelf_empty_hint">你的收藏和体验历史都会保存在本机。</string>
+    <string name="shelf_no_results">没有符合条件的记录</string>
+    <string name="shelf_back">返回列表</string>
+    <string name="shelf_load_error">无法读取此分类的记录。</string>
+</resources>

@@ -1,0 +1,21 @@
+<resources>
+    <string name="series_add">添加剧集</string>
+    <string name="series_edit">编辑剧集</string>
+    <string name="series_name">剧名</string>
+    <string name="series_count">已看 %1$d 集正片</string>
+    <string name="series_log">记录一集</string>
+    <string name="series_season">季</string>
+    <string name="series_number">集</string>
+    <string name="series_special">特别篇请填写第 0 季</string>
+    <string name="series_label">第 %1$d 季 · 第 %2$d 集</string>
+    <string name="series_special_label">特别篇 · 第 %1$d 集</string>
+    <string name="series_resume">进度 %1$d 分钟</string>
+    <string name="series_position">看到第几分钟</string>
+    <string name="series_progress">观看中</string>
+    <string name="series_complete">已看</string>
+    <string name="series_again">将新增一次重看记录，清除本集当前进度。</string>
+    <string name="series_empty">记录看过的一集，或保存观看进度。</string>
+    <string name="series_note">剧集笔记</string>
+    <string name="series_bad_number">季号至少为 0，集号至少为 1。</string>
+    <string name="series_bad_minutes">请填写非负整数分钟。</string>
+</resources>

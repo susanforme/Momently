@@ -1,0 +1,28 @@
+<resources>
+    <string name="game_add">添加游戏</string>
+    <string name="game_edit">编辑游戏</string>
+    <string name="game_title">游戏名称</string>
+    <string name="game_platform">平台（可稍后填写）</string>
+    <string name="game_edition">版本（可稍后填写）</string>
+    <string name="game_status">游玩状态</string>
+    <string name="game_backlog">想玩</string>
+    <string name="game_playing">在玩</string>
+    <string name="game_paused">暂停</string>
+    <string name="game_completed">通关</string>
+    <string name="game_dropped">放弃</string>
+    <string name="game_notes">个人笔记</string>
+    <string name="game_prior">以往时长（分钟）</string>
+    <string name="game_prior_hint">请勿重复计入在此记录的游玩时间。</string>
+    <string name="game_log">记录游玩</string>
+    <string name="game_played">游玩日期（年-月-日）</string>
+    <string name="game_minutes">游玩分钟数</string>
+    <string name="game_date_error">请填写有效日期，不得晚于今天。</string>
+    <string name="game_positive">请填写大于零的整数分钟。</string>
+    <string name="game_nonnegative">请填写非负整数分钟。</string>
+    <string name="game_time">%1$s 小时 %2$s 分</string>
+    <string name="game_total">累计时长</string>
+    <string name="game_history">游玩历史</string>
+    <string name="game_no_sessions">尚未记录游玩。</string>
+    <string name="game_required">请填写游戏名称。</string>
+    <string name="game_rating">评分 · %1$s / 10</string>
+</resources>
