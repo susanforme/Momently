@@ -52,10 +52,12 @@ data class ServerBinding(
     val remoteFavorite: Boolean?,
     val played: Boolean?,
     val positionTicks: Long?,
+    val localPlayed: Boolean? = null,
 )
 
 interface ServerSyncStore {
     suspend fun bindings(profileId: String): List<ServerBinding>
+    suspend fun commitPlayed(expected: ServerBinding, pull: Boolean)
     suspend fun commitFavorite(expected: ServerBinding, value: Boolean, pull: Boolean)
     suspend fun unlink(expected: ServerBinding)
 }
@@ -81,6 +83,7 @@ interface ServerManager {
     suspend fun bindings(profile: ServerProfile): List<ServerBinding>
     suspend fun unlink(profile: ServerProfile, expected: ServerBinding)
     suspend fun compare(profile: ServerProfile, expected: ServerBinding): FavoriteReview
+    suspend fun syncPlayed(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection)
     suspend fun syncFavorite(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection)
     val profiles: Flow<List<ServerProfile>>
     val connected: Flow<Set<String>>

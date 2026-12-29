@@ -11,4 +11,7 @@ internal interface ServerApi {
     suspend fun items(session: ServerSession, viewId: String, offset: Int): ServerPage
     suspend fun item(session: ServerSession, remoteId: String): RemoteItem
     suspend fun favorite(session: ServerSession, remoteId: String, value: Boolean)
+    suspend fun markPlayed(session: ServerSession, remoteId: String) {
+        throw ServerFailure(ServerError.UNSUPPORTED)
+    }
 }

@@ -64,6 +64,34 @@ class DesktopLibraryTest {
     }
 
     @Test
+    fun statusOnlyMarkPersistsAndNeverReplacesRealViewings() = runTest {
+        withDatabase { path ->
+            path.withLibrary { library ->
+                val id = library.addMovie("Remembered", null, 16, null)
+                assertFalse(library.entries.first().single().watched)
+                library.setSeenWithoutHistory(id, true)
+                assertFailsWith<IllegalStateException> { library.setSeenWithoutHistory("missing", true) }
+            }
+            path.withLibrary { library ->
+                val movie = library.entries.first().single()
+                assertTrue(movie.watched)
+                assertTrue(movie.seenWithoutHistory)
+                assertTrue(movie.watches.isEmpty())
+                library.setSeenWithoutHistory(movie.id, false)
+                assertFalse(library.entries.first().single().watched)
+                library.setSeenWithoutHistory(movie.id, true)
+                library.addWatch(movie.id, WatchDraft(null, "Actual viewing"))
+                library.setSeenWithoutHistory(movie.id, false)
+                val updated = library.entries.first().single()
+                assertTrue(updated.watched)
+                assertFalse(updated.seenWithoutHistory)
+                assertEquals("Actual viewing", updated.watches.single().note)
+                assertEquals(16, updated.rating)
+            }
+        }
+    }
+
+    @Test
     fun rewatchAndCorrectionPreserveIdentityAndRating() = runTest {
         withDatabase { path ->
             path.withLibrary { library ->
@@ -150,6 +178,8 @@ class DesktopLibraryTest {
             path.withLibrary { library ->
                 val original = library.entries.first().single()
                 assertFalse(original.favorite)
+                assertFalse(original.seenWithoutHistory)
+                assertTrue(original.watched)
                 assertEquals("Old", original.title)
                 assertEquals(2001, original.year)
                 library.setFavorite(original.id, true)

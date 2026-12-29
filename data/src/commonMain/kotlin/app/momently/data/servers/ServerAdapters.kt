@@ -106,6 +106,15 @@ internal class JellyfinApi(client: HttpClient) : LibraryApi(client, ServerKind.J
     override fun favoritePath(userId: String, id: String) = "/UserFavoriteItems/$id"
     override fun scope(userId: String) = mapOf("userId" to userId)
     override fun param(key: String) = key.replaceFirstChar { it.lowercaseChar() }
+
+    // The manager confirms the movie and checks for a pending resume position before this call.
+    override suspend fun markPlayed(session: ServerSession, remoteId: String) {
+        val profile = session.profile
+        val result = request(
+            profile, "/UserPlayedItems/" + remoteId.checkedId(), HttpMethod.Post, session, scope(profile.userId),
+        )
+        if (result.text("ItemId") != remoteId || result["Played"] != JsonPrimitive(true)) fail(ServerError.STALE)
+    }
 }
 
 /** Only the common wire fields and response guards are shared across server families. */
@@ -117,7 +126,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
     protected abstract fun scope(userId: String): Map<String, String>
     protected abstract fun param(key: String): String
 
-    private suspend fun request(
+    protected suspend fun request(
         profile: ServerProfile,
         path: String,
         method: HttpMethod,
@@ -188,6 +197,11 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
             it.verifyServer(serverId)
             if (it.text("UserId")?.let { value -> value != userId } == true) fail(ServerError.ACCOUNT)
             if (it.text("DeviceId")?.let { value -> value != id } == true) fail(ServerError.ACCOUNT)
+            // Jellyfin marks every additional session participant as played in the same request.
+            val others = it["AdditionalUsers"]
+            if (kind == ServerKind.JELLYFIN && others != null && others != JsonNull &&
+                (others !is JsonArray || others.isNotEmpty())
+            ) fail(ServerError.ACCOUNT)
         }
         val token = result.text("AccessToken")?.takeIf(tokenPattern::matches) ?: fail()
         return ServerSession(profile.copy(serverId = serverId, userId = userId, username = account), token)

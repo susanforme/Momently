@@ -5,6 +5,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,7 +21,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -328,8 +330,8 @@ private fun SignIn(profile: ServerProfile?, flow: ServerFlow) {
     var address by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     // Never save credentials into the screen state or retain them when leaving the form.
-    var password by remember { mutableStateOf("") }
-    DisposableEffect(Unit) { onDispose { password = "" } }
+    val password = remember { TextFieldState() }
+    DisposableEffect(password) { onDispose { password.clearText() } }
     val valid = profile != null || (name.isNotBlank() && address.isNotBlank() && username.isNotBlank())
     Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
         if (profile != null) {
@@ -350,14 +352,13 @@ private fun SignIn(profile: ServerProfile?, flow: ServerFlow) {
             OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth().testTag("serverUsername"),
                 label = { Text(stringResource(Res.string.server_username)) }, singleLine = true, enabled = flow.idle)
         }
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("serverPassword"),
+        OutlinedSecureTextField(password, Modifier.fillMaxWidth().testTag("serverPassword"),
             label = { Text(stringResource(Res.string.server_password)) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true, enabled = flow.idle)
+            textObfuscationMode = TextObfuscationMode.Hidden, enabled = flow.idle)
         Text(stringResource(Res.string.server_security), style = MaterialTheme.typography.bodySmall)
         Button({
-            val submitted = password
-            password = ""
+            val submitted = password.text.toString()
+            password.clearText()
             flow.start(Res.string.server_connecting) {
                 val signedIn = if (profile == null) {
                     flow.manager.login(kind, name.trim(), address.trim(), username.trim(), submitted)

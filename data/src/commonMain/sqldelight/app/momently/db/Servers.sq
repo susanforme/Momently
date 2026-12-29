@@ -99,13 +99,15 @@ VALUES (?, ?, ?, ?, ?);
 
 serverBindings:
 SELECT s.view_id, s.remote_id, s.media_kind, s.local_id, m.title AS local_title, s.title AS remote_title,
-       p.favorite AS local_favorite, s.favorite AS remote_favorite, s.played, s.position_ticks
+       p.favorite AS local_favorite, s.favorite AS remote_favorite, s.played, s.position_ticks,
+       CASE WHEN p.seen_without_history = 1 OR EXISTS (SELECT 1 FROM viewing AS v WHERE v.movie_id = m.id)
+            THEN 1 ELSE 0 END AS local_played
 FROM server_item AS s JOIN movie AS m ON m.id = s.local_id
 JOIN personal_movie AS p ON p.movie_id = m.id
 WHERE s.profile_id = :profile AND s.media_kind = 'MOVIE'
 UNION ALL
 SELECT s.view_id, s.remote_id, s.media_kind, s.local_id, t.title, s.title,
-       p.favorite, s.favorite, s.played, s.position_ticks
+       p.favorite, s.favorite, s.played, s.position_ticks, NULL
 FROM server_item AS s JOIN tv_series AS t ON t.id = s.local_id
 JOIN personal_series AS p ON p.series_id = t.id
 WHERE s.profile_id = :profile AND s.media_kind = 'SERIES'
@@ -121,3 +123,7 @@ WHERE profile_id = ? AND media_kind = ? AND remote_id = ? AND local_id = ?;
 unlinkServerItem:
 DELETE FROM server_item
 WHERE profile_id = ? AND media_kind = ? AND remote_id = ? AND local_id = ?;
+
+markServerMoviePlayed:
+UPDATE server_item SET played = 1
+WHERE profile_id = ? AND media_kind = 'MOVIE' AND remote_id = ? AND local_id = ?;

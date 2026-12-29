@@ -196,6 +196,52 @@ class ServerApiTest {
     }
 
     @Test
+    fun jellyfinMarksOneItemForTheAuthenticatedUserWithoutSupplyingAPlayDate() {
+        var writes = 0
+        fixture(ServerKind.JELLYFIN, { request ->
+            if (request.url.encodedPath.endsWith("/AuthenticateByName")) return@fixture respond(auth, headers = json)
+            assertEquals("/proxy/UserPlayedItems/42", request.url.encodedPath)
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals(setOf("userId"), request.url.parameters.names())
+            assertEquals("user1", request.url.parameters["userId"])
+            assertTrue(request.headers[HttpHeaders.Authorization].orEmpty().contains("Token=\"sample-token\""))
+            val result = when (++writes) {
+                1 -> """{"ItemId":"42","Played":true,"PlaybackPositionTicks":0}"""
+                2 -> """{"ItemId":"43","Played":true}"""
+                3 -> """{"ItemId":"42","Played":false}"""
+                else -> """{"Played":true}"""
+            }
+            respond(result, headers = json)
+        }) {
+            val session = login()
+            assertFailsWith<ServerFailure> { markPlayed(session, "../42") }
+            assertEquals(0, writes)
+            markPlayed(session, "42")
+            repeat(3) {
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
+            }
+            assertEquals(4, writes)
+        }
+    }
+
+    @Test
+    fun declinesEmbyPlayedWritesAndSharedJellyfinSessions() {
+        fixture(ServerKind.EMBY, { request ->
+            assertEquals("/proxy/emby/Users/AuthenticateByName", request.url.encodedPath)
+            respond(auth, headers = json)
+        }) {
+            val session = login()
+            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
+        }
+        fixture(ServerKind.JELLYFIN, {
+            val group = auth.replace(""""SessionInfo":{""", """"SessionInfo":{"AdditionalUsers":[{"UserId":"other"}],""")
+            respond(group, headers = json)
+        }) {
+            assertEquals(ServerError.ACCOUNT, assertFailsWith<ServerFailure> { login() }.reason)
+        }
+    }
+
+    @Test
     fun protectsItemIdentityAndDoesNotAcceptWrongFavoriteResult() {
         var count = 0
         fixture(ServerKind.EMBY, {

@@ -7,4 +7,7 @@
     <string name="edit_movie">Edit movie</string>
     <string name="filtered_out">This movie no longer matches your filters.</string>
     <string name="same_title">Another movie already has that title. Keep this change?</string>
+    <string name="seen_no_history">Watched · No viewings logged</string>
+    <string name="movie_mark_seen">Mark watched without logging a viewing</string>
+    <string name="movie_mark_later">Move to watchlist</string>
 </resources>

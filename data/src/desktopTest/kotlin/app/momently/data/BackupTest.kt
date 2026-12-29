@@ -34,7 +34,8 @@ class BackupTest {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)
         movies.addWatch(movie, WatchDraft(date, "line 1\n\"line 2\""))
-        movies.addMovie("远岸", 2003, null, null)
+        val remembered = movies.addMovie("远岸", 2003, null, null)
+        movies.setSeenWithoutHistory(remembered, true)
         val game = games.saveGame(null, GameDraft("Island", "PC", "Gold", GameStatus.PLAYING, 12, 19, true))
         games.logSession(game, date, 30)
         games.logSession(game, date, 20)
@@ -61,6 +62,9 @@ class BackupTest {
         }
         destination.useLibrary {
             assertEquals(json, backup.exportJson())
+            val remembered = movies.entries.first().first()
+            assertTrue(remembered.seenWithoutHistory)
+            assertTrue(remembered.watches.isEmpty())
             assertEquals(62L, games.games.first().single().totalMinutes)
             val show = series.entries.first().single()
             assertEquals(1, show.watchedCount)
@@ -77,6 +81,7 @@ class BackupTest {
         folder.resolve("target.db").useLibrary {
             for (bad in listOf(
                 json.dropLast(1),
+                json.replace("\"seenWithoutHistory\":1", "\"seenWithoutHistory\":2"),
                 json.replace("\"version\":1", "\"version\":42"),
                 json.replace("\"minutes\":30", "\"minutes\":-1"),
                 json.replace("\"movieId\":\"", "\"movieId\":\"missing-"),

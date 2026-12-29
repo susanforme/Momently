@@ -153,7 +153,7 @@ internal fun MovieEditor(
                     stringResource(when (mode) {
                         Editor.New -> Res.string.add_movie
                         Editor.Metadata -> Res.string.edit_movie
-                        Editor.Watch -> if (movie?.watches.isNullOrEmpty()) Res.string.first_viewing else Res.string.rewatch
+                        Editor.Watch -> if (movie?.watched != true) Res.string.first_viewing else Res.string.rewatch
                         Editor.Edit -> Res.string.edit_watch
                         Editor.Rating -> Res.string.edit_rating
                     }),

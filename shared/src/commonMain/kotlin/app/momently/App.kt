@@ -203,8 +203,8 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Open
         movies.filter {
             it.title.contains(term, ignoreCase = true) && when (filter) {
                 Filter.All -> true
-                Filter.Watched -> it.watches.isNotEmpty()
-                Filter.Later -> it.watches.isEmpty()
+                Filter.Watched -> it.watched
+                Filter.Later -> !it.watched
                 Filter.Favorites -> it.favorite
             }
         }
@@ -332,6 +332,10 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Open
                             onBack = { selectedId = null },
                             filteredOut = filtered.none { it.id == selected.id },
                             clearFilters = { query = ""; filter = Filter.All },
+                            onSeen = { seen ->
+                                selectedId = selected.id
+                                library.setSeenWithoutHistory(selected.id, seen)
+                            },
                             onFavorite = { favorite ->
                                 selectedId = selected.id
                                 library.setFavorite(selected.id, favorite)
@@ -403,7 +407,7 @@ private fun MovieRow(movie: Movie, selected: Boolean, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(movie.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val status = when {
-                    movie.watches.isEmpty() -> stringResource(Res.string.filter_later)
+                    !movie.watched -> stringResource(Res.string.filter_later)
                     else -> movie.watches.mapNotNull { it.date }.maxOrNull()?.toString()
                         ?: stringResource(Res.string.filter_watched)
                 }
@@ -422,14 +426,31 @@ private fun MovieDetails(
     onBack: () -> Unit,
     filteredOut: Boolean,
     clearFilters: () -> Unit,
+    onSeen: suspend (Boolean) -> Unit,
     onFavorite: suspend (Boolean) -> Unit,
     onEdit: (Editor, String?) -> Unit,
 ) {
     val watches = remember(movie.watches) { movie.watches.sortedByDescending { it.date } }
     val latest = watches.firstOrNull()?.date
     val scope = rememberCoroutineScope()
-    var savingFavorite by remember { mutableStateOf(false) }
-    var favoriteFailed by remember { mutableStateOf(false) }
+    var saving by remember(movie.id) { mutableStateOf(false) }
+    var failed by remember(movie.id) { mutableStateOf(false) }
+    fun update(action: suspend () -> Unit) {
+        if (saving) return
+        saving = true
+        failed = false
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                saving = false
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = Gutter)) {
         if (compact) TextButton(onBack) { Text(stringResource(Res.string.back_library)) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = Gutter)) {
@@ -442,6 +463,7 @@ private fun MovieDetails(
                 Text(movie.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Text(
                     when {
+                        watches.isEmpty() && movie.watched -> stringResource(Res.string.seen_no_history)
                         watches.isEmpty() -> stringResource(Res.string.no_viewings)
                         latest == null -> stringResource(Res.string.watch_date_unknown)
                         else -> stringResource(Res.string.last_viewing) + "  ·  " + latest
@@ -454,32 +476,25 @@ private fun MovieDetails(
                     }
                     FilterChip(
                         selected = movie.favorite,
-                        onClick = {
-                            if (!savingFavorite) {
-                                savingFavorite = true
-                                favoriteFailed = false
-                                scope.launch {
-                                    try {
-                                        onFavorite(!movie.favorite)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        favoriteFailed = true
-                                    } finally {
-                                        savingFavorite = false
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !savingFavorite,
+                        onClick = { update { onFavorite(!movie.favorite) } },
+                        enabled = !saving,
                         modifier = Modifier.testTag("favorite"),
                         label = {
                             Text(stringResource(if (movie.favorite) Res.string.favorite_remove else Res.string.favorite_add))
                         },
                     )
+                    if (watches.isEmpty()) {
+                        FilterChip(
+                            selected = movie.watched,
+                            onClick = { update { onSeen(!movie.watched) } },
+                            enabled = !saving,
+                            modifier = Modifier.testTag("movieSeen"),
+                            label = { Text(stringResource(if (movie.watched) Res.string.movie_mark_later else Res.string.movie_mark_seen)) },
+                        )
+                    }
                 }
                 EntryMetadata(MediaKind.MOVIE, movie.id, movie.title)
-                if (favoriteFailed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
+                if (failed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
                 Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().padding(Gap), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -511,6 +526,6 @@ private fun MovieDetails(
         Button(
             { onEdit(Editor.Watch, null) },
             Modifier.fillMaxWidth().padding(vertical = Gutter).heightIn(min = 48.dp).testTag("logWatch"),
-        ) { Text(stringResource(if (watches.isEmpty()) Res.string.first_viewing else Res.string.rewatch)) }
+        ) { Text(stringResource(if (!movie.watched) Res.string.first_viewing else Res.string.rewatch)) }
     }
 }

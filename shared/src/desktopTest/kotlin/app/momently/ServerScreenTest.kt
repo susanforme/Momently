@@ -70,6 +70,9 @@ class ServerScreenTest {
             localFavorite = false, remoteFavorite = true, played = false, positionTicks = null,
         )
         var remote = true
+        var played: Boolean? = null
+        var ticks: Long? = null
+        val playedChanges = mutableListOf<SyncDirection>()
         var failNext = false
         var reads = 0
         val directions = mutableListOf<SyncDirection>()
@@ -83,7 +86,14 @@ class ServerScreenTest {
         override suspend fun compare(profile: ServerProfile, expected: ServerBinding): FavoriteReview {
             assertEquals(saved, expected)
             reads++
-            return FavoriteReview(expected, remote, null, null)
+            return FavoriteReview(expected, remote, played, ticks)
+        }
+
+        override suspend fun syncPlayed(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection) {
+            assertEquals(saved, review.binding)
+            playedChanges += direction
+            if (direction == SyncDirection.PUSH) played = true
+            saved = review.binding.copy(localPlayed = true, played = true)
         }
 
         override suspend fun syncFavorite(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection) {
@@ -219,5 +229,67 @@ class ServerScreenTest {
         find("syncEmpty").assertExists()
         assertEquals(null, manager.saved)
         assertTrue(manager.remote)
+    }
+
+    @Test
+    fun watchedStatusDoesNotOfferResetsOrOverwriteResumePoints() {
+        val binding = checkNotNull(TestServer().saved).copy(localPlayed = true)
+        val review = FavoriteReview(binding, false, false, 0L)
+        assertEquals(SyncDirection.PUSH, review.playedDirection(ServerKind.JELLYFIN))
+        assertEquals(null, review.playedDirection(ServerKind.EMBY))
+        assertEquals(null, review.copy(positionTicks = 1L).playedDirection(ServerKind.JELLYFIN))
+        assertEquals(null, review.copy(positionTicks = null).playedDirection(ServerKind.JELLYFIN))
+        assertEquals(null, review.copy(played = null).playedDirection(ServerKind.JELLYFIN))
+        assertEquals(null, review.copy(played = true).playedDirection(ServerKind.JELLYFIN))
+        val pull = review.copy(binding = binding.copy(localPlayed = false), played = true)
+        for (kind in ServerKind.entries) {
+            assertEquals(SyncDirection.PULL, pull.playedDirection(kind))
+            assertEquals(null, pull.copy(binding = binding.copy(localPlayed = null)).playedDirection(kind))
+            val series = pull.binding.copy(ref = MediaRef(MediaKind.SERIES, "show"))
+            assertEquals(null, pull.copy(binding = series).playedDirection(kind))
+        }
+    }
+
+    @Test
+    fun watchedChangesRequireSeparateReviewsAndLeaveFavoritesAlone() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.JELLYFIN, "Living room", "https://example.org", "server", "user", "reader")
+        manager.connected.value = setOf(profile.id)
+        manager.saved = manager.saved?.copy(localPlayed = false)
+        manager.played = true
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile) {} } }
+        fun click(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(tag).performScrollTo().performClick()
+        }
+
+        click("syncCompare-film")
+        click("syncPlayedPull")
+        assertTrue(manager.playedChanges.isEmpty())
+        onNodeWithTag("syncConfirm").performClick()
+        onNodeWithTag("syncPush").assertDoesNotExist()
+        assertEquals(true, manager.saved?.localPlayed)
+        runOnIdle {
+            manager.played = false
+            manager.ticks = 100L
+        }
+        click("syncCompare-film")
+        onNodeWithTag("syncPlayedReadOnly").assertExists()
+        onNodeWithTag("syncPlayedPush").assertDoesNotExist()
+        onNodeWithTag("syncBack").performClick()
+        runOnIdle { manager.ticks = 0L }
+        click("syncCompare-film")
+        click("syncPlayedPush")
+        assertEquals(false, manager.played)
+        onNodeWithTag("syncConfirm").performClick()
+        runOnIdle {
+            assertEquals(true, manager.played)
+            assertEquals(3, manager.reads)
+            assertEquals(listOf(SyncDirection.PULL, SyncDirection.PUSH), manager.playedChanges)
+            assertTrue(manager.directions.isEmpty())
+            assertEquals(false, manager.saved?.localFavorite)
+        }
     }
 }

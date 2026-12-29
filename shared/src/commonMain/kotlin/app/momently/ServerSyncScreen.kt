@@ -34,6 +34,9 @@ private object SyncPage : NavigationEventInfo()
 
 private sealed class Change(val binding: ServerBinding, val label: StringResource) {
     class Unlink(binding: ServerBinding) : Change(binding, Res.string.sync_unlink)
+    class Played(val review: FavoriteReview, val direction: SyncDirection) : Change(
+        review.binding, if (direction == SyncDirection.PULL) Res.string.sync_played_pull else Res.string.sync_played_push,
+    )
     class Favorite(val review: FavoriteReview, val direction: SyncDirection) : Change(
         review.binding, if (direction == SyncDirection.PULL) Res.string.sync_pull else Res.string.sync_push,
     )
@@ -100,12 +103,21 @@ private class SyncFlow(
         pending = null
         // Consume the review before dispatch. Even an uncertain write requires a new online check.
         review = null
-        val push = change is Change.Favorite && change.direction == SyncDirection.PUSH
+        val push = when (change) {
+            is Change.Favorite -> change.direction == SyncDirection.PUSH
+            is Change.Played -> change.direction == SyncDirection.PUSH
+            is Change.Unlink -> false
+        }
         run(if (push) Res.string.sync_pushing else Res.string.server_saving) {
             when (change) {
                 is Change.Unlink -> {
                     manager.unlink(profile, change.binding)
                     notice = Res.string.sync_unlinked
+                }
+                is Change.Played -> {
+                    if (change.review.playedDirection(profile.kind) != change.direction) throw ServerFailure(ServerError.STALE)
+                    manager.syncPlayed(profile, change.review, change.direction)
+                    notice = if (push) Res.string.sync_played_push_ok else Res.string.sync_played_pull_ok
                 }
                 is Change.Favorite -> {
                     manager.syncFavorite(profile, change.review, change.direction)
@@ -189,7 +201,7 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                             Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
                                 Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                                     BindingTitle(row)
-                                    Text(stringResource(Res.string.sync_local, favorite(row.localFavorite)))
+                                    Text(stringResource(Res.string.sync_local, serverStatus(row.localPlayed, row.localFavorite, null)))
                                     val saved = serverStatus(row.played, row.remoteFavorite, row.positionTicks)
                                     Text(stringResource(Res.string.sync_snapshot, saved.ifBlank { stringResource(Res.string.sync_unknown) }),
                                         style = MaterialTheme.typography.bodySmall)
@@ -211,7 +223,7 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                         style = MaterialTheme.typography.headlineMedium)
                     ProfileLabel(profile)
                     BindingTitle(review.binding)
-                    Text(stringResource(Res.string.sync_local, favorite(review.binding.localFavorite)))
+                    Text(stringResource(Res.string.sync_local, serverStatus(review.binding.localPlayed, review.binding.localFavorite, null)))
                     Text(stringResource(Res.string.server_remote, serverStatus(review.played, review.remoteFavorite, review.positionTicks)))
                     if (review.remoteFavorite == review.binding.localFavorite) {
                         Text(stringResource(Res.string.sync_equal))
@@ -221,6 +233,9 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                             Modifier.testTag("syncPull"), enabled = online && flow.idle) { Text(stringResource(Res.string.sync_pull)) }
                         OutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PUSH) },
                             Modifier.testTag("syncPush"), enabled = online && flow.idle) { Text(stringResource(Res.string.sync_push)) }
+                    }
+                    if (review.binding.ref.kind == MediaKind.MOVIE) {
+                        PlayedActions(profile, review, flow, online)
                     }
                     if (!online) Text(stringResource(Res.string.sync_offline))
                 }
@@ -237,6 +252,10 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                     BindingTitle(change.binding)
                     val message = when (change) {
                         is Change.Unlink -> stringResource(Res.string.sync_unlink_prompt)
+                        is Change.Played -> stringResource(
+                            if (change.direction == SyncDirection.PULL) Res.string.sync_played_pull_prompt
+                            else Res.string.sync_played_push_prompt,
+                        )
                         is Change.Favorite -> {
                             val local = favorite(change.binding.localFavorite)
                             val remote = favorite(change.review.remoteFavorite)
@@ -269,3 +288,36 @@ private fun BindingTitle(row: ServerBinding) {
 private fun favorite(value: Boolean) = stringResource(
     if (value) Res.string.server_status_favorite else Res.string.server_status_not_favorite,
 )
+
+// Marking watched is one-way per change. Never offer a reset or discard a resume point.
+internal fun FavoriteReview.playedDirection(kind: ServerKind): SyncDirection? = when {
+    binding.ref.kind != MediaKind.MOVIE -> null
+    binding.localPlayed == false && played == true -> SyncDirection.PULL
+    kind == ServerKind.JELLYFIN && binding.localPlayed == true && played == false && positionTicks == 0L -> SyncDirection.PUSH
+    else -> null
+}
+
+@Composable
+private fun PlayedActions(profile: ServerProfile, review: FavoriteReview, flow: SyncFlow, online: Boolean) {
+    HorizontalDivider()
+    Text(stringResource(Res.string.sync_played), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    val direction = review.playedDirection(profile.kind)
+    if (direction == null) {
+        val message = when {
+            review.binding.localPlayed == null || review.played == null -> Res.string.sync_played_unknown
+            review.binding.localPlayed == review.played -> Res.string.sync_played_equal
+            profile.kind == ServerKind.EMBY -> Res.string.sync_played_emby
+            else -> Res.string.sync_played_blocked
+        }
+        Text(stringResource(message), Modifier.testTag("syncPlayedReadOnly"))
+    } else {
+        val change = Change.Played(review, direction)
+        val pull = direction == SyncDirection.PULL
+        Text(stringResource(if (pull) Res.string.sync_played_pull_prompt else Res.string.sync_played_push_prompt))
+        OutlinedButton(
+            { flow.pending = change },
+            Modifier.testTag(if (pull) "syncPlayedPull" else "syncPlayedPush"),
+            enabled = online && flow.idle,
+        ) { Text(stringResource(change.label)) }
+    }
+}

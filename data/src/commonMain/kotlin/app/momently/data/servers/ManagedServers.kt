@@ -171,6 +171,27 @@ class ManagedServers internal constructor(
             store.commitFavorite(binding, target, pull)
         }
 
+    override suspend fun syncPlayed(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection) =
+        online(profile) {
+            if (this.review !== review) stale()
+            this.review = null
+            val binding = review.binding
+            val pull = direction == SyncDirection.PULL
+            if (binding.ref.kind != MediaKind.MOVIE || binding.localPlayed != !pull || review.played != pull) {
+                throw ServerFailure(ServerError.UNSUPPORTED)
+            }
+            // MarkPlayed resets playback position. Never send it if the resume state is unknown or nonzero.
+            if (!pull && (profile.kind != ServerKind.JELLYFIN || review.positionTicks != 0L)) {
+                throw ServerFailure(ServerError.UNSUPPORTED)
+            }
+            if (read(binding) != review) stale()
+            if (!pull) {
+                api.markPlayed(session, binding.remoteId)
+                if (read(binding) != review.copy(played = true)) stale()
+            }
+            store.commitPlayed(binding, pull)
+        }
+
     fun close() {
         connections.value = null
         dispose()

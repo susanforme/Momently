@@ -10,11 +10,14 @@ data class Movie(
     val rating: Int?,
     val watches: List<Watch>,
     val favorite: Boolean = false,
-)
+    val seenWithoutHistory: Boolean = false,
+) {
+    val watched: Boolean get() = seenWithoutHistory || watches.isNotEmpty()
+}
 
 data class Watch(val id: String, val date: LocalDate?, val note: String)
 
-/** A null date means watched on an unknown day. No watch means on the watchlist. */
+/** A null date is a real viewing on an unknown day, distinct from a status-only mark. */
 data class WatchDraft(val date: LocalDate?, val note: String = "") {
     init {
         require(date == null || isValidEventDate(date)) { "Invalid viewing date" }
@@ -29,5 +32,6 @@ interface MovieLibrary {
     suspend fun editWatch(watchId: String, watch: WatchDraft)
     suspend fun editMovie(movieId: String, title: String, year: Int?)
     suspend fun setFavorite(movieId: String, favorite: Boolean)
+    suspend fun setSeenWithoutHistory(movieId: String, seen: Boolean)
     suspend fun setRating(movieId: String, rating: Int?)
 }

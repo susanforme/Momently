@@ -77,7 +77,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase) : Librar
     private fun insert(snapshot: Snapshot) = with(database) {
         snapshot.movies.forEach {
             libraryQueries.insertMovie(it.id, it.title, it.year)
-            backupQueries.restoreMovieRecord(it.id, it.rating, it.favorite)
+            backupQueries.restoreMovieRecord(it.id, it.rating, it.favorite, it.seenWithoutHistory)
         }
         snapshot.movieWatches.forEach {
             libraryQueries.insertWatch(it.id, it.movieId, it.date, it.note)
@@ -150,6 +150,7 @@ private data class Snapshot(
         movies.forEach {
             validateRecord(it.title, it.rating, it.favorite)
             require(it.year == null || it.year in 1L..9999L)
+            require(it.seenWithoutHistory in 0L..1L)
         }
         movieWatches.ids { it.id }
         movieWatches.forEach {
@@ -219,7 +220,10 @@ private inline fun <T, K> List<T>.requireUnique(key: (T) -> K): Set<K> =
     mapTo(mutableSetOf(), key).also { require(it.size == size) }
 
 @Serializable
-private data class MovieRow(val id: String, val title: String, val year: Long?, val rating: Long?, val favorite: Long)
+private data class MovieRow(
+    val id: String, val title: String, val year: Long?, val rating: Long?, val favorite: Long,
+    val seenWithoutHistory: Long = 0,
+)
 
 @Serializable
 private data class MovieWatchRow(val id: String, val movieId: String, val date: String?, val note: String)

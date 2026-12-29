@@ -243,10 +243,11 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     }
 
     private fun readBindings(profileId: String) = queries.serverBindings(profileId) {
-        view, remote, kind, local, title, remoteTitle, favorite, remoteFavorite, played, position ->
+        view, remote, kind, local, title, remoteTitle, favorite, remoteFavorite, played, position, localPlayed ->
         ServerBinding(
             profileId, view, remote, MediaRef(MediaKind.valueOf(kind), local), title, remoteTitle,
             favorite == 1L, remoteFavorite?.let { it == 1L }, played?.let { it == 1L }, position,
+            localPlayed = localPlayed?.let { it == 1L },
         )
     }.executeAsList()
 
@@ -264,6 +265,18 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             requireCurrent(changed.value == 1L)
         }
         val updated = queries.updateServerFavorite(value.flag(), expected.profileId, ref.kind.name, expected.remoteId, ref.id)
+        requireCurrent(updated.value == 1L)
+    }
+
+    override suspend fun commitPlayed(expected: ServerBinding, pull: Boolean) = write {
+        if (expected.ref.kind != MediaKind.MOVIE) throw ServerFailure(ServerError.UNSUPPORTED)
+        requireCurrent(expected in readBindings(expected.profileId))
+        requireCurrent(expected.localPlayed == !pull)
+        if (pull) {
+            val mark = database.libraryQueries.updateSeenWithoutHistory(1, expected.ref.id)
+            requireCurrent(mark.value == 1L)
+        }
+        val updated = queries.markServerMoviePlayed(expected.profileId, expected.remoteId, expected.ref.id)
         requireCurrent(updated.value == 1L)
     }
 

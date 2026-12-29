@@ -273,4 +273,59 @@ class ServerStoreTest {
             assertEquals(1, movies.entries.first().size)
         }
     }
+
+    @Test
+    fun adoptingPlayedOnlyMarksMovieStatusWithoutInventingHistoryOrTouchingOtherServers() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            servers.save(jelly)
+            servers.apply(emby.id, "all", listOf(ImportChoice(movie, null), ImportChoice(seriesItem, null)))
+            val initial = servers.bindings(emby.id)
+            val show = initial.single { it.ref.kind == MediaKind.SERIES }
+            assertNull(show.localPlayed)
+            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> {
+                servers.commitPlayed(show, pull = true)
+            }.reason)
+            val film = initial.single { it.ref.kind == MediaKind.MOVIE }
+            assertEquals(false, film.localPlayed)
+            servers.apply(jelly.id, "films", listOf(ImportChoice(movie.copy(played = false, positionTicks = 0), film.ref.id)))
+            val before = movies.entries.first().single()
+            assertFailsWith<ServerFailure> { servers.commitPlayed(film, pull = false) }
+            servers.commitPlayed(film, pull = true)
+            assertEquals(before.copy(seenWithoutHistory = true), movies.entries.first().single())
+            assertFailsWith<ServerFailure> { servers.commitPlayed(film, pull = true) }
+            assertEquals(film.copy(localPlayed = true), servers.bindings(emby.id).single { it.ref == film.ref })
+            assertEquals(false, servers.bindings(jelly.id).single().played)
+        }
+        path.useLibrary {
+            val film = movies.entries.first().single()
+            assertTrue(film.watched)
+            assertTrue(film.watches.isEmpty())
+            val binding = servers.bindings(jelly.id).single()
+            assertEquals(true, binding.localPlayed)
+            servers.commitPlayed(binding, pull = false)
+            assertEquals(binding.copy(played = true), servers.bindings(jelly.id).single())
+            assertEquals(film, movies.entries.first().single())
+        }
+    }
+
+    @Test
+    fun realViewingInvalidatesPlayedPreviewAndPushPreservesTheEvent() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(jelly)
+            servers.apply(jelly.id, "films", listOf(ImportChoice(movie.copy(played = false, positionTicks = 0), null)))
+            val stale = servers.bindings(jelly.id).single()
+            movies.addWatch(stale.ref.id, WatchDraft(null, "Private note"))
+            assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                servers.commitPlayed(stale, pull = true)
+            }.reason)
+            val updated = servers.bindings(jelly.id).single()
+            assertEquals(true, updated.localPlayed)
+            val before = movies.entries.first().single()
+            assertFalse(before.seenWithoutHistory)
+            servers.commitPlayed(updated, pull = false)
+            assertEquals(before, movies.entries.first().single())
+            assertEquals(updated.copy(played = true), servers.bindings(jelly.id).single())
+        }
+    }
 }

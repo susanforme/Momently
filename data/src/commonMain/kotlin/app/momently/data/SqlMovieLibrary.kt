@@ -33,6 +33,7 @@ internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
                     year = movie.release_year?.toInt(),
                     rating = movie.rating?.toInt(),
                     favorite = movie.favorite == 1L,
+                    seenWithoutHistory = movie.seen_without_history == 1L,
                     watches = history.mapNotNull { row ->
                         row.watchId?.let { id ->
                             Watch(id, row.watched_on?.let { LocalDate.parse(it) }, row.note.orEmpty())
@@ -89,6 +90,13 @@ internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
     override suspend fun setFavorite(movieId: String, favorite: Boolean) = withContext(Dispatchers.IO) {
         queries.transaction {
             val count = queries.updateFavorite(if (favorite) 1L else 0L, movieId).value
+            check(count == 1L) { "Movie no longer exists" }
+        }
+    }
+
+    override suspend fun setSeenWithoutHistory(movieId: String, seen: Boolean) = withContext(Dispatchers.IO) {
+        queries.transaction {
+            val count = queries.updateSeenWithoutHistory(if (seen) 1L else 0L, movieId).value
             check(count == 1L) { "Movie no longer exists" }
         }
     }

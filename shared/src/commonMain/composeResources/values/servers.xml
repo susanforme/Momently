@@ -74,5 +74,5 @@
     <string name="server_remote">On server · %1$s</string>
     <string name="server_signout_notice">Signed out on this device.</string>
     <string name="server_removed_notice">Account removed. Your local records are unchanged.</string>
-    <string name="server_sync">Links and favorites</string>
+    <string name="server_sync">Linked media</string>
 </resources>
