@@ -315,9 +315,36 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
 
     override suspend fun bindings(profileId: String) = withContext(Dispatchers.IO) { readBindings(profileId) }
 
+    private fun requireBinding(expected: ServerBinding): LinkedIdentity {
+        val ref = expected.ref
+        val row = queries.bindingState(expected.profileId, ref.kind.name, expected.remoteId, ref.id)
+            .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
+        requireCurrent(
+            row.view_id == expected.viewId && row.remote_title == expected.remoteTitle &&
+                row.local_title == expected.title && row.local_favorite == expected.localFavorite.flag() &&
+                row.remote_favorite == expected.remoteFavorite?.flag() && row.played == expected.played?.flag() &&
+                row.position_ticks == expected.positionTicks &&
+                expected.localPlayed == (if (ref.kind == MediaKind.MOVIE) row.local_played == 1L else null),
+        )
+        return LinkedIdentity(ref, row.remote_title, row.release_year?.toInt())
+    }
+
+    override suspend fun verifyBinding(expected: ServerBinding, fresh: RemoteItem) = withContext(Dispatchers.IO) {
+        database.transaction {
+            requireCurrent(fresh.id == expected.remoteId && fresh.kind == expected.ref.kind)
+            val prior = requireBinding(expected)
+            val ids = queries.bindingIdentities(expected.profileId, fresh.kind.name, fresh.id).executeAsList()
+            for (row in ids) {
+                val key = externalKey(fresh.kind, row.provider, row.external_id) ?: throw ServerFailure(ServerError.STALE)
+                prior.keys.add(key)
+            }
+            requireCurrent(!prior.conflicts(fresh, fresh.identities()))
+        }
+    }
+
     private fun requireSeries(expected: ServerBinding) {
         if (expected.ref.kind != MediaKind.SERIES) throw ServerFailure(ServerError.UNSUPPORTED)
-        requireCurrent(expected in readBindings(expected.profileId))
+        requireBinding(expected)
     }
 
     override suspend fun episodeStates(expected: ServerBinding) = withContext(Dispatchers.IO) {
@@ -359,7 +386,7 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     }
 
     override suspend fun commitFavorite(expected: ServerBinding, value: Boolean, pull: Boolean) = write {
-        requireCurrent(expected in readBindings(expected.profileId))
+        requireBinding(expected)
         val ref = expected.ref
         if (pull) {
             val changed = when (ref.kind) {
@@ -375,7 +402,7 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
 
     override suspend fun commitPlayed(expected: ServerBinding, pull: Boolean) = write {
         if (expected.ref.kind != MediaKind.MOVIE) throw ServerFailure(ServerError.UNSUPPORTED)
-        requireCurrent(expected in readBindings(expected.profileId))
+        requireBinding(expected)
         requireCurrent(expected.localPlayed == !pull)
         if (pull) {
             val mark = database.libraryQueries.updateSeenWithoutHistory(1, expected.ref.id)
@@ -386,7 +413,7 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     }
 
     override suspend fun unlink(expected: ServerBinding) = write {
-        requireCurrent(expected in readBindings(expected.profileId))
+        requireBinding(expected)
         val deleted = queries.unlinkServerItem(expected.profileId, expected.ref.kind.name, expected.remoteId, expected.ref.id)
         requireCurrent(deleted.value == 1L)
     }

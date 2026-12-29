@@ -585,4 +585,57 @@ class ServerStoreTest {
             assertEquals(MatchKind.CONFLICT, servers.match(emby, separate).match)
         }
     }
+
+    @Test
+    fun directBindingCheckComparesEveryReviewedFieldButAllowsNewRemoteState() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            servers.apply(emby.id, "all", listOf(ImportChoice(movie, null), ImportChoice(seriesItem, null)))
+            val bindings = servers.bindings(emby.id)
+            val film = bindings.single { it.ref.kind == MediaKind.MOVIE }
+            val show = bindings.single { it.ref.kind == MediaKind.SERIES }
+            servers.verifyBinding(film, movie.copy(favorite = false, played = false, positionTicks = 0))
+            servers.verifyBinding(show, seriesItem)
+            for (changed in listOf(
+                film.copy(profileId = "other"), film.copy(viewId = "other"), film.copy(remoteId = "other"),
+                film.copy(ref = show.ref), film.copy(ref = film.ref.copy(id = "other")),
+                film.copy(title = "Edited"), film.copy(remoteTitle = "Different"),
+                film.copy(localFavorite = true), film.copy(remoteFavorite = null),
+                film.copy(localPlayed = true), film.copy(played = null), film.copy(positionTicks = null),
+            )) {
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                    servers.verifyBinding(changed, movie)
+                }.reason)
+            }
+            movies.addWatch(film.ref.id, WatchDraft(null))
+            assertFailsWith<ServerFailure> { servers.verifyBinding(film, movie) }
+            servers.verifyBinding(film.copy(localPlayed = true), movie)
+            servers.verifyBinding(show, seriesItem)
+        }
+    }
+
+    @Test
+    fun directIdentityCheckRejectsReusedIdsAndUsesOnlyThisAccountEvidence() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            servers.save(jelly)
+            servers.apply(emby.id, "films", listOf(ImportChoice(movie, null)))
+            val film = servers.bindings(emby.id).single()
+            val alternate = movie.copy(externalIds = mapOf("tmdb" to "777"))
+            servers.apply(jelly.id, "films", listOf(ImportChoice(alternate, film.ref.id)))
+            servers.verifyBinding(servers.bindings(jelly.id).single(), alternate)
+            servers.verifyBinding(film, movie)
+            for (changed in listOf(
+                alternate, seriesItem, movie.copy(id = "other"), movie.copy(year = 2010),
+                movie.copy(title = "Unrelated", externalIds = emptyMap()),
+                movie.copy(externalIds = mapOf("tmdb" to "147", "imdb" to "tt9999999")),
+            )) {
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                    servers.verifyBinding(film, changed)
+                }.reason)
+            }
+            servers.unlink(film)
+            assertFailsWith<ServerFailure> { servers.verifyBinding(film, movie) }
+        }
+    }
 }

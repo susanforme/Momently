@@ -152,3 +152,20 @@ VALUES (?, ?, ?, ?);
 
 clearCheckpoint:
 DELETE FROM server_checkpoint WHERE profile_id = ? AND view_id = ?;
+
+-- Look up a single reviewed binding by the server_item primary key, even for large libraries.
+bindingState:
+SELECT s.view_id, s.title AS remote_title, s.release_year, s.favorite AS remote_favorite, s.played, s.position_ticks,
+       COALESCE(m.title, t.title) AS local_title, COALESCE(p.favorite, r.favorite) AS local_favorite,
+       CASE WHEN p.seen_without_history = 1 OR EXISTS (SELECT 1 FROM viewing AS v WHERE v.movie_id = m.id)
+            THEN 1 ELSE 0 END AS local_played
+FROM server_item AS s
+LEFT JOIN movie AS m ON s.media_kind = 'MOVIE' AND m.id = s.local_id
+LEFT JOIN personal_movie AS p ON p.movie_id = m.id
+LEFT JOIN tv_series AS t ON s.media_kind = 'SERIES' AND t.id = s.local_id
+LEFT JOIN personal_series AS r ON r.series_id = t.id
+WHERE s.profile_id = ? AND s.media_kind = ? AND s.remote_id = ? AND s.local_id = ?;
+
+bindingIdentities:
+SELECT provider, external_id FROM server_external
+WHERE profile_id = ? AND media_kind = ? AND remote_id = ?;

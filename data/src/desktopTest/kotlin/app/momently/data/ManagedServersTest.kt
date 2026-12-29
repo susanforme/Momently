@@ -240,6 +240,17 @@ class ManagedServersTest {
     }
 
     @Test
+    fun explicitlyFinishesASkippedLastPageWithoutChangingRecords() = withLibrary {
+        val (profile, view) = resumeAfterFirstPage()
+        manager.preview(profile, view, 0)
+        rejected(ServerError.STALE) { manager.importItems(profile, view, emptyList()) }
+        manager.preview(profile, view, checkNotNull(view.resumeOffset))
+        assertEquals(ImportResult(0, 0, 0), manager.importItems(profile, view, emptyList()))
+        assertNull(manager.views(profile).first().resumeOffset)
+        assertEquals(2, library.movies.entries.first().size)
+    }
+
+    @Test
     fun changedPageBoundaryBlocksResumeButAllowsStartingOver() = withLibrary {
         val (profile, view) = resumeAfterFirstPage()
         jelly.catalog = jelly.catalog.toMutableList().apply { this[1] = this[1].copy(id = "replacement") }

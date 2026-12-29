@@ -87,6 +87,7 @@ data class ServerBinding(
 )
 
 interface ServerSyncStore {
+    suspend fun verifyBinding(expected: ServerBinding, fresh: RemoteItem)
     suspend fun bindings(profileId: String): List<ServerBinding>
     suspend fun commitPlayed(expected: ServerBinding, pull: Boolean)
     suspend fun commitFavorite(expected: ServerBinding, value: Boolean, pull: Boolean)

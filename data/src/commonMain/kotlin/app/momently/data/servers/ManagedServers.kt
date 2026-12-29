@@ -145,9 +145,12 @@ class ManagedServers internal constructor(
     override suspend fun importItems(profile: ServerProfile, view: ServerView, choices: List<ImportChoice>) =
         online(profile) {
             val pending = preview ?: stale()
-            if (pending.viewId != view.id || choices.isEmpty() ||
-                choices.any { it.expected?.item != it.item || it.expected !in pending.rows }
-            ) stale()
+            if (pending.viewId != view.id) stale()
+            for (choice in choices) {
+                val row = choice.expected ?: stale()
+                if (row.item != choice.item || row !in pending.rows || row.match == MatchKind.CONFLICT) stale()
+            }
+            if (choices.isEmpty() && (pending.next != null || view.id !in store.checkpoints(profile.id))) stale()
             // Verify the reviewed identities and page boundary before advancing the cursor.
             val fresh = api.items(session, view.id, pending.offset)
             val previous = pending.rows.map { it.item }
@@ -179,14 +182,12 @@ class ManagedServers internal constructor(
         if (expected.profileId != session.profile.id) stale()
         val remote = api.item(session, expected.remoteId)
         if (remote.kind != expected.ref.kind || remote.id != expected.remoteId || remote.title != expected.remoteTitle) stale()
-        val match = store.preview(expected.profileId, listOf(remote)).singleOrNull() ?: stale()
-        if (match.match != MatchKind.LINKED || match.candidates.singleOrNull()?.id != expected.ref.id) stale()
+        store.verifyBinding(expected, remote)
         return remote
     }
 
     private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {
         val remote = verifyItem(expected)
-        if (expected !in store.bindings(expected.profileId)) stale()
         val favorite = remote.favorite ?: throw ServerFailure(ServerError.UNSUPPORTED)
         return FavoriteReview(expected, favorite, remote.played, remote.positionTicks)
     }
