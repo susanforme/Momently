@@ -15,7 +15,15 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 
 Select **Search** or press Cmd/Ctrl K to search all collections by title, film year, game platform or edition, artist or album. Open a result to see its details. Press Cmd/Ctrl F in a collection list for local filtering. Wide windows show details alongside the list. Narrow windows have a bottom tab bar and a separate detail view.
 
-This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Backup, third-party metadata and Emby/Jellyfin connections are planned.
+## Back up and restore
+
+1. Select **Backup** in the navigation bar (the archive box on small screens). Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
+2. On an empty installation, open **Backup** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
+3. Confirm the restore, then return to the library. A nonempty library blocks restoration. Cancelling the preview leaves the database unchanged.
+
+The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. It contains no pictures, account credentials or cloud configuration. Never upload a private backup to a public repository.
+
+This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Merging into an existing library, third-party metadata and Emby/Jellyfin connections are planned.
 
 ## Development
 
