@@ -1,4 +1,5 @@
 [versions]
+ktor = "3.5.4"
 kotlin = "2.4.10"
 compose = "1.13.0"
 agp = "9.1.1"
@@ -9,6 +10,10 @@ compileMinor = "1"
 minSdk = "26"
 
 [libraries]
+ktor-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+ktor-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0"
 material3 = "org.jetbrains.compose.material3:material3:1.13.0"
 resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose" }

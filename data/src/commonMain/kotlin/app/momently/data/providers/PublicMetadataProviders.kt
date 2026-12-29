@@ -1,0 +1,147 @@
+package app.momently.data.providers
+
+import app.momently.media.MediaKind
+import app.momently.media.MetadataCandidate
+import app.momently.media.MetadataProvider
+import app.momently.media.ProviderId
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+private const val RESULT_LIMIT = 12
+
+// Shared across adapters and windows. Serialize requests and space their starts,
+// even when the previous HTTP call failed or the waiting screen went away.
+private class RequestGate(private val intervalMs: Long) {
+    private val mutex = Mutex()
+    private var started: TimeMark? = null
+
+    suspend fun get(http: MetadataHttp, url: String, parameters: Map<String, String>): JsonElement {
+        val response = mutex.withLock {
+            started?.let { delay(intervalMs - it.elapsedNow().inWholeMilliseconds) }
+            started = TimeSource.Monotonic.markNow()
+            http.get(url, parameters)
+        }
+        return Json.parseToJsonElement(response)
+    }
+}
+
+private val wikiGate = RequestGate(400)
+private val tvGate = RequestGate(550)
+private val musicGate = RequestGate(1100)
+
+private fun JsonElement.results(key: String? = null): Sequence<JsonObject> {
+    val rows = if (key == null) this else (this as? JsonObject)?.get(key)
+    check(rows is JsonArray) { "Invalid metadata response" }
+    return rows.asSequence().filterIsInstance<JsonObject>()
+}
+
+private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+private val tags = Regex("<[^<>]*>")
+private val spaces = Regex("\\s+")
+
+private fun String.plain(): String = take(2048)
+    .replace("&lt;", "<").replace("&gt;", ">")
+    .replace(tags, " ").replace("&amp;", "&").replace("&#39;", "'")
+    .replace("&quot;", "\"").replace("&nbsp;", " ")
+    .replace(spaces, " ").trim()
+
+private fun Sequence<MetadataCandidate>.limited() =
+    distinctBy { it.externalId }.take(RESULT_LIMIT).toList()
+
+private val itemId = Regex("Q[1-9][0-9]{0,17}")
+private val languageTag = Regex("[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*")
+
+/** Item search is intentionally not restricted by media type. The user confirms the match. */
+internal class WikidataProvider(private val http: MetadataHttp) : MetadataProvider {
+    override val id = ProviderId.WIKIDATA
+
+    override suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate> {
+        val term = query.trim()
+        if (term.isEmpty()) return emptyList()
+        val locale = if (language.substringBefore('-').equals("zh", ignoreCase = true)) "zh" else "en"
+        val response = wikiGate.get(
+            http, "https://www.wikidata.org/w/api.php",
+            mapOf(
+                "action" to "wbsearchentities", "format" to "json", "type" to "item",
+                "language" to locale, "uselang" to locale, "search" to term, "limit" to RESULT_LIMIT.toString(),
+            ),
+        )
+        return response.results("search").mapNotNull { row ->
+            val key = row.field("id").takeIf(itemId::matches) ?: return@mapNotNull null
+            val display = row["display"] as? JsonObject
+            val label = display?.get("label") as? JsonObject
+            val description = display?.get("description") as? JsonObject
+            val title = label?.field("value").orEmpty().ifBlank { row.field("label") }.plain()
+            if (title.isEmpty()) return@mapNotNull null
+            MetadataCandidate(
+                id, key, title,
+                description?.field("value").orEmpty().ifBlank { row.field("description") }.plain(),
+                label?.field("language")?.takeIf(languageTag::matches) ?: locale,
+                "https://www.wikidata.org/wiki/$key",
+            )
+        }.limited()
+    }
+}
+
+private val tvPoster = Regex("https://static[.]tvmaze[.]com/uploads/images/medium_portrait/[0-9]+/[0-9]+[.](jpg|png)")
+
+internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider {
+    override val id = ProviderId.TVMAZE
+
+    override suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate> {
+        val term = query.trim()
+        if (kind != MediaKind.SERIES || term.isEmpty()) return emptyList()
+        val response = tvGate.get(http, "https://api.tvmaze.com/search/shows", mapOf("q" to term))
+        return response.results().mapNotNull { row ->
+            val show = row["show"] as? JsonObject ?: return@mapNotNull null
+            val key = show.field("id").toLongOrNull()?.takeIf { it > 0 }?.toString() ?: return@mapNotNull null
+            val title = show.field("name").plain()
+            if (title.isEmpty()) return@mapNotNull null
+            val summary = listOf(show.field("premiered"), show.field("summary"))
+                .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
+            val image = (show["image"] as? JsonObject)?.field("medium")?.takeIf(tvPoster::matches)
+            // The show's original audio language does not identify the language of its summary.
+            MetadataCandidate(id, key, title, summary, "und", "https://www.tvmaze.com/shows/$key", image)
+        }.limited()
+    }
+}
+
+private val recordingId = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+
+internal class MusicBrainzProvider(private val http: MetadataHttp) : MetadataProvider {
+    override val id = ProviderId.MUSICBRAINZ
+
+    override suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate> {
+        val term = query.trim()
+        if (kind != MediaKind.MUSIC || term.isEmpty()) return emptyList()
+        // Quoting a Lucene phrase prevents a title from introducing other field selectors.
+        val phrase = term.replace("\\", "\\\\").replace("\"", "\\\"")
+        val response = musicGate.get(
+            http, "https://musicbrainz.org/ws/2/recording",
+            mapOf("query" to "recording:\"$phrase\"", "fmt" to "json", "limit" to RESULT_LIMIT.toString()),
+        )
+        return response.results("recordings").mapNotNull { row ->
+            val key = row.field("id").lowercase().takeIf(recordingId::matches) ?: return@mapNotNull null
+            val title = row.field("title").plain()
+            if (title.isEmpty()) return@mapNotNull null
+            val credit = (row["artist-credit"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                .joinToString("") { entry ->
+                    val artist = entry["artist"] as? JsonObject
+                    entry.field("name").ifBlank { artist?.field("name").orEmpty() } + entry.field("joinphrase")
+                }
+            val summary = listOf(credit, row.field("first-release-date"), row.field("disambiguation"))
+                .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
+            MetadataCandidate(id, key, title, summary, "und", "https://musicbrainz.org/recording/$key")
+        }.limited()
+    }
+}

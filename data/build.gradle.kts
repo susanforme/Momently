@@ -24,14 +24,27 @@ kotlin {
             api(project(":media"))
             implementation(libs.sql.coroutines)
             implementation(libs.serialization.json)
+            implementation(libs.ktor.core)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.coroutines.test)
+            implementation(libs.ktor.mock)
         }
-        androidMain.dependencies { implementation(libs.sql.android) }
-        iosMain.dependencies { implementation(libs.sql.native) }
-        named("desktopMain") { dependencies { implementation(libs.sql.desktop) } }
+        androidMain.dependencies {
+            implementation(libs.sql.android)
+            implementation(libs.ktor.okhttp)
+        }
+        iosMain.dependencies {
+            implementation(libs.sql.native)
+            implementation(libs.ktor.darwin)
+        }
+        named("desktopMain") {
+            dependencies {
+                implementation(libs.sql.desktop)
+                implementation(libs.ktor.okhttp)
+            }
+        }
     }
 }
 

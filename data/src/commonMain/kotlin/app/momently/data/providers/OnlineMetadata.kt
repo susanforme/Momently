@@ -1,0 +1,93 @@
+package app.momently.data.providers
+
+import app.momently.media.*
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.*
+import io.ktor.utils.io.readRemaining
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.io.readByteArray
+
+private const val USER_AGENT = "Momently/0.1 (https://github.com/susanforme/Momently)"
+private const val MAX_METADATA_BYTES = 2 * 1024 * 1024
+
+private fun defaultClient() = HttpClient {
+    followRedirects = false
+    install(HttpTimeout) {
+        requestTimeoutMillis = 15_000
+        connectTimeoutMillis = 8_000
+        socketTimeoutMillis = 10_000
+    }
+}
+
+internal class ProviderTransport(private val client: HttpClient) : MetadataHttp {
+    override suspend fun get(url: String, parameters: Map<String, String>): String =
+        fetch(url, parameters, MAX_METADATA_BYTES, image = false).decodeToString(throwOnInvalidSequence = true)
+
+    suspend fun cover(url: String) = fetch(url, emptyMap(), MAX_ARTWORK_BYTES, image = true)
+
+    private suspend fun fetch(url: String, params: Map<String, String>, limit: Int, image: Boolean): ByteArray {
+        require(Url(url).protocol == URLProtocol.HTTPS)
+        return client.prepareGet(url) {
+            header(HttpHeaders.UserAgent, USER_AGENT)
+            header(HttpHeaders.Accept, if (image) "image/jpeg, image/png" else "application/json")
+            params.forEach { (key, value) -> parameter(key, value) }
+        }.execute { response ->
+            if (response.status.value in listOf(429, 503)) throw ProviderBusyException()
+            check(response.status == HttpStatusCode.OK)
+            val type = response.contentType()?.withoutParameters()
+            if (image) require(type == ContentType.Image.JPEG || type == ContentType.Image.PNG)
+            else require(type == ContentType.Application.Json)
+            response.contentLength()?.let { require(it in 1L..limit.toLong()) }
+            val bytes = response.bodyAsChannel().readRemaining(limit.toLong() + 1).readByteArray()
+            require(bytes.size in 1..limit)
+            bytes
+        }
+    }
+}
+
+internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
+    val address = input.trim()
+    require(source != ArtworkSource.FILE && address.length <= 2048)
+    require(address.startsWith("https://") && address.none { it.isWhitespace() || it.isISOControl() || it in "?#\\@" })
+    val url = Url(address)
+    require(url.protocol == URLProtocol.HTTPS && url.port == 443 && url.user == null && url.password == null)
+    val host = url.host.lowercase()
+    require(host.matches(Regex("[a-z0-9-]+(?:[.][a-z0-9-]+)*[.][a-z]{2,}")))
+    require(!host.endsWith(".local") && !host.endsWith(".localhost") && !host.endsWith(".internal"))
+    if (source == ArtworkSource.TVMAZE) require(host == "static.tvmaze.com")
+    return address
+}
+
+/** Opening a local library does not initialize an HTTP engine or contact a provider. */
+class OnlineMetadata : MetadataService {
+    private val client = lazy { defaultClient() }
+    private val transport by lazy { ProviderTransport(client.value) }
+    private val providers by lazy {
+        listOf(WikidataProvider(transport), TvMazeProvider(transport), MusicBrainzProvider(transport)).associateBy { it.id }
+    }
+
+    override suspend fun search(
+        provider: ProviderId,
+        kind: MediaKind,
+        query: String,
+        language: String,
+    ): List<MetadataCandidate> = withContext(Dispatchers.Default) {
+        require(query.trim().length in 1..256)
+        providers.getValue(provider).search(kind, query, language)
+    }
+
+    override suspend fun download(source: ArtworkSource, url: String): Artwork = withContext(Dispatchers.Default) {
+        val address = checkedCoverUrl(source, url)
+        inspectArtwork(transport.cover(address), source, address)
+    }
+
+    fun close() {
+        if (client.isInitialized()) client.value.close()
+    }
+}
