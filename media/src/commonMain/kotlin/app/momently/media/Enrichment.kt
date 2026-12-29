@@ -52,6 +52,7 @@ data class ScreenPreview(val title: String, val date: String, val overview: Stri
 
 interface MetadataService {
     suspend fun search(provider: ProviderId, kind: MediaKind, query: String, language: String): List<MetadataCandidate>
+    suspend fun episodes(provider: ProviderId, showId: String): EpisodeCatalog = throw ProviderAccessException()
     suspend fun releaseCovers(recordingId: String): List<ReleaseCover> = emptyList()
     suspend fun previewTmdb(kind: MediaKind, query: String, language: String, readToken: String): List<ScreenPreview> =
         throw ProviderAccessException()

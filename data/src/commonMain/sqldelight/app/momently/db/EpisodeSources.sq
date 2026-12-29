@@ -1,0 +1,18 @@
+CREATE TABLE tv_episode_source (
+    episode_id TEXT NOT NULL PRIMARY KEY REFERENCES tv_episode(id) ON DELETE CASCADE,
+    show_id TEXT NOT NULL,
+    external_id TEXT NOT NULL
+);
+
+insertEpisodeSource:
+INSERT INTO tv_episode_source(episode_id, show_id, external_id) VALUES (?, ?, ?);
+
+currentCatalog:
+SELECT external_id FROM metadata_link
+WHERE media_kind = 'SERIES' AND media_id = ? AND provider = 'TVMAZE';
+
+seriesSources:
+SELECT src.external_id FROM tv_season AS s
+JOIN tv_episode AS e ON e.season_id = s.id
+JOIN tv_episode_source AS src ON src.episode_id = e.id
+WHERE s.series_id = ?;

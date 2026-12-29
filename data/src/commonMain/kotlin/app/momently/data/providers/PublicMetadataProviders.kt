@@ -98,6 +98,9 @@ internal class WikidataProvider(private val http: MetadataHttp) : MetadataProvid
     }
 }
 
+internal suspend fun tvMazeEpisodeList(http: MetadataHttp, showId: String): JsonElement =
+    tvGate.get(http, "https://api.tvmaze.com/shows/$showId/episodes", emptyMap())
+
 private val tvPoster = Regex("https://static[.]tvmaze[.]com/uploads/images/medium_portrait/[0-9]+/[0-9]+[.](jpg|png)")
 
 internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider {

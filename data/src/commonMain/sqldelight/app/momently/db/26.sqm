@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS tv_episode_source (
+    episode_id TEXT NOT NULL PRIMARY KEY REFERENCES tv_episode(id) ON DELETE CASCADE,
+    show_id TEXT NOT NULL,
+    external_id TEXT NOT NULL
+);

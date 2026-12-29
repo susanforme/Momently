@@ -143,6 +143,11 @@ class OnlineMetadata : MetadataService {
         providers.getValue(provider).search(kind, query, language)
     }
 
+    override suspend fun episodes(provider: ProviderId, showId: String) = withContext(Dispatchers.Default) {
+        require(provider == ProviderId.TVMAZE)
+        tvMazeEpisodes(transport, showId)
+    }
+
     override suspend fun releaseCovers(recordingId: String) = withContext(Dispatchers.Default) {
         availableReleases(transport, recordingId)
     }

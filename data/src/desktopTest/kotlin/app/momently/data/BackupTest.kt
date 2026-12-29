@@ -220,6 +220,30 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun keepsTvMazeAttributionWithTheImportedEpisodeEvenWithoutTheCurrentShowLink() = withFolder { folder ->
+        val origin = EpisodeOrigin(ProviderId.TVMAZE, "17861", "39140")
+        val json = folder.resolve("source.db").useLibrary {
+            val show = series.addSeries(SeriesDraft("Sea"))
+            val ref = MediaRef(MediaKind.SERIES, show)
+            enrichment.link(ref, MetadataCandidate(ProviderId.TVMAZE, origin.showId, "Sea", "", "en",
+                "https://www.tvmaze.com/shows/17861"))
+            val episode = CatalogEpisode(origin.externalId, 1, 1, "Pilot", date)
+            val catalog = EpisodeCatalog(ProviderId.TVMAZE, origin.showId, listOf(episode), 0)
+            series.appendEpisodes(show, catalog, setOf(origin.externalId))
+            enrichment.unlink(ref, ProviderId.TVMAZE)
+            backup.exportJson()
+        }
+        folder.resolve("target.db").useLibrary {
+            movies.addMovie("Other", null, null, null)
+            assertFailsWith<IllegalArgumentException> { backup.preview(json.replace("17861", "bad")) }
+            backup.review(json).confirm()
+            val episode = series.entries.first().single().seasons.single().episodes.single()
+            assertEquals(origin, episode.origin)
+            assertFalse(episode.watched)
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

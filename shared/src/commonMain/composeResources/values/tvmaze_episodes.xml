@@ -1,0 +1,20 @@
+<resources>
+    <string name="maze_fetch">Preview episodes from TVmaze</string>
+    <string name="maze_header">TVmaze · %1$s (#%2$s)</string>
+    <string name="maze_source">TVmaze · CC BY-SA 4.0</string>
+    <string name="maze_credit">From TVmaze · CC BY-SA 4.0 · May include local edits</string>
+    <string name="maze_terms">Keep TVmaze attribution, indicate changes and share adapted data under CC BY-SA 4.0.</string>
+    <string name="maze_readonly">Select missing regular episodes in one season. Only episode details and source credits will be added. Existing episodes, viewing history, progress and season estimates stay unchanged.</string>
+    <string name="maze_empty">No numbered regular episodes found.</string>
+    <string name="maze_skipped">Across all seasons, %1$d special, incomplete or conflicting entries were skipped.</string>
+    <string name="maze_failed">Could not load the episode list. Check your connection and try again. Large lists over 2 MiB cannot be opened.</string>
+    <string name="maze_stale">Could not add the episodes. No changes were made. Reopen the preview to check the current link and episode numbers.</string>
+    <string name="maze_existing">Already saved · protected</string>
+    <string name="maze_count">%1$d selected · %2$d available · %3$d protected</string>
+    <string name="maze_select">Select all missing in this season</string>
+    <string name="maze_review">Review selection</string>
+    <string name="maze_back">Change selection</string>
+    <string name="maze_commit">Add %1$d episodes</string>
+    <string name="maze_skip">Skip</string>
+    <string name="maze_done">Added %1$d episodes from TVmaze</string>
+</resources>

@@ -43,6 +43,9 @@ SELECT season_id, expected_episodes FROM tv_season_details ORDER BY season_id;
 backupEpisodeDetails:
 SELECT episode_id, title, aired_on FROM tv_episode_details ORDER BY episode_id;
 
+backupEpisodeSources:
+SELECT episode_id, show_id, external_id FROM tv_episode_source ORDER BY episode_id;
+
 backupEpisodes:
 SELECT id, season_id, episode_number, progress_minutes, seen_without_history FROM tv_episode ORDER BY id;
 

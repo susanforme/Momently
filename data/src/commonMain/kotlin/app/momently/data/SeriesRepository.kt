@@ -3,7 +3,10 @@ package app.momently.data
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.MomentlyDatabase
+import app.momently.media.EpisodeCatalog
 import app.momently.media.EpisodeMark
+import app.momently.media.EpisodeOrigin
+import app.momently.media.ProviderId
 import app.momently.media.SeriesDraft
 import app.momently.media.SeriesEntry
 import app.momently.media.SeriesEpisode
@@ -21,7 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
-internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
+internal class SqlSeriesLibrary(private val db: MomentlyDatabase) : SeriesLibrary {
     private val queries = db.seriesQueries
     private val details = db.episodeDetailsQueries
     override val entries: Flow<List<SeriesEntry>> = queries.seriesEntries().asFlow()
@@ -43,6 +46,9 @@ internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
                             seenWithoutHistory = first.seen_without_history == 1L,
                             title = first.episodeTitle.orEmpty(),
                             airedOn = first.aired_on?.let { LocalDate.parse(it) },
+                            origin = first.sourceEpisodeId?.let {
+                                EpisodeOrigin(ProviderId.TVMAZE, checkNotNull(first.sourceShowId), it)
+                            },
                         )
                     }
                     val season = seasonRows.first()
@@ -58,6 +64,9 @@ internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
     override suspend fun editSeries(id: String, draft: SeriesDraft) {
         store(id, draft)
     }
+
+    override suspend fun appendEpisodes(seriesId: String, catalog: EpisodeCatalog, selectedIds: Set<String>) =
+        db.appendCatalogEpisodes(seriesId, catalog, selectedIds)
 
     override suspend fun saveSeasonDetails(
         seriesId: String, season: Int, expectedEpisodes: Int?,

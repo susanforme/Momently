@@ -52,6 +52,7 @@ data class SeriesEpisode(
     val seenWithoutHistory: Boolean = false,
     val title: String = "",
     val airedOn: LocalDate? = null,
+    val origin: EpisodeOrigin? = null,
 ) {
     val watched: Boolean get() = seenWithoutHistory || watches.isNotEmpty()
 }
@@ -63,6 +64,7 @@ interface SeriesLibrary {
     val entries: Flow<List<SeriesEntry>>
     suspend fun addSeries(draft: SeriesDraft): String
     suspend fun editSeries(id: String, draft: SeriesDraft)
+    suspend fun appendEpisodes(seriesId: String, catalog: EpisodeCatalog, selectedIds: Set<String>): Int
     suspend fun saveSeasonDetails(seriesId: String, season: Int, expectedEpisodes: Int?)
     suspend fun saveEpisodeDetails(seriesId: String, season: Int, episode: Int, title: String, airedOn: LocalDate?)
 

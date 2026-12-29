@@ -125,6 +125,7 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
             creatingEpisode = true
             episodeDetails = true
         }, Modifier.testTag("episodeNew")) { Text(stringResource(Res.string.episode_new)) }
+        TvMazeEpisodeAction(entry, library) { openSeason = it }
     }
     if (seasonDetails) SeasonInfoDialog(library, entry, season, { seasonDetails = false }) { openSeason = it }
     if (episodeDetails) EpisodeInfoDialog(library, entry, season, episode, creatingEpisode,
@@ -216,6 +217,7 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
                 if (item.title.isNotEmpty()) Text(item.title, style = MaterialTheme.typography.titleSmall)
                 item.airedOn?.let { Text(stringResource(Res.string.episode_aired, it.toString()),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item.origin?.let { TvMazeEpisodeCredit(it) }
                 if (item.progressMinutes > 0) Text(stringResource(Res.string.series_resume, item.progressMinutes))
                 if (item.seenWithoutHistory && item.watches.isEmpty()) {
                     key(item.id) { ImportedMark(label) { library.clearSeenFlag(item.id) } }

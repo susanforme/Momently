@@ -58,6 +58,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
                     seasons = backupSeasons(::SeasonRow).executeAsList(),
                     seasonDetails = backupSeasonDetails(::SeasonInfoRow).executeAsList(),
                     episodeDetails = backupEpisodeDetails(::EpisodeInfoRow).executeAsList(),
+                    episodeSources = backupEpisodeSources(::EpisodeSourceRow).executeAsList(),
                     episodes = backupEpisodes(::EpisodeRow).executeAsList(),
                     episodeWatches = backupEpisodeWatches(::EpisodeWatchRow).executeAsList(),
                     artists = backupArtists(::ArtistRow).executeAsList(),
@@ -166,6 +167,9 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
         }
         snapshot.seasonDetails.forEach { episodeDetailsQueries.saveSeasonTotal(it.seasonId, it.expectedEpisodes) }
         snapshot.episodeDetails.forEach { episodeDetailsQueries.saveEpisodeInfo(it.episodeId, it.title, it.airedOn) }
+        snapshot.episodeSources.forEach {
+            episodeSourcesQueries.insertEpisodeSource(it.episodeId, it.showId, it.externalId)
+        }
         snapshot.episodeWatches.forEach {
             backupQueries.restoreEpisodeWatch(it.id, it.episodeId, it.date, it.note, it.trashedAt)
         }
@@ -202,6 +206,7 @@ private data class Snapshot(
     val episodes: List<EpisodeRow>,
     val seasonDetails: List<SeasonInfoRow> = emptyList(),
     val episodeDetails: List<EpisodeInfoRow> = emptyList(),
+    val episodeSources: List<EpisodeSourceRow> = emptyList(),
     val episodeWatches: List<EpisodeWatchRow>,
     val artists: List<ArtistRow>,
     val albums: List<AlbumRow>,
@@ -327,6 +332,16 @@ private data class Snapshot(
                 require(date.toString() == text && date.year in 1..9999)
             }
         }
+        episodeSources.requireUnique { it.episodeId }
+        val seriesBySeason = seasons.associate { it.id to it.seriesId }
+        val seriesByEpisode = episodes.associate { it.id to seriesBySeason.getValue(it.seasonId) }
+        episodeSources.forEach {
+            require(it.episodeId in episodeIds)
+            for (id in listOf(it.showId, it.externalId)) {
+                require(id.toLongOrNull()?.takeIf { n -> n > 0 }?.toString() == id)
+            }
+        }
+        episodeSources.requireUnique { seriesByEpisode.getValue(it.episodeId) to it.externalId }
         episodeWatches.ids { it.id }
         episodeWatches.forEach {
             require(it.trashedAt == null || it.trashedAt > 0)
@@ -446,6 +461,7 @@ private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
         episodes = episodes.filter { newEntry("SERIES", parents.getValue(it.id)) },
         seasonDetails = seasonDetails.filter { newEntry("SERIES", shows.getValue(it.seasonId)) },
         episodeDetails = episodeDetails.filter { newEntry("SERIES", parents.getValue(it.episodeId)) },
+        episodeSources = episodeSources.filter { newEntry("SERIES", parents.getValue(it.episodeId)) },
         episodeWatches = episodeWatches.filter { newEntry("SERIES", parents.getValue(it.episodeId)) },
         songs = addSongs, tracks = addTracks, artists = addArtists.values.toList(), albums = addAlbums.values.toList(),
         credits = addCredits, musicDetails = musicDetails.filter { newEntry("MUSIC", it.songId) },
@@ -510,6 +526,9 @@ private data class SeasonInfoRow(val seasonId: String, val expectedEpisodes: Lon
 
 @Serializable
 private data class EpisodeInfoRow(val episodeId: String, val title: String, val airedOn: String?)
+
+@Serializable
+private data class EpisodeSourceRow(val episodeId: String, val showId: String, val externalId: String)
 
 @Serializable
 private data class EpisodeRow(

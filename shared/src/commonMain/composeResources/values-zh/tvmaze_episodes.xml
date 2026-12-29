@@ -1,0 +1,20 @@
+<resources>
+    <string name="maze_fetch">从 TVmaze 预览分集</string>
+    <string name="maze_header">TVmaze · %1$s（#%2$s）</string>
+    <string name="maze_source">TVmaze · CC BY-SA 4.0</string>
+    <string name="maze_credit">来自 TVmaze · CC BY-SA 4.0 · 可能含本地修改</string>
+    <string name="maze_terms">分享时须保留 TVmaze 署名、注明修改，并以 CC BY-SA 4.0 相同许可共享改编数据。</string>
+    <string name="maze_readonly">每次可选择一季中缺少的正片，仅新增单集资料与来源。已有单集、观看记录、进度和预计集数均保持不变。</string>
+    <string name="maze_empty">未找到可用的正片分集。</string>
+    <string name="maze_skipped">所有季共跳过 %1$d 条特别篇、信息不全或冲突的记录。</string>
+    <string name="maze_failed">暂时无法读取分集，请检查网络后再试。超过 2 MiB 的列表暂不支持。</string>
+    <string name="maze_stale">导入失败，未写入任何变更。请重新打开预览，检查关联和集号。</string>
+    <string name="maze_existing">已录入 · 不覆盖</string>
+    <string name="maze_count">已选 %1$d 集 · 可新增 %2$d 集 · 已保护 %3$d 集</string>
+    <string name="maze_select">选中本季全部缺少的集</string>
+    <string name="maze_review">核对选择</string>
+    <string name="maze_back">修改选择</string>
+    <string name="maze_commit">确认新增 %1$d 集</string>
+    <string name="maze_skip">跳过</string>
+    <string name="maze_done">已从 TVmaze 新增 %1$d 集</string>
+</resources>
