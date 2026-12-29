@@ -41,9 +41,19 @@ def tap(node):
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
+def reveal_server_settings():
+    # Wait for the settings page before swiping. Compact phones place the server row below the fold.
+    wait_for("Color mode", "颜色模式")
+    size = adb("shell", "wm", "size").decode()
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", size)[-1])
+    middle = str(width // 2)
+    adb("shell", "input", "swipe", middle, str(height * 3 // 4), middle, str(height // 4), "450")
+
+
 def verify():
     wait_for("Add your first movie", "添加第一部电影")
     tap(wait_for("Settings", "设置"))
+    reveal_server_settings()
     tap(wait_for("Servers", "服务器"))
     wait_for("Media servers", "媒体服务器")
     tap(wait_for("Add server", "添加服务器"))
