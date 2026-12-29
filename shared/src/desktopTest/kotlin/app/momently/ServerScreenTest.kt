@@ -83,6 +83,30 @@ class ServerScreenTest {
         var reads = 0
         val directions = mutableListOf<SyncDirection>()
 
+        val episodeSelections = mutableListOf<Set<String>>()
+        private val localEpisodes = mutableListOf(LocalEpisode(1, 1, false, 7))
+        override suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview {
+            assertEquals(saved, expected)
+            val page = when (offset) {
+                0 -> EpisodePage(listOf(
+                    RemoteEpisode("first", 1, 1, "First", true, null),
+                    RemoteEpisode("regular", 1, 2, "Second", true, 8_999_999_999L),
+                    RemoteEpisode("extra", 0, 1, "Bonus", false, null),
+                ), nextOffset = 4, total = 5, skipped = 1)
+                4 -> EpisodePage(listOf(RemoteEpisode("third", 1, 3, "Third", false, null)), null, total = 5)
+                else -> error("Unexpected offset")
+            }
+            return EpisodeReview(expected, offset, page, localEpisodes.toList())
+        }
+
+        override suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int {
+            episodeSelections += selectedIds
+            review.page.items.filter { it.id in selectedIds }.forEach {
+                localEpisodes += LocalEpisode(it.season, it.number, it.played == true, ((it.positionTicks ?: 0) / 600_000_000L).toInt())
+            }
+            return selectedIds.size
+        }
+
         override suspend fun bindings(profile: ServerProfile) = listOfNotNull(saved)
         override suspend fun unlink(profile: ServerProfile, expected: ServerBinding) {
             assertEquals(saved, expected)
@@ -351,5 +375,49 @@ class ServerScreenTest {
         onNodeWithTag("serverResume-library").assertDoesNotExist()
         assertEquals(listOf(0, 1, 0, 1, 1, 0, 1), manager.offsets)
         assertEquals(null, manager.savedOffset)
+    }
+
+    @Test
+    fun episodeImportProtectsExistingEntriesAndRequiresOptInForSpecials() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.connected.value = setOf(profile.id)
+        manager.saved = manager.saved?.copy(remoteId = "show", ref = MediaRef(MediaKind.SERIES, "series"))
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile) {} } }
+
+        fun await(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        fun scroll(tag: String): SemanticsNodeInteraction {
+            onNodeWithTag("episodesList").performScrollToNode(hasTestTag(tag))
+            return onNodeWithTag(tag)
+        }
+
+        await("syncEpisodes-show")
+        onNodeWithTag("syncEpisodes-show").performScrollTo().performClick()
+        await("episodesApply")
+        onNodeWithTag("episodesApply").assertIsNotEnabled()
+        scroll("episode-first").assertIsNotEnabled().assertTextContains("7", substring = true)
+        scroll("episodesSelect").performClick()
+        scroll("episode-regular").assertIsOn().assertTextContains("14", substring = true)
+        scroll("episode-extra").assertIsOff().performClick()
+        onNodeWithTag("episodesBack").performClick()
+        onNodeWithTag("episodesKeep").performClick()
+        assertTrue(manager.episodeSelections.isEmpty())
+        onNodeWithTag("episodesApply").assertIsEnabled().performClick()
+        await("episodesResult")
+        assertEquals(listOf(setOf("regular", "extra")), manager.episodeSelections)
+        onNodeWithTag("episodesApply").assertDoesNotExist()
+        scroll("episodesNext").performClick()
+        await("episodesApply")
+        scroll("episode-third").assertIsOff().performClick()
+        scroll("episodesPrevious").performClick()
+        onNodeWithTag("episodesDiscard").performClick()
+        await("episode-first")
+        scroll("episode-regular").assertIsNotEnabled()
+        onNodeWithTag("episodesApply").assertDoesNotExist()
+        assertEquals(1, manager.episodeSelections.size)
     }
 }

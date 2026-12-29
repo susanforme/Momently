@@ -96,7 +96,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase) : Librar
         }
         snapshot.seasons.forEach { backupQueries.restoreSeason(it.id, it.seriesId, it.number) }
         snapshot.episodes.forEach {
-            backupQueries.restoreEpisode(it.id, it.seasonId, it.number, it.progressMinutes)
+            backupQueries.restoreEpisode(it.id, it.seasonId, it.number, it.progressMinutes, it.seenWithoutHistory)
         }
         snapshot.episodeWatches.forEach {
             seriesQueries.recordViewing(it.id, it.episodeId, it.date, it.note)
@@ -177,6 +177,7 @@ private data class Snapshot(
         val episodeIds = episodes.ids { it.id }
         episodes.requireUnique { it.seasonId to it.number }
         episodes.forEach {
+            require(it.seenWithoutHistory in 0L..1L)
             require(it.seasonId in seasonIds && it.number in 1L..Int.MAX_VALUE && it.progressMinutes in 0L..Int.MAX_VALUE)
         }
         episodeWatches.ids { it.id }
@@ -244,7 +245,10 @@ private data class SeriesRow(val id: String, val title: String, val rating: Long
 private data class SeasonRow(val id: String, val seriesId: String, val number: Long)
 
 @Serializable
-private data class EpisodeRow(val id: String, val seasonId: String, val number: Long, val progressMinutes: Long)
+private data class EpisodeRow(
+    val id: String, val seasonId: String, val number: Long, val progressMinutes: Long,
+    val seenWithoutHistory: Long = 0,
+)
 
 @Serializable
 private data class EpisodeWatchRow(val id: String, val episodeId: String, val date: String?, val note: String)

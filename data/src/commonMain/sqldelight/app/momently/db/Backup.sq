@@ -32,7 +32,7 @@ backupSeasons:
 SELECT id, series_id, season_number FROM tv_season ORDER BY id;
 
 backupEpisodes:
-SELECT id, season_id, episode_number, progress_minutes FROM tv_episode ORDER BY id;
+SELECT id, season_id, episode_number, progress_minutes, seen_without_history FROM tv_episode ORDER BY id;
 
 backupEpisodeWatches:
 SELECT id, episode_id, watched_on, note FROM tv_viewing ORDER BY sequence;
@@ -64,7 +64,7 @@ restoreSeason:
 INSERT INTO tv_season(id, series_id, season_number) VALUES (?, ?, ?);
 
 restoreEpisode:
-INSERT INTO tv_episode(id, season_id, episode_number, progress_minutes) VALUES (?, ?, ?, ?);
+INSERT INTO tv_episode(id, season_id, episode_number, progress_minutes, seen_without_history) VALUES (?, ?, ?, ?, ?);
 
 restoreSongRecord:
 INSERT INTO music_record(song_id, rating, favorite, note) VALUES (?, ?, ?, ?);

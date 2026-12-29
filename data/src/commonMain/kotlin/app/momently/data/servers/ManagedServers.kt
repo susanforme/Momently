@@ -17,6 +17,7 @@ private class Connection(val api: ServerApi, val session: ServerSession) {
     var views: List<ServerView> = emptyList()
     var preview: PendingImport? = null
     var review: FavoriteReview? = null
+    var episodes: EpisodeReview? = null
 }
 
 /** One manager per open local library. Only non-secret account details survive disposal. */
@@ -147,17 +148,25 @@ class ManagedServers internal constructor(
         store.bindings(profile.id)
     }
 
-    override suspend fun unlink(profile: ServerProfile, expected: ServerBinding) = mutex.withLock {
+    override suspend fun unlink(profile: ServerProfile, expected: ServerBinding): Unit = mutex.withLock {
         checkSaved(profile)
         if (expected.profileId != profile.id) stale()
         store.unlink(expected)
-        connections.value?.get(profile.id)?.review = null
+        connections.value?.get(profile.id)?.let {
+            it.review = null
+            it.episodes = null
+        }
     }
 
-    private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {
+    private suspend fun Connection.verifyItem(expected: ServerBinding): RemoteItem {
         if (expected.profileId != session.profile.id) stale()
         val remote = api.item(session, expected.remoteId)
         if (remote.kind != expected.ref.kind || remote.id != expected.remoteId || remote.title != expected.remoteTitle) stale()
+        return remote
+    }
+
+    private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {
+        val remote = verifyItem(expected)
         if (expected !in store.bindings(expected.profileId)) stale()
         val favorite = remote.favorite ?: throw ServerFailure(ServerError.UNSUPPORTED)
         return FavoriteReview(expected, favorite, remote.played, remote.positionTicks)
@@ -203,6 +212,34 @@ class ManagedServers internal constructor(
                 if (read(binding) != review.copy(played = true)) stale()
             }
             store.commitPlayed(binding, pull)
+        }
+
+    private suspend fun Connection.episodePage(binding: ServerBinding, offset: Int): EpisodePage {
+        if (binding.ref.kind != MediaKind.SERIES) throw ServerFailure(ServerError.UNSUPPORTED)
+        verifyItem(binding)
+        val page = api.episodes(session, binding.remoteId, offset)
+        val ids = page.items.groupingBy { it.id }.eachCount()
+        val numbers = page.items.groupingBy { it.season to it.number }.eachCount()
+        val unique = page.items.filter { ids[it.id] == 1 && numbers[it.season to it.number] == 1 }
+        return page.copy(items = unique, skipped = page.skipped + page.items.size - unique.size)
+    }
+
+    override suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int) = online(profile) {
+        episodes = null
+        val page = episodePage(expected, offset)
+        EpisodeReview(expected, offset, page, store.episodeStates(expected)).also { episodes = it }
+    }
+
+    override suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>) =
+        online(profile) {
+            if (episodes !== review || selectedIds.isEmpty()) stale()
+            episodes = null
+            val chosen = review.page.items.filter { it.id in selectedIds }
+            val existing = review.existing.mapTo(mutableSetOf()) { it.season to it.number }
+            if (chosen.size != selectedIds.size || chosen.any { (it.season to it.number) in existing }) stale()
+            val current = episodePage(review.binding, review.offset)
+            if (current.items.filter { it.id in selectedIds } != chosen) stale()
+            store.addEpisodes(review.binding, chosen)
         }
 
     fun close() {

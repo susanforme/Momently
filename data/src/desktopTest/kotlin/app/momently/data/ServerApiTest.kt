@@ -196,6 +196,74 @@ class ServerApiTest {
     }
 
     @Test
+    fun episodePagingCountsSkippedRowsAndPreservesSpecialsAndUnknownProgress() {
+        for (kind in ServerKind.entries) {
+            val emby = kind == ServerKind.EMBY
+            val root = if (emby) "/proxy/emby" else "/proxy"
+            fixture(kind, { request ->
+                if (request.url.encodedPath.endsWith("/AuthenticateByName")) return@fixture respond(auth, headers = json)
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals("$root/Shows/series1/Episodes", request.url.encodedPath)
+                val params = request.url.parameters
+                assertEquals("user1", params[if (emby) "UserId" else "userId"])
+                assertEquals("true", params[if (emby) "EnableUserData" else "enableUserData"])
+                assertEquals("false", params[if (emby) "EnableImages" else "enableImages"])
+                assertEquals("false", params[if (emby) "IsMissing" else "isMissing"])
+                assertEquals("40", params[if (emby) "Limit" else "limit"])
+                val rows = when (params[if (emby) "StartIndex" else "startIndex"]) {
+                    "0" -> """[
+                        {"Type":"Episode","SeriesId":"series1","Id":"a","Name":"Special","ParentIndexNumber":0,"IndexNumber":1},
+                        {"Type":"Episode","SeriesId":"series1","Id":"b","Name":"Pack","ParentIndexNumber":1,"IndexNumber":1,"IndexNumberEnd":2},
+                        {"Type":"Episode","SeriesId":"series1","Id":"c","Name":"Unknown","IndexNumber":1}
+                    ]"""
+                    "3" -> """[{"Type":"Episode","SeriesId":"series1","Id":"d","Name":"Extra","ParentIndexNumber":1,"IndexNumber":0}]"""
+                    "4" -> """[{"Type":"Episode","SeriesId":"series1","Id":"e","Name":"第三集","ParentIndexNumber":1,
+                        "IndexNumber":3,"IndexNumberEnd":null,"UserData":{"ItemId":"e","Played":false,"PlaybackPositionTicks":12000000000}}]"""
+                    else -> fail("Unexpected offset")
+                }
+                respond("""{"Items":$rows,"TotalRecordCount":5}""", headers = json)
+            }) {
+                val session = login()
+                val first = episodes(session, "series1", 0)
+                assertEquals(EpisodePage(listOf(RemoteEpisode("a", 0, 1, "Special", null, null)), 3, 5, 2), first)
+                val skipped = episodes(session, "series1", checkNotNull(first.nextOffset))
+                assertEquals(EpisodePage(emptyList(), 4, 5, 1), skipped)
+                val last = episodes(session, "series1", checkNotNull(skipped.nextOffset))
+                val episode = RemoteEpisode("e", 1, 3, "第三集", false, 12_000_000_000L)
+                assertEquals(EpisodePage(listOf(episode), null, 5, 0), last)
+            }
+        }
+    }
+
+    @Test
+    fun episodesRejectDifferentParentsServersAndMismatchedUserData() {
+        val valid = """{"Type":"Episode","SeriesId":"show","Id":"ep","ServerId":"s1","Name":"Pilot",
+            "ParentIndexNumber":1,"IndexNumber":1,"UserData":{"ItemId":"ep","Played":true}}"""
+        val responses = listOf(
+            valid.replace("show", "another") to ServerError.STALE,
+            valid.replace("s1", "s2") to ServerError.ACCOUNT,
+            valid.replace("Episode", "Movie") to ServerError.UNSUPPORTED,
+            valid.replace("\"ItemId\":\"ep\"", "\"ItemId\":\"other\"") to ServerError.RESPONSE,
+            "$valid,$valid" to ServerError.RESPONSE,
+            List(41) { valid }.joinToString() to ServerError.RESPONSE,
+        )
+        var calls = 0
+        fixture(ServerKind.JELLYFIN, { request ->
+            if (request.url.encodedPath.endsWith("/AuthenticateByName")) return@fixture respond(auth, headers = json)
+            val rows = responses[calls++].first
+            respond("""{"Items":[$rows]}""", headers = json)
+        }) {
+            val session = login()
+            assertFailsWith<ServerFailure> { episodes(session, "../show", 0) }
+            assertFailsWith<ServerFailure> { episodes(session, "show", -1) }
+            assertEquals(0, calls)
+            for ((_, reason) in responses) {
+                assertEquals(reason, assertFailsWith<ServerFailure> { episodes(session, "show", 0) }.reason)
+            }
+        }
+    }
+
+    @Test
     fun jellyfinMarksOneItemForTheAuthenticatedUserWithoutSupplyingAPlayDate() {
         var writes = 0
         fixture(ServerKind.JELLYFIN, { request ->

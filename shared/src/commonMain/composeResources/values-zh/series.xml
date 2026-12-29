@@ -20,4 +20,8 @@
     <string name="series_bad_minutes">请填写非负整数分钟。</string>
     <string name="series_edit_watch">编辑单集观看记录</string>
     <string name="series_edit_watch_action">%1$s · 编辑观看记录</string>
+    <string name="series_specials">特别篇</string>
+    <string name="series_more">显示更多集</string>
+    <string name="series_unplayed">未看</string>
+    <string name="series_clear_mark">清除本机已看标记</string>
 </resources>

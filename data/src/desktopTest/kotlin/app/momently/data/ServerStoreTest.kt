@@ -400,4 +400,97 @@ class ServerStoreTest {
             assertTrue(servers.bindings(emby.id).isEmpty())
         }
     }
+
+    private val firstEpisode = RemoteEpisode("e1", 1, 1, "Remote title", true, 1_799_999_999L)
+
+    private suspend fun MediaLibrary.boundShow(): ServerBinding {
+        servers.save(jelly)
+        servers.apply(jelly.id, "shows", listOf(ImportChoice(seriesItem, null)))
+        return servers.bindings(jelly.id).single()
+    }
+
+    @Test
+    fun importedEpisodeMarksAndRewatchProgressRoundTripWithoutHistory() = withDatabase { path ->
+        val binding = path.useLibrary {
+            val show = boundShow()
+            assertTrue(servers.episodeStates(show).isEmpty())
+            val episodes = listOf(
+                firstEpisode, firstEpisode.copy(id = "s", season = 0, positionTicks = null),
+                firstEpisode.copy(id = "e2", number = 2, played = false, positionTicks = 600_000_000),
+                firstEpisode.copy(id = "e3", number = 3, played = null, positionTicks = null),
+            )
+            assertEquals(4, servers.addEpisodes(show, episodes))
+            show
+        }
+        val json = path.useLibrary {
+            assertEquals(listOf(
+                LocalEpisode(0, 1, true, 0), LocalEpisode(1, 1, true, 2),
+                LocalEpisode(1, 2, false, 1), LocalEpisode(1, 3, false, 0),
+            ), servers.episodeStates(binding))
+            val show = series.entries.first().single()
+            assertEquals(1, show.watchedCount)
+            assertTrue(show.seasons.flatMap { it.episodes }.all { it.watches.isEmpty() })
+            backup.exportJson().also { assertFalse(it.contains(firstEpisode.title)) }
+        }
+        path.resolveSibling("restored.db").useLibrary {
+            assertEquals(0, backup.restore(json).events)
+            assertEquals(json, backup.exportJson())
+            val show = series.entries.first().single()
+            assertEquals(1, show.watchedCount)
+            val episode = show.seasons.last().episodes.first()
+            assertTrue(episode.seenWithoutHistory)
+            series.clearSeenFlag(episode.id)
+            val updated = series.entries.first().single()
+            assertEquals(0, updated.watchedCount)
+            assertEquals(episode.copy(seenWithoutHistory = false), updated.seasons.last().episodes.first())
+            assertFailsWith<IllegalStateException> { series.clearSeenFlag(episode.id) }
+        }
+    }
+
+    @Test
+    fun existingEpisodesOrHistoryCannotBeOverwrittenByImportOrUndo() = withDatabase { path ->
+        path.useLibrary {
+            val show = boundShow()
+            servers.addEpisodes(show, listOf(firstEpisode))
+            val id = series.entries.first().single().seasons.single().episodes.single().id
+            series.recordEpisode(show.ref.id, 1, 1, WatchDraft(null, "Private"))
+            series.saveProgress(show.ref.id, 1, 1, 18)
+            series.saveProgress(show.ref.id, 1, 2, 0)
+            val before = series.entries.first()
+            assertFailsWith<IllegalStateException> { series.clearSeenFlag(id) }
+            for (number in 1..2) {
+                val page = listOf(firstEpisode.copy(id = "new", season = 2), firstEpisode.copy(number = number))
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                    servers.addEpisodes(show, page)
+                }.reason)
+            }
+            assertEquals(before, series.entries.first())
+            assertEquals(listOf(LocalEpisode(1, 1, true, 18), LocalEpisode(1, 2, false, 0)), servers.episodeStates(show))
+        }
+    }
+
+    @Test
+    fun episodeImportRejectsDuplicateRowsInvalidBoundsAndStaleBindings() = withDatabase { path ->
+        path.useLibrary {
+            val show = boundShow()
+            for (other in listOf(firstEpisode.copy(number = 2), firstEpisode.copy(id = "duplicate"))) {
+                assertEquals(ServerError.DUPLICATE, assertFailsWith<ServerFailure> {
+                    servers.addEpisodes(show, listOf(firstEpisode, other))
+                }.reason)
+            }
+            for (invalid in listOf(
+                firstEpisode.copy(season = -1), firstEpisode.copy(number = 0),
+                firstEpisode.copy(positionTicks = -1), firstEpisode.copy(positionTicks = Long.MAX_VALUE),
+            )) {
+                assertEquals(ServerError.RESPONSE, assertFailsWith<ServerFailure> {
+                    servers.addEpisodes(show, listOf(invalid))
+                }.reason)
+            }
+            assertTrue(series.entries.first().single().seasons.isEmpty())
+            servers.unlink(show)
+            assertFailsWith<ServerFailure> { servers.episodeStates(show) }
+            assertFailsWith<ServerFailure> { servers.addEpisodes(show, listOf(firstEpisode)) }
+            assertTrue(series.entries.first().single().seasons.isEmpty())
+        }
+    }
 }

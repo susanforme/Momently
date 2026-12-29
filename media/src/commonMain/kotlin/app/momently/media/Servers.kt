@@ -30,6 +30,31 @@ data class RemoteItem(
 
 data class ServerPage(val items: List<RemoteItem>, val nextOffset: Int?, val total: Int? = null)
 
+data class RemoteEpisode(
+    val id: String,
+    val season: Int,
+    val number: Int,
+    val title: String,
+    val played: Boolean?,
+    val positionTicks: Long?,
+)
+
+data class EpisodePage(
+    val items: List<RemoteEpisode>,
+    val nextOffset: Int?,
+    val total: Int? = null,
+    val skipped: Int = 0,
+)
+
+data class LocalEpisode(val season: Int, val number: Int, val watched: Boolean, val progressMinutes: Int)
+
+data class EpisodeReview(
+    val binding: ServerBinding,
+    val offset: Int,
+    val page: EpisodePage,
+    val existing: List<LocalEpisode>,
+)
+
 enum class ServerError { ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED }
 class ServerFailure(val reason: ServerError) : Exception(reason.name)
 
@@ -64,6 +89,8 @@ interface ServerSyncStore {
 }
 
 interface ServerStore : ServerSyncStore {
+    suspend fun episodeStates(expected: ServerBinding): List<LocalEpisode>
+    suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>): Int
     val profiles: Flow<List<ServerProfile>>
     suspend fun save(profile: ServerProfile)
     suspend fun remove(profileId: String)
@@ -87,6 +114,8 @@ data class FavoriteReview(
 )
 
 interface ServerManager {
+    suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview
+    suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int
     suspend fun bindings(profile: ServerProfile): List<ServerBinding>
     suspend fun unlink(profile: ServerProfile, expected: ServerBinding)
     suspend fun compare(profile: ServerProfile, expected: ServerBinding): FavoriteReview

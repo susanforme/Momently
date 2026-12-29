@@ -38,6 +38,7 @@ internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
                             records.mapNotNull { row ->
                                 row.watchId?.let { Watch(it, row.watched_on?.let { d -> LocalDate.parse(d) }, row.watchNote.orEmpty()) }
                             },
+                            seenWithoutHistory = first.seen_without_history == 1L,
                         )
                     }
                     SeriesSeason(seasonId, checkNotNull(seasonRows.first().season_number).toInt(), episodes)
@@ -70,6 +71,12 @@ internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
     override suspend fun editEpisodeWatch(watchId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {
         val count = queries.correctEpisodeWatch(watch.date?.toString(), watch.note, watchId).value
         check(count == 1L) { "Episode viewing no longer exists" }
+    }
+
+    override suspend fun clearSeenFlag(episodeId: String) = withContext(Dispatchers.IO) {
+        queries.transaction {
+            check(queries.clearEpisodeSeenFlag(episodeId).value == 1L) { "Episode status has changed" }
+        }
     }
 
     override suspend fun saveProgress(seriesId: String, season: Int, episode: Int, minutes: Int) =

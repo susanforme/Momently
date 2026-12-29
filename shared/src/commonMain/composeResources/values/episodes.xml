@@ -1,0 +1,17 @@
+<resources>
+    <string name="episodes_open">Import episodes</string>
+    <string name="episodes_hint">Only missing episodes can be added. Check the season and episode numbers. Select specials individually.</string>
+    <string name="episodes_history">Watched episodes get a status only. No viewing dates or counts are added. Resume positions are rounded down to whole minutes.</string>
+    <string name="episodes_select">Select missing regular episodes</string>
+    <string name="episodes_clear">Clear selection</string>
+    <string name="episodes_existing">Already on this device · %1$s</string>
+    <string name="episodes_skipped">Skipped %1$d items with missing or conflicting details</string>
+    <string name="episodes_empty">No numbered episodes on this page.</string>
+    <string name="episodes_apply">Add %1$d episodes</string>
+    <string name="episodes_added">Added %1$d episodes to this device.</string>
+    <string name="episodes_load_error">Cannot read episodes. Check access and try again.</string>
+    <string name="episodes_stale">The series or episodes changed. Refresh this page and review the selection again.</string>
+    <string name="episodes_save_error">Could not import episodes. Check local storage and refresh this page before trying again.</string>
+    <string name="episodes_discard">Discard the selections on this page? Previously added episodes will stay on this device.</string>
+    <string name="episodes_previous">Previous page</string>
+</resources>

@@ -137,6 +137,12 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
     val online = profile.id in connected
     val backFocus = remember { FocusRequester() }
     var query by remember(flow) { mutableStateOf("") }
+    var episodes by remember(flow) { mutableStateOf<ServerBinding?>(null) }
+    val activeSeries = episodes
+    if (activeSeries != null) {
+        EpisodeImportScreen(manager, profile, activeSeries) { episodes = null }
+        return
+    }
     val review = flow.review
     fun back() {
         when {
@@ -208,6 +214,10 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                                         OutlinedButton({ flow.compare(row) }, Modifier.testTag("syncCompare-" + row.remoteId),
                                             enabled = online && flow.idle) { Text(stringResource(Res.string.sync_compare)) }
+                                        if (row.ref.kind == MediaKind.SERIES) {
+                                            OutlinedButton({ episodes = row }, Modifier.testTag("syncEpisodes-" + row.remoteId),
+                                                enabled = online && flow.idle) { Text(stringResource(Res.string.episodes_open)) }
+                                        }
                                         TextButton({ flow.pending = Change.Unlink(row) }, Modifier.testTag("syncUnlink-" + row.remoteId),
                                             enabled = flow.idle) { Text(stringResource(Res.string.sync_unlink)) }
                                     }

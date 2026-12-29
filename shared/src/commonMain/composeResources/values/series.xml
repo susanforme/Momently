@@ -20,4 +20,8 @@
     <string name="series_bad_minutes">Enter a whole number of minutes.</string>
     <string name="series_edit_watch">Edit episode viewing</string>
     <string name="series_edit_watch_action">%1$s · Edit viewing</string>
+    <string name="series_specials">Specials</string>
+    <string name="series_more">Show more episodes</string>
+    <string name="series_unplayed">Unwatched</string>
+    <string name="series_clear_mark">Clear local watched mark</string>
 </resources>

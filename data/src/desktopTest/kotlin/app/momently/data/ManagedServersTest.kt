@@ -18,6 +18,8 @@ class ManagedServersTest {
         var remote = RemoteItem("42", MediaKind.MOVIE, "Example", 2024, favorite = false, played = false, positionTicks = 0)
         var catalog: List<RemoteItem> = emptyList()
         val offsets = mutableListOf<Int>()
+        var episodePage = EpisodePage(emptyList(), null)
+        val episodeOffsets = mutableListOf<Int>()
         var serverId = "server"
         var expiredId: String? = null
         var offlineLogout = false
@@ -50,6 +52,13 @@ class ManagedServersTest {
             if (catalog.isEmpty()) return ServerPage(listOf(remote), null)
             val page = catalog.drop(offset).take(2)
             return ServerPage(page, (offset + page.size).takeIf { it < catalog.size }, catalog.size)
+        }
+
+        override suspend fun episodes(session: ServerSession, seriesId: String, offset: Int): EpisodePage {
+            assertEquals(remote.id, seriesId)
+            assertEquals(MediaKind.SERIES, remote.kind)
+            episodeOffsets += offset
+            return episodePage
         }
 
         override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
@@ -334,5 +343,89 @@ class ManagedServersTest {
         rejected(ServerError.UNSUPPORTED) { manager.syncPlayed(profile, review(profile), PULL) }
         assertTrue(jelly.playedWrites.isEmpty())
         assertNull(binding(profile).localPlayed)
+    }
+
+    private val pilot = RemoteEpisode("e1", 1, 1, "Pilot", true, 1_200_000_000)
+    private val second = RemoteEpisode("e2", 1, 2, "Second", false, 600_000_000)
+
+    @Test
+    fun episodeConsentIsConsumedWhenSelectedRemoteDataChangesAndOnlyChosenRowsAreRetested() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
+        val profile = link()
+        val show = binding(profile)
+        val page = EpisodePage(listOf(pilot, second), null)
+        jelly.episodePage = page
+        val stale = manager.episodes(profile, show, 40)
+        jelly.episodePage = page.copy(items = listOf(pilot.copy(positionTicks = 0), second))
+        rejected(ServerError.STALE) { manager.importEpisodes(profile, stale, setOf(pilot.id)) }
+        assertTrue(library.series.entries.first().single().seasons.isEmpty())
+        jelly.episodePage = page
+        rejected(ServerError.STALE) { manager.importEpisodes(profile, stale, setOf(pilot.id)) }
+
+        val current = manager.episodes(profile, show, 40)
+        jelly.episodePage = page.copy(items = listOf(pilot, second.copy(played = true)))
+        assertEquals(1, manager.importEpisodes(profile, current, setOf(pilot.id)))
+        rejected(ServerError.STALE) { manager.importEpisodes(profile, current, setOf(second.id)) }
+        assertEquals(listOf(40, 40, 40, 40), jelly.episodeOffsets)
+        assertEquals(listOf(LocalEpisode(1, 1, true, 2)), library.servers.episodeStates(show))
+    }
+
+    @Test
+    fun episodeReviewCannotBeTransferredToAnotherAccountOrShow() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
+        jelly.episodePage = EpisodePage(listOf(pilot), null)
+        val alice = link()
+        val bob = login("Bob")
+        val show = binding(alice)
+        rejected(ServerError.STALE) { manager.episodes(bob, show, 0) }
+        val review = manager.episodes(alice, show, 0)
+        rejected(ServerError.STALE) { manager.importEpisodes(bob, review, setOf(pilot.id)) }
+        val forged = review.copy(binding = show.copy(remoteId = "another"))
+        rejected(ServerError.STALE) { manager.importEpisodes(alice, forged, setOf(pilot.id)) }
+        jelly.remote = jelly.remote.copy(title = "Replacement show")
+        rejected(ServerError.STALE) { manager.importEpisodes(alice, review, setOf(pilot.id)) }
+        assertEquals(listOf(0), jelly.episodeOffsets)
+        assertTrue(library.series.entries.first().single().seasons.isEmpty())
+    }
+
+    @Test
+    fun episodeReviewExcludesAllRepeatedIdsAndSeasonNumbers() = withLibrary {
+        emby.remote = emby.remote.copy(kind = MediaKind.SERIES)
+        emby.episodePage = EpisodePage(
+            listOf(pilot, pilot.copy(id = "alternate"), second, second.copy(number = 3), pilot.copy(id = "special", season = 0)),
+            nextOffset = 40, total = 55, skipped = 2,
+        )
+        val profile = link(emby)
+        val show = binding(profile)
+        val pending = manager.episodes(profile, show, 0)
+        assertEquals(6, pending.page.skipped)
+        assertEquals(40, pending.page.nextOffset)
+        assertEquals("special", pending.page.items.single().id)
+        rejected(ServerError.STALE) { manager.importEpisodes(profile, pending, setOf("special", "alternate")) }
+        val valid = manager.episodes(profile, show, 0)
+        assertEquals(1, manager.importEpisodes(profile, valid, setOf("special")))
+        assertEquals(listOf(LocalEpisode(0, 1, true, 2)), library.servers.episodeStates(show))
+        assertTrue(emby.playedWrites.isEmpty())
+    }
+
+    @Test
+    fun episodeImportProtectsHistoryAndProgressCreatedBeforeOrAfterReview() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
+        jelly.episodePage = EpisodePage(listOf(pilot, second), null)
+        val profile = link()
+        val show = binding(profile)
+        library.series.recordEpisode(show.ref.id, 1, 1, WatchDraft(null, "Private"))
+        library.series.saveProgress(show.ref.id, 1, 1, 24)
+        val initial = manager.episodes(profile, show, 0)
+        assertEquals(listOf(LocalEpisode(1, 1, true, 24)), initial.existing)
+        rejected(ServerError.STALE) { manager.importEpisodes(profile, initial, setOf(pilot.id, second.id)) }
+        val fresh = manager.episodes(profile, show, 0)
+        library.series.saveProgress(show.ref.id, 1, 2, 15)
+        val before = library.series.entries.first()
+        rejected(ServerError.STALE) { manager.importEpisodes(profile, fresh, setOf(second.id)) }
+        assertEquals(before, library.series.entries.first())
+        val episodes = before.single().seasons.single().episodes
+        assertEquals("Private", episodes.first().watches.single().note)
+        assertEquals(listOf(24, 15), episodes.map { it.progressMinutes })
     }
 }

@@ -1,0 +1,17 @@
+<resources>
+    <string name="episodes_open">导入分集</string>
+    <string name="episodes_hint">仅可添加本地缺少的分集。请核对季和集编号，特别篇需逐项选择。</string>
+    <string name="episodes_history">已看分集仅标记状态，不新增观看日期或次数。播放进度按整分钟向下取整。</string>
+    <string name="episodes_select">选择缺少的常规分集</string>
+    <string name="episodes_clear">清空选择</string>
+    <string name="episodes_existing">本机已有 · %1$s</string>
+    <string name="episodes_skipped">读取时跳过 %1$d 项</string>
+    <string name="episodes_empty">本页没有可导入的编号分集。</string>
+    <string name="episodes_apply">添加 %1$d 集</string>
+    <string name="episodes_added">已添加 %1$d 集到本机。</string>
+    <string name="episodes_load_error">无法读取分集，请检查权限后重试。</string>
+    <string name="episodes_stale">剧集或分集已变化，请刷新本页后重新核对。</string>
+    <string name="episodes_save_error">分集导入失败。请检查本机存储空间，刷新本页后重试。</string>
+    <string name="episodes_discard">放弃本页选择？已添加到本机的分集会保留。</string>
+    <string name="episodes_previous">上一页</string>
+</resources>

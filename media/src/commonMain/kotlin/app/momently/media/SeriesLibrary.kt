@@ -11,12 +11,20 @@ data class SeriesDraft(
 
 data class SeriesEntry(val id: String, val details: SeriesDraft, val seasons: List<SeriesSeason>) {
     // Season zero is reserved for specials. Rewatches never increase the episode count.
-    val watchedCount = seasons.filter { it.number > 0 }.sumOf { it.episodes.count { e -> e.watches.isNotEmpty() } }
+    val watchedCount = seasons.filter { it.number > 0 }.sumOf { it.episodes.count { e -> e.watched } }
 }
 
 data class SeriesSeason(val id: String, val number: Int, val episodes: List<SeriesEpisode>)
 
-data class SeriesEpisode(val id: String, val number: Int, val progressMinutes: Int, val watches: List<Watch>)
+data class SeriesEpisode(
+    val id: String,
+    val number: Int,
+    val progressMinutes: Int,
+    val watches: List<Watch>,
+    val seenWithoutHistory: Boolean = false,
+) {
+    val watched: Boolean get() = seenWithoutHistory || watches.isNotEmpty()
+}
 
 interface SeriesLibrary {
     val entries: Flow<List<SeriesEntry>>
@@ -26,5 +34,6 @@ interface SeriesLibrary {
     /** A completed viewing clears the current resume position, not earlier history. */
     suspend fun recordEpisode(seriesId: String, season: Int, episode: Int, watch: WatchDraft)
     suspend fun editEpisodeWatch(watchId: String, watch: WatchDraft)
+    suspend fun clearSeenFlag(episodeId: String)
     suspend fun saveProgress(seriesId: String, season: Int, episode: Int, minutes: Int)
 }

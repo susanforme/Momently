@@ -12,6 +12,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.uuid.Uuid
 
+private const val TICKS_PER_MINUTE = 600_000_000L
+
 private fun requireCurrent(condition: Boolean) {
     if (!condition) throw ServerFailure(ServerError.STALE)
 }
@@ -271,6 +273,49 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     }.executeAsList()
 
     override suspend fun bindings(profileId: String) = withContext(Dispatchers.IO) { readBindings(profileId) }
+
+    private fun requireSeries(expected: ServerBinding) {
+        if (expected.ref.kind != MediaKind.SERIES) throw ServerFailure(ServerError.UNSUPPORTED)
+        requireCurrent(expected in readBindings(expected.profileId))
+    }
+
+    override suspend fun episodeStates(expected: ServerBinding) = withContext(Dispatchers.IO) {
+        database.transactionWithResult {
+            requireSeries(expected)
+            database.seriesQueries.localEpisodeStates(expected.ref.id) { season, number, minutes, watched ->
+                LocalEpisode(season.toInt(), number.toInt(), watched == 1L, minutes.toInt())
+            }.executeAsList()
+        }
+    }
+
+    override suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>) = write {
+        requireSeries(expected)
+        val seriesId = expected.ref.id
+        val series = database.seriesQueries
+        val seasons = mutableMapOf<Int, String>()
+        val ids = mutableSetOf<String>()
+        val numbers = mutableSetOf<Pair<Int, Int>>()
+        for (episode in episodes) {
+            val ticks = episode.positionTicks ?: 0L
+            val minutes = ticks / TICKS_PER_MINUTE
+            if (!serverKey.matches(episode.id) || episode.season < 0 || episode.number <= 0 ||
+                ticks < 0 || minutes > Int.MAX_VALUE
+            ) throw ServerFailure(ServerError.RESPONSE)
+            if (!ids.add(episode.id) || !numbers.add(episode.season to episode.number)) {
+                throw ServerFailure(ServerError.DUPLICATE)
+            }
+            val seasonId = seasons.getOrPut(episode.season) {
+                series.ensureSeason(Uuid.random().toString(), seriesId, episode.season.toLong())
+                series.seasonId(seriesId, episode.season.toLong()).executeAsOne()
+            }
+            // An episode created after preview must abort this page, even when it has no history.
+            val added = series.importMissingEpisode(
+                Uuid.random().toString(), seasonId, episode.number.toLong(), minutes, (episode.played == true).flag(),
+            )
+            requireCurrent(added.value == 1L)
+        }
+        episodes.size
+    }
 
     override suspend fun commitFavorite(expected: ServerBinding, value: Boolean, pull: Boolean) = write {
         requireCurrent(expected in readBindings(expected.profileId))

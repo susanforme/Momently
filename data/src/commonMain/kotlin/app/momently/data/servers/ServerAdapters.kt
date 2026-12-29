@@ -53,6 +53,17 @@ private fun JsonObject.verifyServer(expected: String) {
     if (text("ServerId")?.let { it != expected } == true) fail(ServerError.ACCOUNT)
 }
 
+private fun JsonObject.userData(id: String): JsonObject? {
+    val user = this["UserData"] as? JsonObject
+    if (user?.text("ItemId")?.let { it != id } == true) fail()
+    return user
+}
+
+private fun JsonObject?.played() = (this?.get("Played") as? JsonPrimitive)?.booleanOrNull
+
+private fun JsonObject?.position() =
+    (this?.get("PlaybackPositionTicks") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }
+
 private fun JsonObject.remoteItem(serverId: String): RemoteItem {
     verifyServer(serverId)
     val id = id("Id")
@@ -68,14 +79,26 @@ private fun JsonObject.remoteItem(serverId: String): RemoteItem {
             val value = (entries.singleOrNull()?.value as? JsonPrimitive)?.contentOrNull
             value?.takeIf(identifier::matches)?.let { key to it }
         }.toMap()
-    val user = this["UserData"] as? JsonObject
-    if (user?.text("ItemId")?.let { it != id } == true) fail()
+    val user = userData(id)
     return RemoteItem(
         id, type, name(), (this["ProductionYear"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..9999 },
         external, (user?.get("IsFavorite") as? JsonPrimitive)?.booleanOrNull,
-        (user?.get("Played") as? JsonPrimitive)?.booleanOrNull,
-        (user?.get("PlaybackPositionTicks") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 },
+        user.played(), user.position(),
     )
+}
+
+private fun JsonObject.remoteEpisode(serverId: String, seriesId: String): RemoteEpisode? {
+    verifyServer(serverId)
+    if (text("Type") != "Episode") fail(ServerError.UNSUPPORTED)
+    if (text("SeriesId") != seriesId) fail(ServerError.STALE)
+    val id = id("Id")
+    val user = userData(id)
+    val season = (this["ParentIndexNumber"] as? JsonPrimitive)?.intOrNull ?: return null
+    val number = (this["IndexNumber"] as? JsonPrimitive)?.intOrNull ?: return null
+    if (season < 0 || number <= 0) return null
+    val end = this["IndexNumberEnd"]
+    if (end != null && end != JsonNull && (end as? JsonPrimitive)?.intOrNull != number) return null
+    return RemoteEpisode(id, season, number, name(), user.played(), user.position())
 }
 
 private fun clientInfo(deviceId: String) =
@@ -243,6 +266,27 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         val next = offset + items.size
         val more = if (total == null) items.size == PAGE_SIZE else next < total
         return ServerPage(items, next.takeIf { items.isNotEmpty() && more }, total?.takeIf { it >= next })
+    }
+
+    override suspend fun episodes(session: ServerSession, seriesId: String, offset: Int): EpisodePage {
+        if (offset !in 0..(Int.MAX_VALUE - PAGE_SIZE)) fail()
+        val profile = session.profile
+        val path = "/Shows/" + seriesId.checkedId() + "/Episodes"
+        val params = mapOf(
+            param("UserId") to profile.userId, param("IsMissing") to "false",
+            param("EnableUserData") to "true", param("EnableImages") to "false",
+            param("StartIndex") to offset.toString(), param("Limit") to PAGE_SIZE.toString(),
+        )
+        val result = request(profile, path, HttpMethod.Get, session, params)
+        val rows = result.rows()
+        if (rows.size > PAGE_SIZE) fail()
+        val items = rows.mapNotNull { (it as? JsonObject ?: fail()).remoteEpisode(profile.serverId, seriesId) }
+        if (items.distinctBy { it.id }.size != items.size) fail()
+        // The server counts all returned rows, including packs and unnumbered extras.
+        val next = offset + rows.size
+        val total = (result["TotalRecordCount"] as? JsonPrimitive)?.intOrNull?.takeIf { it >= next }
+        val more = if (total == null) rows.size == PAGE_SIZE else next < total
+        return EpisodePage(items, next.takeIf { rows.isNotEmpty() && more }, total, rows.size - items.size)
     }
 
     override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
