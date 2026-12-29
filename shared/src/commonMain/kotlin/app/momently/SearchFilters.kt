@@ -22,9 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.momently.media.MediaKind
 import app.momently.media.SearchFilter
+import app.momently.media.SearchStatus
 import app.momently.resources.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -65,6 +67,17 @@ internal fun SearchFilterBar(
                 val bounds = (filter.fromYear?.toString() ?: "") + "–" + (filter.toYear?.toString() ?: "")
                 SearchPill(stringResource(Res.string.query_year) + " " + bounds, "searchYear", true) {
                     onChange(filter.copy(fromYear = null, toYear = null))
+                }
+            }
+            if (filter.activityFrom != null || filter.activityTo != null) {
+                val range = (filter.activityFrom?.toString() ?: "…") + " – " + (filter.activityTo?.toString() ?: "…")
+                SearchPill(range, "searchActivity", true) {
+                    onChange(filter.copy(activityFrom = null, activityTo = null))
+                }
+            }
+            for (status in filter.statuses) {
+                SearchPill(status.kind.label() + " · " + status.label(), "searchRemove-" + status.name, true) {
+                    onChange(filter.copy(statuses = filter.statuses - status))
                 }
             }
             for (tag in filter.tags) SearchPill("#$tag", "searchRemoveTag-$tag", true) {
@@ -112,6 +125,9 @@ private fun FilterEditor(
     var from by remember { mutableStateOf(initial.fromYear?.toString().orEmpty()) }
     var to by remember { mutableStateOf(initial.toYear?.toString().orEmpty()) }
     var selected by remember { mutableStateOf(initial.tags) }
+    var statuses by remember { mutableStateOf(initial.statuses) }
+    var start by remember { mutableStateOf(initial.activityFrom?.toString().orEmpty()) }
+    var end by remember { mutableStateOf(initial.activityTo?.toString().orEmpty()) }
     var failed by remember { mutableStateOf(false) }
     val labels by remember(availableTags) { availableTags.catch { failed = true } }.collectAsState(initial = null)
     val low = parseRating(min.trim())
@@ -120,9 +136,13 @@ private fun FilterEditor(
     val last = to.trim().toIntOrNull()?.takeIf { it in 1..9999 }
     val validRating = (min.isBlank() || low != null) && (max.isBlank() || high != null) && (low ?: 0) <= (high ?: 20)
     val validYear = (from.isBlank() || first != null) && (to.isBlank() || last != null) && (first ?: 1) <= (last ?: 9999)
+    val after = activityDate(start.trim())
+    val before = activityDate(end.trim())
+    val validDates = (start.isBlank() || after != null) && (end.isBlank() || before != null) &&
+        (after == null || before == null || after <= before)
     Dialog(onDismissRequest = cancel) {
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
-            Column(Modifier.widthIn(max = 520.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.widthIn(max = 520.dp).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(Res.string.query_filters), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
                 LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("searchFilterOptions")) {
@@ -141,6 +161,41 @@ private fun FilterEditor(
                             if (validYear) null else stringResource(Res.string.query_bad_year))
                         Text(stringResource(Res.string.query_year_hint), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    item {
+                        Text(stringResource(Res.string.query_activity), Modifier.padding(top = 12.dp),
+                            style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(Res.string.query_activity_hint), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(start, { start = it }, Modifier.fillMaxWidth().testTag("searchActivityFrom"),
+                            singleLine = true, isError = !validDates,
+                            label = { Text(stringResource(Res.string.query_start_date)) })
+                        OutlinedTextField(end, { end = it }, Modifier.fillMaxWidth().testTag("searchActivityTo"),
+                            singleLine = true, isError = !validDates,
+                            label = { Text(stringResource(Res.string.query_end_date)) })
+                        if (!validDates) Text(stringResource(Res.string.query_activity_error),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    item {
+                        Text(stringResource(Res.string.query_status), Modifier.padding(top = 12.dp),
+                            style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(Res.string.query_status_hint), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    items(MediaKind.entries) { kind ->
+                        Text(kind.label(), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (status in SearchStatus.entries.filter { it.kind == kind }) {
+                                val active = status in statuses
+                                FilterChip(
+                                    active, { statuses = if (active) statuses - status else statuses + status },
+                                    label = { Text(status.label()) },
+                                    modifier = Modifier.testTag("searchStatus-" + status.name),
+                                )
+                            }
+                        }
+                    }
+                    item {
                         Text(stringResource(Res.string.query_tags), Modifier.padding(top = 12.dp),
                             style = MaterialTheme.typography.titleSmall)
                         when {
@@ -164,14 +219,45 @@ private fun FilterEditor(
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(cancel) { Text(stringResource(Res.string.query_cancel)) }
                     Button(
-                        onClick = { apply(SearchFilter(initial.kinds, favorite, low, high, first, last, selected)) },
-                        enabled = validYear && validRating, modifier = Modifier.testTag("applySearchFilters"),
+                        onClick = {
+                            apply(initial.copy(favoritesOnly = favorite, minRating = low, maxRating = high,
+                                fromYear = first, toYear = last, tags = selected, statuses = statuses,
+                                activityFrom = after, activityTo = before))
+                        },
+                        enabled = validYear && validRating && validDates, modifier = Modifier.testTag("applySearchFilters"),
                     ) { Text(stringResource(Res.string.query_apply)) }
                 }
             }
         }
     }
 }
+
+private fun activityDate(text: String): LocalDate? {
+    if (text.length != 10) return null
+    return try {
+        LocalDate.parse(text).takeIf { it.year in 1..9999 && it.toString() == text }
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
+@Composable
+private fun SearchStatus.label() = stringResource(
+    when (this) {
+        SearchStatus.MOVIE_WATCHED -> Res.string.query_watched
+        SearchStatus.MOVIE_UNWATCHED -> Res.string.query_unwatched
+        SearchStatus.MOVIE_PROGRESS, SearchStatus.SERIES_PROGRESS -> Res.string.query_progress
+        SearchStatus.GAME_BACKLOG -> Res.string.game_backlog
+        SearchStatus.GAME_PLAYING -> Res.string.game_playing
+        SearchStatus.GAME_PAUSED -> Res.string.game_paused
+        SearchStatus.GAME_COMPLETED -> Res.string.game_completed
+        SearchStatus.GAME_DROPPED -> Res.string.game_dropped
+        SearchStatus.SERIES_STARTED -> Res.string.query_started
+        SearchStatus.SERIES_NOT_STARTED -> Res.string.query_not_started
+        SearchStatus.MUSIC_LISTENED -> Res.string.query_listened
+        SearchStatus.MUSIC_UNPLAYED -> Res.string.query_unplayed
+    },
+)
 
 @Composable
 private fun FilterBounds(

@@ -6,6 +6,7 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaHit
 import app.momently.media.MediaKind
 import app.momently.media.SearchFilter
+import app.momently.media.SearchStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +31,14 @@ internal fun MomentlyDatabase.searchMedia(term: String, filter: SearchFilter): F
         lowYear = if (includeUndated) 0L else filter.fromYear?.toLong() ?: 1L,
         highYear = filter.toYear?.toLong() ?: 9999L,
         tagCount = filter.tags.size.toLong(), tags = filter.tags,
+        statusCount = filter.statuses.size.toLong(),
+        statuses = filter.statuses.map { it.name },
+        progressKinds = filter.statuses.filter {
+            it == SearchStatus.MOVIE_PROGRESS || it == SearchStatus.SERIES_PROGRESS
+        }.map { it.kind.name },
+        allDates = if (filter.activityFrom == null && filter.activityTo == null) 1L else 0L,
+        firstDate = filter.activityFrom?.toString() ?: "0001-01-01",
+        lastDate = filter.activityTo?.toString() ?: "9999-12-31",
         pattern = "%$literal%",
     ) { kind, id, title, detail, extra, rating, favorite ->
         val subtitle = listOf(detail, extra).filter { it.isNotBlank() }.joinToString(" · ")

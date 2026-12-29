@@ -1,0 +1,16 @@
+<resources>
+    <string name="query_activity">活动日期 · YYYY-MM-DD</string>
+    <string name="query_activity_hint">可只填一端。按实际观看、游玩或收听日期筛选，包含起止当天。日期未知或仅标记状态的记录不计入。</string>
+    <string name="query_activity_error">请按 YYYY-MM-DD 填写有效日期，开始日期不能晚于结束日期。</string>
+    <string name="query_start_date">开始日期</string>
+    <string name="query_end_date">结束日期</string>
+    <string name="query_status">个人状态</string>
+    <string name="query_status_hint">在所选分类内，符合任一所选状态即可。已看或未看都可有续播进度。剧集包含特别篇。</string>
+    <string name="query_watched">已看</string>
+    <string name="query_unwatched">未看</string>
+    <string name="query_progress">有续播进度</string>
+    <string name="query_started">已开始</string>
+    <string name="query_not_started">未开始</string>
+    <string name="query_listened">已听</string>
+    <string name="query_unplayed">未听</string>
+</resources>

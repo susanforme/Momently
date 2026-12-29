@@ -1,0 +1,16 @@
+<resources>
+    <string name="query_activity">Activity date · YYYY-MM-DD</string>
+    <string name="query_activity_hint">Either date may be left blank. Looks for a viewing, play session or listen within the inclusive range. Undated entries and status marks do not count.</string>
+    <string name="query_activity_error">Enter valid dates in YYYY-MM-DD format, earliest first.</string>
+    <string name="query_start_date">From</string>
+    <string name="query_end_date">To</string>
+    <string name="query_status">Personal status</string>
+    <string name="query_status_hint">Match any selected status within the selected categories. Resume positions can overlap with watched status. Series include specials.</string>
+    <string name="query_watched">Watched</string>
+    <string name="query_unwatched">Unwatched</string>
+    <string name="query_progress">Has resume position</string>
+    <string name="query_started">Started</string>
+    <string name="query_not_started">Not started</string>
+    <string name="query_listened">Listened</string>
+    <string name="query_unplayed">Never listened</string>
+</resources>
