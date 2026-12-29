@@ -19,10 +19,11 @@ import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
 
 internal enum class ShellPage { Library, Records, Search, Settings }
-private enum class Utility { Backup, Servers }
+private enum class Utility { Backup, Servers, Manage, ManageAll }
 private object ShellBack : NavigationEventInfo()
 
 internal val LocalShellCompact = compositionLocalOf { false }
+internal val LocalOrganize = compositionLocalOf<((Boolean) -> Unit)?> { null }
 private val LocalCategories = compositionLocalOf<@Composable () -> Unit> { {} }
 
 @Composable
@@ -82,7 +83,10 @@ fun App(
                 val categories = @Composable {
                     if (compact) CategoryStrip(category) { select(it) }
                 }
-                CompositionLocalProvider(LocalShellCompact provides compact, LocalCategories provides categories) {
+                CompositionLocalProvider(
+                    LocalShellCompact provides compact, LocalCategories provides categories,
+                    LocalOrganize provides { all -> utility = if (all) Utility.ManageAll else Utility.Manage },
+                ) {
                     Column(Modifier.fillMaxSize().onPreviewKeyEvent {
                         if (utility != null || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when {
@@ -99,8 +103,14 @@ fun App(
                         // Utilities own their own back stack and may contain an unfinished import or server form.
                         if (utility != null) {
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                if (utility == Utility.Servers) ServerScreen(servers, serverPermissions) { utility = null }
-                                else BackupScreen(library.backup, files) { utility = null }
+                                when (utility) {
+                                    Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
+                                    Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
+                                    Utility.Manage, Utility.ManageAll -> ManagementScreen(
+                                        library.management, category.takeIf { utility == Utility.Manage },
+                                    ) { utility = null }
+                                    null -> Unit
+                                }
                             }
                             return@Column
                         }

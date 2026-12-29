@@ -35,8 +35,11 @@ CREATE TABLE music_listen (
     id TEXT NOT NULL UNIQUE,
     song_id TEXT NOT NULL REFERENCES music_song(id) ON DELETE CASCADE,
     listened_on TEXT NOT NULL,
-    note TEXT NOT NULL
+    note TEXT NOT NULL,
+    trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0)
 );
+
+CREATE INDEX music_listen_trash ON music_listen(trashed_at) WHERE trashed_at IS NOT NULL;
 
 CREATE INDEX music_history ON music_listen(song_id, listened_on DESC, sequence DESC);
 
@@ -48,7 +51,8 @@ JOIN music_artist AS a ON s.artist_id = a.id
 JOIN music_record AS r ON s.id = r.song_id
 LEFT JOIN music_track AS t ON s.id = t.song_id
 LEFT JOIN music_album AS b ON t.album_id = b.id
-LEFT JOIN music_listen AS l ON s.id = l.song_id
+LEFT JOIN music_listen AS l ON s.id = l.song_id AND l.trashed_at IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MUSIC' AND d.media_id = s.id)
 ORDER BY s.sequence DESC, l.listened_on DESC, l.sequence DESC;
 
 artistByName:
@@ -82,4 +86,4 @@ insertListen:
 INSERT INTO music_listen(id, song_id, listened_on, note) VALUES (?, ?, ?, ?);
 
 updateListen:
-UPDATE music_listen SET listened_on = ?, note = ? WHERE id = ?;
+UPDATE music_listen SET listened_on = ?, note = ? WHERE id = ? AND trashed_at IS NULL;

@@ -7,7 +7,8 @@ SELECT (SELECT count(*) FROM movie) + (SELECT count(*) FROM personal_movie) +
        (SELECT count(*) FROM tv_episode) + (SELECT count(*) FROM tv_viewing) +
        (SELECT count(*) FROM music_artist) + (SELECT count(*) FROM music_album) +
        (SELECT count(*) FROM music_song) + (SELECT count(*) FROM music_track) +
-       (SELECT count(*) FROM music_record) + (SELECT count(*) FROM music_listen);
+       (SELECT count(*) FROM music_record) + (SELECT count(*) FROM music_listen) +
+       (SELECT count(*) FROM media_tag) + (SELECT count(*) FROM media_trash);
 
 -- Ordered arrays preserve insertion order, including ties on an event date.
 backupMovies:
@@ -15,14 +16,14 @@ SELECT m.id, m.title, m.release_year, p.rating, p.favorite, p.seen_without_histo
 FROM movie AS m JOIN personal_movie AS p ON p.movie_id = m.id ORDER BY m.sequence;
 
 backupMovieWatches:
-SELECT id, movie_id, watched_on, note FROM viewing ORDER BY sequence;
+SELECT id, movie_id, watched_on, note, trashed_at FROM viewing ORDER BY sequence;
 
 backupGames:
 SELECT id, title, platform, edition, play_status, prior_minutes, rating, favorite, notes
 FROM game_entry ORDER BY sequence;
 
 backupSessions:
-SELECT id, game_id, played_on, minutes FROM game_session ORDER BY sequence;
+SELECT id, game_id, played_on, minutes, trashed_at FROM game_session ORDER BY sequence;
 
 backupSeries:
 SELECT s.id, s.title, p.rating, p.favorite, p.note
@@ -35,7 +36,7 @@ backupEpisodes:
 SELECT id, season_id, episode_number, progress_minutes, seen_without_history FROM tv_episode ORDER BY id;
 
 backupEpisodeWatches:
-SELECT id, episode_id, watched_on, note FROM tv_viewing ORDER BY sequence;
+SELECT id, episode_id, watched_on, note, trashed_at FROM tv_viewing ORDER BY sequence;
 
 backupArtists:
 SELECT id, name FROM music_artist ORDER BY id;
@@ -51,7 +52,7 @@ backupTracks:
 SELECT song_id, album_id, position FROM music_track ORDER BY song_id;
 
 backupListens:
-SELECT id, song_id, listened_on, note FROM music_listen ORDER BY sequence;
+SELECT id, song_id, listened_on, note, trashed_at FROM music_listen ORDER BY sequence;
 
 -- Restore uses plain inserts. Conflicts must abort the entire transaction.
 restoreMovieRecord:
@@ -68,3 +69,15 @@ INSERT INTO tv_episode(id, season_id, episode_number, progress_minutes, seen_wit
 
 restoreSongRecord:
 INSERT INTO music_record(song_id, rating, favorite, note) VALUES (?, ?, ?, ?);
+
+restoreMovieWatch:
+INSERT INTO viewing(id, movie_id, watched_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);
+
+restoreSession:
+INSERT INTO game_session(id, game_id, played_on, minutes, trashed_at) VALUES (?, ?, ?, ?, ?);
+
+restoreEpisodeWatch:
+INSERT INTO tv_viewing(id, episode_id, watched_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);
+
+restoreListen:
+INSERT INTO music_listen(id, song_id, listened_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);

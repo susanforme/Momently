@@ -19,8 +19,11 @@ CREATE TABLE viewing (
     id TEXT NOT NULL UNIQUE,
     movie_id TEXT NOT NULL REFERENCES movie(id) ON DELETE CASCADE,
     watched_on TEXT,
-    note TEXT NOT NULL
+    note TEXT NOT NULL,
+    trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0)
 );
+
+CREATE INDEX viewing_trash ON viewing(trashed_at) WHERE trashed_at IS NOT NULL;
 
 CREATE INDEX viewing_history ON viewing(movie_id, watched_on DESC, sequence DESC);
 
@@ -29,7 +32,8 @@ SELECT m.id AS movieId, m.title, m.release_year, p.rating, p.favorite, p.seen_wi
        v.id AS watchId, v.watched_on, v.note
 FROM movie AS m
 JOIN personal_movie AS p ON p.movie_id = m.id
-LEFT JOIN viewing AS v ON v.movie_id = m.id
+LEFT JOIN viewing AS v ON v.movie_id = m.id AND v.trashed_at IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MOVIE' AND d.media_id = m.id)
 ORDER BY m.sequence DESC, v.watched_on DESC, v.sequence DESC;
 
 insertMovie:
@@ -42,7 +46,7 @@ insertWatch:
 INSERT INTO viewing(id, movie_id, watched_on, note) VALUES (?, ?, ?, ?);
 
 updateWatch:
-UPDATE viewing SET watched_on = ?, note = ? WHERE id = ?;
+UPDATE viewing SET watched_on = ?, note = ? WHERE id = ? AND trashed_at IS NULL;
 
 updateRating:
 UPDATE personal_movie SET rating = ? WHERE movie_id = ?;

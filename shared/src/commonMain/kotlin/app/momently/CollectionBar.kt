@@ -80,6 +80,12 @@ internal fun CollectionBar(
                 }
             }
             if (!empty) {
+                LocalOrganize.current?.let { open ->
+                    TextButton({ open(false) }, Modifier.height(if (compact) 36.dp else 32.dp).testTag("libraryManage"),
+                        contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        Text(stringResource(Res.string.manage_select), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
                 Row(if (compact) Modifier else Modifier.clip(ControlShape).background(colors.surfaceContainerLow).padding(2.dp)) {
                     for (tile in listOf(true, false)) {
                         val selected = grid == tile

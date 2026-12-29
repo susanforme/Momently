@@ -1,0 +1,11 @@
+ALTER TABLE viewing ADD COLUMN trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0);
+CREATE INDEX viewing_trash ON viewing(trashed_at) WHERE trashed_at IS NOT NULL;
+
+ALTER TABLE game_session ADD COLUMN trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0);
+CREATE INDEX game_session_trash ON game_session(trashed_at) WHERE trashed_at IS NOT NULL;
+
+ALTER TABLE tv_viewing ADD COLUMN trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0);
+CREATE INDEX tv_viewing_trash ON tv_viewing(trashed_at) WHERE trashed_at IS NOT NULL;
+
+ALTER TABLE music_listen ADD COLUMN trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0);
+CREATE INDEX music_listen_trash ON music_listen(trashed_at) WHERE trashed_at IS NOT NULL;

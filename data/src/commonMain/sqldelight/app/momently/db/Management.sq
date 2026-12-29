@@ -1,0 +1,97 @@
+-- The owner is (kind, id), never an external server identity. No server-side delete is implied.
+CREATE TABLE media_trash (
+    media_kind TEXT NOT NULL CHECK(media_kind IN ('MOVIE', 'GAME', 'SERIES', 'MUSIC')),
+    media_id TEXT NOT NULL,
+    trashed_at INTEGER NOT NULL CHECK(trashed_at > 0),
+    PRIMARY KEY (media_kind, media_id)
+);
+
+CREATE TABLE media_tag (
+    media_kind TEXT NOT NULL CHECK(media_kind IN ('MOVIE', 'GAME', 'SERIES', 'MUSIC')),
+    media_id TEXT NOT NULL,
+    tag TEXT NOT NULL CHECK(length(tag) BETWEEN 1 AND 64),
+    PRIMARY KEY (media_kind, media_id, tag)
+);
+
+CREATE INDEX tagged_media ON media_tag(tag, media_kind, media_id);
+
+CREATE TRIGGER clean_movie_management AFTER DELETE ON movie
+BEGIN
+    DELETE FROM media_trash WHERE media_kind = 'MOVIE' AND media_id = old.id;
+    DELETE FROM media_tag WHERE media_kind = 'MOVIE' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_game_entry_management AFTER DELETE ON game_entry
+BEGIN
+    DELETE FROM media_trash WHERE media_kind = 'GAME' AND media_id = old.id;
+    DELETE FROM media_tag WHERE media_kind = 'GAME' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_tv_series_management AFTER DELETE ON tv_series
+BEGIN
+    DELETE FROM media_trash WHERE media_kind = 'SERIES' AND media_id = old.id;
+    DELETE FROM media_tag WHERE media_kind = 'SERIES' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_music_song_management AFTER DELETE ON music_song
+BEGIN
+    DELETE FROM media_trash WHERE media_kind = 'MUSIC' AND media_id = old.id;
+    DELETE FROM media_tag WHERE media_kind = 'MUSIC' AND media_id = old.id;
+END;
+
+managedEntries:
+SELECT e.kind, e.media_id, e.title, e.favorite, e.detail, e.extra, e.events, d.trashed_at, a.tag
+FROM (
+    SELECT 'MOVIE' AS kind, m.id AS media_id, m.title, p.favorite,
+           COALESCE(CAST(m.release_year AS TEXT), '') AS detail, '' AS extra,
+           (SELECT count(*) FROM viewing v WHERE v.movie_id = m.id AND v.trashed_at IS NULL) AS events
+    FROM movie m JOIN personal_movie p ON p.movie_id = m.id
+    UNION ALL
+    SELECT 'GAME', g.id, g.title, g.favorite, g.platform, g.edition,
+           (SELECT count(*) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL)
+    FROM game_entry g
+    UNION ALL
+    SELECT 'SERIES', s.id, s.title, p.favorite, '', '',
+           (SELECT count(*) FROM tv_season se JOIN tv_episode ep ON ep.season_id = se.id
+            JOIN tv_viewing v ON v.episode_id = ep.id WHERE se.series_id = s.id AND v.trashed_at IS NULL)
+    FROM tv_series s JOIN personal_series p ON p.series_id = s.id
+    UNION ALL
+    SELECT 'MUSIC', r.id, r.title, n.favorite, a.name, COALESCE(b.title, ''),
+           (SELECT count(*) FROM music_listen l WHERE l.song_id = r.id AND l.trashed_at IS NULL)
+    FROM music_song r JOIN music_artist a ON a.id = r.artist_id JOIN music_record n ON n.song_id = r.id
+    LEFT JOIN music_track t ON t.song_id = r.id LEFT JOIN music_album b ON b.id = t.album_id
+) AS e
+LEFT JOIN media_trash d ON d.media_kind = e.kind AND d.media_id = e.media_id
+LEFT JOIN media_tag a ON a.media_kind = e.kind AND a.media_id = e.media_id
+ORDER BY d.trashed_at DESC, e.title COLLATE NOCASE, e.kind, e.media_id, a.tag;
+
+ownerState:
+SELECT EXISTS(SELECT 1 FROM media_trash WHERE media_kind = :kind AND media_id = :id) AS trashed
+WHERE (:kind = 'MOVIE' AND EXISTS (SELECT 1 FROM movie WHERE id = :id))
+   OR (:kind = 'GAME' AND EXISTS (SELECT 1 FROM game_entry WHERE id = :id))
+   OR (:kind = 'SERIES' AND EXISTS (SELECT 1 FROM tv_series WHERE id = :id))
+   OR (:kind = 'MUSIC' AND EXISTS (SELECT 1 FROM music_song WHERE id = :id));
+
+trash:
+INSERT INTO media_trash(media_kind, media_id, trashed_at) VALUES (?, ?, ?);
+
+restore:
+DELETE FROM media_trash WHERE media_kind = ? AND media_id = ?;
+
+addTag:
+INSERT OR IGNORE INTO media_tag(media_kind, media_id, tag) VALUES (?, ?, ?);
+
+removeTag:
+DELETE FROM media_tag WHERE media_kind = ? AND media_id = ? AND tag = ?;
+
+favoriteGame:
+UPDATE game_entry SET favorite = ? WHERE id = ?;
+
+favoriteSong:
+UPDATE music_record SET favorite = ? WHERE song_id = ?;
+
+backupTrash:
+SELECT media_kind, media_id, trashed_at FROM media_trash ORDER BY media_kind, media_id;
+
+backupTags:
+SELECT media_kind, media_id, tag FROM media_tag ORDER BY media_kind, media_id, tag;

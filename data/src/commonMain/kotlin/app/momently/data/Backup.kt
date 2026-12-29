@@ -42,6 +42,8 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase) : Librar
                     songs = backupSongs(::SongRow).executeAsList(),
                     tracks = backupTracks(::TrackRow).executeAsList(),
                     listens = backupListens(::ListenRow).executeAsList(),
+                    trash = database.managementQueries.backupTrash(::TrashRow).executeAsList(),
+                    tags = database.managementQueries.backupTags(::TagRow).executeAsList(),
                 )
             }
         }
@@ -80,7 +82,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase) : Librar
             backupQueries.restoreMovieRecord(it.id, it.rating, it.favorite, it.seenWithoutHistory, it.positionTicks)
         }
         snapshot.movieWatches.forEach {
-            libraryQueries.insertWatch(it.id, it.movieId, it.date, it.note)
+            backupQueries.restoreMovieWatch(it.id, it.movieId, it.date, it.note, it.trashedAt)
         }
         snapshot.games.forEach {
             gamesQueries.insertGame(
@@ -88,7 +90,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase) : Librar
             )
         }
         snapshot.sessions.forEach {
-            gamesQueries.insertSession(it.id, it.gameId, it.date, it.minutes)
+            backupQueries.restoreSession(it.id, it.gameId, it.date, it.minutes, it.trashedAt)
         }
         snapshot.series.forEach {
             seriesQueries.insertSeries(it.id, it.title)
@@ -99,7 +101,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase) : Librar
             backupQueries.restoreEpisode(it.id, it.seasonId, it.number, it.progressMinutes, it.seenWithoutHistory)
         }
         snapshot.episodeWatches.forEach {
-            seriesQueries.recordViewing(it.id, it.episodeId, it.date, it.note)
+            backupQueries.restoreEpisodeWatch(it.id, it.episodeId, it.date, it.note, it.trashedAt)
         }
         snapshot.artists.forEach { musicQueries.insertArtist(it.id, it.name) }
         snapshot.albums.forEach { musicQueries.insertAlbum(it.id, it.artistId, it.title) }
@@ -108,7 +110,9 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase) : Librar
             backupQueries.restoreSongRecord(it.id, it.rating, it.favorite, it.note)
         }
         snapshot.tracks.forEach { musicQueries.insertTrack(it.songId, it.albumId, it.position) }
-        snapshot.listens.forEach { musicQueries.insertListen(it.id, it.songId, it.date, it.note) }
+        snapshot.listens.forEach { backupQueries.restoreListen(it.id, it.songId, it.date, it.note, it.trashedAt) }
+        snapshot.trash.forEach { managementQueries.trash(it.kind, it.mediaId, it.trashedAt) }
+        snapshot.tags.forEach { managementQueries.addTag(it.kind, it.mediaId, it.tag) }
     }
 }
 
@@ -129,6 +133,8 @@ private data class Snapshot(
     val songs: List<SongRow>,
     val tracks: List<TrackRow>,
     val listens: List<ListenRow>,
+    val trash: List<TrashRow> = emptyList(),
+    val tags: List<TagRow> = emptyList(),
 ) {
     fun summary(canRestore: Boolean) = BackupSummary(
         movies.size, games.size, series.size, songs.size,
@@ -154,6 +160,7 @@ private data class Snapshot(
         }
         movieWatches.ids { it.id }
         movieWatches.forEach {
+            require(it.trashedAt == null || it.trashedAt > 0)
             require(it.movieId in movieIds)
             it.date?.let(::validateDate)
         }
@@ -165,6 +172,7 @@ private data class Snapshot(
         }
         sessions.ids { it.id }
         sessions.forEach {
+            require(it.trashedAt == null || it.trashedAt > 0)
             require(it.gameId in gameIds && it.minutes in 1L..Int.MAX_VALUE)
             validateDate(it.date)
         }
@@ -182,6 +190,7 @@ private data class Snapshot(
         }
         episodeWatches.ids { it.id }
         episodeWatches.forEach {
+            require(it.trashedAt == null || it.trashedAt > 0)
             require(it.episodeId in episodeIds)
             it.date?.let(::validateDate)
         }
@@ -208,9 +217,15 @@ private data class Snapshot(
         }
         listens.ids { it.id }
         listens.forEach {
+            require(it.trashedAt == null || it.trashedAt > 0)
             require(it.songId in songIds)
             validateDate(it.date)
         }
+        val owners = mapOf("MOVIE" to movieIds, "GAME" to gameIds, "SERIES" to seriesIds, "MUSIC" to songIds)
+        trash.requireUnique { it.kind to it.mediaId }
+        trash.forEach { require(it.mediaId in owners[it.kind].orEmpty() && it.trashedAt > 0) }
+        tags.requireUnique { it }
+        tags.forEach { require(it.mediaId in owners[it.kind].orEmpty() && checkedTag(it.tag) == it.tag) }
     }
 }
 
@@ -228,7 +243,7 @@ private data class MovieRow(
 )
 
 @Serializable
-private data class MovieWatchRow(val id: String, val movieId: String, val date: String?, val note: String)
+private data class MovieWatchRow(val id: String, val movieId: String, val date: String?, val note: String, val trashedAt: Long? = null)
 
 @Serializable
 private data class GameRow(
@@ -237,7 +252,7 @@ private data class GameRow(
 )
 
 @Serializable
-private data class SessionRow(val id: String, val gameId: String, val date: String, val minutes: Long)
+private data class SessionRow(val id: String, val gameId: String, val date: String, val minutes: Long, val trashedAt: Long? = null)
 
 @Serializable
 private data class SeriesRow(val id: String, val title: String, val rating: Long?, val favorite: Long, val note: String)
@@ -252,7 +267,7 @@ private data class EpisodeRow(
 )
 
 @Serializable
-private data class EpisodeWatchRow(val id: String, val episodeId: String, val date: String?, val note: String)
+private data class EpisodeWatchRow(val id: String, val episodeId: String, val date: String?, val note: String, val trashedAt: Long? = null)
 
 @Serializable
 private data class ArtistRow(val id: String, val name: String)
@@ -269,4 +284,10 @@ private data class SongRow(
 private data class TrackRow(val songId: String, val albumId: String, val position: Long?)
 
 @Serializable
-private data class ListenRow(val id: String, val songId: String, val date: String, val note: String)
+private data class ListenRow(val id: String, val songId: String, val date: String, val note: String, val trashedAt: Long? = null)
+
+@Serializable
+private data class TrashRow(val kind: String, val mediaId: String, val trashedAt: Long)
+
+@Serializable
+private data class TagRow(val kind: String, val mediaId: String, val tag: String)

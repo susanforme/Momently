@@ -1,0 +1,40 @@
+-- The owner is (kind, id), never an external server identity. No server-side delete is implied.
+CREATE TABLE media_trash (
+    media_kind TEXT NOT NULL CHECK(media_kind IN ('MOVIE', 'GAME', 'SERIES', 'MUSIC')),
+    media_id TEXT NOT NULL,
+    trashed_at INTEGER NOT NULL CHECK(trashed_at > 0),
+    PRIMARY KEY (media_kind, media_id)
+);
+
+CREATE TABLE media_tag (
+    media_kind TEXT NOT NULL CHECK(media_kind IN ('MOVIE', 'GAME', 'SERIES', 'MUSIC')),
+    media_id TEXT NOT NULL,
+    tag TEXT NOT NULL CHECK(length(tag) BETWEEN 1 AND 64),
+    PRIMARY KEY (media_kind, media_id, tag)
+);
+
+CREATE INDEX tagged_media ON media_tag(tag, media_kind, media_id);
+
+CREATE TRIGGER clean_movie_management AFTER DELETE ON movie
+BEGIN
+    DELETE FROM media_trash WHERE media_kind = 'MOVIE' AND media_id = old.id;
+    DELETE FROM media_tag WHERE media_kind = 'MOVIE' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_game_entry_management AFTER DELETE ON game_entry
+BEGIN
+    DELETE FROM media_trash WHERE media_kind = 'GAME' AND media_id = old.id;
+    DELETE FROM media_tag WHERE media_kind = 'GAME' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_tv_series_management AFTER DELETE ON tv_series
+BEGIN
+    DELETE FROM media_trash WHERE media_kind = 'SERIES' AND media_id = old.id;
+    DELETE FROM media_tag WHERE media_kind = 'SERIES' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_music_song_management AFTER DELETE ON music_song
+BEGIN
+    DELETE FROM media_trash WHERE media_kind = 'MUSIC' AND media_id = old.id;
+    DELETE FROM media_tag WHERE media_kind = 'MUSIC' AND media_id = old.id;
+END;

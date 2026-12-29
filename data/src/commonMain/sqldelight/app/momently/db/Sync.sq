@@ -44,7 +44,7 @@ VALUES (?, ?, ?, ?, ?);
 
 watchedEpisodes:
 SELECT l.remote_episode_id, l.title, s.season_number, e.episode_number, e.progress_minutes,
-       CASE WHEN e.seen_without_history = 1 OR EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = e.id)
+       CASE WHEN e.seen_without_history = 1 OR EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = e.id AND v.trashed_at IS NULL)
             THEN 1 ELSE 0 END AS watched
 FROM server_episode AS l
 JOIN tv_episode AS e ON e.id = l.episode_id
@@ -57,7 +57,8 @@ SELECT episode_id FROM server_episode
 WHERE profile_id = ? AND remote_series_id = ? AND remote_episode_id = ? AND title = ?;
 
 openConflicts:
-SELECT count(*) FROM server_item WHERE profile_id = ? AND sync_conflict = 1;
+SELECT count(*) FROM server_item WHERE profile_id = ? AND sync_conflict = 1
+  AND NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = server_item.media_kind AND d.media_id = server_item.local_id);
 
 syncState:
 SELECT remember, interval_minutes, next_at, failures, cursor_key

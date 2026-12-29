@@ -59,6 +59,11 @@ internal fun AppearanceScreen(onBack: () -> Unit, servers: () -> Unit, backup: (
             SettingsGroup(Res.string.appearance_local) {
                 SettingsLink(Glyph.Backup, Res.string.appearance_files, Res.string.appearance_files_detail,
                     "appearanceBackup", backup)
+                LocalOrganize.current?.let { open ->
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsLink(Glyph.Library, Res.string.manage_settings, Res.string.manage_settings_hint,
+                        "appearanceManage") { open(true) }
+                }
             }
             SettingsGroup(Res.string.appearance_sync) {
                 SettingsLink(Glyph.Server, Res.string.server_action, Res.string.appearance_servers_detail,

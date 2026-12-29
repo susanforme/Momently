@@ -63,17 +63,21 @@ END;
 
 -- Import matching only needs local identities, never watch histories or personal notes.
 movieCandidates:
-SELECT id, title, release_year FROM movie ORDER BY sequence;
+SELECT id, title, release_year FROM movie WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MOVIE' AND d.media_id = movie.id)
+ORDER BY sequence;
 
 seriesCandidates:
-SELECT id, title FROM tv_series ORDER BY sequence;
+SELECT id, title FROM tv_series WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'SERIES' AND d.media_id = tv_series.id)
+ORDER BY sequence;
 
 findLocalMovies:
-SELECT id, title, release_year FROM movie WHERE title LIKE ? ESCAPE '!'
+SELECT id, title, release_year FROM movie WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MOVIE' AND d.media_id = movie.id)
+AND title LIKE ? ESCAPE '!'
 ORDER BY title COLLATE NOCASE, release_year, id LIMIT 25;
 
 findLocalSeries:
-SELECT id, title FROM tv_series WHERE title LIKE ? ESCAPE '!'
+SELECT id, title FROM tv_series WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'SERIES' AND d.media_id = tv_series.id)
+AND title LIKE ? ESCAPE '!'
 ORDER BY title COLLATE NOCASE, id LIMIT 25;
 
 metadataIdentities:
@@ -122,18 +126,20 @@ VALUES (?, ?, ?, ?, ?);
 serverBindings:
 SELECT s.view_id, s.remote_id, s.media_kind, s.local_id, m.title AS local_title, s.title AS remote_title,
        p.favorite AS local_favorite, s.favorite AS remote_favorite, s.played, s.position_ticks,
-       CASE WHEN p.seen_without_history = 1 OR EXISTS (SELECT 1 FROM viewing AS v WHERE v.movie_id = m.id)
+       CASE WHEN p.seen_without_history = 1 OR EXISTS (SELECT 1 FROM viewing AS v WHERE v.movie_id = m.id AND v.trashed_at IS NULL)
             THEN 1 ELSE 0 END AS local_played,
        p.rating AS local_rating, p.position_ticks AS local_position_ticks, s.sync_conflict
 FROM server_item AS s JOIN movie AS m ON m.id = s.local_id
 JOIN personal_movie AS p ON p.movie_id = m.id
 WHERE s.profile_id = :profile AND s.media_kind = 'MOVIE'
+  AND NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MOVIE' AND d.media_id = s.local_id)
 UNION ALL
 SELECT s.view_id, s.remote_id, s.media_kind, s.local_id, t.title, s.title,
        p.favorite, s.favorite, s.played, s.position_ticks, NULL, p.rating, NULL, s.sync_conflict
 FROM server_item AS s JOIN tv_series AS t ON t.id = s.local_id
 JOIN personal_series AS p ON p.series_id = t.id
 WHERE s.profile_id = :profile AND s.media_kind = 'SERIES'
+  AND NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'SERIES' AND d.media_id = s.local_id)
 ORDER BY local_title, media_kind, remote_id;
 
 updateSeriesFavorite:
@@ -165,7 +171,7 @@ DELETE FROM server_checkpoint WHERE profile_id = ? AND view_id = ?;
 bindingState:
 SELECT s.view_id, s.title AS remote_title, s.release_year, s.favorite AS remote_favorite, s.played, s.position_ticks,
        COALESCE(m.title, t.title) AS local_title, COALESCE(p.favorite, r.favorite) AS local_favorite,
-       CASE WHEN p.seen_without_history = 1 OR EXISTS (SELECT 1 FROM viewing AS v WHERE v.movie_id = m.id)
+       CASE WHEN p.seen_without_history = 1 OR EXISTS (SELECT 1 FROM viewing AS v WHERE v.movie_id = m.id AND v.trashed_at IS NULL)
             THEN 1 ELSE 0 END AS local_played,
        COALESCE(p.rating, r.rating) AS local_rating, p.position_ticks AS local_position_ticks, s.sync_conflict
 FROM server_item AS s
@@ -173,7 +179,8 @@ LEFT JOIN movie AS m ON s.media_kind = 'MOVIE' AND m.id = s.local_id
 LEFT JOIN personal_movie AS p ON p.movie_id = m.id
 LEFT JOIN tv_series AS t ON s.media_kind = 'SERIES' AND t.id = s.local_id
 LEFT JOIN personal_series AS r ON r.series_id = t.id
-WHERE s.profile_id = ? AND s.media_kind = ? AND s.remote_id = ? AND s.local_id = ?;
+WHERE s.profile_id = ? AND s.media_kind = ? AND s.remote_id = ? AND s.local_id = ?
+  AND NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = s.media_kind AND d.media_id = s.local_id);
 
 bindingIdentities:
 SELECT provider, external_id FROM server_external

@@ -15,6 +15,8 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 
 Select **Search** or press Cmd/Ctrl K to search all collections by title, film year, game platform or edition, artist or album. Open a result to see its details. Press Cmd/Ctrl F in a collection list for local filtering. Switch between covers and a list. Wide windows have a sidebar and a detail drawer. Narrow windows have bottom navigation and a separate detail view. **Activity** groups recorded events across collections without inventing dates for status-only marks.
 
+Choose **Select** in a collection or open the media manager in Settings. Select items, review the affected entries and confirm a favorite, tag or trash operation. Search also matches tags. Trashed items retain their history, covers and tags. Restore them from the trash. These actions never delete server media.
+
 ## Find metadata and choose a cover
 
 1. Save an entry locally and open its details. Select **Sources**, review the search text and choose **Search online**. Only that explicit search sends the query to the selected service.

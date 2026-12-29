@@ -119,7 +119,8 @@ private class ImportIndex(database: MomentlyDatabase, profileId: String) {
         ) throw ServerFailure(ServerError.RESPONSE)
         val keys = item.identities()
         linked[MediaRef(item.kind, item.id)]?.let { prior ->
-            val existing = local[prior.ref] ?: throw ServerFailure(ServerError.STALE)
+            // A trashed owner reserves its binding until explicitly restored.
+            val existing = local[prior.ref] ?: return ImportMatch(item, MatchKind.CONFLICT, emptyList())
             val match = if (prior.conflicts(item, keys)) MatchKind.CONFLICT else MatchKind.LINKED
             return ImportMatch(item, match, listOf(existing))
         }

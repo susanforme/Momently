@@ -16,8 +16,11 @@ CREATE TABLE game_session (
     id TEXT NOT NULL UNIQUE,
     game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
     played_on TEXT NOT NULL,
-    minutes INTEGER NOT NULL CHECK(minutes > 0)
+    minutes INTEGER NOT NULL CHECK(minutes > 0),
+    trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0)
 );
+
+CREATE INDEX game_session_trash ON game_session(trashed_at) WHERE trashed_at IS NOT NULL;
 
 CREATE INDEX game_history ON game_session(game_id, played_on DESC, sequence DESC);
 
@@ -25,7 +28,8 @@ gameList:
 SELECT g.id AS gameId, g.title, g.platform, g.edition, g.play_status, g.prior_minutes,
        g.rating, g.favorite, g.notes, s.id AS sessionId, s.played_on, s.minutes
 FROM game_entry AS g
-LEFT JOIN game_session AS s ON s.game_id = g.id
+LEFT JOIN game_session AS s ON s.game_id = g.id AND s.trashed_at IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'GAME' AND d.media_id = g.id)
 ORDER BY g.sequence DESC, s.played_on DESC, s.sequence DESC;
 
 insertGame:
@@ -40,4 +44,4 @@ insertSession:
 INSERT INTO game_session(id, game_id, played_on, minutes) VALUES (?, ?, ?, ?);
 
 updateGameSession:
-UPDATE game_session SET played_on = ?, minutes = ? WHERE id = ?;
+UPDATE game_session SET played_on = ?, minutes = ? WHERE id = ? AND trashed_at IS NULL;

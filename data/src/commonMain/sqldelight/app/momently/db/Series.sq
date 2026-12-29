@@ -32,8 +32,11 @@ CREATE TABLE tv_viewing (
     id TEXT NOT NULL UNIQUE,
     episode_id TEXT NOT NULL REFERENCES tv_episode(id) ON DELETE CASCADE,
     watched_on TEXT,
-    note TEXT NOT NULL
+    note TEXT NOT NULL,
+    trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0)
 );
+
+CREATE INDEX tv_viewing_trash ON tv_viewing(trashed_at) WHERE trashed_at IS NOT NULL;
 
 CREATE INDEX tv_viewing_history ON tv_viewing(episode_id, watched_on DESC, sequence DESC);
 
@@ -45,7 +48,8 @@ FROM tv_series AS t
 JOIN personal_series AS p ON p.series_id = t.id
 LEFT JOIN tv_season AS s ON s.series_id = t.id
 LEFT JOIN tv_episode AS e ON e.season_id = s.id
-LEFT JOIN tv_viewing AS v ON v.episode_id = e.id
+LEFT JOIN tv_viewing AS v ON v.episode_id = e.id AND v.trashed_at IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'SERIES' AND d.media_id = t.id)
 ORDER BY t.sequence DESC, s.season_number, e.episode_number, v.watched_on DESC, v.sequence DESC;
 
 insertSeries:
@@ -76,11 +80,11 @@ recordViewing:
 INSERT INTO tv_viewing(id, episode_id, watched_on, note) VALUES (?, ?, ?, ?);
 
 correctEpisodeWatch:
-UPDATE tv_viewing SET watched_on = ?, note = ? WHERE id = ?;
+UPDATE tv_viewing SET watched_on = ?, note = ? WHERE id = ? AND trashed_at IS NULL;
 
 localEpisodeStates:
 SELECT s.season_number, e.episode_number, e.progress_minutes,
-       CASE WHEN e.seen_without_history = 1 OR EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = e.id)
+       CASE WHEN e.seen_without_history = 1 OR EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = e.id AND v.trashed_at IS NULL)
             THEN 1 ELSE 0 END AS watched
 FROM tv_season AS s JOIN tv_episode AS e ON e.season_id = s.id
 WHERE s.series_id = ?
@@ -93,11 +97,11 @@ VALUES (?, ?, ?, ?, ?);
 clearEpisodeSeenFlag:
 UPDATE tv_episode SET seen_without_history = 0
 WHERE id = ? AND seen_without_history = 1
-  AND NOT EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = tv_episode.id);
+  AND NOT EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = tv_episode.id AND v.trashed_at IS NULL);
 
 episodeForReview:
 SELECT e.id, e.progress_minutes,
-       CASE WHEN e.seen_without_history = 1 OR EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = e.id)
+       CASE WHEN e.seen_without_history = 1 OR EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = e.id AND v.trashed_at IS NULL)
             THEN 1 ELSE 0 END AS watched
 FROM tv_season AS s JOIN tv_episode AS e ON e.season_id = s.id
 WHERE s.series_id = ? AND s.season_number = ? AND e.episode_number = ?;
