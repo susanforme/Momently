@@ -67,4 +67,6 @@
     <string name="metadata_movie_lookup">Look up a movie</string>
     <string name="metadata_use_title">Use title and link on save</string>
     <string name="metadata_draft_source">Saving will link %1$s · Wikidata %2$s</string>
+    <string name="metadata_expired">The image preview expired. Download the image again to apply it.</string>
+    <string name="metadata_cache_denied">This source restricts offline use or the image has expired. Try another image.</string>
 </resources>

@@ -1,5 +1,7 @@
 package app.momently.data.providers
 
+import app.momently.data.DownloadedImage
+import app.momently.data.imageExpiry
 import app.momently.media.*
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -32,7 +34,11 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
     override suspend fun get(url: String, parameters: Map<String, String>): String =
         fetch(url, parameters, MAX_METADATA_BYTES, image = false).decodeToString(throwOnInvalidSequence = true)
 
-    suspend fun cover(url: String) = fetch(url, emptyMap(), MAX_ARTWORK_BYTES, image = true)
+    suspend fun cover(url: String, archive: Boolean = false): DownloadedImage {
+        var deadline = 0L
+        val bytes = fetch(url, emptyMap(), MAX_ARTWORK_BYTES, image = true, archive = archive) { deadline = it }
+        return DownloadedImage(bytes, deadline)
+    }
 
     suspend fun tmdb(kind: MediaKind, params: Map<String, String>, token: String): String {
         val path = when (kind) {
@@ -48,7 +54,7 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
 
     // CAA delegates only the chosen release's numbered JPEG thumbnail to the Internet Archive.
     // Do not follow Location on a manual URL, on other providers or on credentialed requests.
-    suspend fun releaseCover(url: String): ByteArray {
+    suspend fun releaseCover(url: String): DownloadedImage {
         val id = archiveReleaseId(url)
         val allowed = Regex(
             "https://(?:[a-z0-9-]+[.])*archive[.]org/(?:download|[0-9]+/items)/" +
@@ -57,7 +63,7 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
         var address = url
         repeat(4) {
             try {
-                return fetch(address, emptyMap(), MAX_ARTWORK_BYTES, image = true, archive = true)
+                return cover(address, archive = true)
             } catch (redirect: ArchiveRedirect) {
                 require(redirect.location.length <= 1024 && allowed.matches(redirect.location))
                 address = redirect.location
@@ -68,6 +74,7 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
 
     private suspend fun fetch(
         url: String, params: Map<String, String>, limit: Int, image: Boolean, archive: Boolean = false, bearer: String? = null,
+        expires: (Long) -> Unit = {},
     ): ByteArray {
         require(Url(url).protocol == URLProtocol.HTTPS)
         return client.prepareGet(url) {
@@ -83,8 +90,15 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
             }
             check(response.status == HttpStatusCode.OK)
             val type = response.contentType()?.withoutParameters()
-            if (image) require(type == ContentType.Image.JPEG || type == ContentType.Image.PNG)
-            else require(type == ContentType.Application.Json)
+            if (image) {
+                require(type == ContentType.Image.JPEG || type == ContentType.Image.PNG)
+                val deadline = try {
+                    imageExpiry(response.headers)
+                } catch (_: Exception) {
+                    throw ImageCacheDenied()
+                }
+                expires(deadline)
+            } else require(type == ContentType.Application.Json)
             response.contentLength()?.let { require(it in 1L..limit.toLong()) }
             val bytes = response.bodyAsChannel().readRemaining(limit.toLong() + 1).readByteArray()
             require(bytes.size in 1..limit)
@@ -137,8 +151,8 @@ class OnlineMetadata : MetadataService {
 
     override suspend fun download(source: ArtworkSource, url: String): Artwork = withContext(Dispatchers.Default) {
         val address = checkedCoverUrl(source, url)
-        val bytes = if (source == ArtworkSource.COVER_ART_ARCHIVE) transport.releaseCover(address) else transport.cover(address)
-        inspectArtwork(bytes, source, address)
+        val image = if (source == ArtworkSource.COVER_ART_ARCHIVE) transport.releaseCover(address) else transport.cover(address)
+        inspectArtwork(image.bytes, source, address).copy(expiresAtMillis = image.expiresAt)
     }
 
     fun close() {

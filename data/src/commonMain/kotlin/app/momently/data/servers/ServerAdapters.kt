@@ -1,5 +1,7 @@
 package app.momently.data.servers
 
+import app.momently.data.DownloadedImage
+import app.momently.data.imageExpiry
 import app.momently.media.*
 import io.ktor.client.HttpClient
 import io.ktor.client.request.*
@@ -196,11 +198,15 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         }
     }
 
-    override suspend fun poster(session: ServerSession, remoteId: String): ByteArray = requestBytes(
-        session.profile, "/Items/" + remoteId.checkedId() + "/Images/Primary", HttpMethod.Get, session,
-        mapOf(param("MaxWidth") to "800", param("MaxHeight") to "1200", param("Format") to "Jpg"),
-        credentials = null, image = true,
-    )
+    override suspend fun poster(session: ServerSession, remoteId: String): DownloadedImage {
+        var deadline = 0L
+        val bytes = requestBytes(
+            session.profile, "/Items/" + remoteId.checkedId() + "/Images/Primary", HttpMethod.Get, session,
+            mapOf(param("MaxWidth") to "800", param("MaxHeight") to "1200", param("Format") to "Jpg"),
+            credentials = null, image = true,
+        ) { deadline = it }
+        return DownloadedImage(bytes, deadline)
+    }
 
     private suspend fun requestBytes(
         profile: ServerProfile,
@@ -210,6 +216,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         params: Map<String, String>,
         credentials: JsonObject?,
         image: Boolean,
+        expires: (Long) -> Unit = {},
     ): ByteArray {
         if (profile.kind != kind || serverBaseUrl(kind, profile.baseUrl) != profile.baseUrl) fail(ServerError.ACCOUNT)
         profile.id.checkedId()
@@ -245,6 +252,12 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
                 val type = response.contentType()?.withoutParameters()
                 if (image) {
                     if (type != ContentType.Image.JPEG && type != ContentType.Image.PNG) fail()
+                    val deadline = try {
+                        imageExpiry(response.headers)
+                    } catch (_: Exception) {
+                        fail(ServerError.RESPONSE)
+                    }
+                    expires(deadline)
                 } else if (type != ContentType.Application.Json) fail()
                 val limit = if (image) MAX_ARTWORK_BYTES else MAX_BYTES
                 response.contentLength()?.let { if (it !in 1L..limit.toLong()) fail() }

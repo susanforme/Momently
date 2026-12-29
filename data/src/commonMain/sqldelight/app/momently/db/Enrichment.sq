@@ -37,7 +37,8 @@ CREATE INDEX account_posters ON artwork(server_profile_id, server_remote_id);
 CREATE TABLE artwork_cache (
     access_sequence INTEGER PRIMARY KEY,
     file_key TEXT NOT NULL UNIQUE REFERENCES artwork(file_key) ON DELETE CASCADE,
-    byte_count INTEGER NOT NULL
+    byte_count INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE thumbnail_cache (
@@ -107,7 +108,17 @@ removeChunks:
 DELETE FROM pending_original WHERE media_kind = ? AND media_id = ?;
 
 saveCacheEntry:
-INSERT INTO artwork_cache(file_key, byte_count) VALUES (?, ?);
+INSERT INTO artwork_cache(file_key, byte_count, expires_at) VALUES (?, ?, ?);
+
+cacheDeadline:
+SELECT expires_at FROM artwork_cache WHERE file_key = ?;
+
+expiredDownloads:
+SELECT file_key FROM artwork_cache WHERE expires_at <= ?;
+
+missingDownloads:
+SELECT file_key FROM artwork WHERE art_source <> 'FILE' AND file_key IS NOT NULL
+AND NOT EXISTS (SELECT 1 FROM artwork_cache c WHERE c.file_key = artwork.file_key);
 
 touchCacheEntry:
 UPDATE artwork_cache SET access_sequence = (SELECT MAX(access_sequence) + 1 FROM artwork_cache)

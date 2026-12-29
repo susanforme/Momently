@@ -6,6 +6,8 @@ import app.momently.db.Artwork as Cover
 import app.momently.db.MomentlyDatabase
 import app.momently.media.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +32,8 @@ internal class SqlEnrichment(
     private val queries = database.enrichmentQueries
 
     init {
+        purgeExpired()
+
         // Each legacy import commits independently. A failed file write leaves the source intact.
         for ((kind, id) in queries.pendingOriginals().executeAsList()) {
             var key: String? = null
@@ -99,10 +103,40 @@ internal class SqlEnrichment(
         queries.deleteLink(ref.kind.name, ref.id, provider.name)
     }
 
+    private fun purgeExpired() {
+        val keys = database.transactionWithResult {
+            val expired = queries.expiredDownloads(artworkNow()).executeAsList() +
+                queries.missingDownloads().executeAsList().filterNotNull()
+            for (key in expired) {
+                queries.evictThumbnail(key)
+                queries.evictCacheEntry(key)
+                queries.evictRemote(key)
+            }
+            expired
+        }
+        for (key in keys) files.remove(false, key)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun observe(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER) = selected(ref, role).asFlow()
         .onStart { queries.touchCacheEntry(ref.kind.name, ref.id, role.name) }
         .map { it.executeAsOneOrNull() }
         .distinctUntilChanged()
+        .transformLatest { row ->
+            val key = row?.file_key
+            if (row == null || key == null || row.local) {
+                emit(row)
+                return@transformLatest
+            }
+            val deadline = queries.cacheDeadline(key).executeAsOneOrNull() ?: 0L
+            if (deadline > artworkNow()) {
+                emit(row)
+                delay((deadline - artworkNow()).coerceAtLeast(0))
+            }
+            artworkWrites.withLock { purgeExpired() }
+            val current = selected(ref, role).executeAsOneOrNull()
+            if (current?.file_key == null) emit(current)
+        }.distinctUntilChanged()
 
     private fun Cover.load(): Artwork {
         val linkedId = if (art_source == "COVER_ART_ARCHIVE")
@@ -117,7 +151,7 @@ internal class SqlEnrichment(
         observe(ref).map { row ->
             val key = row?.file_key ?: return@map null
             artworkWrites.withLock {
-                if (selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
+                if (!row.fresh(key) || selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
                 val cached = files.read(row.local, key, preview = true)?.let {
                     try { inspectArtwork(it) } catch (_: IllegalArgumentException) { null }
                 }
@@ -134,7 +168,7 @@ internal class SqlEnrichment(
             val thumbnail = inspectArtwork(bytes)
             require(maxOf(thumbnail.width, thumbnail.height) <= 480)
             artworkWrites.withLock {
-                if (selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
+                if (!row.fresh(key) || selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
                 try {
                     files.saveThumbnail(key, bytes)
                     indexThumbnail(key, bytes.size)
@@ -162,6 +196,9 @@ internal class SqlEnrichment(
         }
     }
 
+    private fun Cover.fresh(key: String): Boolean =
+        local || (queries.cacheDeadline(key).executeAsOneOrNull() ?: 0L) > artworkNow()
+
     override suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole) = withContext(Dispatchers.IO) {
         val bytes = requireNotNull(artwork.bytes)
         require(bytes.size in 1..MAX_ARTWORK_BYTES && artwork.width > 0 && artwork.height > 0)
@@ -173,6 +210,9 @@ internal class SqlEnrichment(
         if (local || server) require(artwork.url == null)
         else require(artwork.url?.startsWith("https://", ignoreCase = true) == true)
         artworkWrites.withLock {
+            val now = artworkNow()
+            val deadline = minOf(artwork.expiresAtMillis ?: Long.MAX_VALUE, now + MAX_CACHE_MILLIS)
+            if (!local) require(deadline > now)
             val key = files.save(local, bytes)
             val retired = mutableListOf<Pair<Boolean, String>>()
             try {
@@ -194,7 +234,7 @@ internal class SqlEnrichment(
                     queries.saveArtwork(kind, ref.id, role.name, artwork.source.name, artwork.url,
                         artwork.width.toLong(), artwork.height.toLong(), key, profile, remote)
                     if (!local) {
-                        queries.saveCacheEntry(key, bytes.size.toLong())
+                        queries.saveCacheEntry(key, bytes.size.toLong(), deadline)
                         var total = 0L
                         for (row in queries.cachedCovers().executeAsList()) {
                             val expired = row.file_key
@@ -222,6 +262,7 @@ internal class SqlEnrichment(
 
     override suspend fun artworkUsage() = withContext(Dispatchers.IO) {
         artworkWrites.withLock {
+            purgeExpired()
             files.usage(
                 queries.cachedCovers().executeAsList().mapTo(mutableSetOf()) { it.file_key },
                 queries.cachedThumbnails().executeAsList().mapTo(mutableSetOf()) { it.file_key },

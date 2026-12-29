@@ -1,5 +1,6 @@
 package app.momently.data.servers
 
+import app.momently.data.DownloadedImage
 import app.momently.media.*
 
 internal class ServerSession(val profile: ServerProfile, val token: String, val sessionId: String? = null, val restored: Boolean = false)
@@ -16,7 +17,7 @@ internal interface ServerApi {
     suspend fun episodes(session: ServerSession, seriesId: String, offset: Int): EpisodePage {
         throw ServerFailure(ServerError.UNSUPPORTED)
     }
-    suspend fun poster(session: ServerSession, remoteId: String): ByteArray =
+    suspend fun poster(session: ServerSession, remoteId: String): DownloadedImage =
         throw ServerFailure(ServerError.UNSUPPORTED)
     suspend fun item(session: ServerSession, remoteId: String): RemoteItem
     suspend fun favorite(session: ServerSession, remoteId: String, value: Boolean)

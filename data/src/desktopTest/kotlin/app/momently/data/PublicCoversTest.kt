@@ -89,7 +89,7 @@ class PublicCoversTest {
                 }
             }
         }.use {
-            assertContentEquals(bytes, ProviderTransport(it).releaseCover(cover))
+            assertContentEquals(bytes, ProviderTransport(it).releaseCover(cover).bytes)
             assertEquals(listOf(cover, archive, replica), seen)
         }
     }

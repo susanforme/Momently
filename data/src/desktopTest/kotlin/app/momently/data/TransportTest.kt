@@ -14,6 +14,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.headers
 import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -93,7 +94,18 @@ class TransportTest {
         assertFailsWith<IllegalArgumentException> { get(endpoint, emptyMap()) }
         assertFailsWith<IllegalArgumentException> { cover("https://example.org/json") }
         assertFailsWith<IllegalArgumentException> { cover("https://example.org/empty") }
-        assertContentEquals(byteArrayOf(1, 2), cover("https://example.org/image"))
+        assertContentEquals(byteArrayOf(1, 2), cover("https://example.org/image").bytes)
+    }
+
+    @Test
+    fun prohibitsCachingWhenOfflineReuseOrResizingIsDisallowed() = withTransport({
+        respond(byteArrayOf(1), headers = headers {
+            append(HttpHeaders.ContentType, "image/png")
+            append(HttpHeaders.CacheControl, "public, max-age=60")
+            append(HttpHeaders.CacheControl, "no-store")
+        })
+    }) {
+        assertFailsWith<IllegalArgumentException> { cover("https://example.org/image") }
     }
 
     @Test

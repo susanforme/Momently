@@ -151,6 +151,8 @@ private class Actions(private val scope: CoroutineScope, val close: () -> Unit) 
                 confirmation = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: ImageCacheDenied) {
+                error = Res.string.metadata_cache_denied
             } catch (_: ProviderAccessException) {
                 error = Res.string.metadata_token_error
             } catch (_: ProviderBusyException) {
@@ -478,7 +480,16 @@ private fun Covers(
     val idle = !actions.busy
     val pending = preview
     val showing = pending ?: cover
-    LaunchedEffect(pending) { actions.scroll.scrollTo(0) }
+    LaunchedEffect(pending) {
+        actions.scroll.scrollTo(0)
+        val expiry = pending?.expiresAtMillis ?: return@LaunchedEffect
+        kotlinx.coroutines.delay((expiry - kotlin.time.Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0))
+        if (preview === pending) {
+            preview = null
+            actions.confirmation = null
+            actions.error = Res.string.metadata_expired
+        }
+    }
     fun download(source: ArtworkSource, address: String) {
         val origin = linked?.takeIf { it.provider.coverSource == source }?.externalId
         actions.run(Res.string.metadata_download_failed) {

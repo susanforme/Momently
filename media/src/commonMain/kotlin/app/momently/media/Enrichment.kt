@@ -40,8 +40,10 @@ data class Artwork(
     val height: Int,
     val bytes: ByteArray?,
     val linkedId: String? = null,
+    val expiresAtMillis: Long? = null,
 )
 
+class ImageCacheDenied : IllegalArgumentException()
 class ProviderBusyException : Exception()
 class ProviderAccessException : Exception()
 

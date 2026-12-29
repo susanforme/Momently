@@ -378,9 +378,11 @@ class ManagedServers internal constructor(
         poster.value = null
         // Image endpoints can serve public data. First prove this user can read the bound item.
         verifyItem(expected)
-        val bytes = api.poster(session, expected.remoteId)
+        val image = api.poster(session, expected.remoteId)
         try {
-            inspectArtwork(bytes, ArtworkSource.SERVER).copy(linkedId = profile.id + ":" + expected.remoteId)
+            inspectArtwork(image.bytes, ArtworkSource.SERVER).copy(
+                linkedId = profile.id + ":" + expected.remoteId, expiresAtMillis = image.expiresAt,
+            )
                 .also { poster.value = PosterConsent(expected, it) }
         } catch (_: IllegalArgumentException) {
             throw ServerFailure(ServerError.RESPONSE)
@@ -390,8 +392,16 @@ class ManagedServers internal constructor(
     override fun posterActive(profile: ServerProfile, artwork: Artwork): Flow<Boolean> {
         val owner = connections.value?.get(profile.id) ?: return flowOf(false)
         if (owner.session.profile != profile) return flowOf(false)
-        return combine(connections, owner.poster) { current, pending ->
-            current?.get(profile.id) === owner && pending?.artwork === artwork
+        val lifetime = flow {
+            val deadline = artwork.expiresAtMillis ?: 0L
+            if (deadline > nowMillis()) {
+                emit(true)
+                delay((deadline - nowMillis()).coerceAtLeast(0))
+            }
+            emit(false)
+        }
+        return combine(connections, owner.poster, lifetime) { current, pending, fresh ->
+            fresh && current?.get(profile.id) === owner && pending?.artwork === artwork
         }.distinctUntilChanged()
     }
 
@@ -406,6 +416,7 @@ class ManagedServers internal constructor(
         profile: ServerProfile, expected: ServerBinding, artwork: Artwork, store: EnrichmentStore,
     ) = online(profile) {
         val consent = poster.value ?: stale()
+        if ((artwork.expiresAtMillis ?: 0L) <= nowMillis()) stale()
         if (consent.artwork !== artwork || consent.row != expected || expected.profileId != profile.id) stale()
         // Consume before any suspension. A failed save requires a fresh preview.
         if (!poster.compareAndSet(consent, null) || !consent.original.contentEquals(artwork.bytes)) stale()

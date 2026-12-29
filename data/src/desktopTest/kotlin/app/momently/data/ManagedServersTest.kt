@@ -31,13 +31,13 @@ class ManagedServersTest {
         val favoriteWrites = mutableListOf<Pair<String, Boolean>>()
         val playedWrites = mutableListOf<String>()
         var posterReads = 0
-        override suspend fun poster(session: ServerSession, remoteId: String): ByteArray {
+        override suspend fun poster(session: ServerSession, remoteId: String): DownloadedImage {
             assertEquals(remote.id, remoteId)
             posterReads++
             if (expiredId == session.profile.id) throw ServerFailure(ServerError.AUTH)
             val output = java.io.ByteArrayOutputStream()
             javax.imageio.ImageIO.write(java.awt.image.BufferedImage(12, 18, 1), "png", output)
-            return output.toByteArray()
+            return DownloadedImage(output.toByteArray(), artworkNow() + 60_000)
         }
 
         val fieldWrites = mutableListOf<Pair<PlaybackField, Long>>()

@@ -584,7 +584,7 @@ class ServerApiTest {
                 respond(bytes, headers = headersOf(HttpHeaders.ContentType, "image/jpeg"))
             }) {
                 val session = login()
-                assertContentEquals(bytes, poster(session, "42"))
+                assertContentEquals(bytes, poster(session, "42").bytes)
                 assertFailsWith<ServerFailure> { poster(session, "../private") }
             }
         }
@@ -602,15 +602,19 @@ class ServerApiTest {
                 3 -> respond(ByteArray(MAX_ARTWORK_BYTES + 1), headers = headersOf(HttpHeaders.ContentType, "image/png"))
                 4 -> respond("", HttpStatusCode.NotFound)
                 5 -> respond("", HttpStatusCode.Unauthorized)
+                6 -> respond(byteArrayOf(1), headers = headers {
+                    append(HttpHeaders.ContentType, "image/png")
+                    append(HttpHeaders.CacheControl, "private, no-store")
+                })
                 else -> error("Unexpected image request")
             }
         }) {
             val session = login()
             for (reason in listOf(ServerError.ADDRESS, ServerError.RESPONSE, ServerError.RESPONSE,
-                ServerError.UNSUPPORTED, ServerError.AUTH)) {
+                ServerError.UNSUPPORTED, ServerError.AUTH, ServerError.RESPONSE)) {
                 assertEquals(reason, assertFailsWith<ServerFailure> { poster(session, "42") }.reason)
             }
-            assertEquals(5, calls)
+            assertEquals(6, calls)
         }
     }
 }
