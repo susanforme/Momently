@@ -11,7 +11,9 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 | Movies | Title, original title, release year or premiere date, genres, synopsis, directors, cast, personal review, watchlist, resume position, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |
 | Games | Platform and edition, developer, publisher, genre, release date, start and completion dates, play status, prior minutes and dated sessions with individual notes. |
 | TV series | Seasons, expected counts, episode names, air dates, resume minutes, viewings and rewatches. Season zero holds specials. Each watched regular episode counts once. |
-| Music | Song, primary artist, ordered guest artists, genre, optional album, disc and track number, repeat listens and notes. Browse **Artists** and **Albums** for track lists and listen counts, then open a song to edit it. |
+| Music | Song, primary artist, ordered guest artists, genre, primary album and other releases, disc and track numbers, repeat listens and notes. Browse **Artists** and **Albums** for track lists and listen counts, then open a song to edit it. |
+
+In a song, open **Album appearances → Add album** to place the same recording on a compilation or another release. Each appearance can have a different album artist, disc and track number. Unlinking an additional album preserves the recording, ratings and listening history. Record a different performance as a separate song.
 
 Link games across platforms, editions, remakes or DLC without combining playtime. Both endpoints must be new to append a relationship from a backup.
 
@@ -20,6 +22,7 @@ In a series, **Next** uses gaps in a season with a consistent expected count. Ot
 ### Find and organize entries
 
 - Optional search history is off by default. Turn it on in Search to keep up to 15 confirmed queries on this device. Turning it off clears them. History is excluded from backups.
+- Search includes saved translated descriptions, credits, alternate releases, episode titles and TVmaze episode IDs. For cast or directors you can omit Chinese or Japanese middle dots. Type an ISO date to find a premiere, release or broadcast. Activity filters use the dates of personal events.
 - Global search shows 50 matches at a time. Use **Load more results** below the list to expand the selection.
 - Open **Search** with Cmd/Ctrl+K. Type a title, tag, game platform, edition, developer, publisher, genre, artist or album, or apply filters without a keyword. Choose any combination of media types, favorites, a personal rating range, release years, activity dates, statuses and tags. A date filter requires a real, dated event in range. Selected statuses are alternatives. All selected tags must match. A rating range excludes unrated entries. Years apply only to movies and games with known release years. Search terms, filters and the selected activity period stay in memory while switching tabs. They reset when the library closes.
 - Use Cmd/Ctrl+F within a collection list or the media manager. Esc closes the current detail or backs out of the current selection. Wide windows use a sidebar and detail drawer. Narrow windows use bottom navigation and a separate detail view.
