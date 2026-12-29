@@ -146,6 +146,28 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun appendsGuestArtistsUsingExistingMusicIdentitiesAndKeepsDiscNumbers() = withFolder { folder ->
+        val draft = SongDraft("Live", "Sol", "Concert", 4, genre = "Jazz", disc = 2, collaborators = listOf("Ava", "Kai"))
+        val json = folder.resolve("source.db").useLibrary {
+            music.addSong(draft)
+            backup.exportJson()
+        }
+        folder.resolve("target.db").useLibrary {
+            music.addSong(SongDraft("Other", "Kai"))
+            val kai = music.songs.first().single().artistId
+            assertFailsWith<IllegalArgumentException> { backup.review(json.replace("\"disc\":2", "\"disc\":0")) }
+            assertFailsWith<IllegalArgumentException> { backup.review(json.replace("\"order\":1", "\"order\":3")) }
+            backup.review(json).confirm()
+            val song = music.songs.first().single { it.details.title == "Live" }
+            assertEquals(draft, song.details)
+            assertEquals(kai, song.collaboratorIds.last())
+            assertEquals(song.id, search("Jazz").first().single().id)
+            assertEquals(song.id, search("Ava").first().single().id)
+            assertEquals(0, backup.review(json).summary.songs)
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

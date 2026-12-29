@@ -10,6 +10,7 @@ import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
 import app.momently.media.MAX_BACKUP_BYTES
 import app.momently.media.isValidEventDate
+import app.momently.media.validMusicDetails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.sync.withLock
@@ -58,6 +59,8 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
                     artists = backupArtists(::ArtistRow).executeAsList(),
                     albums = backupAlbums(::AlbumRow).executeAsList(),
                     songs = backupSongs(::SongRow).executeAsList(),
+                    musicDetails = database.musicDetailsQueries.backupMusicDetails(::MusicInfoRow).executeAsList(),
+                    credits = database.musicDetailsQueries.backupMusicCredits(::CreditRow).executeAsList(),
                     tracks = backupTracks(::TrackRow).executeAsList(),
                     listens = backupListens(::ListenRow).executeAsList(),
                     trash = database.managementQueries.backupTrash(::TrashRow).executeAsList(),
@@ -165,6 +168,8 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
             musicQueries.insertSong(it.id, it.artistId, it.title)
             backupQueries.restoreSongRecord(it.id, it.rating, it.favorite, it.note)
         }
+        snapshot.musicDetails.forEach { musicDetailsQueries.insertMusicDetails(it.songId, it.genre, it.disc) }
+        snapshot.credits.forEach { musicDetailsQueries.insertMusicCredit(it.songId, it.artistId, it.order) }
         snapshot.tracks.forEach { musicQueries.insertTrack(it.songId, it.albumId, it.position) }
         snapshot.listens.forEach { backupQueries.restoreListen(it.id, it.songId, it.date, it.note, it.trashedAt) }
         snapshot.trash.forEach { managementQueries.trash(it.kind, it.mediaId, it.trashedAt) }
@@ -192,6 +197,8 @@ private data class Snapshot(
     val albums: List<AlbumRow>,
     val songs: List<SongRow>,
     val tracks: List<TrackRow>,
+    val musicDetails: List<MusicInfoRow> = emptyList(),
+    val credits: List<CreditRow> = emptyList(),
     val listens: List<ListenRow>,
     val trash: List<TrashRow> = emptyList(),
     val customFields: List<FieldRow> = emptyList(),
@@ -208,6 +215,29 @@ private data class Snapshot(
         artwork?.links?.size ?: 0,
         artwork?.covers?.any { it.original != null && it.sha256 == null } == true,
     )
+
+    private fun validateMusic(songIds: Set<String>, artistIds: Set<String>) {
+        val names = artists.associate { it.id to it.name }
+        val albumsById = albums.associate { it.id to it.title }
+        val releases = tracks.associate { it.songId to albumsById.getValue(it.albumId) }
+        musicDetails.requireUnique { it.songId }
+        musicDetails.forEach {
+            require(it.songId in songIds && (it.disc == null || it.disc in 1L..Int.MAX_VALUE))
+        }
+        val details = musicDetails.associateBy { it.songId }
+        credits.forEach { require(it.songId in songIds && it.artistId in artistIds) }
+        val creditsBySong = credits.groupBy { it.songId }
+        songs.forEach { song ->
+            val guests = creditsBySong[song.id].orEmpty().sortedBy { it.order }.mapIndexed { index, credit ->
+                require(credit.order == index + 1L)
+                names.getValue(credit.artistId)
+            }
+            val info = details[song.id]
+            require(validMusicDetails(
+                names.getValue(song.artistId), releases[song.id].orEmpty(), info?.genre.orEmpty(), info?.disc?.toInt(), guests,
+            ))
+        }
+    }
 
     fun validate() {
         require(format == FORMAT && (version == JOURNAL_VERSION || version == ARTWORK_VERSION))
@@ -299,6 +329,7 @@ private data class Snapshot(
             require(it.songId in songIds && artistByAlbum[it.albumId] == artistBySong[it.songId])
             require(it.position == null || it.position in 1L..Int.MAX_VALUE)
         }
+        validateMusic(songIds, artistIds)
         listens.ids { it.id }
         listens.forEach {
             require(it.trashedAt == null || it.trashedAt > 0)
@@ -347,18 +378,28 @@ private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
     val addArtists = mutableMapOf<String, ArtistRow>()
     val addAlbums = mutableMapOf<String, AlbumRow>()
     val addTracks = mutableListOf<TrackRow>()
+    val creditsBySong = credits.groupBy { it.songId }
+    val addCredits = mutableListOf<CreditRow>()
     val addSongs = mutableListOf<SongRow>()
+    fun conflicts(row: ArtistRow) = row.id in artistNames && artistNames[row.id] != row.name
     for (song in songs) {
         if (!newEntry("MUSIC", song.id)) continue
         val artist = artistsById.getValue(song.artistId)
         val artistId = artistIds[artist.name] ?: artist.id
         val track = trackBySong[song.id]
         val album = track?.let { albumsById.getValue(it.albumId).copy(artistId = artistId) }
-        if ((artist.id in artistNames && artistNames[artist.id] != artist.name) ||
+        val guests = creditsBySong[song.id].orEmpty()
+        if (conflicts(artist) || guests.any { conflicts(artistsById.getValue(it.artistId)) } ||
             (album != null && album.id in albumRows && albumRows[album.id] != album)
         ) {
             skipped += "MUSIC" to song.id
             continue
+        }
+        for (guest in guests) {
+            val row = artistsById.getValue(guest.artistId)
+            val id = artistIds[row.name] ?: row.id
+            if (id !in artistNames) addArtists[id] = row
+            addCredits += guest.copy(artistId = id)
         }
         if (artistId !in artistNames) addArtists[artist.id] = artist
         if (album != null) {
@@ -379,6 +420,7 @@ private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
         episodes = episodes.filter { newEntry("SERIES", parents.getValue(it.id)) },
         episodeWatches = episodeWatches.filter { newEntry("SERIES", parents.getValue(it.episodeId)) },
         songs = addSongs, tracks = addTracks, artists = addArtists.values.toList(), albums = addAlbums.values.toList(),
+        credits = addCredits, musicDetails = musicDetails.filter { newEntry("MUSIC", it.songId) },
         listens = listens.filter { newEntry("MUSIC", it.songId) },
         tags = tags.filter { newEntry(it.kind, it.mediaId) },
         trash = trash.filter { newEntry(it.kind, it.mediaId) },
@@ -451,6 +493,12 @@ private data class AlbumRow(val id: String, val artistId: String, val title: Str
 private data class SongRow(
     val id: String, val artistId: String, val title: String, val rating: Long?, val favorite: Long, val note: String,
 )
+
+@Serializable
+private data class MusicInfoRow(val songId: String, val genre: String, val disc: Long?)
+
+@Serializable
+private data class CreditRow(val songId: String, val artistId: String, val order: Long)
 
 @Serializable
 private data class TrackRow(val songId: String, val albumId: String, val position: Long?)

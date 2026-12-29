@@ -44,8 +44,16 @@ internal enum class MusicView(val label: StringResource) {
 
 private object MusicDetailPage : NavigationEventInfo()
 
-internal val albumTrackOrder = compareBy<Song> { it.details.track == null }
+internal val albumTrackOrder = compareBy<Song> { it.details.disc ?: 1 }
+    .thenBy { it.details.track == null }
     .thenBy { it.details.track }.thenBy { it.details.title }.thenBy { it.id }
+
+@Composable
+internal fun Song.trackLabel(): String {
+    val track = details.track?.toString()?.padStart(2, '0') ?: "–"
+    val disc = details.disc ?: return track
+    return stringResource(Res.string.music_disc_label, disc) + " · " + track
+}
 
 @Composable
 internal fun MusicTabs(active: MusicView, switch: (MusicView) -> Unit) {
@@ -78,8 +86,11 @@ private class MusicIndex(songs: List<Song>) {
         val first = tracks.first().details
         MusicGroup(id, first.album, first.artist, tracks.sortedWith(albumTrackOrder))
     }.sortedWith(order)
-    val artists = songs.groupBy { it.artistId }.map { (id, tracks) ->
-        MusicGroup(id, tracks.first().details.artist, null,
+    val artists = songs.flatMap { song ->
+        val guests = song.collaboratorIds.zip(song.details.collaborators)
+        (listOf(song.artistId to song.details.artist) + guests).map { it to song }
+    }.groupBy({ it.first }, { it.second }).map { (artist, tracks) ->
+        MusicGroup(artist.first, artist.second, null,
             tracks.sortedWith(compareBy<Song> { it.details.title.lowercase() }.thenBy { it.id }))
     }.sortedWith(order)
 }
@@ -165,7 +176,10 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
                         val term = query.trim()
                         groups.filter { group ->
                             group.title.contains(term, true) || group.artist?.contains(term, true) == true ||
-                                group.songs.any { it.details.album.contains(term, true) }
+                                group.songs.any { song ->
+                                    song.details.album.contains(term, true) || song.details.genre.contains(term, true) ||
+                                        group.artist != null && song.details.collaborators.any { it.contains(term, true) }
+                                }
                         }
                     }
                     if (visible.isEmpty()) {
@@ -235,11 +249,15 @@ private fun GroupDetails(group: MusicGroup, albums: List<MusicGroup>, openAlbum:
                 .clickable(role = Role.Button) { openSong(song.id) }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (group.artist != null) {
-                    Text(song.details.track?.toString()?.padStart(2, '0') ?: "–",
+                    Text(song.trackLabel(),
                         fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelLarge)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(song.details.title, style = MaterialTheme.typography.titleMedium)
+                    if (song.details.collaborators.isNotEmpty()) {
+                        Text((listOf(song.details.artist) + song.details.collaborators).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     if (group.artist == null) Text(song.details.album.ifBlank { stringResource(Res.string.music_single) },
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }

@@ -1,0 +1,11 @@
+<resources>
+    <string name="music_main_artist">主艺人</string>
+    <string name="music_guests">合作艺人</string>
+    <string name="music_guests_hint">按署名顺序每行填写一位艺人，名字中的逗号会保留。</string>
+    <string name="music_guests_invalid">最多填写 %1$d 位合作艺人，每个名字不超过 %2$d 个字符。请勿重复填写或包含主艺人。</string>
+    <string name="music_genre">音乐类型</string>
+    <string name="music_genre_invalid">请在一行内填写，最多 %1$d 个字符。</string>
+    <string name="music_disc">碟号（可选）</string>
+    <string name="music_disc_label">第 %1$d 碟</string>
+    <string name="music_disc_error">请填写专辑和正整数碟号，或清空碟号。</string>
+</resources>

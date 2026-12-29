@@ -1,0 +1,44 @@
+CREATE TABLE music_details (
+    song_id TEXT NOT NULL PRIMARY KEY REFERENCES music_song(id) ON DELETE CASCADE,
+    genre TEXT NOT NULL,
+    disc INTEGER CHECK(disc > 0)
+);
+
+CREATE TABLE music_credit (
+    song_id TEXT NOT NULL REFERENCES music_song(id) ON DELETE CASCADE,
+    artist_id TEXT NOT NULL REFERENCES music_artist(id),
+    credit_order INTEGER NOT NULL CHECK(credit_order > 0),
+    PRIMARY KEY (song_id, artist_id),
+    UNIQUE (song_id, credit_order)
+);
+
+CREATE INDEX music_guest_appearances ON music_credit(artist_id, song_id);
+
+-- Keep performers separate from listens so each listen is counted only once.
+songMusicDetails:
+SELECT s.id AS songId, d.genre, d.disc, c.artist_id AS guestId, a.name AS guestName
+FROM music_song s
+LEFT JOIN music_details d ON d.song_id = s.id
+LEFT JOIN music_credit c ON c.song_id = s.id
+LEFT JOIN music_artist a ON a.id = c.artist_id
+WHERE (d.song_id IS NOT NULL OR c.song_id IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'MUSIC' AND t.media_id = s.id)
+ORDER BY s.id, c.credit_order;
+
+backupMusicDetails:
+SELECT song_id, genre, disc FROM music_details ORDER BY song_id;
+
+backupMusicCredits:
+SELECT song_id, artist_id, credit_order FROM music_credit ORDER BY song_id, credit_order;
+
+insertMusicDetails:
+INSERT INTO music_details(song_id, genre, disc) VALUES (?, ?, ?);
+
+insertMusicCredit:
+INSERT INTO music_credit(song_id, artist_id, credit_order) VALUES (?, ?, ?);
+
+deleteMusicDetails:
+DELETE FROM music_details WHERE song_id = ?;
+
+deleteMusicCredits:
+DELETE FROM music_credit WHERE song_id = ?;

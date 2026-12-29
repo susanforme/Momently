@@ -1,0 +1,11 @@
+<resources>
+    <string name="music_main_artist">Primary artist</string>
+    <string name="music_guests">Collaborating artists</string>
+    <string name="music_guests_hint">One name per line, in credit order. Commas stay in the name.</string>
+    <string name="music_guests_invalid">Enter up to %1$d different names, at most %2$d characters each. Leave out the primary artist.</string>
+    <string name="music_genre">Genre</string>
+    <string name="music_genre_invalid">Enter a single line of up to %1$d characters.</string>
+    <string name="music_disc">Disc number (optional)</string>
+    <string name="music_disc_label">Disc %1$d</string>
+    <string name="music_disc_error">Enter an album and a positive disc number, or leave the disc blank.</string>
+</resources>

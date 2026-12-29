@@ -12,10 +12,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
 import app.momently.media.Listen
+import app.momently.media.MAX_MUSIC_CREDITS
+import app.momently.media.MAX_MUSIC_LABEL
 import app.momently.media.MusicLibrary
 import app.momently.media.Song
 import app.momently.media.SongDraft
 import app.momently.media.isValidEventDate
+import app.momently.media.validMusicDetails
 import app.momently.media.MediaKind
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
@@ -80,6 +83,15 @@ internal fun MusicDetails(library: MusicLibrary, song: Song, entries: List<Song>
     val draft = song.details
     ShelfActions(stringResource(Res.string.music_log), "musicListen", { logging = true },
         stringResource(Res.string.music_edit), { editing = true }, "musicEdit")
+    if (draft.collaborators.isNotEmpty()) {
+        Text(stringResource(Res.string.music_guests), style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(draft.collaborators.joinToString(" · "), Modifier.testTag("musicGuestNames"))
+    }
+    if (draft.genre.isNotBlank()) {
+        Text(stringResource(Res.string.music_genre) + " · " + draft.genre, Modifier.testTag("musicGenreValue"),
+            style = MaterialTheme.typography.bodyMedium)
+    }
     if (draft.note.isNotBlank()) Text(draft.note)
     if (draft.album.isNotBlank()) AlbumTracks(song, entries, select)
     HorizontalDivider()
@@ -129,8 +141,7 @@ private fun AlbumTracks(current: Song, entries: List<Song>, select: (Song) -> Un
             ) {
                 Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val number = track.details.track?.toString()?.padStart(2, '0') ?: "–"
-                    Text(number, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(track.trackLabel(), fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium)
                     Text(track.details.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (track.details.favorite) StitchIcon(Glyph.Heart, Modifier.size(16.dp), MaterialTheme.colorScheme.tertiary)
@@ -148,20 +159,28 @@ private fun MusicEditor(library: MusicLibrary, song: Song?, onDismiss: () -> Uni
     var title by rememberSaveable { mutableStateOf(original.title) }
     var artist by rememberSaveable { mutableStateOf(original.artist) }
     var album by rememberSaveable { mutableStateOf(original.album) }
+    var genre by rememberSaveable { mutableStateOf(original.genre) }
+    var credits by rememberSaveable { mutableStateOf(original.collaborators.joinToString("\n")) }
+    var disc by rememberSaveable { mutableStateOf(original.disc?.toString().orEmpty()) }
     var track by rememberSaveable { mutableStateOf(original.track?.toString().orEmpty()) }
     var rating by rememberSaveable { mutableStateOf(original.rating?.let(::ratingText).orEmpty()) }
     var favorite by rememberSaveable { mutableStateOf(original.favorite) }
     var note by rememberSaveable { mutableStateOf(original.note) }
     val position = track.trim().toIntOrNull()
     val score = parseRating(rating.trim())
-    val draft = SongDraft(title, artist, album, position, score, favorite, note)
+    val guests = remember(credits) { credits.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList() }
+    val discNumber = disc.trim().toIntOrNull()
+    val draft = SongDraft(title, artist, album, position, score, favorite, note, genre, discNumber, guests)
+    val badDisc = disc.isNotBlank() && (album.isBlank() || discNumber == null || discNumber < 1)
+    val badGuests = !validMusicDetails(artist, album, "", null, guests)
+    val badGenre = !validMusicDetails(artist, album, genre.trim(), null, emptyList())
     val badTrack = track.isNotBlank() && (album.isBlank() || position == null || position < 1)
     val badRating = rating.isNotBlank() && score == null
 
     EntryDialog(
         title = stringResource(if (song == null) Res.string.music_add else Res.string.music_edit),
-        dirty = draft != original || badTrack || badRating,
-        valid = title.isNotBlank() && artist.isNotBlank() && !badTrack && !badRating,
+        dirty = draft != original || badTrack || badRating || badDisc,
+        valid = title.isNotBlank() && artist.isNotBlank() && !badTrack && !badRating && !badDisc && !badGuests && !badGenre,
         onDismiss = onDismiss,
         onSave = {
             if (song == null) library.addSong(draft) else library.editSong(song.id, draft)
@@ -173,14 +192,32 @@ private fun MusicEditor(library: MusicLibrary, song: Song?, onDismiss: () -> Uni
         )
         OutlinedTextField(
             artist, { artist = it }, Modifier.fillMaxWidth().testTag("musicArtist"),
-            singleLine = true, label = { Text(stringResource(Res.string.music_artist)) },
+            singleLine = true, label = { Text(stringResource(Res.string.music_main_artist)) },
         )
         OutlinedTextField(
-            album, { album = it }, Modifier.fillMaxWidth(), singleLine = true,
+            credits, { credits = it }, Modifier.fillMaxWidth().testTag("musicGuests"), minLines = 2, maxLines = 6,
+            isError = badGuests, label = { Text(stringResource(Res.string.music_guests)) },
+            supportingText = {
+                Text(if (badGuests) stringResource(Res.string.music_guests_invalid, MAX_MUSIC_CREDITS, MAX_MUSIC_LABEL)
+                    else stringResource(Res.string.music_guests_hint))
+            },
+        )
+        OutlinedTextField(
+            genre, { genre = it }, Modifier.fillMaxWidth().testTag("musicGenre"), singleLine = true,
+            label = { Text(stringResource(Res.string.music_genre)) }, isError = badGenre,
+        )
+        if (badGenre) Text(stringResource(Res.string.music_genre_invalid, MAX_MUSIC_LABEL), color = MaterialTheme.colorScheme.error)
+        OutlinedTextField(
+            album, { album = it }, Modifier.fillMaxWidth().testTag("musicAlbum"), singleLine = true,
             label = { Text(stringResource(Res.string.music_album)) },
         )
         OutlinedTextField(
-            track, { track = it }, Modifier.fillMaxWidth(), singleLine = true, isError = badTrack,
+            disc, { disc = it }, Modifier.fillMaxWidth().testTag("musicDisc"), singleLine = true, isError = badDisc,
+            label = { Text(stringResource(Res.string.music_disc)) },
+        )
+        if (badDisc) Text(stringResource(Res.string.music_disc_error), color = MaterialTheme.colorScheme.error)
+        OutlinedTextField(
+            track, { track = it }, Modifier.fillMaxWidth().testTag("musicTrack"), singleLine = true, isError = badTrack,
             label = { Text(stringResource(Res.string.music_track)) },
         )
         if (badTrack) Text(stringResource(Res.string.music_track_error), color = MaterialTheme.colorScheme.error)

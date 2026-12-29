@@ -81,5 +81,9 @@ WHERE e.kind IN :kinds AND e.favorite >= :favorite
       SELECT 1 FROM custom_field f
       WHERE f.media_kind = e.kind AND f.media_id = e.mediaId
         AND (f.name LIKE :pattern ESCAPE '!' OR f.value LIKE :pattern ESCAPE '!')
-    ))
+    ) OR (e.kind = 'MUSIC' AND (
+        EXISTS (SELECT 1 FROM music_details md WHERE md.song_id = e.mediaId AND md.genre LIKE :pattern ESCAPE '!')
+        OR EXISTS (SELECT 1 FROM music_credit mc JOIN music_artist guest ON guest.id = mc.artist_id
+                   WHERE mc.song_id = e.mediaId AND guest.name LIKE :pattern ESCAPE '!')
+    )))
 ORDER BY e.mediaTitle COLLATE NOCASE, e.kind, e.mediaId;
