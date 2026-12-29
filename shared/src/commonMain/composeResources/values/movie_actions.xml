@@ -1,0 +1,10 @@
+<resources>
+    <string name="shelf_history">Timeline</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="favorite_label">Favorite</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+    <string name="edit_movie">Edit movie</string>
+    <string name="filtered_out">This movie no longer matches your filters.</string>
+    <string name="same_title">Another movie already has that title. Keep this change?</string>
+</resources>

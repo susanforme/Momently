@@ -43,11 +43,14 @@ internal fun MovieEditor(
     val original = movie?.watches?.firstOrNull { it.id == watchId }
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val isNew = mode == Editor.New
+    val showMetadata = isNew || mode == Editor.Metadata
+    val initialTitle = if (mode == Editor.Metadata) movie?.title.orEmpty() else ""
+    val initialYear = if (mode == Editor.Metadata) movie?.year?.toString().orEmpty() else ""
     val showRating = isNew || mode == Editor.Rating
     val initialRating = if (isNew) "" else movie?.rating?.let(::ratingText).orEmpty()
     val initialDate = if (mode == Editor.Edit) original?.date else today
-    var title by rememberSaveable { mutableStateOf("") }
-    var year by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf(initialTitle) }
+    var year by rememberSaveable { mutableStateOf(initialYear) }
     var rating by rememberSaveable { mutableStateOf(initialRating) }
     var watched by rememberSaveable { mutableStateOf(!isNew) }
     var dateText by rememberSaveable { mutableStateOf((initialDate ?: today).toString()) }
@@ -60,14 +63,14 @@ internal fun MovieEditor(
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val showWatch = watched && mode != Editor.Rating
+    val showWatch = watched && mode != Editor.Rating && mode != Editor.Metadata
     val date = if (unknown) null else runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
     val score = parseRating(rating.trim())
-    val badTitle = isNew && title.isBlank()
+    val badTitle = showMetadata && title.isBlank()
     val badYear = year.isNotBlank() && (year.length != 4 || year.toIntOrNull() !in 1000..9999)
     val badRating = showRating && rating.isNotBlank() && score == null
     val badDate = showWatch && !unknown && (date == null || date > today)
-    val dirty = title.isNotEmpty() || year.isNotEmpty() || rating != initialRating ||
+    val dirty = title != initialTitle || year != initialYear || rating != initialRating ||
         watched != !isNew || dateText != (initialDate ?: today).toString() ||
         unknown != (initialDate == null) || note != original?.note.orEmpty()
 
@@ -84,7 +87,9 @@ internal fun MovieEditor(
         if (saving) return
         validated = true
         if (badTitle || badYear || badRating || badDate) return
-        val sameMovie = isNew && movies.any { it.title.equals(title.trim(), ignoreCase = true) }
+        val sameMovie = showMetadata && title.trim() != initialTitle && movies.any {
+            (isNew || it.id != movie?.id) && it.title.equals(title.trim(), ignoreCase = true)
+        }
         val sameDay = mode == Editor.Watch && date != null && movie?.watches?.any { it.date == date } == true
         if ((sameMovie || sameDay) && !duplicate) {
             duplicate = true
@@ -98,6 +103,9 @@ internal fun MovieEditor(
                 val draft = WatchDraft(date, note.trim())
                 val id = when (mode) {
                     Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, draft.takeIf { showWatch })
+                    Editor.Metadata -> requireNotNull(movie).id.also {
+                        library.editMovie(it, title.trim(), year.toIntOrNull())
+                    }
                     Editor.Watch -> requireNotNull(movie).id.also { library.addWatch(it, draft) }
                     Editor.Edit -> requireNotNull(movie).id.also { library.editWatch(requireNotNull(original).id, draft) }
                     Editor.Rating -> requireNotNull(movie).id.also { library.setRating(it, score) }
@@ -127,10 +135,15 @@ internal fun MovieEditor(
                     Text(stringResource(when {
                         discard -> Res.string.confirm_discard
                         isNew -> Res.string.confirm_duplicate
+                        mode == Editor.Metadata -> Res.string.same_title
                         else -> Res.string.repeat_watch
                     }))
                     Button(if (discard) onDismiss else ::save, Modifier.fillMaxWidth()) {
-                        Text(stringResource(if (discard) Res.string.discard else Res.string.save_anyway))
+                        Text(stringResource(when {
+                            discard -> Res.string.discard
+                            mode == Editor.Metadata -> Res.string.save_local
+                            else -> Res.string.save_anyway
+                        }))
                     }
                     TextButton(::dismiss, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.continue_edit)) }
                     return@Column
@@ -138,13 +151,14 @@ internal fun MovieEditor(
                 Text(
                     stringResource(when (mode) {
                         Editor.New -> Res.string.add_movie
+                        Editor.Metadata -> Res.string.edit_movie
                         Editor.Watch -> if (movie?.watches.isNullOrEmpty()) Res.string.first_viewing else Res.string.rewatch
                         Editor.Edit -> Res.string.edit_watch
                         Editor.Rating -> Res.string.edit_rating
                     }),
                     style = MaterialTheme.typography.titleLarge,
                 )
-                if (isNew) {
+                if (showMetadata) {
                     OutlinedTextField(
                         title, { title = it }, Modifier.fillMaxWidth().testTag("movieTitle"),
                         enabled = !saving, label = { Text(stringResource(Res.string.movie_title)) },
@@ -152,11 +166,15 @@ internal fun MovieEditor(
                     )
                     if (validated && badTitle) ErrorLabel(stringResource(Res.string.title_error))
                     OutlinedTextField(
-                        year, { year = it }, Modifier.fillMaxWidth(), enabled = !saving,
+                        year, { year = it }, Modifier.fillMaxWidth().testTag("movieYear"), enabled = !saving,
                         label = { Text(stringResource(Res.string.release_year)) },
                         singleLine = true, isError = validated && badYear,
                     )
                     if (validated && badYear) ErrorLabel(stringResource(Res.string.year_error))
+                } else {
+                    Text(movie?.title.orEmpty(), color = MaterialTheme.colorScheme.primary)
+                }
+                if (isNew) {
                     Text(stringResource(Res.string.choose_status), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                         FilterChip(!watched, { watched = false }, {
@@ -166,8 +184,6 @@ internal fun MovieEditor(
                             Text(stringResource(Res.string.filter_watched))
                         }, enabled = !saving)
                     }
-                } else {
-                    Text(movie?.title.orEmpty(), color = MaterialTheme.colorScheme.primary)
                 }
                 if (showRating) {
                     OutlinedTextField(

@@ -1,0 +1,4 @@
+<resources>
+    <string name="viewing_timeline">Timeline</string>
+    <string name="timeline_empty">No viewings yet. Open a movie and log your first viewing to see it here.</string>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="shelf_history">时间线</string>
+    <string name="filter_favorites">收藏</string>
+    <string name="favorite_label">已收藏</string>
+    <string name="favorite_add">收藏电影</string>
+    <string name="favorite_remove">取消收藏</string>
+    <string name="edit_movie">编辑电影</string>
+    <string name="filtered_out">当前电影不在筛选结果中。</string>
+    <string name="same_title">片库中已有同名电影，仍然保存修改吗？</string>
+</resources>

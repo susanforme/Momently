@@ -28,6 +28,7 @@ import app.momently.media.Movie
 import app.momently.media.MovieLibrary
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 private object MoviePage : NavigationEventInfo()
@@ -67,11 +68,12 @@ fun App(library: MovieLibrary) {
     }
 }
 
-internal enum class Editor { New, Watch, Edit, Rating }
-private enum class Filter { All, Watched, Later }
+internal enum class Editor { New, Watch, Edit, Rating, Metadata }
+private enum class Filter { All, Watched, Later, Favorites }
 
 @Composable
 private fun MovieShelf(library: MovieLibrary, movies: List<Movie>) {
+    var timeline by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.All) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -84,11 +86,28 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>) {
                 Filter.All -> true
                 Filter.Watched -> it.watches.isNotEmpty()
                 Filter.Later -> it.watches.isEmpty()
+                Filter.Favorites -> it.favorite
             }
         }
     }
     val listState = rememberLazyListState()
     val search = remember { FocusRequester() }
+    if (timeline) {
+        ViewingHistory(movies, onBack = { timeline = false }) { movieId, id ->
+            selectedId = movieId
+            watchId = id
+            editor = Editor.Edit
+        }
+        val movie = movies.firstOrNull { it.id == selectedId }
+        if (editor == Editor.Edit && movie != null) {
+            MovieEditor(
+                library, movies, Editor.Edit, movie, watchId,
+                onDismiss = { editor = null },
+                onSaved = { editor = null },
+            )
+        }
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
         val selected = movies.firstOrNull { it.id == selectedId } ?: filtered.firstOrNull()?.takeIf { wide }
@@ -116,7 +135,15 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>) {
                 if (showList) {
                     Column(if (wide) Modifier.width(380.dp) else Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = Gutter, vertical = Gap)) {
-                            Brand()
+                            FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Brand()
+                                TextButton({ timeline = true }, Modifier.testTag("timeline")) {
+                                    Text(stringResource(Res.string.shelf_history))
+                                }
+                            }
                             OutlinedTextField(
                                 query, { query = it; selectedId = null },
                                 Modifier.fillMaxWidth().focusRequester(search).testTag("search"),
@@ -130,8 +157,9 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>) {
                                             Filter.All -> Res.string.filter_all
                                             Filter.Watched -> Res.string.filter_watched
                                             Filter.Later -> Res.string.filter_later
+                                            Filter.Favorites -> Res.string.filter_favorites
                                         }))
-                                    })
+                                    }, Modifier.testTag("filter${option.name}"))
                                 }
                             }
                         }
@@ -165,7 +193,17 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>) {
                 if (wide) VerticalDivider()
                 if (selected != null) {
                     key(selected.id) {
-                        MovieDetails(selected, !wide, { selectedId = null }) { mode, watch ->
+                        MovieDetails(
+                            movie = selected,
+                            compact = !wide,
+                            onBack = { selectedId = null },
+                            filteredOut = filtered.none { it.id == selected.id },
+                            clearFilters = { query = ""; filter = Filter.All },
+                            onFavorite = { favorite ->
+                                selectedId = selected.id
+                                library.setFavorite(selected.id, favorite)
+                            },
+                        ) { mode, watch ->
                             selectedId = selected.id
                             watchId = watch
                             editor = mode
@@ -236,7 +274,8 @@ private fun MovieRow(movie: Movie, selected: Boolean, onClick: () -> Unit) {
                     else -> movie.watches.mapNotNull { it.date }.maxOrNull()?.toString()
                         ?: stringResource(Res.string.filter_watched)
                 }
-                Text(listOfNotNull(movie.year, status).joinToString("  ·  "), style = MaterialTheme.typography.bodySmall)
+                val favorite = if (movie.favorite) stringResource(Res.string.favorite_label) else null
+                Text(listOfNotNull(movie.year, status, favorite).joinToString("  ·  "), style = MaterialTheme.typography.bodySmall)
             }
             movie.rating?.let { Text(ratingText(it), fontWeight = FontWeight.Bold) }
         }
@@ -245,14 +284,27 @@ private fun MovieRow(movie: Movie, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun MovieDetails(
-    movie: Movie, compact: Boolean, onBack: () -> Unit, onEdit: (Editor, String?) -> Unit,
+    movie: Movie,
+    compact: Boolean,
+    onBack: () -> Unit,
+    filteredOut: Boolean,
+    clearFilters: () -> Unit,
+    onFavorite: suspend (Boolean) -> Unit,
+    onEdit: (Editor, String?) -> Unit,
 ) {
     val watches = remember(movie.watches) { movie.watches.sortedByDescending { it.date } }
     val latest = watches.firstOrNull()?.date
+    val scope = rememberCoroutineScope()
+    var savingFavorite by remember { mutableStateOf(false) }
+    var favoriteFailed by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = Gutter)) {
         if (compact) TextButton(onBack) { Text(stringResource(Res.string.back_library)) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = Gutter)) {
             item {
+                if (filteredOut) {
+                    Text(stringResource(Res.string.filtered_out), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(clearFilters) { Text(stringResource(Res.string.clear_filters)) }
+                }
                 movie.year?.let { Text(it.toString(), color = MaterialTheme.colorScheme.primary) }
                 Text(movie.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Text(
@@ -263,6 +315,37 @@ private fun MovieDetails(
                     },
                     Modifier.padding(vertical = Gap), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                    TextButton({ onEdit(Editor.Metadata, null) }, Modifier.testTag("editMovie")) {
+                        Text(stringResource(Res.string.edit_movie))
+                    }
+                    FilterChip(
+                        selected = movie.favorite,
+                        onClick = {
+                            if (!savingFavorite) {
+                                savingFavorite = true
+                                favoriteFailed = false
+                                scope.launch {
+                                    try {
+                                        onFavorite(!movie.favorite)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        favoriteFailed = true
+                                    } finally {
+                                        savingFavorite = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !savingFavorite,
+                        modifier = Modifier.testTag("favorite"),
+                        label = {
+                            Text(stringResource(if (movie.favorite) Res.string.favorite_remove else Res.string.favorite_add))
+                        },
+                    )
+                }
+                if (favoriteFailed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
                 Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().padding(Gap), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

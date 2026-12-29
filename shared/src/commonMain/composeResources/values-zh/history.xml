@@ -1,0 +1,4 @@
+<resources>
+    <string name="viewing_timeline">观影记录</string>
+    <string name="timeline_empty">还没有观影记录。回到电影库，打开一部电影就能记录观看。</string>
+</resources>
