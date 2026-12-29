@@ -158,6 +158,21 @@ DELETE FROM thumbnail_cache;
 exportCovers:
 SELECT * FROM artwork WHERE art_source <> 'SERVER' ORDER BY media_kind, media_id, role;
 
+-- Keep trash visible here: restoring an entry must not silently hide missing originals.
+importedOriginals:
+SELECT a.media_kind, a.media_id, m.title, a.role, a.file_key, d.trashed_at, i.byte_count
+FROM artwork a
+JOIN (
+    SELECT 'MOVIE' AS kind, id, title FROM movie
+    UNION ALL SELECT 'GAME', id, title FROM game_entry
+    UNION ALL SELECT 'SERIES', id, title FROM tv_series
+    UNION ALL SELECT 'MUSIC', id, title FROM music_song
+) m ON m.kind = a.media_kind AND m.id = a.media_id
+LEFT JOIN media_trash d ON d.media_kind = a.media_kind AND d.media_id = a.media_id
+LEFT JOIN original_integrity i ON i.file_key = a.file_key
+WHERE a.art_source = 'FILE'
+ORDER BY m.title COLLATE NOCASE, a.media_kind, a.media_id, a.role;
+
 exportLinks:
 SELECT * FROM metadata_link ORDER BY media_kind, media_id, provider;
 

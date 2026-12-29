@@ -238,6 +238,7 @@ class EnrichmentTest {
         DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
             db.createStatement().use { s ->
                 // Recreate the legacy image tables on this disposable v16 fixture.
+                s.execute("DROP TABLE original_integrity")
                 s.execute("DROP TABLE thumbnail_cache")
                 s.execute("DROP TABLE artwork_cache")
                 s.execute("DROP TABLE pending_original")

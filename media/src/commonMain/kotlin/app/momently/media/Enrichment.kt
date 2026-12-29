@@ -58,11 +58,19 @@ interface MetadataService {
     suspend fun download(source: ArtworkSource, url: String): Artwork
 }
 
+data class UnavailableOriginal(
+    val ref: MediaRef,
+    val title: String,
+    val role: ArtworkRole,
+    val trashed: Boolean,
+)
+
 data class ArtworkUsage(
     val originals: Long,
     val downloads: Long,
     val thumbnails: Long,
     val cleanupPending: Boolean = false,
+    val unavailable: List<UnavailableOriginal> = emptyList(),
 )
 
 /** Provider snapshots and the selected cover have a lifecycle independent of personal records. */
@@ -74,6 +82,6 @@ interface EnrichmentStore {
     fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray): Flow<Artwork?>
     suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole = ArtworkRole.COVER)
     suspend fun removeArtwork(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER)
-    suspend fun artworkUsage(): ArtworkUsage
+    suspend fun artworkUsage(verifyOriginals: Boolean = false): ArtworkUsage
     suspend fun clearCache()
 }

@@ -12,17 +12,43 @@ import okio.Path.Companion.toPath
 internal class ArtworkFiles(originals: String, cache: String) {
     private val fs = FileSystem.SYSTEM
     private val library = originals.toPath()
-    private val downloads = cache.toPath() / "downloads"
-    private val previews = cache.toPath() / "thumbs-480-v1"
+    private val cacheRoot = cache.toPath()
+    private val downloads = cacheRoot / "downloads"
+    private val previews = cacheRoot / "thumbs-480-v1"
 
     private fun Path.asset(key: String): Path = this / Uuid.parse(key).toString()
 
+    // Check app-managed directories separately. A link in the middle of a path would
+    // otherwise be followed even when metadata for its final component is safe.
+    private fun directoryExists(folder: Path): Boolean {
+        val root = if (folder == library) library else cacheRoot
+        fun directory(path: Path): Boolean {
+            val info = fs.metadataOrNull(path) ?: return false
+            if (info.symlinkTarget != null || !info.isDirectory) throw IOException("Invalid artwork directory")
+            return true
+        }
+        root.parent?.let { if (!directory(it)) return false }
+        return directory(root) && (folder == root || directory(folder))
+    }
+
+    private fun regularSize(path: Path): Long? {
+        val info = fs.metadataOrNull(path) ?: return null
+        if (info.symlinkTarget != null || !info.isRegularFile) throw IOException("Invalid artwork file")
+        return info.size ?: throw IOException("Unknown artwork size")
+    }
+
     private fun write(folder: Path, key: String, bytes: ByteArray) {
         val target = folder.asset(key)
-        fs.createDirectories(folder)
+        if (!directoryExists(folder)) fs.createDirectories(folder)
+        if (!directoryExists(folder)) throw IOException("Missing artwork directory")
+        regularSize(target)
         val temp = folder / ".${Uuid.random()}.partial"
         try {
             fs.write(temp, mustCreate = true) { write(bytes) }
+            if (!directoryExists(folder) || regularSize(temp) != bytes.size.toLong()) {
+                throw IOException("Incomplete artwork write")
+            }
+            regularSize(target)
             fs.atomicMove(temp, target)
         } finally {
             discard(temp)
@@ -39,20 +65,28 @@ internal class ArtworkFiles(originals: String, cache: String) {
 
     private fun path(local: Boolean, key: String) = (if (local) library else downloads).asset(key)
 
-    fun read(local: Boolean, key: String, preview: Boolean = false): ByteArray? = try {
-        val original = path(local, key)
-        if (preview && !fs.exists(original)) null
-        else fs.read(if (preview) previews.asset(key) else original) {
-            if (request(MAX_ARTWORK_BYTES + 1L)) null else readByteArray().takeIf { it.isNotEmpty() }
+    fun read(local: Boolean, key: String, preview: Boolean = false): ByteArray? {
+        return try {
+            if (!directoryExists(if (local) library else downloads)) return null
+            val original = path(local, key)
+            val size = regularSize(original) ?: return null
+            if (size !in 1L..MAX_ARTWORK_BYTES) return null
+            if (preview && !directoryExists(previews)) return null
+            val source = if (preview) previews.asset(key) else original
+            val expected = if (preview) regularSize(source) ?: return null else size
+            if (expected !in 1L..MAX_ARTWORK_BYTES) return null
+            fs.read(source) {
+                if (request(expected + 1L)) null else readByteArray().takeIf { it.size.toLong() == expected }
+            }
+        } catch (_: IOException) {
+            // System cache reclamation can race an open.
+            null
         }
-    } catch (_: IOException) {
-        // System cache reclamation can race an open.
-        null
     }
 
     private fun discard(path: Path) {
         try {
-            fs.delete(path)
+            if (directoryExists(checkNotNull(path.parent)) && regularSize(path) != null) fs.delete(path)
         } catch (_: Exception) {
             // Never undo a committed replacement or sign-out. Storage settings flag unindexed files.
         }
@@ -66,18 +100,28 @@ internal class ArtworkFiles(originals: String, cache: String) {
     }
 
     private fun entries(folder: Path): List<Path> {
-        val info = fs.metadataOrNull(folder) ?: return emptyList()
-        if (!info.isDirectory || info.symlinkTarget != null) throw IOException("Invalid artwork directory")
-        return fs.list(folder)
+        return if (directoryExists(folder)) fs.list(folder) else emptyList()
     }
 
-    fun usage(downloadKeys: Set<String>, previewKeys: Set<String>): ArtworkUsage {
-        var pending = false
-        fun size(folder: Path, keys: Set<String>? = null): Long = entries(folder).sumOf { entry ->
-            if (keys != null && entry.name !in keys) pending = true
-            fs.metadataOrNull(entry)?.takeIf { it.isRegularFile }?.size ?: 0L
+    fun originalSizes(): Map<String, Long> {
+        val originals = try { entries(library) } catch (_: IOException) { return emptyMap() }
+        return buildMap {
+            for (entry in originals) {
+                val size = try { regularSize(entry) } catch (_: IOException) { null }
+                if (size != null) put(entry.name, size)
+            }
         }
-        return ArtworkUsage(size(library), size(downloads, downloadKeys), size(previews, previewKeys), pending)
+    }
+
+    fun usage(originalBytes: Long, downloadKeys: Set<String>, previewKeys: Set<String>): ArtworkUsage {
+        var pending = false
+        fun size(folder: Path, keys: Set<String>): Long = entries(folder).sumOf { entry ->
+            val metadata = fs.metadataOrNull(entry) ?: return@sumOf 0L
+            val regular = metadata.isRegularFile && metadata.symlinkTarget == null
+            if (!regular || entry.name !in keys) pending = true
+            if (regular) metadata.size ?: 0L else 0L
+        }
+        return ArtworkUsage(originalBytes, size(downloads, downloadKeys), size(previews, previewKeys), pending)
     }
 
     fun clearCache() {
@@ -87,6 +131,10 @@ internal class ArtworkFiles(originals: String, cache: String) {
             try {
                 for (entry in entries(folder)) {
                     try {
+                        if (!directoryExists(folder) || fs.metadataOrNull(entry)?.symlinkTarget != null) {
+                            failed = true
+                            continue
+                        }
                         fs.delete(entry)
                     } catch (_: IOException) {
                         failed = true

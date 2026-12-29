@@ -1,0 +1,11 @@
+CREATE TABLE original_integrity (
+    file_key TEXT NOT NULL PRIMARY KEY REFERENCES artwork(file_key) ON DELETE CASCADE,
+    byte_count INTEGER NOT NULL,
+    digest TEXT NOT NULL
+);
+
+recordOriginal:
+INSERT INTO original_integrity(file_key, byte_count, digest) VALUES (?, ?, ?);
+
+integrityByKey:
+SELECT byte_count, digest FROM original_integrity WHERE file_key = ?;

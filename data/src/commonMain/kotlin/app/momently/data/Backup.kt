@@ -9,6 +9,7 @@ import app.momently.media.MAX_BACKUP_BYTES
 import app.momently.media.isValidEventDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -19,7 +20,8 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 private const val FORMAT = "Momently"
-private const val VERSION = 1
+private const val JOURNAL_VERSION = 1
+private const val ARTWORK_VERSION = 2
 
 // Events are civil dates without offsets. A valid day in UTC+14 can be two dates ahead of UTC-12.
 internal fun latestBackupDate(now: Instant): LocalDate = now.toLocalDateTime(TimeZone.of("+14:00")).date
@@ -29,11 +31,17 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
     override suspend fun exportCsv(): String = database.exportCsvSummary()
 
     override suspend fun exportJson(includeArtwork: Boolean): String = withContext(Dispatchers.IO) {
-        val snapshot = database.transactionWithResult {
+        val snapshot = if (includeArtwork) artworkWrites.withLock { snapshot(true) } else snapshot(false)
+        snapshot.validate()
+        Json.encodeToString(Snapshot.serializer(), snapshot).also { it.checkSize() }
+    }
+
+    private fun snapshot(includeArtwork: Boolean): Snapshot =
+        database.transactionWithResult {
             with(queries) {
                 Snapshot(
                     format = FORMAT,
-                    version = VERSION,
+                    version = if (includeArtwork) ARTWORK_VERSION else JOURNAL_VERSION,
                     artwork = if (includeArtwork) database.portableArtwork(files) else null,
                     movies = backupMovies(::MovieRow).executeAsList(),
                     movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
@@ -53,9 +61,6 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
                 )
             }
         }
-        snapshot.validate()
-        Json.encodeToString(Snapshot.serializer(), snapshot).also { it.checkSize() }
-    }
 
     override suspend fun preview(json: String): BackupSummary = withContext(Dispatchers.IO) {
         decode(json).summary(isEmpty())
@@ -63,6 +68,10 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
 
     override suspend fun restore(json: String): BackupSummary = withContext(Dispatchers.IO) {
         val snapshot = decode(json)
+        artworkWrites.withLock { restoreChecked(snapshot) }
+    }
+
+    private fun restoreChecked(snapshot: Snapshot): BackupSummary {
         val staged = mutableListOf<String>()
         try {
             database.transaction {
@@ -75,7 +84,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
             staged.forEach { files.remove(true, it) }
             throw failure
         }
-        snapshot.summary(true)
+        return snapshot.summary(true)
     }
 
     private fun isEmpty() = queries.storedRows().executeAsOne() == 0L
@@ -157,10 +166,12 @@ private data class Snapshot(
         canRestore,
         artwork?.covers?.count { it.original != null } ?: 0,
         artwork?.links?.size ?: 0,
+        artwork?.covers?.any { it.original != null && it.sha256 == null } == true,
     )
 
     fun validate() {
-        require(format == FORMAT && version == VERSION)
+        require(format == FORMAT && (version == JOURNAL_VERSION || version == ARTWORK_VERSION))
+        require(version != ARTWORK_VERSION || artwork != null)
         val latest = latestBackupDate(Clock.System.now())
         fun validateDate(text: String) {
             val date = LocalDate.parse(text)
@@ -246,7 +257,7 @@ private data class Snapshot(
             validateDate(it.date)
         }
         val owners = mapOf("MOVIE" to movieIds, "GAME" to gameIds, "SERIES" to seriesIds, "MUSIC" to songIds)
-        artwork?.validate(owners)
+        artwork?.validate(owners, requireDigest = version == ARTWORK_VERSION)
         trash.requireUnique { it.kind to it.mediaId }
         trash.forEach { require(it.mediaId in owners[it.kind].orEmpty() && it.trashedAt > 0) }
         tags.requireUnique { it }

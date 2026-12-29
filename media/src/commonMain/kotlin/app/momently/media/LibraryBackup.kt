@@ -11,7 +11,11 @@ data class BackupSummary(
     val canRestore: Boolean,
     val originals: Int = 0,
     val sources: Int = 0,
+    val uncheckedOriginals: Boolean = false,
 )
+
+class OriginalUnavailableException(val ref: MediaRef, val role: ArtworkRole) :
+    IllegalStateException("An imported original is unavailable")
 
 class LibraryNotEmptyException : IllegalStateException("Restore requires an empty library")
 

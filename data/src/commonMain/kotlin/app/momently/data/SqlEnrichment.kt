@@ -7,7 +7,9 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -43,8 +45,11 @@ internal class SqlEnrichment(
                     if (chunks.isEmpty()) return@transaction
                     val buffer = okio.Buffer()
                     for (chunk in chunks) buffer.write(chunk)
-                    key = files.save(true, buffer.readByteArray())
-                    queries.finishOriginal(key, kind, id)
+                    val bytes = buffer.readByteArray()
+                    val saved = files.save(true, bytes)
+                    key = saved
+                    queries.finishOriginal(saved, kind, id)
+                    database.recordOriginal(saved, bytes)
                     queries.removeChunks(kind, id)
                 }
             } catch (failure: Throwable) {
@@ -142,7 +147,7 @@ internal class SqlEnrichment(
         val linkedId = if (art_source == "COVER_ART_ARCHIVE")
             linked(MediaRef(MediaKind.valueOf(media_kind), media_id), ProviderId.MUSICBRAINZ)?.externalId else null
         return Artwork(ArtworkSource.valueOf(art_source), url, width.toInt(), height.toInt(),
-            file_key?.let { files.read(local, it) }, linkedId)
+            file_key?.let { if (local) database.readOriginal(files, it) else files.read(false, it) }, linkedId)
     }
 
     override fun artwork(ref: MediaRef, role: ArtworkRole) = observe(ref, role).map { it?.load() }.flowOn(Dispatchers.IO)
@@ -233,7 +238,9 @@ internal class SqlEnrichment(
                     queries.deleteArtwork(kind, ref.id, role.name)
                     queries.saveArtwork(kind, ref.id, role.name, artwork.source.name, artwork.url,
                         artwork.width.toLong(), artwork.height.toLong(), key, profile, remote)
-                    if (!local) {
+                    if (local) {
+                        database.recordOriginal(key, bytes)
+                    } else {
                         queries.saveCacheEntry(key, bytes.size.toLong(), deadline)
                         var total = 0L
                         for (row in queries.cachedCovers().executeAsList()) {
@@ -260,14 +267,32 @@ internal class SqlEnrichment(
         queries.deleteArtwork(ref.kind.name, ref.id, role.name)
     }
 
-    override suspend fun artworkUsage() = withContext(Dispatchers.IO) {
-        artworkWrites.withLock {
+    override suspend fun artworkUsage(verifyOriginals: Boolean) = withContext(Dispatchers.IO) {
+        val (usage, sizes, originals) = artworkWrites.withLock {
             purgeExpired()
-            files.usage(
+            val sizes = files.originalSizes()
+            val usage = files.usage(
+                sizes.values.sum(),
                 queries.cachedCovers().executeAsList().mapTo(mutableSetOf()) { it.file_key },
                 queries.cachedThumbnails().executeAsList().mapTo(mutableSetOf()) { it.file_key },
             )
+            Triple(usage, sizes, queries.importedOriginals().executeAsList())
         }
+        // Digest checks can cover many large files. Never block edits for the duration of a scan.
+        val unavailable = originals.mapNotNull { row ->
+            currentCoroutineContext().ensureActive()
+            val key = row.file_key
+            val size = key?.let(sizes::get)
+            if (key != null && size != null && size in 1L..MAX_ARTWORK_BYTES &&
+                (row.byte_count == null || row.byte_count == size) &&
+                (!verifyOriginals || database.readOriginal(files, key) != null)) return@mapNotNull null
+            val ref = MediaRef(MediaKind.valueOf(row.media_kind), row.media_id)
+            val role = ArtworkRole.valueOf(row.role)
+            val current = selected(ref, role).executeAsOneOrNull() ?: return@mapNotNull null
+            if (!current.local || current.file_key != key) return@mapNotNull null
+            UnavailableOriginal(ref, row.title, role, row.trashed_at != null)
+        }
+        usage.copy(unavailable = unavailable)
     }
 
     override suspend fun clearCache() = withContext(Dispatchers.IO) {
