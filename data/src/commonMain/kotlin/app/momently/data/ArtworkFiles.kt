@@ -1,6 +1,7 @@
 package app.momently.data
 
 import app.momently.media.MAX_ARTWORK_BYTES
+import app.momently.media.ArtworkUsage
 import kotlin.uuid.Uuid
 import okio.FileSystem
 import okio.IOException
@@ -62,6 +63,13 @@ internal class ArtworkFiles(originals: String, cache: String) {
     fun remove(local: Boolean, key: String) {
         discardThumbnail(key)
         discard(path(local, key))
+    }
+
+    fun usage(): ArtworkUsage {
+        fun size(folder: Path): Long = fs.listOrNull(folder).orEmpty().sumOf { entry ->
+            fs.metadataOrNull(entry)?.takeIf { it.isRegularFile }?.size ?: 0L
+        }
+        return ArtworkUsage(size(library), size(downloads), size(previews))
     }
 
     fun clearCache() {

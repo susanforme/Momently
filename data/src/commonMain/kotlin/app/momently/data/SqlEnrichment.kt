@@ -206,6 +206,8 @@ internal class SqlEnrichment(
         queries.deleteArtwork(ref.kind.name, ref.id, role.name)
     }
 
+    override suspend fun artworkUsage() = withContext(Dispatchers.IO) { files.usage() }
+
     override suspend fun clearCache() = withContext(Dispatchers.IO) {
         artworkWrites.withLock {
             database.transaction {

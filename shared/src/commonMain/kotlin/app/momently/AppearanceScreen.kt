@@ -21,7 +21,12 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun AppearanceScreen(onBack: () -> Unit, servers: () -> Unit, backup: () -> Unit) {
+internal fun AppearanceScreen(
+    onBack: () -> Unit,
+    servers: () -> Unit,
+    backup: () -> Unit,
+    artwork: app.momently.media.EnrichmentStore? = null,
+) {
     val state = checkNotNull(LocalAppearance.current)
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().testTag("appearance")) {
@@ -68,6 +73,9 @@ internal fun AppearanceScreen(onBack: () -> Unit, servers: () -> Unit, backup: (
             SettingsGroup(Res.string.appearance_sync) {
                 SettingsLink(Glyph.Server, Res.string.server_action, Res.string.appearance_servers_detail,
                     "appearanceServers", servers)
+            }
+            if (artwork != null) SettingsGroup(Res.string.art_storage) {
+                ArtworkSettings(artwork)
             }
         }
     }

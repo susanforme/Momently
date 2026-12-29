@@ -5,4 +5,10 @@
     <string name="art_logo">标志</string>
     <string name="art_screenshot">截图</string>
     <string name="art_artist">艺人图片</string>
+    <string name="art_storage">图片存储</string>
+    <string name="art_originals">本机原图</string>
+    <string name="art_downloads">已下载图片</string>
+    <string name="art_thumbnails">缩略图</string>
+    <string name="art_refresh">刷新</string>
+    <string name="art_failed">无法读取或清理图片存储，请重试。</string>
 </resources>

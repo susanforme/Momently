@@ -123,7 +123,7 @@ fun App(
                             }
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 when (page) {
-                                    ShellPage.Settings -> AppearanceScreen(::back, openServers, openBackup)
+                                    ShellPage.Settings -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
                                     ShellPage.Records -> ActivityTimeline(library, ::back) { select(it.kind, it.id) }
                                     ShellPage.Search -> LibrarySearch(library, searchFocus, ::back) { select(it.kind, it.id) }
                                     ShellPage.Library -> pages.SaveableStateProvider(category.name) {

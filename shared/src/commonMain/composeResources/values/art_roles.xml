@@ -5,4 +5,10 @@
     <string name="art_logo">Logo</string>
     <string name="art_screenshot">Screenshot</string>
     <string name="art_artist">Artist</string>
+    <string name="art_storage">Image storage</string>
+    <string name="art_originals">Imported originals</string>
+    <string name="art_downloads">Downloaded images</string>
+    <string name="art_thumbnails">Thumbnails</string>
+    <string name="art_refresh">Refresh</string>
+    <string name="art_failed">Unable to read or clear image storage. Try again.</string>
 </resources>

@@ -28,7 +28,7 @@
     <string name="metadata_unlink">解除关联</string>
     <string name="metadata_unlink_prompt">解除与「%1$s」的关联？个人记录会保留在本机。</string>
     <string name="metadata_replace_prompt">将「%1$s」的关联更换为「%2$s」？个人记录保持不变。</string>
-    <string name="metadata_image_info">请仅使用有权保存的 PNG 或 JPEG。最大 5 MiB，每边不超过 4096 像素，总计不超过 800 万像素。备份不含封面、图片地址和在线资料关联。</string>
+    <string name="metadata_image_info">请仅使用有权保存的 PNG 或 JPEG。最大 5 MiB，每边不超过 4096 像素，总计不超过 800 万像素。默认备份不含图片和资料关联，可在导出时选择包含原图和公开资料。</string>
     <string name="metadata_file">选择图片文件</string>
     <string name="metadata_manual">图片网址</string>
     <string name="metadata_hint">仅支持公开 HTTPS 链接，请勿包含凭据、查询参数或片段。</string>
@@ -46,9 +46,9 @@
     <string name="metadata_replace_cover_prompt">确定更换封面？应用内原封面副本将被移除。</string>
     <string name="metadata_remove">移除封面</string>
     <string name="metadata_remove_prompt">确定移除应用内的封面？不会删除应用外的原文件。</string>
-    <string name="metadata_clear">清除所有封面缓存</string>
-    <string name="metadata_clear_prompt">清除整个媒体库的网络封面缓存？已导入的文件和图片链接会保留。再次下载后才可离线查看网络封面。</string>
-    <string name="metadata_cleared">已清除网络封面缓存。</string>
+    <string name="metadata_clear">清除图片缓存</string>
+    <string name="metadata_clear_prompt">清除所有分类下的下载图片和缩略图？本机原图与链接会保留。远端图片需要重新下载。</string>
+    <string name="metadata_cleared">图片缓存已清除。</string>
     <string name="metadata_linked_cover_removal">来自此来源的当前封面也会移除。</string>
     <string name="metadata_games_info">FreeToGame 收录免费 PC 和网页游戏。搜索时下载公开目录，在本机匹配英文名称。</string>
     <string name="metadata_game_hint">关联后可在「封面」中预览 FreeToGame 缩略图。</string>

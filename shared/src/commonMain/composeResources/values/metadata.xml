@@ -28,7 +28,7 @@
     <string name="metadata_unlink">Unlink</string>
     <string name="metadata_unlink_prompt">Unlink %1$s? Your personal records will stay on this device.</string>
     <string name="metadata_replace_prompt">Replace the link to %1$s with %2$s? Your records will stay unchanged.</string>
-    <string name="metadata_image_info">Use PNG or JPEG images you have permission to store. Maximum 5 MiB, 4096 pixels per side and 8 megapixels. Backups omit covers, image URLs and linked metadata.</string>
+    <string name="metadata_image_info">Use PNG or JPEG images you have permission to store. Maximum 5 MiB, 4096 pixels per side and 8 megapixels. Backups omit artwork and linked metadata by default. You can include originals and public links when exporting.</string>
     <string name="metadata_file">Choose image file</string>
     <string name="metadata_manual">Image URL</string>
     <string name="metadata_hint">Public HTTPS links only. No credentials, query strings or fragments.</string>
@@ -46,9 +46,9 @@
     <string name="metadata_replace_cover_prompt">Replace the current cover? The previous copy in Momently will be removed.</string>
     <string name="metadata_remove">Remove cover</string>
     <string name="metadata_remove_prompt">Remove this cover from Momently? The original file outside the app is unaffected.</string>
-    <string name="metadata_clear">Clear all cached covers</string>
-    <string name="metadata_clear_prompt">Clear downloaded covers across your whole library? Imported files and web links will remain. Download again to view online covers offline.</string>
-    <string name="metadata_cleared">Downloaded covers cleared.</string>
+    <string name="metadata_clear">Clear image cache</string>
+    <string name="metadata_clear_prompt">Clear downloads and thumbnails across all collections? Original imports and links stay on this device. Remote images must be downloaded again.</string>
+    <string name="metadata_cleared">Image cache cleared.</string>
     <string name="metadata_linked_cover_removal">This will also remove the cover from this source.</string>
     <string name="metadata_games_info">FreeToGame covers free PC and browser games. Search downloads the public catalog and matches English titles locally.</string>
     <string name="metadata_game_hint">After linking, preview the FreeToGame thumbnail in Cover.</string>

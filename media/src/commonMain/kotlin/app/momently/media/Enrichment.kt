@@ -56,6 +56,8 @@ interface MetadataService {
     suspend fun download(source: ArtworkSource, url: String): Artwork
 }
 
+data class ArtworkUsage(val originals: Long, val downloads: Long, val thumbnails: Long)
+
 /** Provider snapshots and the selected cover have a lifecycle independent of personal records. */
 interface EnrichmentStore {
     fun links(ref: MediaRef): Flow<List<MetadataCandidate>>
@@ -65,5 +67,6 @@ interface EnrichmentStore {
     fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray): Flow<Artwork?>
     suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole = ArtworkRole.COVER)
     suspend fun removeArtwork(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER)
+    suspend fun artworkUsage(): ArtworkUsage
     suspend fun clearCache()
 }

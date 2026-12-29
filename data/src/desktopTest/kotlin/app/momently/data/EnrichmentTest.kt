@@ -210,4 +210,57 @@ class EnrichmentTest {
             assertEquals(json, backup.exportJson(includeArtwork = true))
         }
     }
+
+    @Test
+    fun reportsActualBytesAndIgnoresFilesReclaimedByTheSystem() = withDatabase { path ->
+        path.useLibrary {
+            val ref = MediaRef(MediaKind.MOVIE, movies.addMovie("Local", null, null, null))
+            val bytes = java.io.ByteArrayOutputStream().apply {
+                javax.imageio.ImageIO.write(java.awt.image.BufferedImage(16, 17, 1), "png", this)
+            }.toByteArray()
+            assertEquals(ArtworkUsage(0, 0, 0), enrichment.artworkUsage())
+            enrichment.setArtwork(ref, file)
+            enrichment.setArtwork(ref, remote, ArtworkRole.BACKDROP)
+            enrichment.thumbnail(ref) { bytes }.first()
+            assertEquals(ArtworkUsage(1_200_017, 3, bytes.size.toLong()), enrichment.artworkUsage())
+            path.resolveSibling("library.db.cache/downloads").toFile().deleteRecursively()
+            assertEquals(0L, enrichment.artworkUsage().downloads)
+            enrichment.clearCache()
+            assertEquals(ArtworkUsage(1_200_017, 0, 0), enrichment.artworkUsage())
+        }
+    }
+
+    @Test
+    fun upgradesChunkedOriginalsWithoutRetainingDownloadedBytes() = withDatabase { path ->
+        val ref = path.useLibrary {
+            MediaRef(MediaKind.MOVIE, movies.addMovie("Old cover", null, null, null))
+        }
+        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+            db.createStatement().use { s ->
+                // Recreate the legacy image tables on this disposable v16 fixture.
+                s.execute("DROP TABLE thumbnail_cache")
+                s.execute("DROP TABLE artwork_cache")
+                s.execute("DROP TABLE pending_original")
+                s.execute("DROP TABLE artwork")
+                s.execute("CREATE TABLE artwork(media_kind TEXT, media_id TEXT, art_source TEXT, url TEXT, width INTEGER, height INTEGER)")
+                s.execute("CREATE TABLE artwork_chunk(media_kind TEXT, media_id TEXT, chunk_no INTEGER, payload BLOB)")
+                s.execute("CREATE TABLE artwork_cache(access_sequence INTEGER, media_kind TEXT, media_id TEXT, byte_count INTEGER)")
+                s.execute("INSERT INTO artwork VALUES ('MOVIE', '${ref.id}', 'FILE', NULL, 800, 600)")
+                s.execute("INSERT INTO artwork_chunk VALUES ('MOVIE', '${ref.id}', 1, X'0304')")
+                s.execute("INSERT INTO artwork_chunk VALUES ('MOVIE', '${ref.id}', 0, X'0102')")
+                for (column in listOf("completed_on", "started_on", "release_date", "genre", "publisher", "developer")) {
+                    s.execute("ALTER TABLE game_entry DROP COLUMN $column")
+                }
+                s.execute("ALTER TABLE game_session DROP COLUMN note")
+                s.execute("PRAGMA user_version = 16")
+            }
+        }
+        repeat(2) {
+            path.useLibrary {
+                enrichment.clearCache()
+                assertContentEquals(byteArrayOf(1, 2, 3, 4), enrichment.artwork(ref).first()?.bytes)
+                assertEquals(4L, enrichment.artworkUsage().originals)
+            }
+        }
+    }
 }
