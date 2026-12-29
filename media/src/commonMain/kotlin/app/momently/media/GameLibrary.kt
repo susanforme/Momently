@@ -41,7 +41,27 @@ data class Game(val id: String, val details: GameDraft, val sessions: List<GameS
     }
 }
 
+enum class GameRelationType { OTHER_PLATFORM, EDITION_OF, REMAKE_OF, DLC_OF }
+
+/** The source is the variant, the target its base. Another platform is symmetric. */
+data class GameRelation(val sourceId: String, val targetId: String, val type: GameRelationType) {
+    init {
+        require(sourceId.isNotBlank() && targetId.isNotBlank() && sourceId != targetId)
+    }
+
+    fun otherId(id: String): String? = when (id) {
+        sourceId -> targetId
+        targetId -> sourceId
+        else -> null
+    }
+}
+
 interface GameLibrary {
+    /** Only links between active entries are visible. Trashing either entry keeps the link. */
+    val relations: Flow<List<GameRelation>>
+    suspend fun addRelation(relation: GameRelation)
+    suspend fun removeRelation(relation: GameRelation)
+
     val games: Flow<List<Game>>
     suspend fun saveGame(id: String?, game: GameDraft): String
     suspend fun logSession(gameId: String, date: LocalDate, minutes: Int, note: String = "")

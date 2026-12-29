@@ -1,0 +1,39 @@
+CREATE TABLE game_relation (
+    source_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    target_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    relation TEXT NOT NULL CHECK(relation IN ('OTHER_PLATFORM', 'EDITION_OF', 'REMAKE_OF', 'DLC_OF')),
+    PRIMARY KEY (source_id, target_id),
+    CHECK(source_id <> target_id)
+);
+
+CREATE INDEX game_relation_target ON game_relation(target_id);
+
+CREATE TRIGGER game_relation_reverse BEFORE INSERT ON game_relation
+WHEN EXISTS (SELECT 1 FROM game_relation WHERE source_id = new.target_id AND target_id = new.source_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Duplicate game relation');
+END;
+
+visibleGameRelations:
+SELECT r.source_id, r.target_id, r.relation FROM game_relation r
+WHERE NOT EXISTS (
+    SELECT 1 FROM media_trash t
+    WHERE t.media_kind = 'GAME' AND t.media_id IN (r.source_id, r.target_id)
+)
+ORDER BY r.source_id, r.target_id;
+
+backupGameRelations:
+SELECT source_id, target_id, relation FROM game_relation ORDER BY source_id, target_id;
+
+gamePairExists:
+SELECT EXISTS (
+    SELECT 1 FROM game_relation
+    WHERE (source_id = :sourceId AND target_id = :targetId)
+       OR (source_id = :targetId AND target_id = :sourceId)
+) AS linked;
+
+insertGameRelation:
+INSERT INTO game_relation(source_id, target_id, relation) VALUES (?, ?, ?);
+
+deleteGameRelation:
+DELETE FROM game_relation WHERE source_id = ? AND target_id = ? AND relation = ?;

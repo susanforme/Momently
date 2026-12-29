@@ -3,6 +3,7 @@ package app.momently.data
 import app.momently.db.MomentlyDatabase
 import app.momently.media.BackupSummary
 import app.momently.media.CustomField
+import app.momently.media.GameRelationType
 import app.momently.media.GameStatus
 import app.momently.media.ImportChangedException
 import app.momently.media.ImportReview
@@ -51,6 +52,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
                     movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
                     movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
                     games = backupGames(::GameRow).executeAsList(),
+                    relations = database.gameRelationsQueries.backupGameRelations(::GameLinkRow).executeAsList(),
                     sessions = backupSessions(::SessionRow).executeAsList(),
                     series = backupSeries(::SeriesRow).executeAsList(),
                     seasons = backupSeasons(::SeasonRow).executeAsList(),
@@ -150,6 +152,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
                 it.developer, it.publisher, it.genre, it.releaseDate, it.startedOn, it.completedOn, it.id,
             )
         }
+        snapshot.relations.forEach { gameRelationsQueries.insertGameRelation(it.sourceId, it.targetId, it.type) }
         snapshot.sessions.forEach {
             backupQueries.restoreSession(it.id, it.gameId, it.date, it.minutes, it.trashedAt, it.note)
         }
@@ -193,6 +196,7 @@ private data class Snapshot(
     val movieWatches: List<MovieWatchRow>,
     val games: List<GameRow>,
     val sessions: List<SessionRow>,
+    val relations: List<GameLinkRow> = emptyList(),
     val series: List<SeriesRow>,
     val seasons: List<SeasonRow>,
     val episodes: List<EpisodeRow>,
@@ -289,6 +293,11 @@ private data class Snapshot(
             it.completedOn?.let(::validateDate)
             require(it.startedOn == null || it.completedOn == null || it.startedOn <= it.completedOn)
             require(it.priorMinutes in 0L..Int.MAX_VALUE && GameStatus.entries.any { status -> status.name == it.status })
+        }
+        relations.requireUnique { minOf(it.sourceId, it.targetId) to maxOf(it.sourceId, it.targetId) }
+        relations.forEach {
+            require(it.sourceId in gameIds && it.targetId in gameIds && it.sourceId != it.targetId)
+            GameRelationType.valueOf(it.type)
         }
         sessions.ids { it.id }
         sessions.forEach {
@@ -430,6 +439,7 @@ private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
         movieDetails = movieDetails.filter { newEntry("MOVIE", it.movieId) },
         movieWatches = movieWatches.filter { newEntry("MOVIE", it.movieId) },
         games = games.filter { newEntry("GAME", it.id) },
+        relations = relations.filter { newEntry("GAME", it.sourceId) && newEntry("GAME", it.targetId) },
         sessions = sessions.filter { newEntry("GAME", it.gameId) },
         series = series.filter { newEntry("SERIES", it.id) },
         seasons = seasons.filter { newEntry("SERIES", it.seriesId) },
@@ -479,6 +489,9 @@ private data class GameRow(
     val developer: String = "", val publisher: String = "", val genre: String = "",
     val releaseDate: String? = null, val startedOn: String? = null, val completedOn: String? = null,
 )
+
+@Serializable
+private data class GameLinkRow(val sourceId: String, val targetId: String, val type: String)
 
 @Serializable
 private data class SessionRow(

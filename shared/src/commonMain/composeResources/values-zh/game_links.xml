@@ -1,0 +1,17 @@
+<resources>
+    <string name="game_links">关联游戏</string>
+    <string name="game_link_add">关联游戏</string>
+    <string name="game_link_next">添加另一款游戏后，可以关联跨平台条目、其他版本、重制版或 DLC。</string>
+    <string name="game_link_explainer">所选游戏与「%1$s」是什么关系？各条目的进度、笔记与评分保持独立。</string>
+    <string name="game_link_platform">其他平台</string>
+    <string name="game_link_edition">其他版本</string>
+    <string name="game_link_remake">重制版</string>
+    <string name="game_link_dlc">DLC</string>
+    <string name="game_link_edition_base">基础版本</string>
+    <string name="game_link_remake_base">原作</string>
+    <string name="game_link_dlc_base">游戏本体</string>
+    <string name="game_link_query">搜索游戏名、平台或版本</string>
+    <string name="game_link_no_match">没有符合条件的未关联游戏。</string>
+    <string name="game_link_remove">解除关联</string>
+    <string name="game_link_confirm">解除「%1$s」与「%2$s」的关联？两款游戏和各自的记录都会保留。</string>
+</resources>

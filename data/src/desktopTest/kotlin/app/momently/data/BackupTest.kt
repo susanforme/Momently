@@ -191,6 +191,35 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun gameLinksNeedBothNewEndpointsAndSurviveRestoringTrashedGames() = withFolder { folder ->
+        val (base, extended, link) = folder.resolve("source.db").useLibrary {
+            val parent = games.saveGame(null, GameDraft("Island"))
+            val base = backup.exportJson()
+            val dlc = games.saveGame(null, GameDraft("Island bonus"))
+            val link = GameRelation(dlc, parent, GameRelationType.DLC_OF)
+            games.addRelation(link)
+            management.trash(setOf(MediaRef(MediaKind.GAME, parent)))
+            Triple(base, backup.exportJson(), link)
+        }
+        folder.resolve("target.db").useLibrary {
+            assertFailsWith<IllegalArgumentException> { backup.preview(extended.replace("DLC_OF", "UNKNOWN")) }
+            assertFailsWith<IllegalArgumentException> {
+                backup.preview(extended.replace("\"targetId\":\"" + link.targetId, "\"targetId\":\"" + link.sourceId))
+            }
+            backup.restore(extended)
+            assertTrue(games.relations.first().isEmpty())
+            management.restore(setOf(MediaRef(MediaKind.GAME, link.targetId)))
+            assertEquals(listOf(link), games.relations.first())
+        }
+        folder.resolve("other.db").useLibrary {
+            backup.restore(base)
+            backup.review(extended).confirm()
+            assertTrue(games.relations.first().isEmpty())
+            assertEquals(2, games.games.first().size)
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

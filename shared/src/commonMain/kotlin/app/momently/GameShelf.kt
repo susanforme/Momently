@@ -69,13 +69,13 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
         matches = { game, query -> game.matches(query) },
         addLabel = stringResource(Res.string.game_add),
         onAdd = { adding = true },
-        details = { game, _, _ -> GameDetails(library, game) },
+        details = { game, games, open -> GameDetails(library, game, games, open) },
     )
     if (adding) GameEditor(library, null) { adding = false }
 }
 
 @Composable
-private fun GameDetails(library: GameLibrary, game: Game) {
+private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, open: (Game) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingSessionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -104,6 +104,7 @@ private fun GameDetails(library: GameLibrary, game: Game) {
         }
     }
     if (details.notes.isNotBlank()) Text(details.notes)
+    GameLinks(library, game, games, open)
     HorizontalDivider()
     Text(stringResource(Res.string.game_history) + "  ·  " + game.sessions.size,
         style = MaterialTheme.typography.titleMedium)

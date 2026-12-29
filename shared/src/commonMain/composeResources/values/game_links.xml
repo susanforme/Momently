@@ -1,0 +1,17 @@
+<resources>
+    <string name="game_links">Related games</string>
+    <string name="game_link_add">Link a game</string>
+    <string name="game_link_next">Add another game to link platforms, editions, remakes or DLC.</string>
+    <string name="game_link_explainer">How does the selected game relate to “%1$s”? Each entry keeps its own progress, notes and rating.</string>
+    <string name="game_link_platform">Other platform</string>
+    <string name="game_link_edition">Edition</string>
+    <string name="game_link_remake">Remake</string>
+    <string name="game_link_dlc">DLC</string>
+    <string name="game_link_edition_base">Base edition</string>
+    <string name="game_link_remake_base">Original game</string>
+    <string name="game_link_dlc_base">Base game</string>
+    <string name="game_link_query">Search by title, platform or edition</string>
+    <string name="game_link_no_match">No unlinked games match.</string>
+    <string name="game_link_remove">Unlink games</string>
+    <string name="game_link_confirm">Remove the link between “%1$s” and “%2$s”? Both games and their records will stay in your library.</string>
+</resources>

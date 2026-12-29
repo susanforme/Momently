@@ -6,6 +6,8 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.Game
 import app.momently.media.GameDraft
 import app.momently.media.GameLibrary
+import app.momently.media.GameRelation
+import app.momently.media.GameRelationType
 import app.momently.media.GameSession
 import app.momently.media.GameStatus
 import app.momently.media.isValidEventDate
@@ -17,8 +19,34 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
-internal class SqlGameLibrary(db: MomentlyDatabase) : GameLibrary {
+internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary {
     private val queries = db.gamesQueries
+
+    private val links = db.gameRelationsQueries
+    override val relations = links.visibleGameRelations { source, target, type ->
+        GameRelation(source, target, GameRelationType.valueOf(type))
+    }.asFlow().mapToList(Dispatchers.IO)
+
+    override suspend fun addRelation(relation: GameRelation) = changeRelation(relation, add = true)
+
+    override suspend fun removeRelation(relation: GameRelation) = changeRelation(relation, add = false)
+
+    private suspend fun changeRelation(relation: GameRelation, add: Boolean) = withContext(Dispatchers.IO) {
+        val (source, target, type) = relation
+        links.transaction {
+            for (id in listOf(source, target)) {
+                check(db.managementQueries.ownerState("GAME", id).executeAsOneOrNull() == false) {
+                    "Game no longer available"
+                }
+            }
+            if (add) {
+                check(!links.gamePairExists(source, target).executeAsOne()) { "Games already linked" }
+                check(links.insertGameRelation(source, target, type.name).value == 1L)
+            } else {
+                check(links.deleteGameRelation(source, target, type.name).value == 1L) { "Game link changed" }
+            }
+        }
+    }
 
     override val games = queries.gameList().asFlow().mapToList(Dispatchers.IO).map { rows ->
         rows.groupBy { it.gameId }.values.map { group ->
