@@ -3,6 +3,10 @@ import SwiftUI
 
 @main
 struct MomentlyApp: App {
+    init() {
+        ServerRefresh.shared.register()
+    }
+
     var body: some Scene {
         WindowGroup {
             LibraryView().ignoresSafeArea()
@@ -12,7 +16,10 @@ struct MomentlyApp: App {
 
 private struct LibraryView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        MainViewControllerKt.MainViewController(
+            enableRefresh: { ServerRefresh.shared.schedule(true) },
+            disableRefresh: { ServerRefresh.shared.schedule(false) }
+        )
     }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}

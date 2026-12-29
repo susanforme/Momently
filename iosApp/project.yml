@@ -24,6 +24,8 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSLocalNetworkUsageDescription: "Connect to the Emby and Jellyfin servers you choose on your local network."
         CFBundleLocalizations: [en, zh-Hans]
+        BGTaskSchedulerPermittedIdentifiers: [app.momently.server-refresh]
+        UIBackgroundModes: [fetch]
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:

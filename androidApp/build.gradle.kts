@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":data"))
     implementation(libs.activity)
+    implementation("androidx.work:work-runtime:2.12.0")
     implementation(libs.foundation)
     implementation(libs.material3)
 }
