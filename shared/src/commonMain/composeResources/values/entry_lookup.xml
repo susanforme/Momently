@@ -1,0 +1,10 @@
+<resources>
+    <string name="lookup_open">Find a source</string>
+    <string name="lookup_change">Choose a different source</string>
+    <string name="lookup_hint">Pick one source to link when you save. Only an empty title can be filled. Your other fields stay unchanged and images are not downloaded.</string>
+    <string name="lookup_fill">Use title and link on save</string>
+    <string name="lookup_pick">Link on save</string>
+    <string name="lookup_draft">Link on save · %1$s · %2$s</string>
+    <string name="lookup_remove">Remove source and keep my fields</string>
+    <string name="lookup_artist">Check the recording credits and enter the main artist below.</string>
+</resources>

@@ -254,7 +254,7 @@ private fun SourceDialog(
     }
 }
 
-private val ProviderId.label get() = when (this) {
+internal val ProviderId.label get() = when (this) {
     ProviderId.WIKIDATA -> "Wikidata"
     ProviderId.TVMAZE -> "TVmaze"
     ProviderId.MUSICBRAINZ -> "MusicBrainz"
@@ -339,8 +339,24 @@ internal fun MovieLookup(
 }
 
 @Composable
+internal fun DraftLookup(
+    kind: MediaKind, title: String, service: MetadataService, dismiss: () -> Unit, pick: (MetadataCandidate) -> Unit,
+) {
+    SourceDialog(Res.string.lookup_open, title, dismiss) { actions ->
+        Text(stringResource(Res.string.lookup_hint), style = MaterialTheme.typography.bodySmall)
+        SearchSources(kind, title, service, actions, allowTmdb = false) { match, _ ->
+            val fillsTitle = title.isBlank() && GamePage.forProvider(match.provider) == null
+            OutlinedButton({ pick(match) }, Modifier.testTag("pickSource-" + match.externalId), enabled = !actions.busy) {
+                Text(stringResource(if (fillsTitle) Res.string.lookup_fill else Res.string.lookup_pick))
+            }
+        }
+    }
+}
+
+@Composable
 private fun SearchSources(
     kind: MediaKind, title: String, service: MetadataService, actions: Actions,
+    allowTmdb: Boolean = true,
     onCandidate: @Composable (MetadataCandidate, () -> Unit) -> Unit,
 ) {
     var tmdb by remember { mutableStateOf(false) }
@@ -363,7 +379,7 @@ private fun SearchSources(
             FilterChip(!tmdb && provider == it, { tmdb = false; provider = it }, { Text(it.label) },
                 Modifier.testTag("metadataProvider-" + it.name), enabled = idle)
         }
-        if (kind == MediaKind.MOVIE || kind == MediaKind.SERIES) {
+        if (allowTmdb && (kind == MediaKind.MOVIE || kind == MediaKind.SERIES)) {
             FilterChip(tmdb, { tmdb = true }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
         }
     }

@@ -62,7 +62,7 @@ data class EpisodeMark(val number: Int, val expectedId: String?)
 
 interface SeriesLibrary {
     val entries: Flow<List<SeriesEntry>>
-    suspend fun addSeries(draft: SeriesDraft): String
+    suspend fun addSeries(draft: SeriesDraft, source: MetadataCandidate? = null): String
     suspend fun editSeries(id: String, draft: SeriesDraft)
     suspend fun appendEpisodes(seriesId: String, catalog: EpisodeCatalog, selectedIds: Set<String>): Int
     suspend fun saveSeasonDetails(seriesId: String, season: Int, expectedEpisodes: Int?)

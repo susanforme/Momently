@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
-internal class SqlMusicLibrary(db: MomentlyDatabase) : MusicLibrary {
+internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary {
     private val queries = db.musicQueries
     private val details = db.musicDetailsQueries
 
@@ -49,13 +49,15 @@ internal class SqlMusicLibrary(db: MomentlyDatabase) : MusicLibrary {
     private fun artistId(name: String): String = queries.artistByName(name).executeAsOneOrNull()
         ?: Uuid.random().toString().also { queries.insertArtist(it, name) }
 
-    override suspend fun addSong(song: SongDraft): String = save(null, song)
+    override suspend fun addSong(song: SongDraft, source: MetadataCandidate?): String = save(null, song, source)
 
     override suspend fun editSong(songId: String, song: SongDraft) {
         save(songId, song)
     }
 
-    private suspend fun save(existing: String?, draft: SongDraft): String = withContext(Dispatchers.IO) {
+    private suspend fun save(
+        existing: String?, draft: SongDraft, source: MetadataCandidate? = null,
+    ): String = withContext(Dispatchers.IO) {
         val title = draft.title.trim()
         val artist = draft.artist.trim()
         val album = draft.album.trim()
@@ -85,6 +87,7 @@ internal class SqlMusicLibrary(db: MomentlyDatabase) : MusicLibrary {
             collaborators.forEachIndexed { index, name ->
                 details.insertMusicCredit(id, artistId(name), index + 1L)
             }
+            source?.let { db.attachInitialSource(MediaKind.MUSIC, id, it) }
             queries.saveRecord(id, draft.rating?.toLong(), if (draft.favorite) 1L else 0L, draft.note.trim())
         }
         id

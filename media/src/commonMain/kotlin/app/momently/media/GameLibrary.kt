@@ -63,7 +63,7 @@ interface GameLibrary {
     suspend fun removeRelation(relation: GameRelation)
 
     val games: Flow<List<Game>>
-    suspend fun saveGame(id: String?, game: GameDraft): String
+    suspend fun saveGame(id: String?, game: GameDraft, source: MetadataCandidate? = null): String
     suspend fun logSession(gameId: String, date: LocalDate, minutes: Int, note: String = "")
     /** Keep the existing note when omitted. An explicit empty string clears it. */
     suspend fun editSession(sessionId: String, date: LocalDate, minutes: Int, note: String? = null)

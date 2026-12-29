@@ -138,6 +138,7 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
 
 @Composable
 private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
+    val source = rememberDraftSource()
     val initial = game?.details
     val initialRating = initial?.rating?.let(::ratingText).orEmpty()
     val initialPrior = initial?.priorMinutes?.takeIf { it != 0 }?.toString().orEmpty()
@@ -181,7 +182,7 @@ private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
 
     EntryDialog(
         title = stringResource(if (game == null) Res.string.game_add else Res.string.game_edit),
-        dirty = dirty,
+        dirty = dirty || source.value != null,
         valid = title.isNotBlank() && datesValid && minutes != null && (rating.isBlank() || score != null),
         onDismiss = dismiss,
         onSave = {
@@ -192,9 +193,11 @@ private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
                     developer = developer, publisher = publisher, genre = genre, releaseDate = releaseDate,
                     startedOn = startedOn, completedOn = completedOn,
                 ),
+                source = if (game == null) source.value else null,
             )
         },
     ) {
+        if (game == null) DraftSource(MediaKind.GAME, title, source) { title = it }
         OutlinedTextField(
             title, { title = it }, Modifier.fillMaxWidth().testTag("gameTitle"), singleLine = true,
             label = { Text(stringResource(Res.string.game_title)) },

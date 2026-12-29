@@ -155,6 +155,7 @@ private fun AlbumTracks(current: Song, entries: List<Song>, select: (Song) -> Un
 
 @Composable
 private fun MusicEditor(library: MusicLibrary, song: Song?, onDismiss: () -> Unit) {
+    val source = rememberDraftSource()
     val original = song?.details ?: SongDraft("", "")
     var title by rememberSaveable { mutableStateOf(original.title) }
     var artist by rememberSaveable { mutableStateOf(original.artist) }
@@ -179,13 +180,14 @@ private fun MusicEditor(library: MusicLibrary, song: Song?, onDismiss: () -> Uni
 
     EntryDialog(
         title = stringResource(if (song == null) Res.string.music_add else Res.string.music_edit),
-        dirty = draft != original || badTrack || badRating || badDisc,
+        dirty = draft != original || badTrack || badRating || badDisc || source.value != null,
         valid = title.isNotBlank() && artist.isNotBlank() && !badTrack && !badRating && !badDisc && !badGuests && !badGenre,
         onDismiss = onDismiss,
         onSave = {
-            if (song == null) library.addSong(draft) else library.editSong(song.id, draft)
+            if (song == null) library.addSong(draft, source.value) else library.editSong(song.id, draft)
         },
     ) {
+        if (song == null) DraftSource(MediaKind.MUSIC, title, source) { title = it }
         OutlinedTextField(
             title, { title = it }, Modifier.fillMaxWidth().testTag("musicTitle"),
             singleLine = true, label = { Text(stringResource(Res.string.music_title)) },

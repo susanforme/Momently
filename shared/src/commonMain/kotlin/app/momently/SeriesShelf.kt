@@ -269,6 +269,7 @@ private fun ImportedMark(label: String, clear: suspend () -> Unit) {
 
 @Composable
 private fun SeriesEditor(library: SeriesLibrary, entry: SeriesEntry?, dismiss: () -> Unit) {
+    val source = rememberDraftSource()
     val original = entry?.details ?: SeriesDraft("")
     val initialRating = original.rating?.let(::ratingText).orEmpty()
     var name by rememberSaveable { mutableStateOf(original.title) }
@@ -278,14 +279,15 @@ private fun SeriesEditor(library: SeriesLibrary, entry: SeriesEntry?, dismiss: (
     val draft = SeriesDraft(name, parseRating(rating.trim()), favorite, note)
     EntryDialog(
         title = stringResource(if (entry == null) Res.string.series_add else Res.string.series_edit),
-        dirty = original != draft || rating != initialRating,
+        dirty = original != draft || rating != initialRating || source.value != null,
         valid = name.isNotBlank() && (rating.isBlank() || draft.rating != null),
         onDismiss = dismiss,
         onSave = {
-            if (entry == null) library.addSeries(draft)
+            if (entry == null) library.addSeries(draft, source.value)
             else library.editSeries(entry.id, draft)
         },
     ) {
+        if (entry == null) DraftSource(MediaKind.SERIES, name, source) { name = it }
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("seriesTitle"),
             label = { Text(stringResource(Res.string.series_name)) }, singleLine = true)
         RatingField(rating) { rating = it }

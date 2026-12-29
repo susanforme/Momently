@@ -10,6 +10,8 @@ import app.momently.media.GameRelation
 import app.momently.media.GameRelationType
 import app.momently.media.GameSession
 import app.momently.media.GameStatus
+import app.momently.media.MediaKind
+import app.momently.media.MetadataCandidate
 import app.momently.media.isValidEventDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -76,7 +78,10 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary {
         }
     }.flowOn(Dispatchers.IO)
 
-    override suspend fun saveGame(id: String?, game: GameDraft): String = withContext(Dispatchers.IO) {
+    override suspend fun saveGame(
+        id: String?, game: GameDraft, source: MetadataCandidate?,
+    ): String = withContext(Dispatchers.IO) {
+        require(source == null || id == null)
         require(game.startedOn?.let { isValidEventDate(it) } != false)
         require(game.completedOn?.let { isValidEventDate(it) } != false)
         val key = id ?: Uuid.random().toString()
@@ -89,6 +94,7 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary {
                 game.releaseDate?.toString(), game.startedOn?.toString(), game.completedOn?.toString(), key,
             ).value
             check(count == 1L) { "Game no longer exists" }
+            source?.let { db.attachInitialSource(MediaKind.GAME, key, it) }
         }
         key
     }

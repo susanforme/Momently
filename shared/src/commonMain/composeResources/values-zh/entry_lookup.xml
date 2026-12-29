@@ -1,0 +1,10 @@
+<resources>
+    <string name="lookup_open">查找资料来源</string>
+    <string name="lookup_change">更换资料来源</string>
+    <string name="lookup_hint">可选一项来源，保存条目时才会关联。仅在标题空白时填入名称，保留其他字段，不会下载图片。</string>
+    <string name="lookup_fill">填入标题并在保存时关联</string>
+    <string name="lookup_pick">保存时关联</string>
+    <string name="lookup_draft">保存时关联 · %1$s · %2$s</string>
+    <string name="lookup_remove">移除来源并保留已填内容</string>
+    <string name="lookup_artist">请核对录音署名，在下方填写主要艺人。</string>
+</resources>

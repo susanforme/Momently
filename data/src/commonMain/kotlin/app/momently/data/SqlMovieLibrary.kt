@@ -7,7 +7,6 @@ import app.momently.media.MetadataCandidate
 import app.momently.media.Movie
 import app.momently.media.MovieInfo
 import app.momently.media.MovieLibrary
-import app.momently.media.ProviderId
 import app.momently.media.Watch
 import app.momently.media.WatchDraft
 import app.momently.media.validateMovie
@@ -75,15 +74,7 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
             queries.insertPersonal(id, rating?.toLong())
             if (details != MovieInfo()) saveDetails(id, details)
             firstWatch?.let { insertWatch(id, it) }
-            if (source != null) {
-                // A lookup is optional. Reject stale or malformed links without committing half a movie.
-                require(source.provider == ProviderId.WIKIDATA && source.externalId.matches(Regex("Q[1-9][0-9]{0,17}")))
-                require(source.sourceUrl == "https://www.wikidata.org/wiki/${source.externalId}" && source.title.isNotBlank())
-                database.enrichmentQueries.saveLink(
-                    MediaKind.MOVIE.name, id, source.provider.name, source.externalId, source.title,
-                    source.description, source.language, source.sourceUrl, null,
-                )
-            }
+            source?.let { database.attachInitialSource(MediaKind.MOVIE, id, it) }
         }
         id
     }

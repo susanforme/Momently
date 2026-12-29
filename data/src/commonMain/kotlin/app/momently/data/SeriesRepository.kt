@@ -4,6 +4,8 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.MomentlyDatabase
 import app.momently.media.EpisodeCatalog
+import app.momently.media.MediaKind
+import app.momently.media.MetadataCandidate
 import app.momently.media.EpisodeMark
 import app.momently.media.EpisodeOrigin
 import app.momently.media.ProviderId
@@ -59,7 +61,7 @@ internal class SqlSeriesLibrary(private val db: MomentlyDatabase) : SeriesLibrar
             }
         }.flowOn(Dispatchers.IO)
 
-    override suspend fun addSeries(draft: SeriesDraft) = store(null, draft)
+    override suspend fun addSeries(draft: SeriesDraft, source: MetadataCandidate?) = store(null, draft, source)
 
     override suspend fun editSeries(id: String, draft: SeriesDraft) {
         store(id, draft)
@@ -100,13 +102,16 @@ internal class SqlSeriesLibrary(private val db: MomentlyDatabase) : SeriesLibrar
         }
     }
 
-    private suspend fun store(existing: String?, draft: SeriesDraft): String = withContext(Dispatchers.IO) {
+    private suspend fun store(
+        existing: String?, draft: SeriesDraft, source: MetadataCandidate? = null,
+    ): String = withContext(Dispatchers.IO) {
         require(draft.title.isNotBlank())
         validateRating(draft.rating)
         val id = existing ?: Uuid.random().toString()
         queries.transaction {
             if (existing == null) queries.insertSeries(id, draft.title.trim())
             else check(queries.renameSeries(draft.title.trim(), id).value == 1L)
+            source?.let { db.attachInitialSource(MediaKind.SERIES, id, it) }
             queries.savePersonal(id, draft.rating?.toLong(), if (draft.favorite) 1L else 0L, draft.note)
         }
         id
