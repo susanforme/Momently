@@ -144,6 +144,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
+      - name: Check English and Chinese string arguments
+        run: python3 .github/check-translations.py
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
       - run: ./gradlew :media:testAndroidHostTest :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
       - name: Verify packaged Compose resources
