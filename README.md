@@ -9,35 +9,47 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 | Collection | What you can record |
 | --- | --- |
 | Movies | Title and release year, watchlist, resume position, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |
-| Games | Platform, edition, play status, prior minutes and dated sessions. Total time includes prior minutes and all sessions. |
-| TV series | Seasons and episodes, resume position in minutes, completed viewings and rewatches. Season zero is for specials. The watched count excludes specials and counts each regular episode once. |
-| Music | Song, artist, optional album and track number, repeat listens and notes. |
+| Games | Platform and edition, developer, publisher, genre, release date, start and completion dates, play status, prior minutes and dated sessions with individual notes. |
+| TV series | Seasons, episodes, resume minutes, viewings and rewatches. Season zero holds specials. Each watched regular episode counts once. |
+| Music | Song, primary artist, optional album and track number, repeat listens and notes. Browse **Artists** and **Albums** for track lists and listen counts, then open a song to edit it. |
 
-Select **Search** or press Cmd/Ctrl K to search all collections by title, film year, game platform or edition, artist or album. Open a result to see its details. Press Cmd/Ctrl F in a collection list for local filtering. Switch between covers and a list. Wide windows have a sidebar and a detail drawer. Narrow windows have bottom navigation and a separate detail view. **Activity** groups recorded events across collections without inventing dates for status-only marks.
+In a series, **Next** opens the first known unwatched regular episode. **Manage episodes** starts with nothing selected. Choose a season and mark or unmark specific episodes. To fill gaps, enter a last episode number (1–1000) and select the missing episodes to create. Changing the scope resets the selection. This only changes independent watched marks. Existing viewings and resume positions are protected.
 
-Choose **Select** in a collection or open the media manager in Settings. Select items, review the affected entries and confirm a favorite, tag or trash operation. Search also matches tags. Trashed items retain their history, covers and tags. Restore them from the trash. These actions never delete server media.
+### Find and organize entries
 
-## Find metadata and choose a cover
+- Open **Search** with Cmd/Ctrl+K. Type a title, tag, game platform, edition, developer, publisher, genre, artist or album, or apply filters without a keyword. Choose any combination of media types, favorites, a personal rating range, release years and tags. All selected tags must match. A rating range excludes unrated entries. Years apply only to movies and games with known release years. Search terms, filters and the selected activity period stay in memory while switching tabs. They reset when the library closes.
+- Use Cmd/Ctrl+F within a collection list or the media manager. Esc closes the current detail or backs out of the current selection. Wide windows use a sidebar and detail drawer. Narrow windows use bottom navigation and a separate detail view.
+- Choose **Select** in a collection or open **Settings → Media and trash**. Review the selected entries before changing favorites, adding or removing tags, or moving them to the trash. Restore entries with their history, tags and artwork. These actions leave server media untouched.
+- **Activity** shows recorded events, category totals, play minutes, monthly trends and the three most active titles. Filter by year, month or unknown date. Undated events stay out of monthly totals. Game totals include prior minutes, while Activity counts only individual sessions. Resume positions and watched marks alone create no events. Remove a single event here, then undo immediately or restore it from the removed events list.
 
-1. Save an entry locally and open its details. Select **Sources**, review the search text and choose **Search online**. Only that explicit search sends the query to the selected service.
-2. Check the title, description and external ID. Choose **Link** to save a separate snapshot. Each entry can have one link per provider. Changing a link does not edit your local title, notes, ratings or history.
-3. Open **Cover** to preview a local file, a public HTTPS image address or the poster of a linked TVmaze show. Apply the preview to save it on this device. Use only images you have permission to store.
+## Find metadata and choose artwork
+
+From a saved entry, open **Sources**, select a provider and start a search. Check the description and external ID before linking. Each supported link saves a separate snapshot without changing your own title, rating, notes or history. When adding a movie, **Look up a movie** lets you choose a Wikidata title and link it on save.
 
 | Service | Scope |
 | --- | --- |
-| [Wikidata](https://www.wikidata.org/) | All collections, English or Chinese. Results may include other types of items. Check the description before linking. |
+| [Wikidata](https://www.wikidata.org/) | All collections, English or Chinese. Results may include other types of items. |
+| [TMDB](https://www.themoviedb.org/api-terms-of-use) | Movie and series previews in English or Chinese using your own application’s API read token. Personal, noncommercial use only. Switching sources or closing the dialog drops the token and results. No saved link. |
 | [TVmaze](https://www.tvmaze.com/api) | Series descriptions, premiere dates and optional poster previews. Data licensed under [CC BY-SA](https://www.tvmaze.com/api#licensing). |
-| [MusicBrainz](https://musicbrainz.org/) | Recording titles, artist credits and recording IDs. No audio downloads. |
+| [FreeToGame](https://www.freetogame.com/api-doc) | Free PC and browser games. The app fetches the public catalog, matches English titles locally and offers a thumbnail for a linked game. |
+| [MusicBrainz](https://musicbrainz.org/) and [Cover Art Archive](https://coverartarchive.org/) | Link a recording, then choose **Find release covers**. Check the release before previewing its front cover. The lookup checks up to 25 releases. No audio downloads. |
 
-Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels. Use a direct HTTPS link without credentials, a query string, redirects or a fragment. Imported originals live in application data. Remote downloads share a 32 MiB filesystem cache and 480 px previews have a separate 64 MiB budget. See [artwork storage](docs/research/artwork-storage.md). Clearing it removes downloaded bytes across all collections and retains the links. Use the cover dialog to download again. File imports are independent copies and survive cache clearing. Unlinking TVmaze removes a cover obtained from that link.
+This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
+
+Open **Cover** and pick a role before previewing and applying an image. Each entry supports one cover and one backdrop. Movies, series and games also support a logo. Games have a screenshot slot and songs can have an artist image. Replacing one role leaves other roles intact. Use only images you have permission to store.
+
+- Choose a local file or a direct public HTTPS URL without credentials, query parameters, redirects or a fragment. Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels.
+- Provider images are cover options after linking. For a private server poster, use **Servers → Linked media**. Review and confirm it in the same signed-in session. A changed session or failed confirmation requires a fresh preview.
+- **Settings → Image storage** shows imported originals, downloads and thumbnails separately. Refresh the storage totals or confirm clearing the cache for all collections. Imported files and links survive. Remote images expire after at most seven days. The app declines images that forbid storage, require revalidation or disallow transformations. Download public images again from the entry and preview private posters again through their server account. See [artwork storage and limits](docs/research/artwork-storage.md).
 
 ## Connect Emby and Jellyfin
 
 1. Open **Settings → Servers**. Choose **Add server**, select the service and enter the HTTPS base address, including any proxy path. Use a trusted certificate. For Emby the app appends `/emby` if needed. Redirects, embedded credentials and HTTP URLs are rejected.
-2. Sign in with a server account. Each account has its own library access, links and import position. The device saves the server address, name, username and identifiers. Passwords are never saved. **Sync settings → Remember sign-in** opts into secure device storage for the session token. Without that setting, sign in again after restarting. Sign out explicitly to request remote logout. If the server is offline, sign-out is local only.
-3. Choose a library and review up to 40 movies and series per page. Check editions and years. For translated titles you can find a local entry manually. Ambiguous matches are skipped until you choose. Confirm each page to save it. Resume after signing in again, or restart from the beginning if the catalog order changed.
-4. Open **Linked media** on the server account to check saved status offline, compare online or remove a link. For a series, choose missing episodes to import. Selecting all regular episodes excludes specials. Existing local episodes, notes and history are protected.
-5. Compare a single linked entry before pulling or sending a favorite. A separate confirmation applies one change to one account. If a write cannot be verified, compare again before retrying.
+2. Sign in with a server account. Each account has independent links and import positions. The device saves the server address, name, username and identifiers. Passwords are never saved. **Sync settings → Remember sign-in** opts into secure device storage for the session token.
+3. Choose a library. Regular imports show up to 40 movies and series per page. Check editions and years. For translated titles, find a local entry manually. Ambiguous matches start skipped. Confirm each page to save it. Resume later or restart if the catalog order changed.
+4. To find unlinked items, choose **Check for new items**. This reads up to 20 pages at a time. Open a page to fetch it again with nothing selected. Import only the entries you choose. This path preserves the regular import position.
+5. Open **Linked media** to inspect saved status offline, compare online or remove a link. For a series, choose missing episodes to import. Selecting all regular episodes excludes specials. Importing episodes preserves existing local episodes, notes and history.
+6. Preview a single field before pulling or sending changes. Confirm the target account and item. If a write cannot be verified, compare again before retrying.
 
 | Per-item review | Emby | Jellyfin |
 | --- | --- | --- |
@@ -57,7 +69,13 @@ Marking watched never creates a local viewing. Sending it requires a verified pr
 5. Use **Review conflicts** to inspect differences and missing or changed identities. A missing entry does not delete a record. Recheck the link before choosing a direction. Interrupted runs resume after the last committed entry.
 6. Android uses WorkManager with a network constraint. iOS grants time opportunistically with Background App Refresh. Desktop checks run while the app is open. With a supported system tray, enable the keep-running option in the tray menu for this session to keep checking after the window closes. Quitting stops the process.
 
-Remembered sessions use Android Keystore with encrypted app-private files, Apple Keychain, Windows Credential Manager or Linux Secret Service. Linux needs libsecret and an unlocked keyring. If secure storage is unavailable, use a session-only login. Forgetting a sign-in removes the saved token and disables periodic checks. Signing out also disconnects the current session. Server credentials and job data are excluded from JSON backups.
+### Sign out or remove an account
+
+Remembered sessions use Android Keystore with encrypted app-private files, Apple Keychain, Windows Credential Manager or Linux Secret Service. Linux needs libsecret and an unlocked keyring. If secure storage is unavailable, use a session-only login.
+
+- **Forget sign-in** stops scheduled checks and removes the saved token. An active session stays connected.
+- **Sign out**, or **Clear sign-in and posters** when disconnected, also clears this account’s private posters. Records and links remain. If secure storage is locked, unlock it and retry.
+- **Remove account** also removes the profile and its links. Local records and server media remain. Remote logout is best effort. If the server is unreachable, check and revoke the session there when it is available.
 
 Use a test account first. Jellyfin 12.4 was exercised with an isolated test library. Emby coverage comes from its OpenAPI description and simulated responses. See [provider verification and limitations](docs/research/providers.md).
 
@@ -67,9 +85,13 @@ Use a test account first. Jellyfin 12.4 was exercised with an isolated test libr
 2. On an empty installation, open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
 3. Confirm the restore, then return to the library. A nonempty library blocks restoration. Cancelling the preview leaves the database unchanged.
 
-The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. The default backup includes tags, trash and removed events. Enable the artwork option to include imported originals, public metadata and cover links. Original images can retain private EXIF locations. The 16 MiB limit includes Base64 encoding overhead. A larger export fails explicitly. Keep original files separately when using the compact export. Both modes exclude downloaded covers, thumbnails, media server accounts, bindings, checkpoints and credentials. Never upload a private backup to a public repository.
+JSON and CSV are **unencrypted** UTF-8 files limited to 16 MiB each. Save them privately.
 
-This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Restoring a backup currently requires an empty library.
+- JSON preserves IDs, relationships, progress, ratings, notes, dates, tags, trash and removed events. The optional artwork setting includes imported originals, public metadata snapshots and image references. Originals may contain location data. Base64 encoding counts toward the size limit. Keep separate copies if you omit originals.
+- Both JSON modes exclude downloaded images, private server posters, thumbnails, accounts, bindings, checkpoints and credentials.
+- Choose **Export CSV** for one spreadsheet row per active title with ratings, favorites, tags and activity summaries. CSV omits trash, private notes, images and server data. The exporter escapes formula-like cells and omits text fields or tags that appear to contain paths, links or credentials. Review the file before sharing. CSV cannot restore a library.
+
+Use test data during development. Database and backup compatibility between development builds is not guaranteed.
 
 ## Development
 
@@ -102,6 +124,6 @@ Desktop databases are named `momently.db` under `~/Library/Application Support/M
 
 ## Contributing
 
-Follow [AGENTS.md](AGENTS.md). Check your own Git name and email. To enable the English Conventional Commit check for a new clone, run `git config --local core.hooksPath .githooks` after reviewing the hook. Example: `fix(data): preserve the rating when editing a viewing`.
+Follow [AGENTS.md](AGENTS.md). Check your own Git name and email. To enable the English Conventional Commit check for a new clone, run `git config --local core.hooksPath .githooks` after reviewing the hook. An example subject is `fix(data): preserve the rating when editing a viewing`.
 
 [Product design](docs/DESIGN.md) · [Architecture and roadmap](docs/PLAN.md) · [Provider research](docs/research/providers.md) · [Project skills](docs/research/skills.md)
