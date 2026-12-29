@@ -69,4 +69,5 @@
     <string name="metadata_draft_source">Saving will link %1$s · Wikidata %2$s</string>
     <string name="metadata_expired">The image preview expired. Download the image again to apply it.</string>
     <string name="metadata_cache_denied">This source restricts offline use or the image has expired. Try another image.</string>
+    <string name="metadata_all_languages">This removes all saved languages for this source.</string>
 </resources>

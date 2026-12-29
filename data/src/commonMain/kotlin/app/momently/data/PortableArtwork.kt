@@ -84,7 +84,14 @@ internal data class PortableArtwork(
 ) {
     fun validate(owners: Map<String, Set<String>>, requireDigest: Boolean) {
         val index = links.associateBy { Triple(it.kind, it.owner, it.provider) }
-        require(index.size == links.size && covers.distinctBy { Triple(it.kind, it.owner, it.role) }.size == covers.size)
+        require(covers.distinctBy { Triple(it.kind, it.owner, it.role) }.size == covers.size)
+        val variants = mutableSetOf<Pair<Triple<String, String, String>, String>>()
+        for (link in links) {
+            val key = Triple(link.kind, link.owner, link.provider)
+            require(index.getValue(key).id == link.id)
+            val language = if (link.provider == ProviderId.WIKIDATA.name) link.language.lowercase() else ""
+            require(variants.add(key to language))
+        }
         for (link in links) {
             require(link.owner in owners[link.kind].orEmpty())
             link.validate()

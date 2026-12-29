@@ -81,7 +81,7 @@ AND title LIKE ? ESCAPE '!'
 ORDER BY title COLLATE NOCASE, id LIMIT 25;
 
 metadataIdentities:
-SELECT media_kind, media_id, provider, external_id FROM metadata_link
+SELECT DISTINCT media_kind, media_id, provider, external_id FROM metadata_link
 WHERE media_kind IN ('MOVIE', 'SERIES');
 
 listProfiles:

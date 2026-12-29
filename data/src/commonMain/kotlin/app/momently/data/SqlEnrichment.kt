@@ -126,9 +126,16 @@ internal class SqlEnrichment(
                 queries.deleteArtwork(ref.kind.name, ref.id, ArtworkRole.COVER.name)
             }
         }
+        // Only Wikidata offers user-selectable translations for a single stable identity.
+        if (candidate.provider != ProviderId.WIKIDATA || linked(ref, candidate.provider)?.externalId != candidate.externalId) {
+            queries.deleteLink(ref.kind.name, ref.id, candidate.provider.name)
+        }
+        val language = snapshots(ref).executeAsList().firstOrNull {
+            it.provider == candidate.provider && it.language.equals(candidate.language, ignoreCase = true)
+        }?.language ?: candidate.language
         queries.saveLink(
             ref.kind.name, ref.id, candidate.provider.name, candidate.externalId, candidate.title,
-            candidate.description, candidate.language, candidate.sourceUrl, candidate.imageUrl,
+            candidate.description, language, candidate.sourceUrl, candidate.imageUrl,
         )
     }
 

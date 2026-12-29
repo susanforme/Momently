@@ -278,14 +278,17 @@ private fun Sources(
     service: MetadataService,
     actions: Actions,
 ) {
-    val links = state.links
+    val preferred = preferredMetadataLanguage()
+    val links = state.links.sortedBy { it.language.substringBefore('-') != preferred }
     val coverRemoval = " " + stringResource(Res.string.metadata_linked_cover_removal)
     val idle = !actions.busy
     if (links.isNotEmpty()) {
         Text(stringResource(Res.string.metadata_linked), style = MaterialTheme.typography.titleSmall)
+        val variants = links.groupingBy { it.provider }.eachCount()
         for (link in links) {
             Candidate(link, actions) {
                 val prompt = stringResource(Res.string.metadata_unlink_prompt, link.title) +
+                    (if (variants.getValue(link.provider) > 1) stringResource(Res.string.metadata_all_languages) else "") +
                     if (state.cover != null && link.provider.coverSource == state.cover.source) coverRemoval else ""
                 TextButton({
                     actions.confirmation = Confirmation(prompt, Res.string.metadata_unlink) {
@@ -299,10 +302,14 @@ private fun Sources(
         HorizontalDivider()
     }
     SearchSources(ref.kind, title, service, actions) { match, clear ->
-        val previous = links.firstOrNull { it.provider == match.provider }
+        val existing = links.filter { it.provider == match.provider }
+        val previous = existing.firstOrNull {
+            it.externalId != match.externalId || it.provider != ProviderId.WIKIDATA || it.language.equals(match.language, ignoreCase = true)
+        }
         val changesCover = state.cover != null && match.provider.coverSource == state.cover.source &&
             (previous == null || previous.externalId != match.externalId || previous.imageUrl != match.imageUrl)
         val prompt = stringResource(Res.string.metadata_replace_prompt, previous?.title.orEmpty(), match.title) +
+            (if (existing.size > 1 && previous?.externalId != match.externalId) stringResource(Res.string.metadata_all_languages) else "") +
             if (changesCover) coverRemoval else ""
         val link: suspend () -> Unit = {
             store.link(ref, match)

@@ -37,6 +37,30 @@ class EnrichmentTest {
     }
 
     @Test
+    fun translationsFollowOneExternalIdentityAndSurvivePortableExport() = withDatabase { path ->
+        val translated = wiki.copy(title = "远岸", description = "译文", language = "zh")
+        val (ref, json) = path.useLibrary {
+            val ref = MediaRef(MediaKind.MOVIE, movies.addMovie("Local", 2020, null, null, wiki))
+            enrichment.link(ref, translated)
+            enrichment.link(ref, translated.copy(description = "更新"))
+            assertEquals(2, enrichment.links(ref).first().size)
+            assertEquals("Local", search("远岸").first().single().title)
+            assertEquals(ref.id, search("External title").first().single().id)
+            ref to backup.exportJson(includeArtwork = true)
+        }
+        path.resolveSibling("import.db").useLibrary {
+            val duplicate = json.replace("\"language\":\"zh\"", "\"language\":\"en\"")
+            assertFailsWith<IllegalArgumentException> { backup.review(duplicate) }
+            backup.restore(json)
+            assertEquals(listOf(wiki, translated.copy(description = "更新")), enrichment.links(ref).first())
+            enrichment.link(ref, wiki.copy(externalId = "Q43", sourceUrl = "https://www.wikidata.org/wiki/Q43"))
+            assertEquals("Q43", enrichment.links(ref).first().single().externalId)
+            assertTrue(search("远岸").first().isEmpty())
+            assertEquals("Local", movies.entries.first().single().title)
+        }
+    }
+
+    @Test
     fun linksAreScopedByKindEditionAndProviderWithoutChangingPersonalData() = withDatabase { path ->
         val game = path.useLibrary {
             val game = MediaRef(MediaKind.GAME, games.saveGame(null, GameDraft("My name", "PC", notes = "Private")))

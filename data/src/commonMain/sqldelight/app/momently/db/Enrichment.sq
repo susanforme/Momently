@@ -8,7 +8,7 @@ CREATE TABLE metadata_link (
     language TEXT NOT NULL,
     source_url TEXT NOT NULL,
     image_url TEXT,
-    PRIMARY KEY (media_kind, media_id, provider)
+    PRIMARY KEY (media_kind, media_id, provider, language)
 );
 
 CREATE INDEX metadata_external ON metadata_link(provider, media_kind, external_id);
@@ -65,7 +65,7 @@ SELECT COUNT(*) FROM (
 
 metadataLinks:
 SELECT provider, external_id, title, description, language, source_url, image_url
-FROM metadata_link WHERE media_kind = ? AND media_id = ? ORDER BY provider;
+FROM metadata_link WHERE media_kind = ? AND media_id = ? ORDER BY provider, language;
 
 saveLink:
 INSERT OR REPLACE INTO metadata_link
@@ -174,7 +174,7 @@ WHERE a.art_source = 'FILE'
 ORDER BY m.title COLLATE NOCASE, a.media_kind, a.media_id, a.role;
 
 exportLinks:
-SELECT * FROM metadata_link ORDER BY media_kind, media_id, provider;
+SELECT * FROM metadata_link ORDER BY media_kind, media_id, provider, language;
 
 removeBoundCover:
 DELETE FROM artwork WHERE server_profile_id = ? AND media_kind = ? AND server_remote_id = ? AND media_id = ?;

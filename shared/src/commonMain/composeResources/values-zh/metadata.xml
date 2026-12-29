@@ -69,4 +69,5 @@
     <string name="metadata_draft_source">保存时将关联 %1$s · Wikidata %2$s</string>
     <string name="metadata_expired">图片预览已过期，请重新下载后再应用。</string>
     <string name="metadata_cache_denied">来源限制离线使用或图片已过期，请换一张图片。</string>
+    <string name="metadata_all_languages">此来源的所有已保存语言版本将一并移除。</string>
 </resources>
