@@ -14,7 +14,8 @@ data class ServerProfile(
     val username: String,
 )
 
-data class ServerView(val id: String, val name: String)
+data class ServerView(val id: String, val name: String, val resumeOffset: Int? = null)
+data class ImportCheckpoint(val nextOffset: Int, val lastRemoteId: String)
 
 data class RemoteItem(
     val id: String,
@@ -27,7 +28,7 @@ data class RemoteItem(
     val positionTicks: Long? = null,
 )
 
-data class ServerPage(val items: List<RemoteItem>, val nextOffset: Int?)
+data class ServerPage(val items: List<RemoteItem>, val nextOffset: Int?, val total: Int? = null)
 
 enum class ServerError { ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED }
 class ServerFailure(val reason: ServerError) : Exception(reason.name)
@@ -35,7 +36,7 @@ class ServerFailure(val reason: ServerError) : Exception(reason.name)
 enum class MatchKind { LINKED, EXTERNAL, SUGGESTED, AMBIGUOUS, NEW }
 data class LocalMatch(val id: String, val title: String, val year: Int? = null)
 data class ImportMatch(val item: RemoteItem, val match: MatchKind, val candidates: List<LocalMatch>)
-data class ImportPage(val rows: List<ImportMatch>, val nextOffset: Int?)
+data class ImportPage(val rows: List<ImportMatch>, val nextOffset: Int?, val total: Int? = null)
 
 // Omitting a row skips it. A null target explicitly requests a new local entry.
 data class ImportChoice(val item: RemoteItem, val localId: String?, val expected: ImportMatch? = null)
@@ -67,7 +68,13 @@ interface ServerStore : ServerSyncStore {
     suspend fun save(profile: ServerProfile)
     suspend fun remove(profileId: String)
     suspend fun preview(profileId: String, items: List<RemoteItem>): List<ImportMatch>
-    suspend fun apply(profileId: String, viewId: String, choices: List<ImportChoice>): ImportResult
+    suspend fun checkpoints(profileId: String): Map<String, ImportCheckpoint>
+    suspend fun apply(
+        profileId: String,
+        viewId: String,
+        choices: List<ImportChoice>,
+        checkpoint: ImportCheckpoint? = null,
+    ): ImportResult
 }
 
 enum class SyncDirection { PULL, PUSH }

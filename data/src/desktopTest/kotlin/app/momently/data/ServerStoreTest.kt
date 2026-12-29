@@ -328,4 +328,76 @@ class ServerStoreTest {
             assertEquals(updated.copy(played = true), servers.bindings(jelly.id).single())
         }
     }
+
+    @Test
+    fun checkpointsSurviveReopeningAndStayPrivateToEachAccountAndView() = withDatabase { path ->
+        val first = ImportCheckpoint(40, "skipped-last-item")
+        val second = ImportCheckpoint(80, "second-page-boundary")
+        val other = emby.copy(id = "other", userId = "another")
+        path.useLibrary {
+            servers.save(emby)
+            servers.save(other)
+            servers.apply(emby.id, "films", listOf(ImportChoice(movie, null)), first)
+            servers.apply(emby.id, "shows", listOf(ImportChoice(seriesItem, null)), first)
+            val json = backup.exportJson()
+            assertEquals(ImportResult(0, 0, 0), servers.apply(emby.id, "films", emptyList(), second))
+            servers.apply(other.id, "films", emptyList(), first)
+            assertEquals(json, backup.exportJson())
+            assertFalse(json.contains(first.lastRemoteId))
+        }
+        path.useLibrary {
+            assertEquals(mapOf("films" to second, "shows" to first), servers.checkpoints(emby.id))
+            assertEquals(mapOf("films" to first), servers.checkpoints(other.id))
+            servers.apply(emby.id, "films", emptyList(), null)
+            assertEquals(mapOf("shows" to first), servers.checkpoints(emby.id))
+            servers.remove(emby.id)
+            assertTrue(servers.checkpoints(emby.id).isEmpty())
+            assertEquals(mapOf("films" to first), servers.checkpoints(other.id))
+            assertEquals(1, movies.entries.first().size)
+        }
+    }
+
+    @Test
+    fun staleOrInvalidPageDoesNotAdvanceOrClearTheSavedPosition() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            val saved = ImportCheckpoint(40, "boundary")
+            servers.apply(emby.id, "mixed", emptyList(), saved)
+            val choices = servers.preview(emby.id, listOf(movie, seriesItem)).map { ImportChoice(it.item, null, it) }
+            series.addSeries(SeriesDraft(seriesItem.title))
+            for (checkpoint in listOf(ImportCheckpoint(80, "new-boundary"), null)) {
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                    servers.apply(emby.id, "mixed", choices, checkpoint)
+                }.reason)
+            }
+            for (invalid in listOf(ImportCheckpoint(0, "id"), ImportCheckpoint(1, "unsafe?token=secret"))) {
+                assertFailsWith<ServerFailure> { servers.apply(emby.id, "mixed", emptyList(), invalid) }
+            }
+            assertEquals(mapOf("mixed" to saved), servers.checkpoints(emby.id))
+            assertTrue(movies.entries.first().isEmpty())
+            assertTrue(servers.bindings(emby.id).isEmpty())
+        }
+    }
+
+    @Test
+    fun failedCheckpointWriteRollsBackPageRecordsAndLinks() = withDatabase { path ->
+        val saved = ImportCheckpoint(40, "item-40")
+        path.useLibrary {
+            servers.save(emby)
+            servers.apply(emby.id, "films", emptyList(), saved)
+        }
+        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+            db.createStatement().use {
+                it.execute("CREATE TRIGGER stop_page BEFORE INSERT ON server_checkpoint BEGIN SELECT RAISE(ABORT, 'test'); END")
+            }
+        }
+        path.useLibrary {
+            assertFailsWith<java.sql.SQLException> {
+                servers.apply(emby.id, "films", listOf(ImportChoice(movie, null)), ImportCheckpoint(80, "item-80"))
+            }
+            assertEquals(mapOf("films" to saved), servers.checkpoints(emby.id))
+            assertTrue(movies.entries.first().isEmpty())
+            assertTrue(servers.bindings(emby.id).isEmpty())
+        }
+    }
 }

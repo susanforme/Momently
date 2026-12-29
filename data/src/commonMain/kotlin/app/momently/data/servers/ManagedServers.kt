@@ -11,9 +11,11 @@ import kotlin.uuid.Uuid
 
 private fun stale(): Nothing = throw ServerFailure(ServerError.STALE)
 
+private class PendingImport(val viewId: String, val rows: List<ImportMatch>, val next: ImportCheckpoint?)
+
 private class Connection(val api: ServerApi, val session: ServerSession) {
     var views: List<ServerView> = emptyList()
-    var preview: Pair<ServerView, List<ImportMatch>>? = null
+    var preview: PendingImport? = null
     var review: FavoriteReview? = null
 }
 
@@ -111,22 +113,33 @@ class ManagedServers internal constructor(
 
     override suspend fun views(profile: ServerProfile) = online(profile) {
         preview = null
-        api.views(session).also { views = it }
+        val saved = store.checkpoints(profile.id)
+        api.views(session).map { it.copy(resumeOffset = saved[it.id]?.nextOffset) }.also { views = it }
     }
 
     override suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int) = online(profile) {
-        if (view !in views) stale()
+        if (views.none { it.id == view.id && it.name == view.name }) stale()
+        if (offset > 0) {
+            val saved = store.checkpoints(profile.id)[view.id]
+            if (saved?.nextOffset == offset) {
+                // Offset pagination can shift after a server rescan. Check the boundary before resuming.
+                val boundary = api.items(session, view.id, offset - 1)
+                if (boundary.items.firstOrNull()?.id != saved.lastRemoteId) stale()
+            }
+        }
         val page = api.items(session, view.id, offset)
         val rows = store.preview(profile.id, page.items)
-        preview = view to rows
-        ImportPage(rows, page.nextOffset)
+        preview = PendingImport(view.id, rows, page.nextOffset?.let { ImportCheckpoint(it, page.items.last().id) })
+        ImportPage(rows, page.nextOffset, page.total)
     }
 
     override suspend fun importItems(profile: ServerProfile, view: ServerView, choices: List<ImportChoice>) =
         online(profile) {
-            val (source, rows) = preview ?: stale()
-            if (source != view || choices.isEmpty() || choices.any { it.expected?.item != it.item || it.expected !in rows }) stale()
-            store.apply(profile.id, view.id, choices).also { preview = null }
+            val pending = preview ?: stale()
+            if (pending.viewId != view.id || choices.isEmpty() ||
+                choices.any { it.expected?.item != it.item || it.expected !in pending.rows }
+            ) stale()
+            store.apply(profile.id, view.id, choices, pending.next).also { preview = null }
         }
 
     override suspend fun bindings(profile: ServerProfile) = mutex.withLock {

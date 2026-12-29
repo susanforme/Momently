@@ -1,0 +1,338 @@
+package app.momently.data
+
+import app.momently.data.servers.ManagedServers
+import app.momently.data.servers.ServerApi
+import app.momently.data.servers.ServerSession
+import app.momently.media.*
+import app.momently.media.SyncDirection.PULL
+import app.momently.media.SyncDirection.PUSH
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+
+class ManagedServersTest {
+    private class FakeApi(val kind: ServerKind) : ServerApi {
+        val libraries = listOf(ServerView("one", "Films"), ServerView("two", "Mixed"))
+        var remote = RemoteItem("42", MediaKind.MOVIE, "Example", 2024, favorite = false, played = false, positionTicks = 0)
+        var catalog: List<RemoteItem> = emptyList()
+        val offsets = mutableListOf<Int>()
+        var serverId = "server"
+        var expiredId: String? = null
+        var offlineLogout = false
+        var loseReadBack = false
+        var ignoreWrite = false
+        var logins = 0
+        val logouts = mutableListOf<String>()
+        val favoriteWrites = mutableListOf<Pair<String, Boolean>>()
+        val playedWrites = mutableListOf<String>()
+
+        override suspend fun authenticate(
+            id: String, name: String, baseUrl: String, username: String, password: String,
+        ): ServerSession {
+            logins++
+            return ServerSession(ServerProfile(id, kind, name, baseUrl, serverId, username, username), "token-$id")
+        }
+
+        override suspend fun logout(session: ServerSession) {
+            logouts += session.profile.id
+            if (offlineLogout) throw ServerFailure(ServerError.OFFLINE)
+        }
+
+        override suspend fun views(session: ServerSession): List<ServerView> {
+            if (session.profile.id == expiredId) throw ServerFailure(ServerError.AUTH)
+            return libraries
+        }
+
+        override suspend fun items(session: ServerSession, viewId: String, offset: Int): ServerPage {
+            offsets += offset
+            if (catalog.isEmpty()) return ServerPage(listOf(remote), null)
+            val page = catalog.drop(offset).take(2)
+            return ServerPage(page, (offset + page.size).takeIf { it < catalog.size }, catalog.size)
+        }
+
+        override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
+            assertEquals(remote.id, remoteId)
+            if (loseReadBack && favoriteWrites.isNotEmpty()) throw ServerFailure(ServerError.OFFLINE)
+            return remote
+        }
+
+        override suspend fun favorite(session: ServerSession, remoteId: String, value: Boolean) {
+            assertEquals(remote.id, remoteId)
+            favoriteWrites += session.profile.id to value
+            if (!ignoreWrite) remote = remote.copy(favorite = value)
+        }
+
+        override suspend fun markPlayed(session: ServerSession, remoteId: String) {
+            assertEquals(remote.id, remoteId)
+            playedWrites += session.profile.id
+            if (!ignoreWrite) remote = remote.copy(played = true)
+        }
+    }
+
+    private class Fixture(val path: Path) {
+        val jelly = FakeApi(ServerKind.JELLYFIN)
+        val emby = FakeApi(ServerKind.EMBY)
+        var library = openMediaLibrary(path)
+        private fun open() = ManagedServers(library.servers, { if (it == ServerKind.EMBY) emby else jelly })
+        var manager = open()
+
+        fun close() {
+            manager.close()
+            library.close()
+        }
+
+        fun restart() {
+            close()
+            library = openMediaLibrary(path)
+            manager = open()
+        }
+
+        suspend fun login(user: String = "Alice", api: FakeApi = jelly) =
+            manager.login(api.kind, "Home", "https://media.test/", user, "synthetic")
+
+        suspend fun link(api: FakeApi = jelly): ServerProfile {
+            val profile = login(api = api)
+            val view = manager.views(profile).first()
+            val row = manager.preview(profile, view, 0).rows.single()
+            manager.importItems(profile, view, listOf(ImportChoice(row.item, null, row)))
+            return profile
+        }
+
+        suspend fun binding(profile: ServerProfile) = manager.bindings(profile).single()
+        suspend fun review(profile: ServerProfile) = manager.compare(profile, binding(profile))
+
+        suspend fun resumeAfterFirstPage(): Pair<ServerProfile, ServerView> {
+            jelly.catalog = (1..3).map { jelly.remote.copy(id = "movie$it", title = "Film $it") }
+            val profile = login()
+            val view = manager.views(profile).first()
+            val page = manager.preview(profile, view, 0)
+            assertEquals(2, page.nextOffset)
+            assertEquals(3, page.total)
+            assertNull(manager.views(profile).first().resumeOffset)
+            val confirmed = manager.preview(profile, view, 0).rows.map { ImportChoice(it.item, null, it) }
+            assertEquals(2, manager.importItems(profile, view, confirmed).created)
+            restart()
+            manager.reconnect(profile, "synthetic")
+            val (resumed, other) = manager.views(profile)
+            assertEquals(2, resumed.resumeOffset)
+            assertNull(other.resumeOffset)
+            jelly.offsets.clear()
+            return profile to resumed
+        }
+    }
+
+    private fun withLibrary(block: suspend Fixture.() -> Unit) = runBlocking {
+        val directory = Files.createTempDirectory("momently-managed")
+        try {
+            val fixture = Fixture(directory.resolve("library.db"))
+            try {
+                fixture.block()
+            } finally {
+                fixture.close()
+            }
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    private suspend fun rejected(reason: ServerError, block: suspend () -> Unit) {
+        assertEquals(reason, assertFailsWith<ServerFailure> { block() }.reason)
+    }
+
+    @Test
+    fun disconnectsOnlyTheExpiredAccountAndRevalidatesIdentityOnReconnect() = withLibrary {
+        val alice = login()
+        val bob = login("Bob")
+        val other = login(api = emby)
+        rejected(ServerError.DUPLICATE) { login("ALICE") }
+        assertEquals(2, jelly.logins)
+        rejected(ServerError.ACCOUNT) { manager.views(alice.copy(userId = bob.userId)) }
+        jelly.expiredId = alice.id
+        rejected(ServerError.AUTH) { manager.views(alice) }
+        assertEquals(setOf(bob.id, other.id), manager.connected.first())
+        assertEquals(jelly.libraries, manager.views(bob))
+        jelly.serverId = "replacement"
+        rejected(ServerError.ACCOUNT) { manager.reconnect(alice, "synthetic") }
+        assertEquals(listOf(alice.id), jelly.logouts)
+        jelly.serverId = alice.serverId
+        jelly.expiredId = null
+        manager.reconnect(alice, "synthetic")
+        assertEquals(jelly.libraries, manager.views(alice))
+        jelly.offlineLogout = true
+        manager.signOut(bob)
+        manager.remove(alice)
+        assertEquals(setOf(other.id), manager.connected.first())
+        assertEquals(listOf(alice.id, bob.id, alice.id), jelly.logouts)
+        restart()
+        assertEquals(setOf(other, bob), manager.profiles.first().toSet())
+        assertTrue(manager.connected.first().isEmpty())
+        rejected(ServerError.AUTH) { manager.views(other) }
+        rejected(ServerError.ACCOUNT) { manager.reconnect(alice, "synthetic") }
+    }
+
+    @Test
+    fun previewIsScopedToOneAccountViewAndUnmodifiedRowAndConsumedOnImport() = withLibrary {
+        val a = login()
+        val b = login("Bob")
+        val (view, other) = manager.views(a)
+        val row = manager.preview(a, view, 0).rows.single()
+        val choice = ImportChoice(row.item, null, row)
+        suspend fun apply(profile: ServerProfile, source: ServerView, candidate: ImportChoice) =
+            manager.importItems(profile, source, listOf(candidate))
+        rejected(ServerError.STALE) { apply(b, view, choice) }
+        rejected(ServerError.STALE) { apply(a, other, choice) }
+        rejected(ServerError.STALE) { apply(a, view, choice.copy(item = row.item.copy(title = "Changed"))) }
+        rejected(ServerError.STALE) { apply(a, view, choice.copy(expected = null)) }
+        rejected(ServerError.STALE) { apply(a, view, choice.copy(localId = "missing")) }
+        assertTrue(library.movies.entries.first().isEmpty())
+        assertEquals(ImportResult(1, 0, 0), apply(a, view, choice))
+        rejected(ServerError.STALE) { apply(a, view, choice) }
+        assertEquals(1, library.movies.entries.first().size)
+        val linked = binding(a)
+        rejected(ServerError.STALE) { manager.compare(b, linked) }
+        rejected(ServerError.STALE) { manager.unlink(b, linked) }
+        val previous = review(a)
+        manager.unlink(a, linked)
+        rejected(ServerError.STALE) { manager.syncFavorite(a, previous, PUSH) }
+        assertTrue(manager.bindings(a).isEmpty())
+        assertEquals(1, library.movies.entries.first().size)
+    }
+
+    @Test
+    fun resumesConfirmedPageAfterRestartAndClearsCheckpointAfterLastImport() = withLibrary {
+        val (profile, view) = resumeAfterFirstPage()
+        val page = manager.preview(profile, view, checkNotNull(view.resumeOffset))
+        assertEquals(listOf(1, 2), jelly.offsets)
+        assertNull(page.nextOffset)
+        assertEquals(3, page.total)
+        val row = page.rows.single()
+        assertEquals("movie3", row.item.id)
+        assertEquals(1, manager.importItems(profile, view, listOf(ImportChoice(row.item, null, row))).created)
+        restart()
+        manager.reconnect(profile, "synthetic")
+        assertNull(manager.views(profile).first().resumeOffset)
+        assertEquals(setOf("movie1", "movie2", "movie3"), manager.bindings(profile).map { it.remoteId }.toSet())
+    }
+
+    @Test
+    fun changedPageBoundaryBlocksResumeButAllowsStartingOver() = withLibrary {
+        val (profile, view) = resumeAfterFirstPage()
+        jelly.catalog = jelly.catalog.toMutableList().apply { this[1] = this[1].copy(id = "replacement") }
+        rejected(ServerError.STALE) { manager.preview(profile, view, checkNotNull(view.resumeOffset)) }
+        assertEquals(listOf(1), jelly.offsets)
+        assertEquals(2, manager.bindings(profile).size)
+        val fresh = manager.preview(profile, manager.views(profile).first(), 0)
+        assertEquals(listOf("movie1", "replacement"), fresh.rows.map { it.item.id })
+        assertEquals(0, jelly.offsets.last())
+    }
+
+    @Test
+    fun favoritePullAndUnchangedPushAvoidWritesAndConfirmedPushSurvivesRestart() = withLibrary {
+        jelly.remote = jelly.remote.copy(favorite = true)
+        val profile = link()
+        val movieId = binding(profile).ref.id
+        manager.syncFavorite(profile, review(profile), PULL)
+        assertTrue(library.movies.entries.first().single().favorite)
+        manager.syncFavorite(profile, review(profile), PUSH)
+        assertTrue(jelly.favoriteWrites.isEmpty())
+        library.movies.setFavorite(movieId, false)
+        val confirmation = review(profile)
+        rejected(ServerError.STALE) { manager.syncFavorite(profile, confirmation.copy(), PUSH) }
+        manager.syncFavorite(profile, confirmation, PUSH)
+        rejected(ServerError.STALE) { manager.syncFavorite(profile, confirmation, PUSH) }
+        assertEquals(listOf(profile.id to false), jelly.favoriteWrites)
+        restart()
+        assertEquals(false, binding(profile).remoteFavorite)
+        assertFalse(binding(profile).localFavorite)
+    }
+
+    @Test
+    fun localAndRemoteConflictsInvalidateConsentBeforeAnyWrite() = withLibrary {
+        val profile = link()
+        val baseline = review(profile)
+        library.movies.setFavorite(baseline.binding.ref.id, true)
+        rejected(ServerError.STALE) { manager.syncFavorite(profile, baseline, PUSH) }
+        val pending = review(profile)
+        jelly.remote = jelly.remote.copy(favorite = true)
+        rejected(ServerError.STALE) { manager.syncFavorite(profile, pending, PUSH) }
+        jelly.remote = jelly.remote.copy(favorite = false)
+        rejected(ServerError.STALE) { manager.syncFavorite(profile, pending, PUSH) }
+        jelly.remote = jelly.remote.copy(title = "Different movie")
+        rejected(ServerError.STALE) { review(profile) }
+        assertTrue(jelly.favoriteWrites.isEmpty())
+        assertEquals(false, binding(profile).remoteFavorite)
+    }
+
+    @Test
+    fun failedFavoriteReadBackNeedsFreshComparisonAndNeverReplaysBlindly() = withLibrary {
+        val profile = link()
+        library.movies.setFavorite(binding(profile).ref.id, true)
+        val pending = review(profile)
+        jelly.loseReadBack = true
+        rejected(ServerError.OFFLINE) { manager.syncFavorite(profile, pending, PUSH) }
+        assertEquals(true, jelly.remote.favorite)
+        assertEquals(false, binding(profile).remoteFavorite)
+        jelly.loseReadBack = false
+        rejected(ServerError.STALE) { manager.syncFavorite(profile, pending, PUSH) }
+        manager.syncFavorite(profile, review(profile), PUSH)
+        assertEquals(listOf(profile.id to true), jelly.favoriteWrites)
+        assertEquals(true, binding(profile).remoteFavorite)
+    }
+
+    @Test
+    fun playedPushRequiresZeroProgressUnchangedReviewAndPositiveReadBack() = withLibrary {
+        val profile = link()
+        library.movies.addWatch(binding(profile).ref.id, WatchDraft(null, "Personal note"))
+        val movie = library.movies.entries.first().single()
+        for (ticks in listOf(null, 500L)) {
+            jelly.remote = jelly.remote.copy(positionTicks = ticks)
+            rejected(ServerError.UNSUPPORTED) { manager.syncPlayed(profile, review(profile), PUSH) }
+        }
+        jelly.remote = jelly.remote.copy(positionTicks = 0L)
+        val pending = review(profile)
+        jelly.remote = jelly.remote.copy(positionTicks = 50L)
+        rejected(ServerError.STALE) { manager.syncPlayed(profile, pending, PUSH) }
+        assertTrue(jelly.playedWrites.isEmpty())
+        jelly.remote = jelly.remote.copy(positionTicks = 0L)
+        jelly.ignoreWrite = true
+        val ignored = review(profile)
+        rejected(ServerError.STALE) { manager.syncPlayed(profile, ignored, PUSH) }
+        assertEquals(false, binding(profile).played)
+        jelly.ignoreWrite = false
+        rejected(ServerError.STALE) { manager.syncPlayed(profile, ignored, PUSH) }
+        assertEquals(listOf(profile.id), jelly.playedWrites)
+        val approved = review(profile)
+        manager.syncPlayed(profile, approved, PUSH)
+        rejected(ServerError.STALE) { manager.syncPlayed(profile, approved, PUSH) }
+        assertEquals(listOf(profile.id, profile.id), jelly.playedWrites)
+        assertEquals(true, binding(profile).played)
+        assertEquals(movie, library.movies.entries.first().single())
+    }
+
+    @Test
+    fun adoptingPlayedDoesNotCreateViewingsOrWriteToEmby() = withLibrary {
+        val profile = link(emby)
+        emby.remote = emby.remote.copy(played = true)
+        manager.syncPlayed(profile, review(profile), PULL)
+        val movie = library.movies.entries.first().single()
+        assertTrue(movie.seenWithoutHistory)
+        assertTrue(movie.watches.isEmpty())
+        emby.remote = emby.remote.copy(played = false)
+        rejected(ServerError.UNSUPPORTED) { manager.syncPlayed(profile, review(profile), PUSH) }
+        assertTrue(emby.playedWrites.isEmpty())
+        assertEquals(movie, library.movies.entries.first().single())
+    }
+
+    @Test
+    fun seriesPlayedIsUnsupportedInBothDirections() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
+        val profile = link()
+        rejected(ServerError.UNSUPPORTED) { manager.syncPlayed(profile, review(profile), PUSH) }
+        jelly.remote = jelly.remote.copy(played = true)
+        rejected(ServerError.UNSUPPORTED) { manager.syncPlayed(profile, review(profile), PULL) }
+        assertTrue(jelly.playedWrites.isEmpty())
+        assertNull(binding(profile).localPlayed)
+    }
+}

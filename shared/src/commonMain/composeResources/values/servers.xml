@@ -56,7 +56,7 @@
     <string name="server_refreshed_count">Refreshed · %1$d</string>
     <string name="server_skip_page">Skip this page</string>
     <string name="server_finish">Done</string>
-    <string name="server_page">%1$s · Starting at item %2$d</string>
+    <string name="server_page">%1$s · Items %2$d–%3$d</string>
     <string name="server_linked">Already linked</string>
     <string name="server_external">Matching external ID</string>
     <string name="server_suggested">Check this possible match</string>
@@ -75,4 +75,10 @@
     <string name="server_signout_notice">Signed out on this device.</string>
     <string name="server_removed_notice">Account removed. Your local records are unchanged.</string>
     <string name="server_sync">Linked media</string>
+    <string name="server_page_total">%1$s · Items %2$d–%3$d of %4$d</string>
+    <string name="server_resume">Resume at item %1$d</string>
+    <string name="server_restart">Start from the beginning</string>
+    <string name="server_resume_stale">The server library has changed. Start from the beginning to review the updated list.</string>
+    <string name="server_saved_position">You can resume at item %1$d from the library list.</string>
+    <string name="server_skip_hint">Skipping a page keeps your saved position. Import a page to update it.</string>
 </resources>

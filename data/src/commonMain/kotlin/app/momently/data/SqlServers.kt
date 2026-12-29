@@ -180,10 +180,24 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         }
     }
 
-    override suspend fun apply(profileId: String, viewId: String, choices: List<ImportChoice>) = write {
+    override suspend fun checkpoints(profileId: String) = withContext(Dispatchers.IO) {
+        queries.listCheckpoints(profileId).executeAsList().associate {
+            it.view_id to ImportCheckpoint(it.next_offset.toInt(), it.last_remote_id)
+        }
+    }
+
+    override suspend fun apply(
+        profileId: String,
+        viewId: String,
+        choices: List<ImportChoice>,
+        checkpoint: ImportCheckpoint?,
+    ) = write {
         requireProfile(profileId)
         requireCurrent(serverKey.matches(viewId))
-        val index = ImportIndex(database, profileId)
+        if (checkpoint != null) {
+            requireCurrent(checkpoint.nextOffset > 0 && serverKey.matches(checkpoint.lastRemoteId))
+        }
+        val index by lazy(LazyThreadSafetyMode.NONE) { ImportIndex(database, profileId) }
         var created = 0
         var linked = 0
         var refreshed = 0
@@ -206,6 +220,11 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
                 if (refresh) refreshed++ else linked++
             }
             snapshot(profileId, viewId, item, target ?: create(item), refresh)
+        }
+        if (checkpoint == null) {
+            queries.clearCheckpoint(profileId, viewId)
+        } else {
+            queries.saveCheckpoint(profileId, viewId, checkpoint.nextOffset.toLong(), checkpoint.lastRemoteId)
         }
         ImportResult(created, linked, refreshed)
     }

@@ -48,18 +48,24 @@ class ServerScreenTest {
             profiles.value = emptyList()
         }
 
-        override suspend fun views(profile: ServerProfile) = listOf(ServerView("library", "Library"))
+        var savedOffset: Int? = null
+        var staleBoundary = false
+        val offsets = mutableListOf<Int>()
+        override suspend fun views(profile: ServerProfile) = listOf(ServerView("library", "Library", savedOffset))
 
         override suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int): ImportPage {
-            if (offset == 0) return ImportPage(listOf(match), 1)
+            offsets += offset
+            if (offset == 0) return ImportPage(listOf(match), 1, total = 2)
+            if (staleBoundary) throw ServerFailure(ServerError.STALE)
             assertEquals(1, offset)
             val show = RemoteItem("show", MediaKind.SERIES, "The lakes")
-            return ImportPage(listOf(ImportMatch(show, MatchKind.NEW, emptyList())), null)
+            return ImportPage(listOf(ImportMatch(show, MatchKind.NEW, emptyList())), null, total = 2)
         }
 
         override suspend fun importItems(
             profile: ServerProfile, view: ServerView, choices: List<ImportChoice>,
         ): ImportResult {
+            savedOffset = if (offsets.last() == 0) 1 else null
             imports = choices
             val new = choices.count { it.localId == null }
             return ImportResult(new, choices.size - new, 0)
@@ -291,5 +297,59 @@ class ServerScreenTest {
             assertTrue(manager.directions.isEmpty())
             assertEquals(false, manager.saved?.localFavorite)
         }
+    }
+
+    @Test
+    fun importResumeFollowsAppliedPagesAndCanRecoverFromChangedLibrary() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.profiles.value = listOf(profile)
+        manager.connected.value = setOf(profile.id)
+        setContent { MomentlyTheme { ServerScreen(manager) {} } }
+
+        fun click(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(tag).performScrollTo().performClick()
+        }
+
+        fun back() = onNodeWithTag("serverBack").performClick()
+        fun footer(tag: String) {
+            onNodeWithTag("serverList").performScrollToNode(hasTestTag(tag))
+            click(tag)
+        }
+
+        click("serverBrowse-p")
+        click("serverView-library")
+        onNodeWithTag("serverRange").assertTextContains("1–1", substring = true)
+        footer("serverSkipPage")
+        back()
+        onNodeWithTag("serverResume-library").assertDoesNotExist()
+
+        click("serverView-library")
+        click("serverMatch-film-target")
+        footer("serverApply")
+        back()
+        click("serverResume-library")
+        onNodeWithTag("serverRange").assertTextContains("2–2", substring = true)
+        back()
+        back()
+        // Reopen the saved view. A changed boundary should leave the start-over action available.
+        click("serverBrowse-p")
+        runOnIdle { manager.staleBoundary = true }
+        click("serverResume-library")
+        onNodeWithTag("serverNotice").assertExists()
+        click("serverView-library")
+        onNodeWithTag("serverRow-film").assertExists()
+        back()
+        runOnIdle { manager.staleBoundary = false }
+        click("serverResume-library")
+        footer("serverApply")
+        back()
+        onNodeWithTag("serverView-library").assertExists()
+        onNodeWithTag("serverResume-library").assertDoesNotExist()
+        assertEquals(listOf(0, 1, 0, 1, 1, 0, 1), manager.offsets)
+        assertEquals(null, manager.savedOffset)
     }
 }

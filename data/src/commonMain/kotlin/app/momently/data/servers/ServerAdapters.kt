@@ -242,7 +242,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         val total = (result["TotalRecordCount"] as? JsonPrimitive)?.intOrNull
         val next = offset + items.size
         val more = if (total == null) items.size == PAGE_SIZE else next < total
-        return ServerPage(items, next.takeIf { items.isNotEmpty() && more })
+        return ServerPage(items, next.takeIf { items.isNotEmpty() && more }, total?.takeIf { it >= next })
     }
 
     override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {

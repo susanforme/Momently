@@ -260,7 +260,7 @@ class ServerApiTest {
             assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { item(session, "42") }.reason)
             assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { item(session, "43") }.reason)
             assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { favorite(session, "42", true) }.reason)
-            assertEquals(ServerPage(emptyList(), null), items(session, "lib", 0))
+            assertEquals(ServerPage(emptyList(), null, 0), items(session, "lib", 0))
         }
     }
 }

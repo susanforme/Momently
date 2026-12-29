@@ -1,0 +1,7 @@
+CREATE TABLE server_checkpoint (
+    profile_id TEXT NOT NULL REFERENCES server_profile(id) ON DELETE CASCADE,
+    view_id TEXT NOT NULL,
+    next_offset INTEGER NOT NULL CHECK(next_offset BETWEEN 1 AND 2147483647),
+    last_remote_id TEXT NOT NULL,
+    PRIMARY KEY (profile_id, view_id)
+);
