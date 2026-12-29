@@ -368,6 +368,29 @@ class ServerApiTest {
     }
 
     @Test
+    fun embyPlayedResponseMayOmitButNeverContradictTheTargetId() {
+        val replies = listOf(
+            """{"PlaybackPositionTicks":0,"PlayCount":1,"IsFavorite":false,"Played":true}""",
+            """{"ItemId":"43","Played":true}""", """{"ItemId":null,"Played":true}""",
+            """{"Played":false}""", """{"Played":"true"}""", """{}""",
+        ).iterator()
+        fixture(ServerKind.EMBY, { request ->
+            when (request.url.encodedPath) {
+                "/proxy/emby/Users/AuthenticateByName" -> respond(auth, headers = json)
+                "/proxy/emby/Sessions" -> respond("[$solo]", headers = json)
+                "/proxy/emby/Users/user1/PlayedItems/42" -> respond(replies.next(), headers = json)
+                else -> fail("Unexpected endpoint")
+            }
+        }) {
+            val session = login()
+            markPlayed(session, "42")
+            while (replies.hasNext()) {
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
+            }
+        }
+    }
+
+    @Test
     fun checksEmbyPlayedScopeAndDeclinesSharedJellyfinSessions() {
         fixture(ServerKind.EMBY, { request ->
             when (request.url.encodedPath) {

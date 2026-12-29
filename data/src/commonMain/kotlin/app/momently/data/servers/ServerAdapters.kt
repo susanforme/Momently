@@ -341,7 +341,11 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         remoteId.checkedId()
         verifySoloSession(session)
         val result = request(profile, path + remoteId, HttpMethod.Post, session, scope(profile.userId))
-        if (result.text("ItemId") != remoteId || result["Played"] != JsonPrimitive(true)) fail(ServerError.STALE)
+        // Emby 4.10 omits ItemId here. Every caller re-reads the exact movie or episode after the POST.
+        val expectsId = kind == ServerKind.JELLYFIN || "ItemId" in result
+        if (result["Played"] != JsonPrimitive(true) || (expectsId && result.text("ItemId") != remoteId)) {
+            fail(ServerError.STALE)
+        }
     }
 
     override suspend fun logout(session: ServerSession) {

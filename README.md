@@ -99,7 +99,7 @@ In a server review, compare favorites or movie progress for the filtered list. J
 
 If an individual lookup returns 404 or 410, recheck the item or keep the local link. Missing access does not prove deletion. Confirming removal checks the same account and item again. Only the local binding and associated private poster can be removed.
 
-Use a test account first. Jellyfin 12.4 was exercised with an isolated test library. Emby coverage comes from its OpenAPI description and simulated responses. See [provider verification and limitations](docs/research/providers.md).
+Use a test account first. The Linux client was exercised against local Emby 4.10.3.0 and Jellyfin 12.4 test libraries. Other server versions and account permissions may differ. See [provider verification and limitations](docs/research/providers.md).
 
 ## Back up and restore
 
