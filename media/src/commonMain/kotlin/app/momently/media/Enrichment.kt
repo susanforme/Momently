@@ -31,6 +31,7 @@ data class Artwork(
     val width: Int,
     val height: Int,
     val bytes: ByteArray?,
+    val linkedId: String? = null,
 )
 
 class ProviderBusyException : Exception()
@@ -46,6 +47,7 @@ interface EnrichmentStore {
     suspend fun link(ref: MediaRef, candidate: MetadataCandidate)
     suspend fun unlink(ref: MediaRef, provider: ProviderId)
     fun artwork(ref: MediaRef): Flow<Artwork?>
+    fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray): Flow<Artwork?>
     suspend fun setArtwork(ref: MediaRef, artwork: Artwork)
     suspend fun removeArtwork(ref: MediaRef)
     suspend fun clearCache()

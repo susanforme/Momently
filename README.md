@@ -29,7 +29,7 @@ Choose **Select** in a collection or open the media manager in Settings. Select 
 | [TVmaze](https://www.tvmaze.com/api) | Series descriptions, premiere dates and optional poster previews. Data licensed under [CC BY-SA](https://www.tvmaze.com/api#licensing). |
 | [MusicBrainz](https://musicbrainz.org/) | Recording titles, artist credits and recording IDs. No audio downloads. |
 
-Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels. Use a direct HTTPS link without credentials, a query string, redirects or a fragment. Remote covers share a 32 MiB cache. Clearing it removes downloaded bytes across all collections and retains the links. Use the cover dialog to download again. File imports are independent copies and survive cache clearing. Unlinking TVmaze removes a cover obtained from that link.
+Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels. Use a direct HTTPS link without credentials, a query string, redirects or a fragment. Imported originals live in application data. Remote downloads share a 32 MiB filesystem cache and 480 px previews have a separate 64 MiB budget. See [artwork storage](docs/research/artwork-storage.md). Clearing it removes downloaded bytes across all collections and retains the links. Use the cover dialog to download again. File imports are independent copies and survive cache clearing. Unlinking TVmaze removes a cover obtained from that link.
 
 ## Connect Emby and Jellyfin
 

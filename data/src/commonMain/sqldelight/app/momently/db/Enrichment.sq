@@ -16,21 +16,13 @@ CREATE INDEX metadata_external ON metadata_link(provider, media_kind, external_i
 CREATE TABLE artwork (
     media_kind TEXT NOT NULL,
     media_id TEXT NOT NULL,
-    art_source TEXT NOT NULL CHECK(art_source IN ('FILE', 'URL', 'TVMAZE')),
+    art_source TEXT NOT NULL,
     url TEXT,
     width INTEGER NOT NULL CHECK(width > 0),
     height INTEGER NOT NULL CHECK(height > 0),
+    file_key TEXT UNIQUE,
     PRIMARY KEY (media_kind, media_id),
     CHECK((art_source = 'FILE') = (url IS NULL))
-);
-
-CREATE TABLE artwork_chunk (
-    media_kind TEXT NOT NULL,
-    media_id TEXT NOT NULL,
-    chunk_no INTEGER NOT NULL,
-    payload BLOB NOT NULL,
-    PRIMARY KEY (media_kind, media_id, chunk_no),
-    FOREIGN KEY (media_kind, media_id) REFERENCES artwork(media_kind, media_id) ON DELETE CASCADE
 );
 
 CREATE TABLE artwork_cache (
@@ -40,6 +32,20 @@ CREATE TABLE artwork_cache (
     byte_count INTEGER NOT NULL,
     UNIQUE (media_kind, media_id),
     FOREIGN KEY (media_kind, media_id) REFERENCES artwork(media_kind, media_id) ON DELETE CASCADE
+);
+
+CREATE TABLE thumbnail_cache (
+    access_sequence INTEGER PRIMARY KEY,
+    file_key TEXT NOT NULL UNIQUE REFERENCES artwork(file_key) ON DELETE CASCADE,
+    byte_count INTEGER NOT NULL
+);
+
+CREATE TABLE pending_original (
+    media_kind TEXT NOT NULL,
+    media_id TEXT NOT NULL,
+    chunk_no INTEGER NOT NULL,
+    payload BLOB NOT NULL,
+    PRIMARY KEY (media_kind, media_id, chunk_no)
 );
 
 mediaOwner:
@@ -62,25 +68,27 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 deleteLink:
 DELETE FROM metadata_link WHERE media_kind = ? AND media_id = ? AND provider = ?;
 
-deleteTvmazeCover:
-DELETE FROM artwork WHERE media_kind = ? AND media_id = ? AND art_source = 'TVMAZE';
-
 selectedArtwork:
-SELECT a.art_source, a.url, a.width, a.height, c.payload
-FROM artwork AS a
-LEFT JOIN artwork_chunk AS c ON c.media_kind = a.media_kind AND c.media_id = a.media_id
-WHERE a.media_kind = ? AND a.media_id = ?
-ORDER BY c.chunk_no;
+SELECT * FROM artwork WHERE media_kind = ? AND media_id = ?;
 
 deleteArtwork:
 DELETE FROM artwork WHERE media_kind = ? AND media_id = ?;
 
 saveArtwork:
-INSERT INTO artwork(media_kind, media_id, art_source, url, width, height)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO artwork(media_kind, media_id, art_source, url, width, height, file_key)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
-saveChunk:
-INSERT INTO artwork_chunk(media_kind, media_id, chunk_no, payload) VALUES (?, ?, ?, ?);
+pendingOriginals:
+SELECT DISTINCT media_kind, media_id FROM pending_original;
+
+originalChunks:
+SELECT payload FROM pending_original WHERE media_kind = ? AND media_id = ? ORDER BY chunk_no;
+
+finishOriginal:
+UPDATE artwork SET file_key = ? WHERE media_kind = ? AND media_id = ?;
+
+removeChunks:
+DELETE FROM pending_original WHERE media_kind = ? AND media_id = ?;
 
 saveCacheEntry:
 INSERT INTO artwork_cache(media_kind, media_id, byte_count) VALUES (?, ?, ?);
@@ -90,19 +98,33 @@ UPDATE artwork_cache SET access_sequence = (SELECT MAX(access_sequence) + 1 FROM
 WHERE media_kind = ? AND media_id = ?;
 
 cachedCovers:
-SELECT media_kind, media_id, byte_count FROM artwork_cache ORDER BY access_sequence DESC;
+SELECT a.file_key, c.byte_count FROM artwork_cache c JOIN artwork a USING(media_kind, media_id)
+ORDER BY c.access_sequence DESC;
 
-evictChunks:
-DELETE FROM artwork_chunk WHERE media_kind = ? AND media_id = ?;
+evictRemote:
+UPDATE artwork SET file_key = NULL WHERE file_key = ? AND art_source <> 'FILE';
 
 evictCacheEntry:
-DELETE FROM artwork_cache WHERE media_kind = ? AND media_id = ?;
+DELETE FROM artwork_cache WHERE EXISTS (SELECT 1 FROM artwork a WHERE a.media_kind = artwork_cache.media_kind AND a.media_id = artwork_cache.media_id AND a.file_key = ?);
 
-clearRemoteChunks:
-DELETE FROM artwork_chunk WHERE EXISTS (
-    SELECT 1 FROM artwork_cache AS cache
-    WHERE cache.media_kind = artwork_chunk.media_kind AND cache.media_id = artwork_chunk.media_id
-);
+clearRemoteKeys:
+UPDATE artwork SET file_key = NULL WHERE art_source <> 'FILE';
 
 clearCacheIndex:
 DELETE FROM artwork_cache;
+
+saveThumbnail:
+INSERT OR REPLACE INTO thumbnail_cache(file_key, byte_count) VALUES (?, ?);
+
+touchThumbnail:
+UPDATE thumbnail_cache SET access_sequence = (SELECT MAX(access_sequence) + 1 FROM thumbnail_cache)
+WHERE file_key = ?;
+
+cachedThumbnails:
+SELECT file_key, byte_count FROM thumbnail_cache ORDER BY access_sequence DESC;
+
+evictThumbnail:
+DELETE FROM thumbnail_cache WHERE file_key = ?;
+
+clearThumbnails:
+DELETE FROM thumbnail_cache;

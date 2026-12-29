@@ -83,7 +83,7 @@ class EnrichmentTest {
     }
 
     @Test
-    fun clearCacheRetainsRemoteReferencesAndImportedChunksAcrossReopen() = withDatabase { path ->
+    fun clearCacheRetainsRemoteReferencesAndImportedFilesAcrossReopen() = withDatabase { path ->
         val (song, movie) = path.useLibrary {
             val song = MediaRef(MediaKind.MUSIC, music.addSong(SongDraft("Song", "Artist")))
             val movie = MediaRef(MediaKind.MOVIE, movies.addMovie("Movie", null, null, null))
@@ -115,7 +115,7 @@ class EnrichmentTest {
     }
 
     @Test
-    fun failedChunkWriteRollsBackCoverReplacement() = withDatabase { path ->
+    fun failedMetadataWriteRollsBackCoverReplacement() = withDatabase { path ->
         val ref = path.useLibrary {
             val ref = MediaRef(MediaKind.MOVIE, movies.addMovie("Movie", null, null, null))
             enrichment.setArtwork(ref, file)
@@ -123,11 +123,57 @@ class EnrichmentTest {
         }
         DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
             db.createStatement().use {
-                it.execute("CREATE TRIGGER fail_write BEFORE INSERT ON artwork_chunk BEGIN SELECT RAISE(ABORT, 'test'); END")
+                it.execute("CREATE TRIGGER fail_write BEFORE INSERT ON artwork BEGIN SELECT RAISE(ABORT, 'test'); END")
             }
         }
         path.useLibrary {
             assertFailsWith<java.sql.SQLException> { enrichment.setArtwork(ref, remote) }
+            assertContentEquals(file.bytes, enrichment.artwork(ref).first()?.bytes)
+        }
+    }
+
+    @Test
+    fun thumbnailsSurviveRestartRegenerateAndNeverReplaceTheImportedOriginal() = withDatabase { path ->
+        val preview = java.io.ByteArrayOutputStream().apply {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(6, 8, 1), "png", this)
+        }.toByteArray()
+        val originals = path.resolveSibling("library.db.originals").toFile()
+        val thumbs = path.resolveSibling("library.db.cache/thumbs-480-v1").toFile()
+        val ref = path.useLibrary {
+            val ref = MediaRef(MediaKind.MOVIE, movies.addMovie("Poster", null, null, null))
+            enrichment.setArtwork(ref, file)
+            assertContentEquals(file.bytes, originals.listFiles()!!.single().readBytes())
+            assertContentEquals(preview, enrichment.thumbnail(ref) { preview }.first()?.bytes)
+            assertContentEquals(preview, thumbs.listFiles()!!.single().readBytes())
+            ref
+        }
+        path.useLibrary {
+            assertContentEquals(preview, enrichment.thumbnail(ref) { error("Unexpected render") }.first()?.bytes)
+            thumbs.deleteRecursively()
+            assertContentEquals(preview, enrichment.thumbnail(ref) {
+                assertContentEquals(file.bytes, it.bytes)
+                preview
+            }.first()?.bytes)
+            enrichment.clearCache()
+            assertTrue(thumbs.listFiles().isNullOrEmpty())
+            assertContentEquals(file.bytes, originals.listFiles()!!.single().readBytes())
+            enrichment.setArtwork(ref, remote)
+            assertTrue(originals.listFiles().isNullOrEmpty())
+            assertContentEquals(preview, enrichment.thumbnail(ref) { preview }.first()?.bytes)
+            enrichment.clearCache()
+            assertNull(enrichment.thumbnail(ref) { error("Cannot render evicted cover") }.first())
+            assertTrue(thumbs.listFiles().isNullOrEmpty())
+            assertEquals(remote.url, enrichment.artwork(ref).first()?.url)
+        }
+    }
+
+    @Test
+    fun failedFileWriteKeepsThePriorSelection() = withDatabase { path ->
+        path.useLibrary {
+            val ref = MediaRef(MediaKind.MOVIE, movies.addMovie("Test", null, null, null))
+            enrichment.setArtwork(ref, file)
+            Files.writeString(path.resolveSibling("library.db.cache"), "Not a directory")
+            assertFailsWith<java.io.IOException> { enrichment.setArtwork(ref, remote) }
             assertContentEquals(file.bytes, enrichment.artwork(ref).first()?.bytes)
         }
     }

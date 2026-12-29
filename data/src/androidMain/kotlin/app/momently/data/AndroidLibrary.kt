@@ -18,5 +18,8 @@ fun openMediaLibrary(context: Context): MediaLibrary {
             }
         },
     )
-    return SqlMediaLibrary(driver)
+    return SqlMediaLibrary(driver, ArtworkFiles(
+        context.filesDir.resolve("originals").absolutePath,
+        context.cacheDir.resolve("artwork").absolutePath,
+    ))
 }

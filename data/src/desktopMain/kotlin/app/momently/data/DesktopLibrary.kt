@@ -19,10 +19,18 @@ fun openMediaLibrary(): MediaLibrary {
         else -> (envPath("XDG_DATA_HOME")?.takeIf { it.isAbsolute } ?: home.resolve(".local/share"))
             .resolve("momently")
     }
-    return openMediaLibrary(folder.resolve(DATABASE_NAME))
+    val cache = when {
+        os.startsWith("Mac") -> home.resolve("Library/Caches/Momently")
+        os.startsWith("Windows") -> folder.resolve("Cache")
+        else -> (envPath("XDG_CACHE_HOME")?.takeIf { it.isAbsolute } ?: home.resolve(".cache")).resolve("momently")
+    }
+    return openMediaLibrary(folder.resolve(DATABASE_NAME), cache.resolve("artwork"))
 }
 
-fun openMediaLibrary(path: Path): MediaLibrary {
+fun openMediaLibrary(path: Path): MediaLibrary =
+    openMediaLibrary(path, path.resolveSibling(path.fileName.toString() + ".cache"))
+
+private fun openMediaLibrary(path: Path, cache: Path): MediaLibrary {
     val file = path.toAbsolutePath()
     Files.createDirectories(file.parent)
     val driver = JdbcSqliteDriver(
@@ -37,7 +45,9 @@ fun openMediaLibrary(path: Path): MediaLibrary {
             QueryResult.Value(cursor.getLong(0))
         }, 0).value
         check(version == MomentlyDatabase.Schema.version) { "Unsupported database version" }
-        return SqlMediaLibrary(driver, file.toRealPath().toString())
+        val real = file.toRealPath()
+        val originals = real.resolveSibling(real.fileName.toString() + ".originals")
+        return SqlMediaLibrary(driver, ArtworkFiles(originals.toString(), cache.toString()), real.toString())
     } catch (failure: Throwable) {
         driver.close()
         throw failure

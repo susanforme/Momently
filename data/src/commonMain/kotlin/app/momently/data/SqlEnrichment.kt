@@ -2,28 +2,53 @@ package app.momently.data
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.momently.db.Artwork as Cover
 import app.momently.db.MomentlyDatabase
-import app.momently.media.Artwork
-import app.momently.media.ArtworkSource
-import app.momently.media.EnrichmentStore
-import app.momently.media.MAX_ARTWORK_BYTES
-import app.momently.media.MediaRef
-import app.momently.media.MetadataCandidate
-import app.momently.media.ProviderId
+import app.momently.media.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okio.IOException
 
-// Keep each SQLite row comfortably below Android's CursorWindow size.
-private const val CHUNK_BYTES = 512 * 1024
 private const val CACHE_BYTES = 32L * 1024 * 1024
+private const val THUMBNAIL_BYTES = 64L * 1024 * 1024
+private val artworkWrites = Mutex()
+private val Cover.local get() = art_source == ArtworkSource.FILE.name
+private fun String.provider() = when (this) {
+    "FILE", "URL" -> null
+    "COVER_ART_ARCHIVE" -> ProviderId.MUSICBRAINZ
+    else -> ProviderId.valueOf(this)
+}
 
-internal class SqlEnrichment(private val database: MomentlyDatabase) : EnrichmentStore {
+internal class SqlEnrichment(
+    private val database: MomentlyDatabase,
+    private val files: ArtworkFiles,
+) : EnrichmentStore {
     private val queries = database.enrichmentQueries
+
+    init {
+        // Each legacy import commits independently. A failed file write leaves the source intact.
+        for ((kind, id) in queries.pendingOriginals().executeAsList()) {
+            var key: String? = null
+            try {
+                database.transaction {
+                    val chunks = queries.originalChunks(kind, id).executeAsList()
+                    if (chunks.isEmpty()) return@transaction
+                    val buffer = okio.Buffer()
+                    for (chunk in chunks) buffer.write(chunk)
+                    key = files.save(true, buffer.readByteArray())
+                    queries.finishOriginal(key, kind, id)
+                    queries.removeChunks(kind, id)
+                }
+            } catch (failure: Throwable) {
+                key?.let { files.remove(true, it) }
+                throw failure
+            }
+        }
+    }
 
     private fun requireOwner(ref: MediaRef) {
         require(queries.mediaOwner(ref.kind.name, ref.id).executeAsOne() == 1L)
@@ -34,95 +59,150 @@ internal class SqlEnrichment(private val database: MomentlyDatabase) : Enrichmen
         MetadataCandidate(ProviderId.valueOf(provider), id, title, description, language, source, image)
     }
 
-    private fun tvmaze(ref: MediaRef) = snapshots(ref).executeAsList().find { it.provider == ProviderId.TVMAZE }
+    private fun linked(ref: MediaRef, provider: ProviderId) =
+        snapshots(ref).executeAsList().find { it.provider == provider }
 
     override fun links(ref: MediaRef) = snapshots(ref).asFlow().mapToList(Dispatchers.IO)
 
-    override suspend fun link(ref: MediaRef, candidate: MetadataCandidate) = withContext(Dispatchers.IO) {
+    private fun selected(ref: MediaRef) = queries.selectedArtwork(ref.kind.name, ref.id)
+
+    private suspend fun change(ref: MediaRef, edit: (Cover?) -> Unit) = withContext(Dispatchers.IO) {
+        artworkWrites.withLock {
+            val retired = database.transactionWithResult {
+                val before = selected(ref).executeAsOneOrNull()
+                edit(before)
+                before?.takeIf { selected(ref).executeAsOneOrNull()?.file_key != it.file_key }
+            }
+            retired?.file_key?.let { files.remove(retired.local, it) }
+            Unit
+        }
+    }
+
+    override suspend fun link(ref: MediaRef, candidate: MetadataCandidate) = change(ref) { cover ->
         require(candidate.externalId.isNotBlank() && candidate.title.isNotBlank())
-        database.transaction {
-            requireOwner(ref)
-            if (candidate.provider == ProviderId.TVMAZE) {
-                val old = tvmaze(ref)
-                if (old == null || old.externalId != candidate.externalId || old.imageUrl != candidate.imageUrl) {
-                    queries.deleteTvmazeCover(ref.kind.name, ref.id)
-                }
+        requireOwner(ref)
+        if (cover?.art_source?.provider() == candidate.provider) {
+            val old = linked(ref, candidate.provider)
+            if (old == null || old.externalId != candidate.externalId || old.imageUrl != candidate.imageUrl) {
+                queries.deleteArtwork(ref.kind.name, ref.id)
             }
-            queries.saveLink(
-                ref.kind.name, ref.id, candidate.provider.name, candidate.externalId, candidate.title,
-                candidate.description, candidate.language, candidate.sourceUrl, candidate.imageUrl,
-            )
         }
+        queries.saveLink(
+            ref.kind.name, ref.id, candidate.provider.name, candidate.externalId, candidate.title,
+            candidate.description, candidate.language, candidate.sourceUrl, candidate.imageUrl,
+        )
     }
 
-    override suspend fun unlink(ref: MediaRef, provider: ProviderId) = withContext(Dispatchers.IO) {
-        database.transaction {
-            if (provider == ProviderId.TVMAZE) queries.deleteTvmazeCover(ref.kind.name, ref.id)
-            queries.deleteLink(ref.kind.name, ref.id, provider.name)
-        }
+    override suspend fun unlink(ref: MediaRef, provider: ProviderId) = change(ref) { cover ->
+        if (cover?.art_source?.provider() == provider) queries.deleteArtwork(ref.kind.name, ref.id)
+        queries.deleteLink(ref.kind.name, ref.id, provider.name)
     }
 
-    override fun artwork(ref: MediaRef): Flow<Artwork?> = queries.selectedArtwork(ref.kind.name, ref.id)
-        .asFlow()
-        // Only a fresh subscription counts as access. Table invalidations must not reorder the LRU.
+    private fun observe(ref: MediaRef) = selected(ref).asFlow()
         .onStart { queries.touchCacheEntry(ref.kind.name, ref.id) }
-        .map { query ->
-            val rows = query.executeAsList()
-            val cover = rows.firstOrNull() ?: return@map null
-            val chunks = rows.mapNotNull { it.payload }
-            val bytes = if (chunks.isEmpty()) null else ByteArray(chunks.sumOf { it.size }).also { result ->
-                var offset = 0
-                for (chunk in chunks) {
-                    chunk.copyInto(result, offset)
-                    offset += chunk.size
+        .map { it.executeAsOneOrNull() }
+        .distinctUntilChanged()
+
+    private fun Cover.load(): Artwork {
+        val linkedId = if (art_source == "COVER_ART_ARCHIVE")
+            linked(MediaRef(MediaKind.valueOf(media_kind), media_id), ProviderId.MUSICBRAINZ)?.externalId else null
+        return Artwork(ArtworkSource.valueOf(art_source), url, width.toInt(), height.toInt(),
+            file_key?.let { files.read(local, it) }, linkedId)
+    }
+
+    override fun artwork(ref: MediaRef) = observe(ref).map { it?.load() }.flowOn(Dispatchers.IO)
+
+    override fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray) =
+        observe(ref).map { row ->
+            val key = row?.file_key ?: return@map null
+            val cached = files.read(row.local, key, preview = true)?.let {
+                try { inspectArtwork(it) } catch (_: IllegalArgumentException) { null }
+            }
+            if (cached != null && maxOf(cached.width, cached.height) <= 480) {
+                queries.touchThumbnail(key)
+                return@map cached
+            }
+            val source = row.load()
+            if (source.bytes == null) return@map null
+            val bytes = render(source)
+            val thumbnail = inspectArtwork(bytes)
+            require(maxOf(thumbnail.width, thumbnail.height) <= 480)
+            artworkWrites.withLock {
+                if (selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
+                try {
+                    files.saveThumbnail(key, bytes)
+                    queries.saveThumbnail(key, bytes.size.toLong())
+                    var total = 0L
+                    for (item in queries.cachedThumbnails().executeAsList()) {
+                        total += item.byte_count
+                        if (total > THUMBNAIL_BYTES) {
+                            queries.evictThumbnail(item.file_key)
+                            files.discardThumbnail(item.file_key)
+                        }
+                    }
+                } catch (_: IOException) {
+                    // Rendering may succeed even when there is no space to cache the result.
                 }
             }
-            Artwork(ArtworkSource.valueOf(cover.art_source), cover.url, cover.width.toInt(), cover.height.toInt(), bytes)
-        }
-        .flowOn(Dispatchers.IO)
+            thumbnail
+        }.flowOn(Dispatchers.IO)
 
     override suspend fun setArtwork(ref: MediaRef, artwork: Artwork) = withContext(Dispatchers.IO) {
         val bytes = requireNotNull(artwork.bytes)
         require(bytes.size in 1..MAX_ARTWORK_BYTES && artwork.width > 0 && artwork.height > 0)
-        val remote = artwork.source != ArtworkSource.FILE
-        if (remote) require(artwork.url?.startsWith("https://", ignoreCase = true) == true)
-        else require(artwork.url == null)
-        database.transaction {
-            requireOwner(ref)
-            if (artwork.source == ArtworkSource.TVMAZE) require(tvmaze(ref)?.imageUrl == artwork.url)
-            val kind = ref.kind.name
-            queries.deleteArtwork(kind, ref.id)
-            queries.saveArtwork(kind, ref.id, artwork.source.name, artwork.url, artwork.width.toLong(), artwork.height.toLong())
-            for (offset in bytes.indices step CHUNK_BYTES) {
-                val chunk = bytes.copyOfRange(offset, minOf(offset + CHUNK_BYTES, bytes.size))
-                queries.saveChunk(kind, ref.id, (offset / CHUNK_BYTES).toLong(), chunk)
+        val local = artwork.source == ArtworkSource.FILE
+        if (local) require(artwork.url == null)
+        else require(artwork.url?.startsWith("https://", ignoreCase = true) == true)
+        artworkWrites.withLock {
+            val key = files.save(local, bytes)
+            val retired = mutableListOf<Pair<Boolean, String>>()
+            try {
+                database.transaction {
+                    requireOwner(ref)
+                    artwork.source.name.provider()?.let { provider ->
+                        val candidate = requireNotNull(linked(ref, provider))
+                        if (provider == ProviderId.MUSICBRAINZ) require(candidate.externalId == artwork.linkedId)
+                        else require(candidate.imageUrl == artwork.url)
+                    }
+                    val kind = ref.kind.name
+                    val old = selected(ref).executeAsOneOrNull()
+                    old?.file_key?.let { retired += old.local to it }
+                    queries.deleteArtwork(kind, ref.id)
+                    queries.saveArtwork(kind, ref.id, artwork.source.name, artwork.url,
+                        artwork.width.toLong(), artwork.height.toLong(), key)
+                    if (!local) {
+                        queries.saveCacheEntry(kind, ref.id, bytes.size.toLong())
+                        var total = 0L
+                        for (row in queries.cachedCovers().executeAsList()) {
+                            val expired = row.file_key ?: continue
+                            total += row.byte_count
+                            if (total > CACHE_BYTES) {
+                                queries.evictThumbnail(expired)
+                                queries.evictCacheEntry(expired)
+                                queries.evictRemote(expired)
+                                retired += false to expired
+                            }
+                        }
+                    }
+                }
+            } catch (failure: Throwable) {
+                files.remove(local, key)
+                throw failure
             }
-            if (remote) {
-                queries.saveCacheEntry(kind, ref.id, bytes.size.toLong())
-                trimCache()
-            }
+            for ((original, removed) in retired) files.remove(original, removed)
         }
     }
 
-    private fun trimCache() {
-        var total = 0L
-        for (row in queries.cachedCovers().executeAsList()) {
-            total += row.byte_count
-            if (total > CACHE_BYTES) {
-                queries.evictChunks(row.media_kind, row.media_id)
-                queries.evictCacheEntry(row.media_kind, row.media_id)
-            }
-        }
-    }
-
-    override suspend fun removeArtwork(ref: MediaRef) = withContext(Dispatchers.IO) {
-        database.transaction { queries.deleteArtwork(ref.kind.name, ref.id) }
-    }
+    override suspend fun removeArtwork(ref: MediaRef) = change(ref) { queries.deleteArtwork(ref.kind.name, ref.id) }
 
     override suspend fun clearCache() = withContext(Dispatchers.IO) {
-        database.transaction {
-            queries.clearRemoteChunks()
-            queries.clearCacheIndex()
+        artworkWrites.withLock {
+            database.transaction {
+                queries.clearThumbnails()
+                queries.clearCacheIndex()
+                queries.clearRemoteKeys()
+            }
+            files.clearCache()
         }
     }
 }

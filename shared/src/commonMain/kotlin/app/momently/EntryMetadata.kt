@@ -73,7 +73,7 @@ private class CheckedImages(private val remote: MetadataService) : MetadataServi
 private val LocalDecoder = staticCompositionLocalOf<CoverDecoder?> { null }
 
 // Share a single decoded bitmap between validation, preview and the active detail view.
-// SQLite may deliver a fresh byte array for exactly the same image after an insert.
+// Storage may deliver a fresh byte array for exactly the same image after an insert.
 internal class CoverDecoder {
     private val lock = Mutex()
     private var last: Pair<ByteArray, ImageBitmap>? = null
@@ -114,6 +114,12 @@ internal fun CoverImage(artwork: Artwork, description: String, modifier: Modifie
 // Keep a scrolling row from retaining the original multi-megapixel bitmap.
 private val thumbnailSlots = kotlinx.coroutines.sync.Semaphore(2)
 
+internal expect fun ImageBitmap.encodeThumbnail(): ByteArray
+
+internal suspend fun Artwork.previewBytes(): ByteArray = withContext(Dispatchers.Default) {
+    checkNotNull(thumbnail()).encodeThumbnail()
+}
+
 internal suspend fun Artwork.thumbnail(): ImageBitmap? {
     if (bytes == null) return null
     return withContext(Dispatchers.Default) {
@@ -134,7 +140,7 @@ internal fun MediaArtwork(ref: MediaRef, title: String, modifier: Modifier) = ke
     val store = LocalSources.current.store
     val bitmap by produceState<ImageBitmap?>(null, store, ref) {
         try {
-            store.artwork(ref).collectLatest { art ->
+            store.thumbnail(ref, Artwork::previewBytes).collectLatest { art ->
                 value = try {
                     art?.thumbnail()
                 } catch (cancelled: CancellationException) {

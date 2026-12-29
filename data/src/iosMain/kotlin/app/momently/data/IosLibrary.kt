@@ -3,6 +3,7 @@ package app.momently.data
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
+import platform.Foundation.NSHomeDirectory
 
 fun openMediaLibrary(): MediaLibrary {
     val driver = NativeSqliteDriver(
@@ -12,5 +13,6 @@ fun openMediaLibrary(): MediaLibrary {
             config.copy(extendedConfig = config.extendedConfig.copy(foreignKeyConstraints = true))
         },
     )
-    return SqlMediaLibrary(driver)
+    val library = NSHomeDirectory() + "/Library"
+    return SqlMediaLibrary(driver, ArtworkFiles("$library/Application Support/Momently/originals", "$library/Caches/Momently/artwork"))
 }
