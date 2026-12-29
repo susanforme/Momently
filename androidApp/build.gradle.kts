@@ -17,6 +17,7 @@ android {
         targetSdk = libs.versions.compileSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "app.momently.ServerPlatformProbe"
     }
     buildFeatures { compose = true }
 }

@@ -4,6 +4,7 @@ import app.momently.media.ServerKind
 import app.momently.media.ServerProfile
 import com.sun.jna.Native
 import com.sun.jna.Platform
+import com.sun.jna.WString
 import java.io.File
 import java.util.UUID
 import kotlin.test.*
@@ -43,7 +44,24 @@ class DesktopVaultTest {
 
     @Test
     fun credentialStructureMatchesWincredPointerAlignment() {
-        assertEquals(if (Native.POINTER_SIZE == 8) 80 else 52, WindowsCredential().size())
+        val wide = Native.POINTER_SIZE == 8
+        val credential = WindowsCredential()
+        assertEquals(if (wide) 80 else 52, credential.size())
+        val sample = "test-value"
+        sample.withSecretBytes { bytes, length ->
+            credential.target = WString("Momently/test")
+            credential.blob = bytes
+            credential.size = length
+            credential.write()
+            val native = credential.pointer
+            assertEquals(1, native.getInt(4))
+            assertEquals(length, native.getInt(if (wide) 32L else 24L))
+            assertTrue(bytes == native.getPointer(if (wide) 40L else 28L))
+            assertEquals(2, native.getInt(if (wide) 48L else 32L))
+            val copy = WindowsCredential(native).apply { read() }
+            assertEquals("Momently/test", copy.target.toString())
+            assertEquals(sample, checkNotNull(copy.blob).decodeSecret(copy.size))
+        }
     }
 
     @Test

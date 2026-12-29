@@ -5,6 +5,7 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.Operation
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -16,21 +17,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val WORK_NAME = "app.momently.scheduled-servers"
+internal const val WORK_NAME = "app.momently.scheduled-servers"
 private const val INTERVAL_MINUTES = 15L
 
-internal fun scheduleServerWork(context: Context, enabled: Boolean) {
+internal fun scheduleServerWork(context: Context, enabled: Boolean): Operation {
     val work = WorkManager.getInstance(context.applicationContext)
-    if (!enabled) {
-        work.cancelUniqueWork(WORK_NAME)
-        return
-    }
+    if (!enabled) return work.cancelUniqueWork(WORK_NAME)
     // No credentials or account details go into WorkManager's persistent input data.
     val periodic = PeriodicWorkRequestBuilder<ServerSyncWorker>(INTERVAL_MINUTES, TimeUnit.MINUTES)
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .setInitialDelay(INTERVAL_MINUTES, TimeUnit.MINUTES)
         .build()
-    work.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, periodic)
+    return work.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, periodic)
 }
 
 class ServerSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {

@@ -86,7 +86,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      - run: ./gradlew :media:testAndroidHostTest :androidApp:assembleDebug
+      - run: ./gradlew :media:testAndroidHostTest :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
       - name: Verify packaged Compose resources
         run: |
           unzip -Z1 androidApp/build/outputs/apk/debug/androidApp-debug.apk > apk-files.txt
@@ -103,6 +103,9 @@ jobs:
           arch: x86_64
           script: |
             adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
+            adb install -t androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk
+            timeout 120 adb shell am instrument -w -r app.momently.test/app.momently.ServerPlatformProbe | tee android-probe.txt
+            grep -F 'INSTRUMENTATION_RESULT: momently=passed' android-probe.txt
             adb shell am start -W -n app.momently/.MainActivity
             python3 .github/android-smoke.py
       - uses: actions/upload-artifact@v6
