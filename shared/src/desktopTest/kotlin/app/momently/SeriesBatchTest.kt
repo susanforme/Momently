@@ -45,9 +45,25 @@ class SeriesBatchTest {
                 await("entry-$id").performClick()
                 await("seriesBatch").performScrollTo().performClick()
                 await("seriesBatch-1").assertIsNotEnabled()
+                await("seriesBatch-2").assertIsOff()
+                await("saveEntry").assertIsNotEnabled()
+                await("seriesBatchAll").performScrollTo().performClick()
                 await("seriesBatch-2").assertIsOn()
                 await("seriesBatch-3").performScrollTo().performClick()
                 await("seriesBatch-3").assertIsOff()
+                // A concurrent import must not widen this explicit selection.
+                runBlocking { shows.saveProgress(id, 1, 4, 0) }
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodes(hasTestTag("saveEntry") and isNotEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+                await("seriesBatch-2").assertIsOff()
+                await("seriesBatch-3").assertIsOff()
+                await("seriesBatch-2").performScrollTo().performClick()
+                await("seriesThrough").performScrollTo().performTextReplacement("5")
+                await("saveEntry").assertIsNotEnabled()
+                await("seriesBatch-2").assertIsOff()
+                await("seriesBatch-3").assertIsOff()
+                await("seriesBatch-2").performScrollTo().performClick()
                 assertEquals(1, runBlocking { shows.entries.first().single().watchedCount })
                 save()
                 waitUntil(timeoutMillis = 10_000) {
@@ -58,12 +74,16 @@ class SeriesBatchTest {
                 save()
                 await("seriesBatch").performScrollTo().performClick()
                 await("seriesUnmark").performScrollTo().performClick()
+                await("saveEntry").assertIsNotEnabled()
+                await("seriesBatch-2").assertIsOff().performScrollTo().performClick()
                 await("seriesBatch-2").assertIsOn()
                 save()
             }
             val show = runBlocking { shows.entries.first().single() }
             assertEquals(2, show.watchedCount)
             assertEquals(6, show.seasons.first().episodes.single().progressMinutes)
+            assertEquals(4, show.seasons.last().episodes.size)
+            assertFalse(show.seasons.last().episodes.last().watched)
             val (one, two, three) = show.seasons.last().episodes
             assertEquals("Keep", one.watches.single().note)
             assertFalse(two.watched)

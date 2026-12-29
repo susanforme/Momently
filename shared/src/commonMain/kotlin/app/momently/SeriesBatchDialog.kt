@@ -44,8 +44,9 @@ internal fun SeriesBatchDialog(
             if (mark) current?.watched != true else current?.seenWithoutHistory == true && current.watches.isEmpty()
         }
     }
-    var selected by remember(number, mark, end, eligible) { mutableStateOf<Set<Int>>(eligible) }
-    val targets = selected.sorted().map { EpisodeMark(it, known[it]?.id) }
+    // Rebuilding a preview never grants permission for episodes the user did not select.
+    var selected by remember(entry.id, number, mark, through, known) { mutableStateOf(emptySet<Int>()) }
+    val targets = selected.intersect(eligible).sorted().map { EpisodeMark(it, known[it]?.id) }
     EntryDialog(
         title = stringResource(Res.string.series_batch),
         dirty = false,

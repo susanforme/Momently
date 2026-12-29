@@ -79,7 +79,7 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
     var season by rememberSaveable { mutableIntStateOf(1) }
     var episode by rememberSaveable { mutableIntStateOf(1) }
     var openSeason by rememberSaveable { mutableStateOf<Int?>(null) }
-    var managing by rememberSaveable { mutableStateOf(false) }
+    var managing by remember { mutableStateOf(false) }
     var marksSaved by remember { mutableStateOf(false) }
     val regular = entry.seasons.filter { it.number != 0 }
     val nextSeason = regular.firstOrNull { group -> group.episodes.any { !it.watched || it.progressMinutes > 0 } }
