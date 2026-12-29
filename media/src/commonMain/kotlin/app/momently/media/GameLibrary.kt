@@ -2,9 +2,6 @@ package app.momently.media
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
-import kotlin.time.Clock
 
 enum class GameStatus { BACKLOG, PLAYING, PAUSED, COMPLETED, DROPPED }
 
@@ -35,11 +32,6 @@ data class Game(val id: String, val details: GameDraft, val sessions: List<GameS
         listOf(title, platform, edition, notes).any { it.contains(query.trim(), ignoreCase = true) }
     }
 }
-
-fun isValidSessionDate(
-    date: LocalDate,
-    today: LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault()),
-): Boolean = date.year > 0 && date <= today
 
 interface GameLibrary {
     val games: Flow<List<Game>>

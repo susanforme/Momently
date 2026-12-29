@@ -11,6 +11,7 @@ import app.momently.media.SeriesEntry
 import app.momently.media.SeriesLibrary
 import app.momently.media.Watch
 import app.momently.media.WatchDraft
+import app.momently.media.isValidEventDate
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -147,8 +148,8 @@ private fun EpisodeEditor(
     val start = current?.progressMinutes?.takeIf { it > 0 }?.toString().orEmpty()
     var minutes by rememberSaveable(seasonNo, episodeNo) { mutableStateOf(start) }
     val position = minutes.toIntOrNull() ?: -1
-    val date = if (unknown) null else runCatching { LocalDate.parse(dateText) }.getOrNull()
-    val validDate = unknown || (date != null && date <= today)
+    val date = if (unknown) null else runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
+    val validDate = unknown || (date != null && isValidEventDate(date, today))
     val validEpisode = seasonNo >= 0 && episodeNo >= 1
     EntryDialog(
         title = stringResource(if (original == null) Res.string.series_log else Res.string.series_edit_watch),

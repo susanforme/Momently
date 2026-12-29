@@ -11,7 +11,7 @@ import app.momently.media.Listen
 import app.momently.media.MusicLibrary
 import app.momently.media.Song
 import app.momently.media.SongDraft
-import app.momently.media.isValidListenDate
+import app.momently.media.isValidEventDate
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -158,7 +158,7 @@ private fun MusicListenDialog(
     var dateText by rememberSaveable { mutableStateOf(initialDate) }
     var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
     val date = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
-    val valid = date != null && isValidListenDate(date, today)
+    val valid = date != null && isValidEventDate(date, today)
     EntryDialog(
         title = stringResource(if (original == null) Res.string.music_log else Res.string.music_edit_listen),
         dirty = note != original?.note.orEmpty() || dateText != initialDate,

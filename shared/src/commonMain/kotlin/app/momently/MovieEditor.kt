@@ -13,6 +13,7 @@ import androidx.compose.ui.window.Dialog
 import app.momently.media.Movie
 import app.momently.media.MovieLibrary
 import app.momently.media.WatchDraft
+import app.momently.media.isValidEventDate
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -64,12 +65,12 @@ internal fun MovieEditor(
     val scope = rememberCoroutineScope()
 
     val showWatch = watched && mode != Editor.Rating && mode != Editor.Metadata
-    val date = if (unknown) null else runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
+    val date = if (!showWatch || unknown) null else runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
     val score = parseRating(rating.trim())
     val badTitle = showMetadata && title.isBlank()
     val badYear = year.isNotBlank() && (year.length != 4 || year.toIntOrNull() !in 1000..9999)
     val badRating = showRating && rating.isNotBlank() && score == null
-    val badDate = showWatch && !unknown && (date == null || date > today)
+    val badDate = showWatch && !unknown && (date == null || !isValidEventDate(date, today))
     val dirty = title != initialTitle || year != initialYear || rating != initialRating ||
         watched != !isNew || dateText != (initialDate ?: today).toString() ||
         unknown != (initialDate == null) || note != original?.note.orEmpty()

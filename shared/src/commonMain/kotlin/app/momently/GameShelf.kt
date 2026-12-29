@@ -13,7 +13,7 @@ import app.momently.media.GameDraft
 import app.momently.media.GameLibrary
 import app.momently.media.GameSession
 import app.momently.media.GameStatus
-import app.momently.media.isValidSessionDate
+import app.momently.media.isValidEventDate
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -183,7 +183,7 @@ private fun SessionEditor(
     val initialDuration = session?.minutes?.toString().orEmpty()
     var day by rememberSaveable { mutableStateOf(initialDay) }
     var duration by rememberSaveable { mutableStateOf(initialDuration) }
-    val date = runCatching { LocalDate.parse(day.trim()) }.getOrNull()?.takeIf { isValidSessionDate(it, today) }
+    val date = runCatching { LocalDate.parse(day.trim()) }.getOrNull()?.takeIf { isValidEventDate(it, today) }
     val minutes = duration.toIntOrNull()?.takeIf { it > 0 }
     EntryDialog(
         title = stringResource(if (session == null) Res.string.game_log else Res.string.game_edit_session),

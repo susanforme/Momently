@@ -15,7 +15,11 @@ data class Movie(
 data class Watch(val id: String, val date: LocalDate?, val note: String)
 
 /** A null date means watched on an unknown day. No watch means on the watchlist. */
-data class WatchDraft(val date: LocalDate?, val note: String = "")
+data class WatchDraft(val date: LocalDate?, val note: String = "") {
+    init {
+        require(date == null || isValidEventDate(date)) { "Invalid viewing date" }
+    }
+}
 
 /** Ratings use half points (0..20); null means unrated. */
 interface MovieLibrary {

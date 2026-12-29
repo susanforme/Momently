@@ -2,9 +2,6 @@ package app.momently.media
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
-import kotlin.time.Clock
 
 data class SongDraft(
     val title: String,
@@ -27,11 +24,6 @@ data class Song(val id: String, val details: SongDraft, val listens: List<Listen
         } || listens.any { it.note.contains(term, true) }
     }
 }
-
-fun isValidListenDate(
-    date: LocalDate,
-    today: LocalDate = Clock.System.todayIn(TimeZone.currentSystemDefault()),
-): Boolean = date.year > 0 && date <= today
 
 interface MusicLibrary {
     val songs: Flow<List<Song>>
