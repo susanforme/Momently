@@ -83,7 +83,9 @@ class OfflineSignOutTest {
                 openConfirmation()
                 onNodeWithTag("serverConfirm").performClick()
                 await(hasTestTag("serverNotice") and hasText(success))
-                onNodeWithTag("serverLogin-home").assertIsEnabled()
+                // The notice can arrive before the account flow has emitted the refreshed profile.
+                await(hasTestTag("serverLogin-home") and isEnabled())
+                onNodeWithTag("serverLogin-home").performScrollTo().assertIsDisplayed().assertIsEnabled()
             }
             runBlocking {
                 assertEquals(listOf(profile), vault.deleted)

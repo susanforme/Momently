@@ -258,7 +258,7 @@ internal fun ServerScreen(
                 when (step) {
                     is Step.Sync, is Step.Settings -> Unit
                     Step.Index -> {
-                        item { ServerAccounts(flow) }
+                        item(key = "serverAccounts") { ServerAccounts(flow) }
                         item { serverPermissions() }
                     }
                     is Step.Login -> item(key = "login") { SignIn(step.profile, flow) }
