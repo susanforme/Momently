@@ -26,6 +26,9 @@ data class SeriesEpisode(
     val watched: Boolean get() = seenWithoutHistory || watches.isNotEmpty()
 }
 
+/** A null ID means the user explicitly approved creating a missing episode number. */
+data class EpisodeMark(val number: Int, val expectedId: String?)
+
 interface SeriesLibrary {
     val entries: Flow<List<SeriesEntry>>
     suspend fun addSeries(draft: SeriesDraft): String
@@ -34,6 +37,8 @@ interface SeriesLibrary {
     /** A completed viewing clears the current resume position, not earlier history. */
     suspend fun recordEpisode(seriesId: String, season: Int, episode: Int, watch: WatchDraft)
     suspend fun editEpisodeWatch(watchId: String, watch: WatchDraft)
+    /** Atomic status-only edits. Real observations and progress are never changed. */
+    suspend fun setEpisodeMarks(seriesId: String, season: Int, episodes: List<EpisodeMark>, watched: Boolean)
     suspend fun clearSeenFlag(episodeId: String)
     suspend fun saveProgress(seriesId: String, season: Int, episode: Int, minutes: Int)
 }

@@ -3,6 +3,7 @@ package app.momently.data
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.MomentlyDatabase
+import app.momently.media.EpisodeMark
 import app.momently.media.SeriesDraft
 import app.momently.media.SeriesEntry
 import app.momently.media.SeriesEpisode
@@ -71,6 +72,29 @@ internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
     override suspend fun editEpisodeWatch(watchId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {
         val count = queries.correctEpisodeWatch(watch.date?.toString(), watch.note, watchId).value
         check(count == 1L) { "Episode viewing no longer exists" }
+    }
+
+    override suspend fun setEpisodeMarks(
+        seriesId: String, season: Int, episodes: List<EpisodeMark>, watched: Boolean,
+    ) = withContext(Dispatchers.IO) {
+        val targets = episodes.toList()
+        require(season >= 0 && targets.isNotEmpty())
+        require(targets.all { it.number > 0 && (watched || it.expectedId != null) })
+        require(targets.distinctBy { it.number }.size == targets.size)
+        queries.transaction {
+            check(queries.activeSeries(seriesId).executeAsOneOrNull() != null)
+            queries.ensureSeason(Uuid.random().toString(), seriesId, season.toLong())
+            val seasonId = queries.seasonId(seriesId, season.toLong()).executeAsOne()
+            for (target in targets) {
+                val id = target.expectedId
+                val result = if (id == null) {
+                    queries.importMissingEpisode(Uuid.random().toString(), seasonId, target.number.toLong(), 0L, 1L)
+                } else {
+                    queries.applyIndependentMark(if (watched) 1L else 0L, id, seasonId, target.number.toLong())
+                }
+                check(result.value == 1L) { "Episode selection has changed" }
+            }
+        }
     }
 
     override suspend fun clearSeenFlag(episodeId: String) = withContext(Dispatchers.IO) {

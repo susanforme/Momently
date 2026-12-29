@@ -1,0 +1,17 @@
+<resources>
+    <string name="series_batch">批量管理剧集</string>
+    <string name="series_mark_many">标为已看</string>
+    <string name="series_unmark_many">取消标记</string>
+    <string name="series_next">下一集 · 第 %1$d 季第 %2$d 集</string>
+    <string name="series_entire">全选本季可操作集数</string>
+    <string name="series_reset">取消全选</string>
+    <string name="series_until">补齐到第几集</string>
+    <string name="series_limit">选填 1–1000，补齐从第 1 集到该集的缺失集数。留空仅处理已录入的集数。</string>
+    <string name="series_mark_empty">本季暂无可操作的集数</string>
+    <string name="series_mark_help">仅调整所选季的独立已看标记。保留观看历史、进度及服务器数据，不增加观看次数或日期。</string>
+    <string name="series_mark_count">选中 %1$d 集 · 新增 %2$d 集 · 保护 %3$d 集</string>
+    <string name="series_protected">有观看记录</string>
+    <string name="series_new_number">新增集数</string>
+    <string name="series_mark_saved">已更新剧集标记</string>
+    <string name="series_progress_reset">完成观看会清除当前 %1$d 分钟的续播进度。</string>
+</resources>

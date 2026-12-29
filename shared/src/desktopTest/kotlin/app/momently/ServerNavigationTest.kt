@@ -90,6 +90,7 @@ class ServerNavigationTest {
                     onNodeWithTag("categorySeries").performClick()
                     await("entry-" + seriesId).performClick()
                     await("clearEpisodeMark").performScrollTo().performClick()
+                    await("saveEntry").performScrollTo().performClick()
                     waitUntil(timeoutMillis = 10_000) {
                         onAllNodesWithTag("clearEpisodeMark").fetchSemanticsNodes().isEmpty()
                     }

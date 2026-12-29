@@ -108,3 +108,13 @@ WHERE s.series_id = ? AND s.season_number = ? AND e.episode_number = ?;
 
 markEpisodeSeen:
 UPDATE tv_episode SET seen_without_history = 1 WHERE id = ?;
+
+activeSeries:
+SELECT id FROM tv_series WHERE id = ?
+AND NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'SERIES' AND d.media_id = tv_series.id);
+
+applyIndependentMark:
+UPDATE tv_episode SET seen_without_history = :desired
+WHERE id = :episodeId AND season_id = :seasonId AND episode_number = :number
+  AND seen_without_history != :desired
+  AND NOT EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = tv_episode.id AND v.trashed_at IS NULL);
