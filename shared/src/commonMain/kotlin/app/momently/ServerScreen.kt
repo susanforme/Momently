@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -111,6 +113,7 @@ private class ServerFlow(
     fun start(
         label: StringResource,
         stale: StringResource = Res.string.server_stale,
+        vaultError: StringResource = Res.string.settings_vault,
         task: suspend () -> Unit,
     ) {
         if (!idle) return
@@ -125,7 +128,7 @@ private class ServerFlow(
             } catch (failure: ServerFailure) {
                 error = when (failure.reason) {
                     ServerError.BUSY -> Res.string.settings_busy
-                    ServerError.VAULT -> Res.string.settings_vault
+                    ServerError.VAULT -> vaultError
                     ServerError.ADDRESS -> Res.string.server_invalid_address
                     ServerError.AUTH -> if (step is Step.Login) Res.string.server_auth_error else {
                         navigate(Step.Index)
@@ -294,7 +297,7 @@ internal fun ServerScreen(
     flow.confirmation?.let { request ->
         AlertDialog(
             onDismissRequest = { flow.confirmation = null },
-            text = { Text(request.message) },
+            text = { Text(request.message, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
                 Button({ flow.confirmation = null; request.confirm() }, Modifier.testTag("serverConfirm")) {
                     Text(stringResource(request.action))
@@ -349,9 +352,10 @@ private fun ServerAccounts(flow: ServerFlow) {
         }
         for (profile in accounts.profiles) {
             val active = profile.id in accounts.connected
-            val account = profile.name + " · " + profile.username
+            val account = profile.name + " · " + profile.username + " · " + profile.baseUrl
             val prompt = stringResource(Res.string.server_remove_prompt, account)
             val signOut = stringResource(Res.string.server_signout_prompt, account)
+            val signOutAction = if (active) Res.string.server_signout else Res.string.server_clear_local
             SettingsPanel(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(profile)
@@ -363,19 +367,20 @@ private fun ServerAccounts(flow: ServerFlow) {
                                 Modifier.testTag("serverBrowse-" + profile.id), enabled = flow.idle) {
                                 Text(stringResource(Res.string.server_browse))
                             }
-                            OutlinedButton({
-                                flow.confirmation = ConfirmationRequest(signOut, Res.string.server_signout) {
-                                    flow.start(Res.string.server_signing_out) {
-                                        flow.manager.signOut(profile)
-                                        flow.notice = Res.string.server_signout_notice
-                                    }
-                                }
-                            }, Modifier.testTag("serverSignOut-" + profile.id), enabled = flow.idle) {
-                                Text(stringResource(Res.string.server_signout))
-                            }
                         } else {
                             Button({ flow.navigate(Step.Login(profile)) }, Modifier.testTag("serverLogin-" + profile.id),
                                 enabled = flow.idle) { Text(stringResource(Res.string.server_signin)) }
+                        }
+                        // Saved credentials and private artwork can outlive a live connection.
+                        OutlinedButton({
+                            flow.confirmation = ConfirmationRequest(signOut, signOutAction) {
+                                flow.start(Res.string.server_signing_out, vaultError = Res.string.server_cleanup_vault) {
+                                    flow.manager.signOut(profile)
+                                    flow.notice = Res.string.server_signout_notice
+                                }
+                            }
+                        }, Modifier.testTag("serverSignOut-" + profile.id), enabled = flow.idle) {
+                            Text(stringResource(signOutAction))
                         }
                         OutlinedButton({ flow.navigate(Step.Sync(profile)) },
                             Modifier.testTag("serverSync-" + profile.id), enabled = flow.idle) {
@@ -387,7 +392,7 @@ private fun ServerAccounts(flow: ServerFlow) {
                         }
                         TextButton({
                             flow.confirmation = ConfirmationRequest(prompt, Res.string.server_remove) {
-                                flow.start(Res.string.server_saving) {
+                                flow.start(Res.string.server_saving, vaultError = Res.string.server_cleanup_vault) {
                                     flow.manager.remove(profile)
                                     flow.notice = Res.string.server_removed_notice
                                 }
