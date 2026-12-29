@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "app.momently"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "app.momently"

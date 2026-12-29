@@ -4,7 +4,8 @@ compose = "1.13.0"
 agp = "9.1.1"
 sqldelight = "2.4.1"
 coroutines = "1.11.0"
-compileSdk = "36"
+compileSdk = "37"
+compileMinor = "1"
 minSdk = "26"
 
 [libraries]
