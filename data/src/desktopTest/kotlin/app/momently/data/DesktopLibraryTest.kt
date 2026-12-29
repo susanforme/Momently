@@ -27,9 +27,9 @@ class DesktopLibraryTest {
     }
 
     private suspend fun Path.withLibrary(block: suspend (MovieLibrary) -> Unit) {
-        val library = openMovieLibrary(this)
+        val library = openMediaLibrary(this)
         try {
-            block(library)
+            block(library.movies)
         } finally {
             library.close()
         }
@@ -45,13 +45,13 @@ class DesktopLibraryTest {
     fun survivesReopenAndDistinguishesUnknownDateFromWatchlist() = runTest {
         withDatabase { path ->
             path.withLibrary { library ->
-                assertTrue(library.movies.first().isEmpty())
+                assertTrue(library.entries.first().isEmpty())
                 library.addMovie(" 远岸 ", 2024, 0, WatchDraft(null, "First"))
                 library.addMovie("秋灯", null, null, null)
             }
             assertTrue(Files.isRegularFile(path))
             path.withLibrary { library ->
-                val movies = library.movies.first()
+                val movies = library.entries.first()
                 assertEquals(listOf("秋灯", "远岸"), movies.map { it.title })
                 assertTrue(movies.first().watches.isEmpty())
                 assertNull(movies.first().rating)
@@ -71,15 +71,15 @@ class DesktopLibraryTest {
                 val id = library.addMovie("Lumière", 2024, 17, WatchDraft(date, "First"))
                 library.addWatch(id, WatchDraft(date, "Second"))
                 library.addWatch(id, WatchDraft(null, "Unknown"))
-                val history = library.movies.first().single().watches
+                val history = library.entries.first().single().watches
                 assertEquals(listOf("Second", "First", "Unknown"), history.map { it.note })
                 library.editWatch(history[1].id, WatchDraft(LocalDate(2026, 6, 2), "Corrected"))
-                val updated = library.movies.first().single()
+                val updated = library.entries.first().single()
                 assertEquals(17, updated.rating)
                 assertEquals(history[1].id, updated.watches.first().id)
                 assertEquals(listOf("Corrected", "Second", "Unknown"), updated.watches.map { it.note })
                 library.setRating(id, null)
-                assertNull(library.movies.first().single().rating)
+                assertNull(library.entries.first().single().rating)
             }
         }
     }
@@ -88,7 +88,7 @@ class DesktopLibraryTest {
     fun liveQueryEmitsOnlyCompleteMovieAfterCommit() = runTest {
         withDatabase { path ->
             path.withLibrary { library ->
-                val afterInsert = library.movies.first { snapshot ->
+                val afterInsert = library.entries.first { snapshot ->
                     if (snapshot.isEmpty()) {
                         library.addMovie("Test", null, 18, WatchDraft(null, "Initial"))
                         false
@@ -111,7 +111,7 @@ class DesktopLibraryTest {
                 assertFailsWith<IllegalStateException> { library.setRating("missing", 10) }
                 assertFailsWith<IllegalStateException> { library.editWatch("missing", WatchDraft(null)) }
                 assertFailsWith<IllegalArgumentException> { library.setRating(id, 21) }
-                assertEquals(10, library.movies.first().single().rating)
+                assertEquals(10, library.entries.first().single().rating)
             }
         }
     }
@@ -130,9 +130,9 @@ class DesktopLibraryTest {
             }
             path.executeSql("DROP TRIGGER reject_watch")
             path.withLibrary { library ->
-                assertTrue(library.movies.first().isEmpty())
+                assertTrue(library.entries.first().isEmpty())
                 library.addMovie("Valid", 2024, 20, null)
-                assertEquals("Valid", library.movies.first().single().title)
+                assertEquals("Valid", library.entries.first().single().title)
             }
         }
     }
@@ -148,7 +148,7 @@ class DesktopLibraryTest {
             path.executeSql("INSERT INTO viewing(id, movie_id, note) VALUES ('w', 'm', 'First')")
 
             path.withLibrary { library ->
-                val original = library.movies.first().single()
+                val original = library.entries.first().single()
                 assertFalse(original.favorite)
                 assertEquals("Old", original.title)
                 assertEquals(2001, original.year)
@@ -156,7 +156,7 @@ class DesktopLibraryTest {
                 library.editMovie(original.id, "  Corrected  ", 2002)
             }
             path.withLibrary { library ->
-                val updated = library.movies.first().single()
+                val updated = library.entries.first().single()
                 assertEquals("m", updated.id)
                 assertTrue(updated.favorite)
                 assertEquals("Corrected", updated.title)
@@ -176,7 +176,7 @@ class DesktopLibraryTest {
                 library.addMovie("Other", 2001, null, null)
                 library.setFavorite(id, true)
                 library.editMovie(id, "Updated", null)
-                val (other, updated) = library.movies.first()
+                val (other, updated) = library.entries.first()
                 assertEquals("Other", other.title)
                 assertFalse(other.favorite)
                 assertTrue(updated.favorite)
@@ -185,7 +185,7 @@ class DesktopLibraryTest {
                 assertFailsWith<IllegalStateException> { library.editMovie("missing", "Title", null) }
                 assertFailsWith<IllegalStateException> { library.setFavorite("missing", true) }
                 library.setFavorite(id, false)
-                assertEquals(updated.copy(favorite = false), library.movies.first().last())
+                assertEquals(updated.copy(favorite = false), library.entries.first().last())
             }
         }
     }
@@ -195,7 +195,7 @@ class DesktopLibraryTest {
         withDatabase { path ->
             path.withLibrary { it.addMovie("Keep me", null, null, null) }
             path.executeSql("PRAGMA user_version = 9999")
-            assertFailsWith<IllegalStateException> { openMovieLibrary(path) }
+            assertFailsWith<IllegalStateException> { openMediaLibrary(path) }
         }
     }
 }

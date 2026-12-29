@@ -4,7 +4,7 @@ import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
 
-fun openMovieLibrary(): MediaLibrary {
+fun openMediaLibrary(): MediaLibrary {
     val driver = NativeSqliteDriver(
         schema = MomentlyDatabase.Schema,
         name = DATABASE_NAME,
@@ -12,5 +12,5 @@ fun openMovieLibrary(): MediaLibrary {
             config.copy(extendedConfig = config.extendedConfig.copy(foreignKeyConstraints = true))
         },
     )
-    return SqlMovieLibrary(driver)
+    return SqlMediaLibrary(driver)
 }

@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import app.momently.data.openMovieLibrary
+import app.momently.data.openMediaLibrary
 import app.momently.media.GameDraft
 import app.momently.media.SongDraft
 import java.nio.file.Files
@@ -20,7 +20,7 @@ class LibrarySearchTest {
     fun compactSearchOpensTheSelectedSongAndReturnsToItsCollection() {
         val folder = Files.createTempDirectory("momently-search")
         try {
-            val library = openMovieLibrary(folder.resolve("journal.db"))
+            val library = openMediaLibrary(folder.resolve("journal.db"))
             try {
                 val gameId = runBlocking { library.games.saveGame(null, GameDraft("Ocean Road")) }
                 val songId = runBlocking { library.music.addSong(SongDraft("Ocean Air", "Pacific")) }

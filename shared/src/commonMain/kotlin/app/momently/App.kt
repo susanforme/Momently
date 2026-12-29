@@ -58,7 +58,7 @@ fun App(library: MediaLibrary) {
             page = it
         }
     }
-    MovieTheme {
+    MomentlyTheme {
         Surface(Modifier.fillMaxSize()) {
             if (searching) LibrarySearch(library, dismiss = { searching = false }) {
                 page = it.kind
@@ -80,7 +80,7 @@ fun App(library: MediaLibrary) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         pages.SaveableStateProvider(page.name) {
                             when (page) {
-                                MediaKind.MOVIE -> RecordFeed(library.movies) { MovieShelf(library, it, request) }
+                                MediaKind.MOVIE -> RecordFeed(library.movies.entries) { MovieShelf(library.movies, it, request) }
                                 MediaKind.GAME -> GameShelf(library.games, request)
                                 MediaKind.SERIES -> SeriesShelf(library.series, request)
                                 MediaKind.MUSIC -> MusicShelf(library.music, request)

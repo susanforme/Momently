@@ -1,0 +1,19 @@
+package app.momently.data
+
+import app.cash.sqldelight.db.SqlDriver
+import app.momently.db.MomentlyDatabase
+import app.momently.media.MediaLibrary
+
+internal const val DATABASE_NAME = "momently.db"
+
+internal class SqlMediaLibrary(private val driver: SqlDriver) : MediaLibrary {
+    private val database = MomentlyDatabase(driver)
+    override val movies = SqlMovieLibrary(database)
+    override val games = SqlGameLibrary(database)
+    override val series = SqlSeriesLibrary(database)
+    override val music = SqlMusicLibrary(database)
+
+    override fun search(term: String) = database.searchMedia(term)
+
+    override fun close() = driver.close()
+}

@@ -19,7 +19,7 @@ class GameStorageTest {
         val today = LocalDate(2026, 5, 1)
         val game = GameDraft("Horizon", "PC", "Deluxe", GameStatus.PLAYING, 20, 17, true, "Story")
         try {
-            val original = openMovieLibrary(path)
+            val original = openMediaLibrary(path)
             try {
                 val library = original.games
                 val id = library.saveGame(null, game)
@@ -31,7 +31,7 @@ class GameStorageTest {
             } finally {
                 original.close()
             }
-            val reopened = openMovieLibrary(path)
+            val reopened = openMediaLibrary(path)
             try {
                 val (console, pc) = reopened.games.games.first()
                 assertEquals(0L, console.totalMinutes)
@@ -57,7 +57,7 @@ class GameStorageTest {
         val corrected = LocalDate(2024, 2, 29)
         val future = LocalDate(9999, 12, 31)
         try {
-            val original = openMovieLibrary(path)
+            val original = openMediaLibrary(path)
             val before = try {
                 val library = original.games
                 val id = library.saveGame(null, GameDraft("Horizon", priorMinutes = 60))
@@ -76,7 +76,7 @@ class GameStorageTest {
                 original.close()
             }
 
-            val reopened = openMovieLibrary(path)
+            val reopened = openMediaLibrary(path)
             try {
                 val game = reopened.games.games.first().single()
                 assertEquals(before.details, game.details)

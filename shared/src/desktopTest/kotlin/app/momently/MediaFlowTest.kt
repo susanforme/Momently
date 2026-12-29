@@ -2,7 +2,7 @@ package app.momently
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
-import app.momently.data.openMovieLibrary
+import app.momently.data.openMediaLibrary
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,7 +18,7 @@ class MediaFlowTest {
         val path = folder.resolve("journal.db")
         val day = LocalDate(2024, 2, 29)
         try {
-            val library = openMovieLibrary(path)
+            val library = openMediaLibrary(path)
             try {
                 runComposeUiTest {
                     setContent { App(library) }
@@ -81,7 +81,7 @@ class MediaFlowTest {
                 library.close()
             }
 
-            val reopened = openMovieLibrary(path)
+            val reopened = openMediaLibrary(path)
             try {
                 runBlocking {
                     val game = reopened.games.games.first().single()

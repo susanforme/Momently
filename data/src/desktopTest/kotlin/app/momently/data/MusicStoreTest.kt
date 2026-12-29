@@ -20,7 +20,7 @@ class MusicStoreTest {
             val single = SongDraft("入夜", "群山")
             val album = single.copy(album = "晚霞", track = 1, rating = 17, favorite = true, note = "推荐")
             val other = album.copy(title = "暮色", track = 2)
-            val first = openMovieLibrary(path)
+            val first = openMediaLibrary(path)
             val id = try {
                 val music = first.music
                 val id = music.addSong(single)
@@ -39,7 +39,7 @@ class MusicStoreTest {
                 first.close()
             }
 
-            val second = openMovieLibrary(path)
+            val second = openMediaLibrary(path)
             try {
                 val songs = second.music.songs.first()
                 assertEquals(2, songs.size)
@@ -68,7 +68,7 @@ class MusicStoreTest {
             val day = LocalDate(2025, 7, 15)
             val corrected = LocalDate(2025, 7, 12)
             val draft = SongDraft("Port", "Tides", rating = 18, favorite = true)
-            val first = openMovieLibrary(path)
+            val first = openMediaLibrary(path)
             val history = try {
                 val music = first.music
                 val songId = music.addSong(draft)
@@ -87,7 +87,7 @@ class MusicStoreTest {
             } finally {
                 first.close()
             }
-            val reopened = openMovieLibrary(path)
+            val reopened = openMediaLibrary(path)
             try {
                 val song = reopened.music.songs.first().single()
                 assertEquals(history, song.listens)

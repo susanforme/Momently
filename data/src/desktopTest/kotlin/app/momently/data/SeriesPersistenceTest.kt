@@ -16,7 +16,7 @@ class SeriesPersistenceTest {
         val folder = Files.createTempDirectory("series-correction")
         val path = folder.resolve("library.db")
         try {
-            val library = openMovieLibrary(path)
+            val library = openMediaLibrary(path)
             val before = try {
                 val shows = library.series
                 val id = shows.addSeries(SeriesDraft("Replays"))
@@ -31,7 +31,7 @@ class SeriesPersistenceTest {
             } finally {
                 library.close()
             }
-            val reopened = openMovieLibrary(path)
+            val reopened = openMediaLibrary(path)
             try {
                 val show = reopened.series.entries.first().single()
                 val episode = before.episodes.single()
@@ -54,7 +54,7 @@ class SeriesPersistenceTest {
         val path = folder.resolve("library.db")
         val updated = SeriesDraft("Revised", 16, true, "Family")
         try {
-            val library = openMovieLibrary(path)
+            val library = openMediaLibrary(path)
             try {
                 val shows = library.series
                 val id = shows.addSeries(SeriesDraft("My Series"))
@@ -68,7 +68,7 @@ class SeriesPersistenceTest {
             } finally {
                 library.close()
             }
-            val reopened = openMovieLibrary(path)
+            val reopened = openMediaLibrary(path)
             try {
                 val show = reopened.series.entries.first().single()
                 assertEquals(updated, show.details)

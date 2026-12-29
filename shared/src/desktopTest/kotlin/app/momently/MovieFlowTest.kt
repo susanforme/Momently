@@ -2,7 +2,7 @@ package app.momently
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
-import app.momently.data.openMovieLibrary
+import app.momently.data.openMediaLibrary
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,7 +17,7 @@ class MovieFlowTest {
         val folder = Files.createTempDirectory("momently-flow")
         val db = folder.resolve("journal.db")
         try {
-            val library = openMovieLibrary(db)
+            val library = openMediaLibrary(db)
             try {
                 runComposeUiTest {
                     setContent { App(library) }
@@ -55,9 +55,9 @@ class MovieFlowTest {
                 library.close()
             }
 
-            val reopened = openMovieLibrary(db)
+            val reopened = openMediaLibrary(db)
             try {
-                val film = runBlocking { reopened.movies.first() }.single()
+                val film = runBlocking { reopened.movies.entries.first() }.single()
                 assertEquals("Northern Light", film.title)
                 assertEquals(17, film.rating)
                 assertEquals(LocalDate(2025, 3, 14), film.watches.single().date)

@@ -2,10 +2,9 @@ package app.momently.data
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
-import app.cash.sqldelight.db.SqlDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.Movie
-import app.momently.media.MediaLibrary
+import app.momently.media.MovieLibrary
 import app.momently.media.Watch
 import app.momently.media.WatchDraft
 import app.momently.media.validateMovie
@@ -19,17 +18,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
-internal const val DATABASE_NAME = "momently.db"
-
-internal class SqlMovieLibrary(private val driver: SqlDriver) : MediaLibrary {
-    private val database = MomentlyDatabase(driver)
-    override val games = SqlGameLibrary(database)
-    override val series = SqlSeriesLibrary(database)
-    override val music = SqlMusicLibrary(database)
+internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
     private val queries = database.libraryQueries
-    override fun search(term: String) = database.searchMedia(term)
 
-    override val movies: Flow<List<Movie>> = queries.library()
+    override val entries: Flow<List<Movie>> = queries.library()
         .asFlow()
         .mapToList(Dispatchers.IO)
         .map { rows ->
@@ -104,6 +96,4 @@ internal class SqlMovieLibrary(private val driver: SqlDriver) : MediaLibrary {
     private fun insertWatch(movieId: String, watch: WatchDraft) {
         queries.insertWatch(Uuid.random().toString(), movieId, watch.date?.toString(), watch.note)
     }
-
-    override fun close() = driver.close()
 }

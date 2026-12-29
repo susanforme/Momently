@@ -8,7 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
 
-fun openMovieLibrary(): MediaLibrary {
+fun openMediaLibrary(): MediaLibrary {
     val home = Path.of(System.getProperty("user.home"))
     val os = System.getProperty("os.name")
     fun envPath(key: String) = System.getenv(key)?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
@@ -19,10 +19,10 @@ fun openMovieLibrary(): MediaLibrary {
         else -> (envPath("XDG_DATA_HOME")?.takeIf { it.isAbsolute } ?: home.resolve(".local/share"))
             .resolve("momently")
     }
-    return openMovieLibrary(folder.resolve(DATABASE_NAME))
+    return openMediaLibrary(folder.resolve(DATABASE_NAME))
 }
 
-fun openMovieLibrary(path: Path): MediaLibrary {
+fun openMediaLibrary(path: Path): MediaLibrary {
     val file = path.toAbsolutePath()
     Files.createDirectories(file.parent)
     val driver = JdbcSqliteDriver(
@@ -37,7 +37,7 @@ fun openMovieLibrary(path: Path): MediaLibrary {
             QueryResult.Value(cursor.getLong(0))
         }, 0).value
         check(version == MomentlyDatabase.Schema.version) { "Unsupported database version" }
-        return SqlMovieLibrary(driver)
+        return SqlMediaLibrary(driver)
     } catch (failure: Throwable) {
         driver.close()
         throw failure

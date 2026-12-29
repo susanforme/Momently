@@ -59,7 +59,7 @@ fun LibraryHost(open: () -> MediaLibrary) {
         return
     }
 
-    MovieTheme {
+    MomentlyTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.safeDrawingPadding().padding(24.dp),

@@ -41,7 +41,7 @@ private val Night = darkColorScheme(
 )
 
 @Composable
-internal fun MovieTheme(content: @Composable () -> Unit) {
+internal fun MomentlyTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Night else Day, content = content)
 }
 

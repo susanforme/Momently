@@ -6,7 +6,7 @@ import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
 
-fun openMovieLibrary(context: Context): MediaLibrary {
+fun openMediaLibrary(context: Context): MediaLibrary {
     val schema = MomentlyDatabase.Schema
     val driver = AndroidSqliteDriver(
         schema = schema,
@@ -18,5 +18,5 @@ fun openMovieLibrary(context: Context): MediaLibrary {
             }
         },
     )
-    return SqlMovieLibrary(driver)
+    return SqlMediaLibrary(driver)
 }

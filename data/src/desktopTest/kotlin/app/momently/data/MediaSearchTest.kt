@@ -22,7 +22,7 @@ class MediaSearchTest {
     private suspend fun withLibrary(block: suspend MediaLibrary.() -> Unit) {
         val dir = Files.createTempDirectory("momently-search")
         try {
-            val library = openMovieLibrary(dir.resolve("library.db"))
+            val library = openMediaLibrary(dir.resolve("library.db"))
             try {
                 library.block()
             } finally {
@@ -36,8 +36,8 @@ class MediaSearchTest {
     @Test
     fun findsEachEntryOnceWithoutLoadingHistory() = runTest {
         withLibrary {
-            val movieId = addMovie("Dawn", 1982, null, WatchDraft(null, "hidden event"))
-            addWatch(movieId, WatchDraft(null, "hidden event"))
+            val movieId = movies.addMovie("Dawn", 1982, null, WatchDraft(null, "hidden event"))
+            movies.addWatch(movieId, WatchDraft(null, "hidden event"))
             val gameId = games.saveGame(null, GameDraft("Dawn", "Switch", "Deluxe", notes = "风景"))
             val seriesId = series.addSeries(SeriesDraft("Dawn", note = "风景"))
             val songId = music.addSong(SongDraft("Dawn", "云海", "山间", note = "风景"))
@@ -67,7 +67,7 @@ class MediaSearchTest {
     @Test
     fun treatsWildcardsLiterallyAndReactsToMetadataEdits() = runTest {
         withLibrary {
-            val movieId = addMovie("100%_!", null, null, null)
+            val movieId = movies.addMovie("100%_!", null, null, null)
             val songId = music.addSong(SongDraft("100xyz", "Night"))
             assertTrue(search("  ").first().isEmpty())
             for (term in listOf("%", "_", "!", "%_!")) {
