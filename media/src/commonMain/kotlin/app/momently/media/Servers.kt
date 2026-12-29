@@ -1,0 +1,81 @@
+package app.momently.media
+
+import kotlinx.coroutines.flow.Flow
+
+enum class ServerKind { EMBY, JELLYFIN }
+
+data class ServerProfile(
+    val id: String,
+    val kind: ServerKind,
+    val name: String,
+    val baseUrl: String,
+    val serverId: String,
+    val userId: String,
+    val username: String,
+)
+
+data class ServerView(val id: String, val name: String)
+
+data class RemoteItem(
+    val id: String,
+    val kind: MediaKind,
+    val title: String,
+    val year: Int? = null,
+    val externalIds: Map<String, String> = emptyMap(),
+    val favorite: Boolean? = null,
+    val played: Boolean? = null,
+    val positionTicks: Long? = null,
+)
+
+data class ServerPage(val items: List<RemoteItem>, val nextOffset: Int?)
+
+enum class ServerError { ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED }
+class ServerFailure(val reason: ServerError) : Exception(reason.name)
+
+enum class MatchKind { LINKED, EXTERNAL, SUGGESTED, AMBIGUOUS, NEW }
+data class LocalMatch(val id: String, val title: String, val year: Int? = null)
+data class ImportMatch(val item: RemoteItem, val match: MatchKind, val candidates: List<LocalMatch>)
+data class ImportPage(val rows: List<ImportMatch>, val nextOffset: Int?)
+
+// Omitting a row skips it. A null target explicitly requests a new local entry.
+data class ImportChoice(val item: RemoteItem, val localId: String?, val expected: ImportMatch? = null)
+data class ImportResult(val created: Int, val linked: Int, val refreshed: Int)
+
+data class ServerBinding(
+    val profileId: String,
+    val viewId: String,
+    val remoteId: String,
+    val ref: MediaRef,
+    val title: String,
+    val remoteTitle: String,
+    val localFavorite: Boolean,
+    val remoteFavorite: Boolean?,
+    val played: Boolean?,
+    val positionTicks: Long?,
+)
+
+interface ServerSyncStore {
+    suspend fun bindings(profileId: String): List<ServerBinding>
+    suspend fun commitFavorite(expected: ServerBinding, value: Boolean, pull: Boolean)
+    suspend fun unlink(expected: ServerBinding)
+}
+
+interface ServerStore : ServerSyncStore {
+    val profiles: Flow<List<ServerProfile>>
+    suspend fun save(profile: ServerProfile)
+    suspend fun remove(profileId: String)
+    suspend fun preview(profileId: String, items: List<RemoteItem>): List<ImportMatch>
+    suspend fun apply(profileId: String, viewId: String, choices: List<ImportChoice>): ImportResult
+}
+
+interface ServerManager {
+    val profiles: Flow<List<ServerProfile>>
+    val connected: Flow<Set<String>>
+    suspend fun login(kind: ServerKind, name: String, baseUrl: String, username: String, password: String): ServerProfile
+    suspend fun reconnect(profile: ServerProfile, password: String)
+    suspend fun signOut(profile: ServerProfile)
+    suspend fun remove(profile: ServerProfile)
+    suspend fun views(profile: ServerProfile): List<ServerView>
+    suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int): ImportPage
+    suspend fun importItems(profile: ServerProfile, view: ServerView, choices: List<ImportChoice>): ImportResult
+}
