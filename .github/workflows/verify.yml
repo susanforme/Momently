@@ -64,6 +64,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
       - run: ./gradlew :media:testAndroidHostTest :androidApp:assembleDebug
+      - name: Verify packaged Compose resources
+        run: |
+          unzip -Z1 androidApp/build/outputs/apk/debug/androidApp-debug.apk > apk-files.txt
+          grep -E '^assets/composeResources/.*/values/.*\.cvr$' apk-files.txt
+          grep -E '^assets/composeResources/.*/values-zh/.*\.cvr$' apk-files.txt
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -77,7 +82,7 @@ jobs:
             adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
             adb shell am start -W -n app.momently/.MainActivity
             sleep 6
-            adb shell pidof app.momently
+            adb shell pidof app.momently || { adb logcat -b crash -d; exit 1; }
             adb shell uiautomator dump /sdcard/window.xml
             adb exec-out cat /sdcard/window.xml | grep -F 'Add your first movie'
 
