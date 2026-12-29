@@ -1,0 +1,70 @@
+-- Check every table, including unreferenced artists and albums left by song edits.
+storedRows:
+SELECT (SELECT count(*) FROM movie) + (SELECT count(*) FROM personal_movie) +
+       (SELECT count(*) FROM viewing) + (SELECT count(*) FROM game_entry) +
+       (SELECT count(*) FROM game_session) + (SELECT count(*) FROM tv_series) +
+       (SELECT count(*) FROM personal_series) + (SELECT count(*) FROM tv_season) +
+       (SELECT count(*) FROM tv_episode) + (SELECT count(*) FROM tv_viewing) +
+       (SELECT count(*) FROM music_artist) + (SELECT count(*) FROM music_album) +
+       (SELECT count(*) FROM music_song) + (SELECT count(*) FROM music_track) +
+       (SELECT count(*) FROM music_record) + (SELECT count(*) FROM music_listen);
+
+-- Ordered arrays preserve insertion order, including ties on an event date.
+backupMovies:
+SELECT m.id, m.title, m.release_year, p.rating, p.favorite
+FROM movie AS m JOIN personal_movie AS p ON p.movie_id = m.id ORDER BY m.sequence;
+
+backupMovieWatches:
+SELECT id, movie_id, watched_on, note FROM viewing ORDER BY sequence;
+
+backupGames:
+SELECT id, title, platform, edition, play_status, prior_minutes, rating, favorite, notes
+FROM game_entry ORDER BY sequence;
+
+backupSessions:
+SELECT id, game_id, played_on, minutes FROM game_session ORDER BY sequence;
+
+backupSeries:
+SELECT s.id, s.title, p.rating, p.favorite, p.note
+FROM tv_series AS s JOIN personal_series AS p ON p.series_id = s.id ORDER BY s.sequence;
+
+backupSeasons:
+SELECT id, series_id, season_number FROM tv_season ORDER BY id;
+
+backupEpisodes:
+SELECT id, season_id, episode_number, progress_minutes FROM tv_episode ORDER BY id;
+
+backupEpisodeWatches:
+SELECT id, episode_id, watched_on, note FROM tv_viewing ORDER BY sequence;
+
+backupArtists:
+SELECT id, name FROM music_artist ORDER BY id;
+
+backupAlbums:
+SELECT id, artist_id, title FROM music_album ORDER BY id;
+
+backupSongs:
+SELECT s.id, s.artist_id, s.title, p.rating, p.favorite, p.note
+FROM music_song AS s JOIN music_record AS p ON p.song_id = s.id ORDER BY s.sequence;
+
+backupTracks:
+SELECT song_id, album_id, position FROM music_track ORDER BY song_id;
+
+backupListens:
+SELECT id, song_id, listened_on, note FROM music_listen ORDER BY sequence;
+
+-- Restore uses plain inserts. Conflicts must abort the entire transaction.
+restoreMovieRecord:
+INSERT INTO personal_movie(movie_id, rating, favorite) VALUES (?, ?, ?);
+
+restoreSeriesRecord:
+INSERT INTO personal_series(series_id, rating, favorite, note) VALUES (?, ?, ?, ?);
+
+restoreSeason:
+INSERT INTO tv_season(id, series_id, season_number) VALUES (?, ?, ?);
+
+restoreEpisode:
+INSERT INTO tv_episode(id, season_id, episode_number, progress_minutes) VALUES (?, ?, ?, ?);
+
+restoreSongRecord:
+INSERT INTO music_record(song_id, rating, favorite, note) VALUES (?, ?, ?, ?);

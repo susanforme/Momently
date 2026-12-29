@@ -1,0 +1,263 @@
+package app.momently.data
+
+import app.momently.db.MomentlyDatabase
+import app.momently.media.BackupSummary
+import app.momently.media.GameStatus
+import app.momently.media.LibraryBackup
+import app.momently.media.LibraryNotEmptyException
+import app.momently.media.MAX_BACKUP_BYTES
+import app.momently.media.isValidEventDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.time.Clock
+
+private const val FORMAT = "Momently"
+private const val VERSION = 1
+
+internal class SqlLibraryBackup(private val database: MomentlyDatabase) : LibraryBackup {
+    private val queries = database.backupQueries
+
+    override suspend fun exportJson(): String = withContext(Dispatchers.IO) {
+        val snapshot = database.transactionWithResult {
+            with(queries) {
+                Snapshot(
+                    format = FORMAT,
+                    version = VERSION,
+                    movies = backupMovies(::MovieRow).executeAsList(),
+                    movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
+                    games = backupGames(::GameRow).executeAsList(),
+                    sessions = backupSessions(::SessionRow).executeAsList(),
+                    series = backupSeries(::SeriesRow).executeAsList(),
+                    seasons = backupSeasons(::SeasonRow).executeAsList(),
+                    episodes = backupEpisodes(::EpisodeRow).executeAsList(),
+                    episodeWatches = backupEpisodeWatches(::EpisodeWatchRow).executeAsList(),
+                    artists = backupArtists(::ArtistRow).executeAsList(),
+                    albums = backupAlbums(::AlbumRow).executeAsList(),
+                    songs = backupSongs(::SongRow).executeAsList(),
+                    tracks = backupTracks(::TrackRow).executeAsList(),
+                    listens = backupListens(::ListenRow).executeAsList(),
+                )
+            }
+        }
+        snapshot.validate()
+        Json.encodeToString(Snapshot.serializer(), snapshot).also { it.checkSize() }
+    }
+
+    override suspend fun preview(json: String): BackupSummary = withContext(Dispatchers.IO) {
+        decode(json).summary(isEmpty())
+    }
+
+    override suspend fun restore(json: String): BackupSummary = withContext(Dispatchers.IO) {
+        val snapshot = decode(json)
+        database.transaction {
+            // A successful preview never authorizes overwriting intervening changes.
+            if (!isEmpty()) throw LibraryNotEmptyException()
+            insert(snapshot)
+        }
+        snapshot.summary(true)
+    }
+
+    private fun isEmpty() = queries.storedRows().executeAsOne() == 0L
+
+    private fun decode(json: String): Snapshot {
+        json.checkSize()
+        return Json.decodeFromString(Snapshot.serializer(), json).also { it.validate() }
+    }
+
+    private fun String.checkSize() {
+        require(length <= MAX_BACKUP_BYTES && encodeToByteArray().size <= MAX_BACKUP_BYTES)
+    }
+
+    private fun insert(snapshot: Snapshot) = with(database) {
+        snapshot.movies.forEach {
+            libraryQueries.insertMovie(it.id, it.title, it.year)
+            backupQueries.restoreMovieRecord(it.id, it.rating, it.favorite)
+        }
+        snapshot.movieWatches.forEach {
+            libraryQueries.insertWatch(it.id, it.movieId, it.date, it.note)
+        }
+        snapshot.games.forEach {
+            gamesQueries.insertGame(
+                it.title, it.platform, it.edition, it.status, it.priorMinutes, it.rating, it.favorite, it.notes, it.id,
+            )
+        }
+        snapshot.sessions.forEach {
+            gamesQueries.insertSession(it.id, it.gameId, it.date, it.minutes)
+        }
+        snapshot.series.forEach {
+            seriesQueries.insertSeries(it.id, it.title)
+            backupQueries.restoreSeriesRecord(it.id, it.rating, it.favorite, it.note)
+        }
+        snapshot.seasons.forEach { backupQueries.restoreSeason(it.id, it.seriesId, it.number) }
+        snapshot.episodes.forEach {
+            backupQueries.restoreEpisode(it.id, it.seasonId, it.number, it.progressMinutes)
+        }
+        snapshot.episodeWatches.forEach {
+            seriesQueries.recordViewing(it.id, it.episodeId, it.date, it.note)
+        }
+        snapshot.artists.forEach { musicQueries.insertArtist(it.id, it.name) }
+        snapshot.albums.forEach { musicQueries.insertAlbum(it.id, it.artistId, it.title) }
+        snapshot.songs.forEach {
+            musicQueries.insertSong(it.id, it.artistId, it.title)
+            backupQueries.restoreSongRecord(it.id, it.rating, it.favorite, it.note)
+        }
+        snapshot.tracks.forEach { musicQueries.insertTrack(it.songId, it.albumId, it.position) }
+        snapshot.listens.forEach { musicQueries.insertListen(it.id, it.songId, it.date, it.note) }
+    }
+}
+
+@Serializable
+private data class Snapshot(
+    val format: String,
+    val version: Int,
+    val movies: List<MovieRow>,
+    val movieWatches: List<MovieWatchRow>,
+    val games: List<GameRow>,
+    val sessions: List<SessionRow>,
+    val series: List<SeriesRow>,
+    val seasons: List<SeasonRow>,
+    val episodes: List<EpisodeRow>,
+    val episodeWatches: List<EpisodeWatchRow>,
+    val artists: List<ArtistRow>,
+    val albums: List<AlbumRow>,
+    val songs: List<SongRow>,
+    val tracks: List<TrackRow>,
+    val listens: List<ListenRow>,
+) {
+    fun summary(canRestore: Boolean) = BackupSummary(
+        movies.size, games.size, series.size, songs.size,
+        movieWatches.size + sessions.size + episodeWatches.size + listens.size,
+        canRestore,
+    )
+
+    fun validate() {
+        require(format == FORMAT && version == VERSION)
+        val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+        fun validateDate(text: String) {
+            val date = LocalDate.parse(text)
+            require(date.toString() == text && isValidEventDate(date, today))
+        }
+        fun validateRecord(title: String, rating: Long?, favorite: Long) {
+            require(title.isNotBlank() && (rating == null || rating in 0L..20L) && favorite in 0L..1L)
+        }
+        val movieIds = movies.ids { it.id }
+        movies.forEach {
+            validateRecord(it.title, it.rating, it.favorite)
+            require(it.year == null || it.year in 1L..9999L)
+        }
+        movieWatches.ids { it.id }
+        movieWatches.forEach {
+            require(it.movieId in movieIds)
+            it.date?.let(::validateDate)
+        }
+
+        val gameIds = games.ids { it.id }
+        games.forEach {
+            validateRecord(it.title, it.rating, it.favorite)
+            require(it.priorMinutes in 0L..Int.MAX_VALUE && GameStatus.entries.any { status -> status.name == it.status })
+        }
+        sessions.ids { it.id }
+        sessions.forEach {
+            require(it.gameId in gameIds && it.minutes in 1L..Int.MAX_VALUE)
+            validateDate(it.date)
+        }
+
+        val seriesIds = series.ids { it.id }
+        series.forEach { validateRecord(it.title, it.rating, it.favorite) }
+        val seasonIds = seasons.ids { it.id }
+        seasons.requireUnique { it.seriesId to it.number }
+        seasons.forEach { require(it.seriesId in seriesIds && it.number in 0L..Int.MAX_VALUE) }
+        val episodeIds = episodes.ids { it.id }
+        episodes.requireUnique { it.seasonId to it.number }
+        episodes.forEach {
+            require(it.seasonId in seasonIds && it.number in 1L..Int.MAX_VALUE && it.progressMinutes in 0L..Int.MAX_VALUE)
+        }
+        episodeWatches.ids { it.id }
+        episodeWatches.forEach {
+            require(it.episodeId in episodeIds)
+            it.date?.let(::validateDate)
+        }
+
+        // Song edits may leave unused artists, but an artist-only archive would be invisible.
+        require(artists.isEmpty() || songs.isNotEmpty())
+        val artistIds = artists.ids { it.id }
+        artists.requireUnique { it.name }
+        artists.forEach { require(it.name.isNotBlank()) }
+        albums.ids { it.id }
+        albums.requireUnique { it.artistId to it.title }
+        albums.forEach { require(it.artistId in artistIds && it.title.isNotBlank()) }
+        val songIds = songs.ids { it.id }
+        songs.forEach {
+            require(it.artistId in artistIds)
+            validateRecord(it.title, it.rating, it.favorite)
+        }
+        val artistByAlbum = albums.associate { it.id to it.artistId }
+        val artistBySong = songs.associate { it.id to it.artistId }
+        tracks.requireUnique { it.songId }
+        tracks.forEach {
+            require(it.songId in songIds && artistByAlbum[it.albumId] == artistBySong[it.songId])
+            require(it.position == null || it.position in 1L..Int.MAX_VALUE)
+        }
+        listens.ids { it.id }
+        listens.forEach {
+            require(it.songId in songIds)
+            validateDate(it.date)
+        }
+    }
+}
+
+private inline fun <T> List<T>.ids(key: (T) -> String): Set<String> =
+    requireUnique(key).also { ids -> require(ids.none { it.isBlank() || '\u0000' in it }) }
+
+private inline fun <T, K> List<T>.requireUnique(key: (T) -> K): Set<K> =
+    mapTo(mutableSetOf(), key).also { require(it.size == size) }
+
+@Serializable
+private data class MovieRow(val id: String, val title: String, val year: Long?, val rating: Long?, val favorite: Long)
+
+@Serializable
+private data class MovieWatchRow(val id: String, val movieId: String, val date: String?, val note: String)
+
+@Serializable
+private data class GameRow(
+    val id: String, val title: String, val platform: String, val edition: String, val status: String,
+    val priorMinutes: Long, val rating: Long?, val favorite: Long, val notes: String,
+)
+
+@Serializable
+private data class SessionRow(val id: String, val gameId: String, val date: String, val minutes: Long)
+
+@Serializable
+private data class SeriesRow(val id: String, val title: String, val rating: Long?, val favorite: Long, val note: String)
+
+@Serializable
+private data class SeasonRow(val id: String, val seriesId: String, val number: Long)
+
+@Serializable
+private data class EpisodeRow(val id: String, val seasonId: String, val number: Long, val progressMinutes: Long)
+
+@Serializable
+private data class EpisodeWatchRow(val id: String, val episodeId: String, val date: String?, val note: String)
+
+@Serializable
+private data class ArtistRow(val id: String, val name: String)
+
+@Serializable
+private data class AlbumRow(val id: String, val artistId: String, val title: String)
+
+@Serializable
+private data class SongRow(
+    val id: String, val artistId: String, val title: String, val rating: Long?, val favorite: Long, val note: String,
+)
+
+@Serializable
+private data class TrackRow(val songId: String, val albumId: String, val position: Long?)
+
+@Serializable
+private data class ListenRow(val id: String, val songId: String, val date: String, val note: String)

@@ -1,0 +1,112 @@
+package app.momently.data
+
+import app.momently.media.*
+import java.nio.file.Files
+import java.nio.file.Path
+import java.sql.DriverManager
+import kotlin.test.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+
+class BackupTest {
+    private val date = LocalDate(2024, 2, 29)
+
+    private fun withFolder(test: suspend (Path) -> Unit) = runBlocking {
+        val folder = Files.createTempDirectory("momently-backup")
+        try {
+            test(folder)
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    private suspend fun <T> Path.useLibrary(block: suspend MediaLibrary.() -> T): T {
+        val library = openMediaLibrary(this)
+        return try {
+            library.block()
+        } finally {
+            library.close()
+        }
+    }
+
+    private suspend fun MediaLibrary.seed(): String {
+        val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
+        movies.setFavorite(movie, true)
+        movies.addWatch(movie, WatchDraft(date, "line 1\n\"line 2\""))
+        movies.addMovie("远岸", 2003, null, null)
+        val game = games.saveGame(null, GameDraft("Island", "PC", "Gold", GameStatus.PLAYING, 12, 19, true))
+        games.logSession(game, date, 30)
+        games.logSession(game, date, 20)
+        val show = series.addSeries(SeriesDraft("群星", 13, true, "🪐"))
+        series.recordEpisode(show, 0, 1, WatchDraft(null))
+        series.recordEpisode(show, 1, 3, WatchDraft(date))
+        series.saveProgress(show, 1, 3, 8)
+        val song = music.addSong(SongDraft("Shore", "Dawn", "Sea", 1, 20, true, "Live"))
+        music.addSong(SongDraft("Cloud", "Dawn", "Sea", 2))
+        music.logListen(song, date, "Morning")
+        music.logListen(song, date, "Evening")
+        return backup.exportJson()
+    }
+
+    @Test
+    fun preservesIdentitiesRelationshipsAndOrderAcrossReopening() = withFolder { folder ->
+        val json = folder.resolve("source.db").useLibrary { seed() }
+        val destination = folder.resolve("destination.db")
+        destination.useLibrary {
+            val summary = BackupSummary(2, 1, 1, 2, 8, true)
+            assertEquals(summary, backup.preview(json))
+            assertTrue(movies.entries.first().isEmpty())
+            assertEquals(summary, backup.restore(json))
+        }
+        destination.useLibrary {
+            assertEquals(json, backup.exportJson())
+            assertEquals(62L, games.games.first().single().totalMinutes)
+            val show = series.entries.first().single()
+            assertEquals(1, show.watchedCount)
+            assertEquals(8, show.seasons.last().episodes.single().progressMinutes)
+            assertEquals(2, search("Dawn").first().size)
+            assertEquals(listOf("Evening", "Morning"), music.songs.first().last().listens.map { it.note })
+            assertFalse(backup.preview(json).canRestore)
+        }
+    }
+
+    @Test
+    fun invalidDocumentsAndChangesAfterPreviewNeverOverwriteLocalData() = withFolder { folder ->
+        val json = folder.resolve("source.db").useLibrary { seed() }
+        folder.resolve("target.db").useLibrary {
+            for (bad in listOf(
+                json.dropLast(1),
+                json.replace("\"version\":1", "\"version\":42"),
+                json.replace("\"minutes\":30", "\"minutes\":-1"),
+                json.replace("\"movieId\":\"", "\"movieId\":\"missing-"),
+                json.replace("2024-02-29", "2024-02-31"),
+            )) {
+                assertNotEquals(json, bad)
+                assertFailsWith<IllegalArgumentException> { backup.preview(bad) }
+                assertFailsWith<IllegalArgumentException> { backup.restore(bad) }
+            }
+            assertTrue(backup.preview(json).canRestore)
+            music.addSong(SongDraft("Keep me", "A"))
+            val before = backup.exportJson()
+            assertFailsWith<LibraryNotEmptyException> { backup.restore(json) }
+            assertEquals(before, backup.exportJson())
+        }
+    }
+
+    @Test
+    fun failedLastInsertRollsBackAllCollections() = withFolder { folder ->
+        val json = folder.resolve("source.db").useLibrary { seed() }
+        val target = folder.resolve("target.db")
+        val empty = target.useLibrary { backup.exportJson() }
+        DriverManager.getConnection("jdbc:sqlite:$target").use { db ->
+            db.createStatement().use {
+                it.execute("CREATE TRIGGER fail_listen BEFORE INSERT ON music_listen BEGIN SELECT RAISE(ABORT, 'test failure'); END")
+            }
+        }
+        target.useLibrary {
+            assertFailsWith<java.sql.SQLException> { backup.restore(json) }
+        }
+        target.useLibrary { assertEquals(empty, backup.exportJson()) }
+    }
+}
