@@ -36,4 +36,10 @@
     <string name="sync_played_unknown">观看状态未知，无法同步此项。</string>
     <string name="sync_played_equal">两端的观看状态一致。</string>
     <string name="sync_emby_warning">Emby 收藏写回仍属实验功能，建议先用测试账号确认服务器行为。</string>
+    <string name="sync_conflicts_filter">仅显示冲突 · %1$d</string>
+    <string name="sync_conflict">同步冲突 · 请核对关联和收藏状态</string>
+    <string name="sync_conflicts_empty">此账号没有待处理的冲突。历史检查结果会保留当时的冲突数。</string>
+    <string name="sync_confirm_match">确认一致</string>
+    <string name="sync_match_prompt">两端收藏状态已一致（%1$s）。将此状态作为本机下次比较的依据，并清除冲突标记？服务器保持不变。</string>
+    <string name="sync_match_ok">已确认一致，冲突标记已清除。</string>
 </resources>

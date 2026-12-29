@@ -182,7 +182,8 @@ class ServerScreenTest {
             return selectedIds.size
         }
 
-        override suspend fun bindings(profile: ServerProfile) = listOfNotNull(saved)
+        var other: ServerBinding? = null
+        override suspend fun bindings(profile: ServerProfile) = listOfNotNull(other, saved)
         override suspend fun unlink(profile: ServerProfile, expected: ServerBinding) {
             assertEquals(saved, expected)
             saved = null
@@ -223,7 +224,7 @@ class ServerScreenTest {
                 throw ServerFailure(ServerError.OFFLINE)
             }
             if (direction == SyncDirection.PUSH) remote = review.binding.localFavorite
-            saved = review.binding.copy(localFavorite = remote, remoteFavorite = remote)
+            saved = review.binding.copy(localFavorite = remote, remoteFavorite = remote, conflict = false)
         }
     }
 
@@ -653,7 +654,10 @@ class ServerScreenTest {
         find("settingsHistory-0")
         assertEquals(SyncOutcome.PAUSED, manager.settings.history.last().outcome)
         assertTrue(manager.directions.isEmpty())
+        runOnIdle { manager.saved = manager.saved?.copy(conflict = true) }
         click("settingsConflicts")
+        find("syncConflictsOnly").assertIsSelected()
+        find("syncConflict-film")
         find("syncCompare-film")
         find("syncBack").performClick()
         find("settingsBack").performClick()
@@ -797,5 +801,43 @@ class ServerScreenTest {
             ), manager.episodeChanges)
             assertTrue(manager.episodeSelections.isEmpty())
         }
+    }
+
+    @Test
+    fun conflictReviewFiltersOnlyFlaggedLinksAndNeedsExplicitResolution() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.JELLYFIN, "Home", "https://example.org", "server", "user", "reader")
+        manager.connected.value = setOf(profile.id)
+        // Both snapshots disagree with the local favorite. Only one has an unresolved conflict.
+        manager.other = manager.saved!!.copy(remoteId = "other", ref = MediaRef(MediaKind.MOVIE, "other"),
+            title = "Another movie", remoteTitle = "Un autre film")
+        manager.saved = manager.saved?.copy(conflict = true)
+        manager.remote = false
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile, conflictsInitially = true) {} } }
+        fun find(tag: String): SemanticsNodeInteraction {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            return onNodeWithTag(tag)
+        }
+        find("syncConflictsOnly").assertIsSelected()
+        find("syncConflict-film")
+        onNodeWithTag("syncCompare-other").assertDoesNotExist()
+        onNodeWithTag("syncQuery").performTextInput("Another")
+        onNodeWithTag("syncConflict-film").assertDoesNotExist()
+        onNodeWithTag("syncConflictsOnly").performClick()
+        find("syncCompare-other")
+        onNodeWithTag("syncConflictsOnly").performClick()
+        onNodeWithTag("syncQuery").performTextClearance()
+        find("syncCompare-film").performScrollTo().performClick()
+        find("syncConfirmMatch").performScrollTo().performClick()
+        assertEquals(1, manager.reads)
+        assertTrue(manager.directions.isEmpty())
+        assertEquals(true, manager.saved?.conflict)
+        find("syncConfirm").performClick()
+        find("syncNoConflicts")
+        assertEquals(listOf(SyncDirection.PULL), manager.directions)
+        assertEquals(false, manager.saved?.conflict)
+        assertEquals(false, manager.saved?.localFavorite)
     }
 }

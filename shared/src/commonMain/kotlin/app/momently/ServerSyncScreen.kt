@@ -51,7 +51,11 @@ private sealed class Change(val binding: ServerBinding, val label: StringResourc
         },
     )
     class Favorite(val review: FavoriteReview, val direction: SyncDirection) : Change(
-        review.binding, if (direction == SyncDirection.PULL) Res.string.sync_pull else Res.string.sync_push,
+        review.binding, when {
+            review.remoteFavorite == review.binding.localFavorite -> Res.string.sync_confirm_match
+            direction == SyncDirection.PULL -> Res.string.sync_pull
+            else -> Res.string.sync_push
+        },
     )
 }
 
@@ -147,7 +151,11 @@ private class SyncFlow(
                 }
                 is Change.Favorite -> {
                     manager.syncFavorite(profile, change.review, change.direction)
-                    notice = if (push) Res.string.sync_push_ok else Res.string.sync_pull_ok
+                    notice = when {
+                        change.review.remoteFavorite == change.binding.localFavorite -> Res.string.sync_match_ok
+                        push -> Res.string.sync_push_ok
+                        else -> Res.string.sync_pull_ok
+                    }
                 }
             }
             load()
@@ -156,13 +164,19 @@ private class SyncFlow(
 }
 
 @Composable
-internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, onBack: () -> Unit) {
+internal fun ServerSyncScreen(
+    manager: ServerManager,
+    profile: ServerProfile,
+    conflictsInitially: Boolean = false,
+    onBack: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val flow = remember(manager, profile) { SyncFlow(manager, profile, scope) }
     val connected by manager.connected.collectAsState(emptySet())
     val online = profile.id in connected
     val backFocus = remember { FocusRequester() }
     var query by remember(flow) { mutableStateOf("") }
+    var conflictsOnly by remember(flow, conflictsInitially) { mutableStateOf(conflictsInitially) }
     var episodes by remember(flow) { mutableStateOf<ServerBinding?>(null) }
     val activeSeries = episodes
     if (activeSeries != null) {
@@ -208,9 +222,12 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
             if (!flow.idle) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (review == null) {
                 val rows = flow.rows
-                val filtered = remember(rows, query) {
+                val count = remember(rows) { rows.orEmpty().count { it.conflict } }
+                val filtered = remember(rows, query, conflictsOnly) {
                     val term = query.trim()
-                    rows.orEmpty().filter { it.title.contains(term, true) || it.remoteTitle.contains(term, true) }
+                    rows.orEmpty().filter { row ->
+                        (!conflictsOnly || row.conflict) && (row.title.contains(term, true) || row.remoteTitle.contains(term, true))
+                    }
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = Gutter),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -220,18 +237,33 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                         ProfileLabel(profile)
                     }
                     if (!online) item { Text(stringResource(Res.string.sync_offline)) }
-                    if (rows != null && rows.isEmpty()) item {
+                    if (rows != null && (count > 0 || conflictsOnly)) item {
+                        FilterChip(
+                            selected = conflictsOnly,
+                            onClick = { conflictsOnly = !conflictsOnly },
+                            label = { Text(stringResource(Res.string.sync_conflicts_filter, count)) },
+                            modifier = Modifier.testTag("syncConflictsOnly"),
+                        )
+                    }
+                    if (rows != null && conflictsOnly && count == 0) item {
+                        Text(stringResource(Res.string.sync_conflicts_empty), Modifier.testTag("syncNoConflicts"))
+                    } else if (rows != null && rows.isEmpty()) item {
                         Text(stringResource(Res.string.sync_empty), Modifier.testTag("syncEmpty"))
                     }
-                    if (!rows.isNullOrEmpty()) {
+                    if (!rows.isNullOrEmpty() && (!conflictsOnly || count > 0)) {
                         item {
                             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("syncQuery"),
                                 singleLine = true, label = { Text(stringResource(Res.string.sync_query)) })
                         }
                         if (filtered.isEmpty()) item { Text(stringResource(Res.string.sync_no_matches)) }
                         items(filtered) { row ->
-                            Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+                            Surface(Modifier.fillMaxWidth(), shape = PanelShape,
+                                color = if (row.conflict) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
                                 Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                                    if (row.conflict) {
+                                        Text(stringResource(Res.string.sync_conflict), Modifier.testTag("syncConflict-" + row.remoteId),
+                                            style = MaterialTheme.typography.labelLarge)
+                                    }
                                     BindingTitle(row)
                                     Text(stringResource(Res.string.sync_local, serverStatus(row.localPlayed, row.localFavorite, null)))
                                     val saved = serverStatus(row.played, row.remoteFavorite, row.positionTicks)
@@ -263,6 +295,12 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                     Text(stringResource(Res.string.server_remote, serverStatus(review.played, review.remoteFavorite, null)))
                     if (review.remoteFavorite == review.binding.localFavorite) {
                         Text(stringResource(Res.string.sync_equal))
+                        if (review.binding.conflict) {
+                            OutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
+                                Modifier.testTag("syncConfirmMatch"), enabled = online && flow.idle) {
+                                Text(stringResource(Res.string.sync_confirm_match))
+                            }
+                        }
                     } else {
                         Text(stringResource(Res.string.sync_scope))
                         Button({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
@@ -301,8 +339,11 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                         is Change.Favorite -> {
                             val local = favorite(change.binding.localFavorite)
                             val remote = favorite(change.review.remoteFavorite)
-                            if (change.direction == SyncDirection.PULL) stringResource(Res.string.sync_pull_prompt, local, remote)
-                            else stringResource(Res.string.sync_push_prompt, remote, local)
+                            when {
+                                change.review.remoteFavorite == change.binding.localFavorite -> stringResource(Res.string.sync_match_prompt, local)
+                                change.direction == SyncDirection.PULL -> stringResource(Res.string.sync_pull_prompt, local, remote)
+                                else -> stringResource(Res.string.sync_push_prompt, remote, local)
+                            }
                         }
                     }
                     Text(message)

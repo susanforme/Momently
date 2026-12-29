@@ -87,6 +87,7 @@ data class ServerBinding(
     val localPlayed: Boolean? = null,
     val localRating: Int? = null,
     val localPositionTicks: Long? = null,
+    val conflict: Boolean = false,
 )
 
 interface ServerSyncStore {

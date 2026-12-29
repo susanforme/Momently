@@ -165,4 +165,58 @@ class SyncStoreTest {
             assertTrue(servers.bindings(home.id).all { it.remoteFavorite == true && !it.localFavorite })
         }
     }
+
+    @Test
+    fun missingAndReusedIdsPersistOnlyOnTheAffectedLinksUntilRecovery() = withDatabase { path ->
+        val sameIdShow = show.copy(id = film.id)
+        val original = path.open {
+            servers.seed(film, sameIdShow)
+            val rows = servers.bindings(home.id).sortedBy { it.cursorKey() }
+            servers.save(other)
+            servers.apply(other.id, "films", listOf(ImportChoice(film, rows.first().ref.id)))
+            val claim = assertNotNull(servers.claim(home.id, 100, manual = true))
+            assertEquals(SyncChange.CONFLICT, servers.refresh(claim, rows.first(), null, 101))
+            assertEquals(listOf(rows.first().copy(conflict = true)), servers.bindings(home.id).filter { it.conflict })
+            val changed = sameIdShow.copy(title = "A different series")
+            assertEquals(SyncChange.CONFLICT, servers.refresh(claim, rows.last(), changed, 102))
+            servers.finish(claim, success.copy(checked = 2, conflicts = 2))
+            rows
+        }
+        path.open {
+            val flagged = servers.bindings(home.id).sortedBy { it.cursorKey() }
+            assertEquals(original.map { it.copy(conflict = true) }, flagged)
+            assertFalse(servers.bindings(other.id).single().conflict)
+            assertFailsWith<ServerFailure> { servers.commitFavorite(original.first(), false, pull = false) }
+            val next = assertNotNull(servers.claim(home.id, 1100, manual = true))
+            assertEquals(SyncChange.SAME, servers.refresh(next, flagged.first(), film, 1101))
+            servers.apply(home.id, "view", listOf(ImportChoice(sameIdShow, flagged.last().ref.id)))
+            assertEquals(original, servers.bindings(home.id).sortedBy { it.cursorKey() })
+            // An in-flight request from before re-linking must not revive the cleared marker.
+            assertEquals(SyncChange.CONFLICT, servers.refresh(next, flagged.last(), null, 1102))
+            assertFalse(servers.bindings(home.id).any { it.conflict })
+        }
+    }
+
+    @Test
+    fun conflictClearsOnlyOnFavoriteResolutionOrANewCleanSnapshot() = withDatabase { path ->
+        path.open {
+            servers.seed(film, show)
+            servers.configure(home.id, options.copy(pullFavorites = false))
+            val lease = assertNotNull(servers.claim(home.id, 100, manual = false))
+            for (row in servers.bindings(home.id).sortedBy { it.cursorKey() }) {
+                val item = if (row.ref.kind == MediaKind.MOVIE) film else show
+                assertEquals(SyncChange.CONFLICT, servers.refresh(lease, row, item.copy(favorite = true), 101))
+            }
+            val flagged = servers.bindings(home.id).sortedBy { it.cursorKey() }
+            assertTrue(flagged.all { it.conflict })
+            servers.commitRating(flagged.first(), 15)
+            assertTrue(servers.bindings(home.id).all { it.conflict })
+            assertFailsWith<ServerFailure> { servers.commitFavorite(flagged.first(), true, pull = true) }
+            servers.commitFavorite(flagged.first().copy(localRating = 15), true, pull = true)
+            servers.commitFavorite(flagged.last(), false, pull = false)
+            val clean = servers.bindings(home.id)
+            assertTrue(clean.none { it.conflict })
+            assertTrue(clean.all { it.localFavorite == it.remoteFavorite })
+        }
+    }
 }

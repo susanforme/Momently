@@ -295,12 +295,14 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         return id
     }
 
-    private fun snapshot(profile: String, view: String, item: RemoteItem, local: String, refresh: Boolean) {
+    private fun snapshot(
+        profile: String, view: String, item: RemoteItem, local: String, refresh: Boolean, conflict: Boolean = false,
+    ) {
         val kind = item.kind.name
         if (refresh) {
             val updated = queries.refreshServerItem(
                 view, item.title, item.year?.toLong(), item.favorite?.flag(), item.played?.flag(), item.positionTicks,
-                profile, kind, item.id, local,
+                conflict.flag(), profile, kind, item.id, local,
             )
             requireCurrent(updated.value == 1L)
         } else {
@@ -315,11 +317,13 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     }
 
     private fun readBindings(profileId: String) = queries.serverBindings(profileId) {
-        view, remote, kind, local, title, remoteTitle, favorite, remoteFavorite, played, position, localPlayed, rating, localPosition ->
+        view, remote, kind, local, title, remoteTitle, favorite, remoteFavorite, played, position,
+        localPlayed, rating, localPosition, conflict ->
         ServerBinding(
             profileId, view, remote, MediaRef(MediaKind.valueOf(kind), local), title, remoteTitle,
             favorite == 1L, remoteFavorite?.let { it == 1L }, played?.let { it == 1L }, position,
             localPlayed = localPlayed?.let { it == 1L }, localRating = rating?.toInt(), localPositionTicks = localPosition,
+            conflict = conflict == 1L,
         )
     }.executeAsList()
 
@@ -334,26 +338,24 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
                 row.local_title == expected.title && row.local_favorite == expected.localFavorite.flag() &&
                 row.remote_favorite == expected.remoteFavorite?.flag() && row.played == expected.played?.flag() &&
                 row.position_ticks == expected.positionTicks && row.local_rating == expected.localRating?.toLong() &&
-                row.local_position_ticks == expected.localPositionTicks &&
+                row.local_position_ticks == expected.localPositionTicks && row.sync_conflict == expected.conflict.flag() &&
                 expected.localPlayed == (if (ref.kind == MediaKind.MOVIE) row.local_played == 1L else null),
         )
         return LinkedIdentity(ref, row.remote_title, row.release_year?.toInt())
     }
 
-    private fun requireIdentity(expected: ServerBinding, fresh: RemoteItem): LinkedIdentity {
+    private fun requireIdentity(expected: ServerBinding, fresh: RemoteItem, prior: LinkedIdentity) {
         requireCurrent(fresh.id == expected.remoteId && fresh.kind == expected.ref.kind)
-        val prior = requireBinding(expected)
         val ids = queries.bindingIdentities(expected.profileId, fresh.kind.name, fresh.id).executeAsList()
         for (row in ids) {
             val key = externalKey(fresh.kind, row.provider, row.external_id) ?: throw ServerFailure(ServerError.STALE)
             prior.keys.add(key)
         }
         requireCurrent(!prior.conflicts(fresh, fresh.identities()))
-        return prior
     }
 
     override suspend fun verifyBinding(expected: ServerBinding, fresh: RemoteItem) = withContext(Dispatchers.IO) {
-        database.transaction { requireIdentity(expected, fresh) }
+        database.transaction { requireIdentity(expected, fresh, requireBinding(expected)) }
     }
 
     private fun requireSeries(expected: ServerBinding) {
@@ -521,16 +523,25 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         requireCurrent(expected.profileId == profile)
         val advanced = sync.advanceJob(now + LEASE_MS, expected.cursorKey(), profile, lease.id, now)
         requireCurrent(advanced.value == 1L)
-        if (fresh == null || fresh.title.isBlank() || (fresh.year ?: 1) !in 1..9999 ||
-            (fresh.positionTicks ?: 0L) < 0
-        ) return@write SyncChange.CONFLICT
         val prior = try {
-            requireIdentity(expected, fresh)
+            requireBinding(expected)
         } catch (_: ServerFailure) {
-            // Conflicting rows are skipped without blocking the remaining items on resume.
+            // A newer review, local edit or re-link supersedes the stale result.
             return@write SyncChange.CONFLICT
         }
         val ref = expected.ref
+        fun flagConflict(): SyncChange {
+            queries.flagServerConflict(profile, ref.kind.name, expected.remoteId, ref.id)
+            return SyncChange.CONFLICT
+        }
+        if (fresh == null || fresh.title.isBlank() || (fresh.year ?: 1) !in 1..9999 ||
+            (fresh.positionTicks ?: 0L) < 0
+        ) return@write flagConflict()
+        try {
+            requireIdentity(expected, fresh, prior)
+        } catch (_: ServerFailure) {
+            return@write flagConflict()
+        }
         val remote = fresh.favorite
         val result = when {
             remote == null -> SyncChange.SAME
@@ -558,7 +569,7 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             played = fresh.played ?: expected.played,
             positionTicks = fresh.positionTicks ?: expected.positionTicks,
         )
-        snapshot(profile, expected.viewId, refreshed, ref.id, refresh = true)
+        snapshot(profile, expected.viewId, refreshed, ref.id, refresh = true, conflict = result == SyncChange.CONFLICT)
         result
     }
 

@@ -36,4 +36,10 @@
     <string name="sync_played_unknown">Watched status is unknown. This item cannot be updated.</string>
     <string name="sync_played_equal">Watched status already matches.</string>
     <string name="sync_emby_warning">Experimental Emby write. Use a test account first to check how your server handles favorites.</string>
+    <string name="sync_conflicts_filter">Conflicts only · %1$d</string>
+    <string name="sync_conflict">Sync conflict · Check the link and favorite</string>
+    <string name="sync_conflicts_empty">No unresolved conflicts for this account. Past check results keep their original counts.</string>
+    <string name="sync_confirm_match">Confirm match</string>
+    <string name="sync_match_prompt">Both favorites now match (%1$s). Save this as the new local comparison point and clear the conflict? The server will stay unchanged.</string>
+    <string name="sync_match_ok">Match confirmed. Conflict cleared.</string>
 </resources>

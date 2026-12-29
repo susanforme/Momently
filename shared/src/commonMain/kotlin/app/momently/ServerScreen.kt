@@ -183,7 +183,9 @@ internal fun ServerScreen(
     val backFocus = remember { FocusRequester() }
     val step = flow.step
     if (step is Step.Sync) {
-        ServerSyncScreen(manager, step.profile) { flow.navigate(step.origin) }
+        ServerSyncScreen(manager, step.profile, conflictsInitially = step.origin is Step.Settings) {
+            flow.navigate(step.origin)
+        }
         return
     }
     if (step is Step.Settings) {
