@@ -1,0 +1,276 @@
+package app.momently.data
+
+import app.momently.media.*
+import java.nio.file.Files
+import java.nio.file.Path
+import java.sql.DriverManager
+import kotlin.test.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+
+class ServerStoreTest {
+    private val emby = ServerProfile("e", ServerKind.EMBY, "Home", "https://example.org/emby", "s", "u", "Ada")
+    private val jelly = emby.copy(id = "j", kind = ServerKind.JELLYFIN, baseUrl = "https://example.net")
+    private val movie = RemoteItem(
+        "42", MediaKind.MOVIE, "Film", 2002, mapOf("Tmdb" to "147", "IMDb" to "tt1234567"),
+        favorite = true, played = true, positionTicks = 125_000_000,
+    )
+    private val seriesItem = RemoteItem("42", MediaKind.SERIES, "A show", externalIds = mapOf("Tmdb" to "147"))
+
+    private fun withDatabase(block: suspend (Path) -> Unit) = runBlocking {
+        val directory = Files.createTempDirectory("momently-server")
+        try {
+            block(directory.resolve("library.db"))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    private suspend fun <T> Path.useLibrary(block: suspend MediaLibrary.() -> T): T {
+        val library = openMediaLibrary(this)
+        return try {
+            library.block()
+        } finally {
+            library.close()
+        }
+    }
+
+    private suspend fun ServerStore.match(profile: ServerProfile, item: RemoteItem) =
+        preview(profile.id, listOf(item)).single()
+
+    @Test
+    fun profilesAreScopedByServiceInstanceAndAccountWithoutCredentialsInBackups() = withDatabase { path ->
+        val otherUser = emby.copy(id = "b", userId = "u2")
+        val otherServer = emby.copy(id = "c", serverId = "s2")
+        path.useLibrary {
+            for (profile in listOf(emby, jelly, otherServer, otherUser)) servers.save(profile)
+            val duplicate = assertFailsWith<ServerFailure> { servers.save(emby.copy(id = "copy")) }
+            assertEquals(ServerError.DUPLICATE, duplicate.reason)
+            assertFailsWith<ServerFailure> { servers.save(emby.copy(userId = "unrelated")) }
+            for (url in listOf("https://user:password@example.org", "https://example.org?token=secret")) {
+                assertEquals(ServerError.ADDRESS, assertFailsWith<ServerFailure> {
+                    servers.save(emby.copy(baseUrl = url))
+                }.reason)
+            }
+            servers.apply(emby.id, "films", listOf(ImportChoice(movie, null)))
+            servers.save(emby.copy(name = "Renamed"))
+            val exported = backup.exportJson()
+            assertFalse(exported.contains(emby.baseUrl))
+            assertFalse(exported.contains(emby.username))
+        }
+        path.useLibrary {
+            assertEquals(4, servers.profiles.first().size)
+            assertEquals("Renamed", servers.profiles.first().single { it.id == emby.id }.name)
+            assertEquals(MatchKind.LINKED, servers.match(emby, movie).match)
+            for (profile in listOf(jelly, otherServer, otherUser)) {
+                assertEquals(MatchKind.EXTERNAL, servers.match(profile, movie).match)
+                assertEquals(MatchKind.NEW, servers.match(profile, movie.copy(title = "Other", externalIds = emptyMap())).match)
+            }
+            servers.remove(emby.id)
+            assertTrue(servers.bindings(emby.id).isEmpty())
+            assertEquals(MatchKind.SUGGESTED, servers.match(jelly, movie).match)
+            assertEquals("Film", movies.entries.first().single().title)
+        }
+    }
+
+    @Test
+    fun explicitlyLinksPersonalEntriesAndOnlyRefreshesRemoteSnapshots() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            val id = movies.addMovie("Film", 2002, 13, WatchDraft(null, "Private note"))
+            val before = movies.entries.first()
+            val row = servers.preview(emby.id, listOf(movie, movie)).single()
+            assertEquals(MatchKind.SUGGESTED, row.match)
+            assertEquals(MatchKind.NEW, servers.match(emby, movie.copy(year = 1992)).match)
+            assertTrue(servers.bindings(emby.id).isEmpty())
+            val choice = ImportChoice(movie, id, row)
+            assertEquals(ImportResult(0, 1, 0), servers.apply(emby.id, "films", listOf(choice, choice)))
+            val binding = servers.bindings(emby.id).single()
+            assertFalse(binding.localFavorite)
+            assertEquals(true, binding.remoteFavorite)
+            assertEquals(true, binding.played)
+            assertEquals(movie.positionTicks, binding.positionTicks)
+            val changed = movie.copy(title = "Changed title", favorite = false, positionTicks = 0)
+            assertEquals(MatchKind.LINKED, servers.match(emby, changed).match)
+            assertEquals(ImportResult(0, 0, 1), servers.apply(emby.id, "another", listOf(ImportChoice(changed, id))))
+            assertEquals("Changed title", servers.bindings(emby.id).single().remoteTitle)
+            assertFailsWith<ServerFailure> { servers.apply(emby.id, "films", listOf(ImportChoice(movie, null))) }
+            assertEquals(before, movies.entries.first())
+        }
+    }
+
+    @Test
+    fun sharesValidExternalIdsAcrossServersButNeverAcrossKindsOrAmbiguousEditions() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            servers.save(jelly)
+            val choice = ImportChoice(movie, null)
+            assertEquals(ImportResult(1, 0, 0), servers.apply(emby.id, "films", listOf(choice, choice)))
+            val other = movie.copy(title = "译名", externalIds = mapOf("imdb" to "tt1234567"))
+            val row = servers.match(jelly, other)
+            assertEquals(MatchKind.EXTERNAL, row.match)
+            assertEquals(movies.entries.first().single().id, row.candidates.single().id)
+            assertEquals(MatchKind.NEW, servers.match(emby, seriesItem).match)
+            val invalid = other.copy(externalIds = mapOf("IMDb" to "unknown", "Tmdb" to "0"))
+            servers.apply(jelly.id, "films", listOf(ImportChoice(invalid, null)))
+            assertEquals(MatchKind.NEW, servers.match(emby, invalid.copy(id = "unrelated", title = "Other")).match)
+            servers.apply(emby.id, "cuts", listOf(ImportChoice(movie.copy(id = "43"), null)))
+            assertEquals(MatchKind.AMBIGUOUS, servers.match(jelly, other.copy(id = "44")).match)
+            val seriesId = series.addSeries(SeriesDraft("Local show"))
+            enrichment.link(MediaRef(MediaKind.SERIES, seriesId), MetadataCandidate(
+                ProviderId.TVMAZE, "87", "Title", "", "en", "https://www.tvmaze.com/shows/87",
+            ))
+            val tv = seriesItem.copy(externalIds = mapOf("tvmaze" to "87"))
+            assertEquals(seriesId, servers.match(emby, tv).candidates.single().id)
+        }
+    }
+
+    @Test
+    fun staleSecondChoiceRollsBackEntireImport() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            val matches = servers.preview(emby.id, listOf(movie, seriesItem))
+            assertTrue(matches.all { it.match == MatchKind.NEW })
+            val choices = matches.map { ImportChoice(it.item, null, it) }
+            series.addSeries(SeriesDraft(seriesItem.title))
+            assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                servers.apply(emby.id, "library", choices)
+            }.reason)
+            assertTrue(movies.entries.first().isEmpty())
+            assertTrue(servers.bindings(emby.id).isEmpty())
+            assertEquals(1, series.entries.first().size)
+        }
+    }
+
+    @Test
+    fun favoriteChangesAndUnlinkAreScopedAndRejectStaleBaselines() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            servers.save(jelly)
+            servers.apply(emby.id, "mixed", listOf(ImportChoice(movie, null), ImportChoice(seriesItem, null)))
+            val bindings = servers.bindings(emby.id)
+            val film = bindings.single { it.ref.kind == MediaKind.MOVIE }
+            val show = bindings.single { it.ref.kind == MediaKind.SERIES }
+            assertTrue(movies.entries.first().single().watches.isEmpty())
+            servers.apply(jelly.id, "films", listOf(ImportChoice(movie.copy(favorite = false), film.ref.id)))
+            servers.commitFavorite(film, true, pull = true)
+            assertTrue(movies.entries.first().single().favorite)
+            assertEquals(false, servers.bindings(jelly.id).single().remoteFavorite)
+            assertFailsWith<ServerFailure> { servers.commitFavorite(film, false, pull = true) }
+            assertFailsWith<ServerFailure> { servers.unlink(film) }
+            val push = servers.bindings(jelly.id).single()
+            servers.commitFavorite(push, true, pull = false)
+            assertEquals(push.copy(remoteFavorite = true), servers.bindings(jelly.id).single())
+            assertFailsWith<ServerFailure> { servers.commitFavorite(push, false, pull = true) }
+            servers.commitFavorite(show, true, pull = true)
+            assertTrue(series.entries.first().single().details.favorite)
+            servers.unlink(servers.bindings(jelly.id).single())
+            assertTrue(servers.bindings(jelly.id).isEmpty())
+            assertEquals(2, servers.bindings(emby.id).size)
+            assertTrue(movies.entries.first().single().favorite)
+        }
+    }
+
+    @Test
+    fun neverPreselectsConflictingIdsOrAdditionalCuts() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            servers.save(jelly)
+            val alternate = movie.copy(id = "43", title = "Extended cut")
+            val preview = servers.preview(emby.id, listOf(movie, alternate))
+            assertTrue(preview.all { it.match == MatchKind.AMBIGUOUS })
+            servers.apply(emby.id, "films", listOf(ImportChoice(movie, null, preview.first())))
+            assertEquals(MatchKind.SUGGESTED, servers.match(emby, alternate).match)
+            val conflict = movie.copy(externalIds = mapOf("tmdb" to "147", "imdb" to "tt2345678"))
+            assertEquals(MatchKind.SUGGESTED, servers.match(jelly, conflict).match)
+            assertEquals(MatchKind.SUGGESTED, servers.match(jelly, movie.copy(year = 2015)).match)
+            val secondMovie = movie.copy(id = "44", title = "Second", externalIds = mapOf("imdb" to "tt2345678"))
+            servers.apply(emby.id, "films", listOf(ImportChoice(secondMovie, null)))
+            val ambiguous = servers.match(jelly, conflict)
+            assertEquals(MatchKind.AMBIGUOUS, ambiguous.match)
+            assertEquals(setOf("Film", "Second"), ambiguous.candidates.map { it.title }.toSet())
+            assertEquals(ServerError.DUPLICATE, assertFailsWith<ServerFailure> {
+                servers.preview(jelly.id, listOf(movie, conflict))
+            }.reason)
+        }
+    }
+
+    @Test
+    fun malformedAndContradictoryAliasesDoNotBecomeMatchEvidence() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            servers.save(jelly)
+            val malformed = movie.copy(externalIds = mapOf(
+                "imdb" to "tt0000000", "tvdb" to "null", "tmdb" to "147", "TMDb" to "148",
+                "wikidata" to "Q0", "unknown" to "12345",
+            ))
+            servers.apply(emby.id, "films", listOf(ImportChoice(malformed, null)))
+            for ((source, value) in malformed.externalIds) {
+                val candidate = movie.copy(title = "Other", externalIds = mapOf(source to value))
+                assertEquals(MatchKind.NEW, servers.match(jelly, candidate).match)
+            }
+        }
+    }
+
+    @Test
+    fun localDeletionClearsBothServersWithoutLeavingIdentityEvidence() = withDatabase { path ->
+        val before = path.useLibrary {
+            servers.save(emby)
+            servers.save(jelly)
+            val items = listOf(movie, seriesItem)
+            servers.apply(emby.id, "all", items.map { ImportChoice(it, null) })
+            val choices = servers.preview(jelly.id, items).map { ImportChoice(it.item, it.candidates.single().id, it) }
+            servers.apply(jelly.id, "all", choices)
+            servers.bindings(emby.id)
+        }
+        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+            db.createStatement().use {
+                it.execute("PRAGMA foreign_keys = ON")
+                it.execute("DELETE FROM movie")
+                it.execute("DELETE FROM tv_series")
+                it.executeQuery("SELECT COUNT(*) FROM server_external").use { rows ->
+                    assertTrue(rows.next())
+                    assertEquals(0, rows.getInt(1))
+                }
+            }
+        }
+        path.useLibrary {
+            for (profile in listOf(emby, jelly)) {
+                assertTrue(servers.bindings(profile.id).isEmpty())
+                assertTrue(servers.preview(profile.id, listOf(movie, seriesItem)).all { it.match == MatchKind.NEW })
+            }
+            for (binding in before) {
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                    servers.commitFavorite(binding, true, pull = true)
+                }.reason)
+            }
+        }
+    }
+
+    @Test
+    fun simultaneousConfirmationsCreateOnceAndRejectTheOutdatedPreview() = withDatabase { path ->
+        path.useLibrary {
+            servers.save(emby)
+            val choice = ImportChoice(movie, null, servers.match(emby, movie))
+            val results = coroutineScope {
+                List(2) {
+                    async {
+                        try {
+                            servers.apply(emby.id, "films", listOf(choice))
+                            null
+                        } catch (failure: ServerFailure) {
+                            failure.reason
+                        }
+                    }
+                }.awaitAll()
+            }
+            assertEquals(1, results.count { it == null })
+            assertEquals(1, results.count { it == ServerError.STALE })
+            assertEquals(1, servers.bindings(emby.id).size)
+            assertEquals(1, movies.entries.first().size)
+        }
+    }
+}

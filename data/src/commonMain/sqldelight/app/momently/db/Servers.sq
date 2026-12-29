@@ -1,0 +1,123 @@
+CREATE TABLE server_profile (
+    id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    server_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    UNIQUE (kind, server_id, user_id)
+);
+
+-- An item can appear in several views of one account. The view is provenance, not identity.
+CREATE TABLE server_item (
+    profile_id TEXT NOT NULL REFERENCES server_profile(id) ON DELETE CASCADE,
+    media_kind TEXT NOT NULL CHECK(media_kind IN ('MOVIE', 'SERIES')),
+    remote_id TEXT NOT NULL,
+    view_id TEXT NOT NULL,
+    local_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    release_year INTEGER,
+    favorite INTEGER CHECK(favorite IN (0, 1)),
+    played INTEGER CHECK(played IN (0, 1)),
+    position_ticks INTEGER CHECK(position_ticks >= 0),
+    PRIMARY KEY (profile_id, media_kind, remote_id)
+);
+
+CREATE INDEX server_item_local ON server_item(media_kind, local_id);
+
+CREATE TABLE server_external (
+    profile_id TEXT NOT NULL,
+    media_kind TEXT NOT NULL,
+    remote_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    PRIMARY KEY (profile_id, media_kind, remote_id, provider),
+    FOREIGN KEY (profile_id, media_kind, remote_id)
+        REFERENCES server_item(profile_id, media_kind, remote_id) ON DELETE CASCADE
+);
+
+CREATE INDEX server_external_id ON server_external(media_kind, provider, external_id);
+
+-- A local deletion invalidates links in all accounts. Removing a link never deletes its owner.
+CREATE TRIGGER unlink_deleted_movie AFTER DELETE ON movie
+BEGIN
+    DELETE FROM server_item WHERE media_kind = 'MOVIE' AND local_id = old.id;
+END;
+
+CREATE TRIGGER unlink_deleted_series AFTER DELETE ON tv_series
+BEGIN
+    DELETE FROM server_item WHERE media_kind = 'SERIES' AND local_id = old.id;
+END;
+
+-- Import matching only needs local identities, never watch histories or personal notes.
+movieCandidates:
+SELECT id, title, release_year FROM movie ORDER BY sequence;
+
+seriesCandidates:
+SELECT id, title FROM tv_series ORDER BY sequence;
+
+metadataIdentities:
+SELECT media_kind, media_id, provider, external_id FROM metadata_link
+WHERE media_kind IN ('MOVIE', 'SERIES');
+
+listProfiles:
+SELECT id, kind, name, base_url, server_id, user_id, username FROM server_profile ORDER BY name, id;
+
+insertProfile:
+INSERT INTO server_profile(id, kind, name, base_url, server_id, user_id, username)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+updateProfile:
+UPDATE server_profile SET name = ?, base_url = ?, username = ? WHERE id = ?;
+
+removeProfile:
+DELETE FROM server_profile WHERE id = ?;
+
+serverLinks:
+SELECT media_kind, remote_id, local_id FROM server_item WHERE profile_id = ?;
+
+serverIdentities:
+SELECT e.media_kind, s.local_id, e.provider, e.external_id
+FROM server_external AS e JOIN server_item AS s
+ON s.profile_id = e.profile_id AND s.media_kind = e.media_kind AND s.remote_id = e.remote_id;
+
+insertServerItem:
+INSERT INTO server_item(profile_id, media_kind, remote_id, view_id, local_id, title, release_year, favorite, played, position_ticks)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+refreshServerItem:
+UPDATE server_item SET view_id = ?, title = ?, release_year = ?, favorite = ?, played = ?, position_ticks = ?
+WHERE profile_id = ? AND media_kind = ? AND remote_id = ? AND local_id = ?;
+
+clearServerIdentities:
+DELETE FROM server_external WHERE profile_id = ? AND media_kind = ? AND remote_id = ?;
+
+insertServerIdentity:
+INSERT INTO server_external(profile_id, media_kind, remote_id, provider, external_id)
+VALUES (?, ?, ?, ?, ?);
+
+serverBindings:
+SELECT s.view_id, s.remote_id, s.media_kind, s.local_id, m.title AS local_title, s.title AS remote_title,
+       p.favorite AS local_favorite, s.favorite AS remote_favorite, s.played, s.position_ticks
+FROM server_item AS s JOIN movie AS m ON m.id = s.local_id
+JOIN personal_movie AS p ON p.movie_id = m.id
+WHERE s.profile_id = :profile AND s.media_kind = 'MOVIE'
+UNION ALL
+SELECT s.view_id, s.remote_id, s.media_kind, s.local_id, t.title, s.title,
+       p.favorite, s.favorite, s.played, s.position_ticks
+FROM server_item AS s JOIN tv_series AS t ON t.id = s.local_id
+JOIN personal_series AS p ON p.series_id = t.id
+WHERE s.profile_id = :profile AND s.media_kind = 'SERIES'
+ORDER BY local_title, media_kind, remote_id;
+
+updateSeriesFavorite:
+UPDATE personal_series SET favorite = ? WHERE series_id = ?;
+
+updateServerFavorite:
+UPDATE server_item SET favorite = ?
+WHERE profile_id = ? AND media_kind = ? AND remote_id = ? AND local_id = ?;
+
+unlinkServerItem:
+DELETE FROM server_item
+WHERE profile_id = ? AND media_kind = ? AND remote_id = ? AND local_id = ?;

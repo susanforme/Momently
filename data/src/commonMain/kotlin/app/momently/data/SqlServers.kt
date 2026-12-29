@@ -1,0 +1,275 @@
+package app.momently.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.momently.data.servers.serverBaseUrl
+import app.momently.db.MomentlyDatabase
+import app.momently.media.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.uuid.Uuid
+
+private fun requireCurrent(condition: Boolean) {
+    if (!condition) throw ServerFailure(ServerError.STALE)
+}
+
+private fun Boolean.flag() = if (this) 1L else 0L
+
+private data class ExternalKey(val kind: MediaKind, val provider: String, val id: String)
+
+private val serverKey = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+private val imdbId = Regex("tt[0-9]{7,12}")
+private val wikiId = Regex("Q[1-9][0-9]{0,17}")
+private val numericId = Regex("[1-9][0-9]{0,17}")
+
+private fun externalKey(kind: MediaKind, source: String, value: String): ExternalKey? {
+    val provider = source.trim().lowercase()
+    val id = value.trim()
+    val valid = when (provider) {
+        "imdb" -> imdbId.matches(id) && id.any { it in '1'..'9' }
+        "wikidata" -> wikiId.matches(id)
+        "tmdb", "tvdb" -> numericId.matches(id)
+        "tvmaze" -> kind == MediaKind.SERIES && numericId.matches(id)
+        else -> false
+    }
+    return if (valid) ExternalKey(kind, provider, id) else null
+}
+
+private fun RemoteItem.identities() = externalIds.mapNotNull { (key, value) -> externalKey(kind, key, value) }
+    .groupBy { it.provider }.values.mapNotNull { it.distinct().singleOrNull() }
+
+private val whitespace = Regex("\\s+")
+private fun String.titleKey() = trim().lowercase().replace(whitespace, " ")
+
+// Build one lightweight index per page to avoid a query for each item or episode.
+private class ImportIndex(database: MomentlyDatabase, profileId: String) {
+    private val local = mutableMapOf<MediaRef, LocalMatch>()
+    private val linked = mutableMapOf<MediaRef, MediaRef>()
+    private val linkedTargets = mutableSetOf<MediaRef>()
+    private val evidence = mutableMapOf<MediaRef, MutableSet<ExternalKey>>()
+    private val external = mutableMapOf<ExternalKey, MutableSet<MediaRef>>()
+    private val titles = mutableMapOf<Pair<MediaKind, String>, MutableList<LocalMatch>>()
+
+    init {
+        val queries = database.serversQueries
+        for (movie in queries.movieCandidates().executeAsList()) {
+            add(MediaKind.MOVIE, LocalMatch(movie.id, movie.title, movie.release_year?.toInt()))
+        }
+        for (series in queries.seriesCandidates().executeAsList()) {
+            add(MediaKind.SERIES, LocalMatch(series.id, series.title))
+        }
+        for (row in queries.serverLinks(profileId).executeAsList()) {
+            val kind = MediaKind.valueOf(row.media_kind)
+            val ref = MediaRef(kind, row.local_id)
+            linked[MediaRef(kind, row.remote_id)] = ref
+            linkedTargets.add(ref)
+        }
+        for (row in queries.metadataIdentities().executeAsList()) {
+            record(row.media_kind, row.media_id, row.provider, row.external_id)
+        }
+        for (row in queries.serverIdentities().executeAsList()) {
+            record(row.media_kind, row.local_id, row.provider, row.external_id)
+        }
+    }
+
+    private fun add(kind: MediaKind, candidate: LocalMatch) {
+        local[MediaRef(kind, candidate.id)] = candidate
+        titles.getOrPut(kind to candidate.title.titleKey()) { mutableListOf() }.add(candidate)
+    }
+
+    private fun record(kind: String, id: String, provider: String, externalId: String) {
+        val ref = MediaRef(MediaKind.valueOf(kind), id)
+        if (ref !in local) return
+        val key = externalKey(ref.kind, provider, externalId) ?: return
+        external.getOrPut(key) { mutableSetOf() }.add(ref)
+        evidence.getOrPut(ref) { mutableSetOf() }.add(key)
+    }
+
+    fun match(item: RemoteItem): ImportMatch {
+        if (item.kind != MediaKind.MOVIE && item.kind != MediaKind.SERIES) throw ServerFailure(ServerError.UNSUPPORTED)
+        if (!serverKey.matches(item.id) || item.title.isBlank() || (item.year ?: 1) !in 1..9999 ||
+            (item.positionTicks ?: 0L) < 0L
+        ) throw ServerFailure(ServerError.RESPONSE)
+        linked[MediaRef(item.kind, item.id)]?.let { ref ->
+            val existing = local[ref] ?: throw ServerFailure(ServerError.STALE)
+            return ImportMatch(item, MatchKind.LINKED, listOf(existing))
+        }
+        val keys = item.identities()
+        val refs = keys.flatMap { external[it].orEmpty() }.distinct()
+        val exact = refs.mapNotNull { local[it] }
+        val candidates = exact.ifEmpty {
+            titles[item.kind to item.title.titleKey()].orEmpty()
+                .filter { item.year == null || it.year == null || item.year == it.year }
+        }.sortedBy { it.id }
+        val match = when {
+            candidates.isEmpty() -> MatchKind.NEW
+            candidates.size > 1 -> MatchKind.AMBIGUOUS
+            exact.isNotEmpty() -> {
+                // IDs identify a work, not its cut. Never preselect another edition or conflicting evidence.
+                val ref = refs.single()
+                val conflict = evidence[ref].orEmpty().any { known ->
+                    keys.any { it.provider == known.provider && it.id != known.id }
+                }
+                val year = exact.single().year
+                if (ref in linkedTargets || conflict || year != null && item.year != null && item.year != year) {
+                    MatchKind.SUGGESTED
+                } else MatchKind.EXTERNAL
+            }
+            else -> MatchKind.SUGGESTED
+        }
+        return ImportMatch(item, match, candidates)
+    }
+}
+
+internal class SqlServers(private val database: MomentlyDatabase) : ServerStore {
+    private val queries = database.serversQueries
+    private val writes = Mutex()
+
+    // Serializing competing confirmations lets the second writer recheck a committed snapshot.
+    private suspend fun <T> write(block: () -> T): T = withContext(Dispatchers.IO) {
+        writes.withLock { database.transactionWithResult { block() } }
+    }
+
+    private val accounts = queries.listProfiles { id, kind, name, baseUrl, serverId, userId, username ->
+        ServerProfile(id, ServerKind.valueOf(kind), name, baseUrl, serverId, userId, username)
+    }
+    override val profiles = accounts.asFlow().mapToList(Dispatchers.IO)
+
+    override suspend fun save(profile: ServerProfile): Unit = write {
+        with(profile) {
+            serverBaseUrl(kind, baseUrl)
+            if (name.isBlank() || username.isBlank() || !listOf(id, userId, serverId).all(serverKey::matches)) {
+                throw ServerFailure(ServerError.ACCOUNT)
+            }
+            val saved = accounts.executeAsList()
+            val existing = saved.find { it.id == id }
+            fun sameAccount(other: ServerProfile) = other.kind == kind && other.userId == userId && other.serverId == serverId
+            if (saved.any { it.id != id && sameAccount(it) }) throw ServerFailure(ServerError.DUPLICATE)
+            if (existing == null) {
+                queries.insertProfile(id, kind.name, name, baseUrl, serverId, userId, username)
+            } else {
+                if (!sameAccount(existing)) throw ServerFailure(ServerError.ACCOUNT)
+                queries.updateProfile(name, baseUrl, username, id)
+            }
+        }
+    }
+
+    override suspend fun remove(profileId: String): Unit = write { queries.removeProfile(profileId) }
+
+    private fun requireProfile(profileId: String) = requireCurrent(accounts.executeAsList().any { it.id == profileId })
+
+    override suspend fun preview(profileId: String, items: List<RemoteItem>) = withContext(Dispatchers.IO) {
+        database.transactionWithResult {
+            requireProfile(profileId)
+            val index = ImportIndex(database, profileId)
+            val seen = mutableSetOf<MediaRef>()
+            val rows = items.distinct().map {
+                if (!seen.add(MediaRef(it.kind, it.id))) throw ServerFailure(ServerError.DUPLICATE)
+                index.match(it)
+            }
+            // Separate server items sharing a work ID can be different cuts on the same page.
+            val counts = rows.flatMap { it.item.identities() }.groupingBy { it }.eachCount()
+            rows.map { row ->
+                if (row.match != MatchKind.LINKED && row.item.identities().any { counts.getValue(it) > 1 }) {
+                    row.copy(match = MatchKind.AMBIGUOUS)
+                } else row
+            }
+        }
+    }
+
+    override suspend fun apply(profileId: String, viewId: String, choices: List<ImportChoice>) = write {
+        requireProfile(profileId)
+        requireCurrent(serverKey.matches(viewId))
+        val index = ImportIndex(database, profileId)
+        var created = 0
+        var linked = 0
+        var refreshed = 0
+        val seen = mutableSetOf<MediaRef>()
+        for (choice in choices.distinct()) {
+            val item = choice.item
+            if (!seen.add(MediaRef(item.kind, item.id))) throw ServerFailure(ServerError.DUPLICATE)
+            val match = index.match(item)
+            // A sibling edition that forced manual review may have been omitted.
+            val expected = choice.expected
+            requireCurrent(expected == null || expected == match ||
+                match.match != MatchKind.LINKED && expected == match.copy(match = MatchKind.AMBIGUOUS))
+            val target = choice.localId
+            val refresh = match.match == MatchKind.LINKED
+            if (target == null) {
+                requireCurrent(!refresh)
+                created++
+            } else {
+                requireCurrent(match.candidates.any { it.id == target })
+                if (refresh) refreshed++ else linked++
+            }
+            snapshot(profileId, viewId, item, target ?: create(item), refresh)
+        }
+        ImportResult(created, linked, refreshed)
+    }
+
+    private fun create(item: RemoteItem): String {
+        val id = Uuid.random().toString()
+        if (item.kind == MediaKind.MOVIE) {
+            database.libraryQueries.insertMovie(id, item.title.trim(), item.year?.toLong())
+            database.libraryQueries.insertPersonal(id, null)
+        } else {
+            database.seriesQueries.insertSeries(id, item.title.trim())
+            database.seriesQueries.savePersonal(id, null, 0, "")
+        }
+        return id
+    }
+
+    private fun snapshot(profile: String, view: String, item: RemoteItem, local: String, refresh: Boolean) {
+        val kind = item.kind.name
+        if (refresh) {
+            val updated = queries.refreshServerItem(
+                view, item.title, item.year?.toLong(), item.favorite?.flag(), item.played?.flag(), item.positionTicks,
+                profile, kind, item.id, local,
+            )
+            requireCurrent(updated.value == 1L)
+            queries.clearServerIdentities(profile, kind, item.id)
+        } else {
+            queries.insertServerItem(
+                profile, kind, item.id, view, local, item.title, item.year?.toLong(),
+                item.favorite?.flag(), item.played?.flag(), item.positionTicks,
+            )
+        }
+        for (key in item.identities()) {
+            queries.insertServerIdentity(profile, kind, item.id, key.provider, key.id)
+        }
+    }
+
+    private fun readBindings(profileId: String) = queries.serverBindings(profileId) {
+        view, remote, kind, local, title, remoteTitle, favorite, remoteFavorite, played, position ->
+        ServerBinding(
+            profileId, view, remote, MediaRef(MediaKind.valueOf(kind), local), title, remoteTitle,
+            favorite == 1L, remoteFavorite?.let { it == 1L }, played?.let { it == 1L }, position,
+        )
+    }.executeAsList()
+
+    override suspend fun bindings(profileId: String) = withContext(Dispatchers.IO) { readBindings(profileId) }
+
+    override suspend fun commitFavorite(expected: ServerBinding, value: Boolean, pull: Boolean) = write {
+        requireCurrent(expected in readBindings(expected.profileId))
+        val ref = expected.ref
+        if (pull) {
+            val changed = when (ref.kind) {
+                MediaKind.MOVIE -> database.libraryQueries.updateFavorite(value.flag(), ref.id)
+                MediaKind.SERIES -> queries.updateSeriesFavorite(value.flag(), ref.id)
+                else -> throw ServerFailure(ServerError.UNSUPPORTED)
+            }
+            requireCurrent(changed.value == 1L)
+        }
+        val updated = queries.updateServerFavorite(value.flag(), expected.profileId, ref.kind.name, expected.remoteId, ref.id)
+        requireCurrent(updated.value == 1L)
+    }
+
+    override suspend fun unlink(expected: ServerBinding) = write {
+        requireCurrent(expected in readBindings(expected.profileId))
+        val deleted = queries.unlinkServerItem(expected.profileId, expected.ref.kind.name, expected.remoteId, expected.ref.id)
+        requireCurrent(deleted.value == 1L)
+    }
+}

@@ -8,6 +8,7 @@ data class MediaHit(val kind: MediaKind, val id: String, val title: String, val 
 
 /** All collections share the same local database and connection lifetime. */
 interface MediaLibrary {
+    val servers: ServerStore
     val backup: LibraryBackup
     val enrichment: EnrichmentStore
     val movies: MovieLibrary

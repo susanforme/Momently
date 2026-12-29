@@ -8,6 +8,7 @@ internal const val DATABASE_NAME = "momently.db"
 
 internal class SqlMediaLibrary(private val driver: SqlDriver) : MediaLibrary {
     private val database = MomentlyDatabase(driver)
+    override val servers = SqlServers(database)
     override val backup = SqlLibraryBackup(database)
     override val enrichment = SqlEnrichment(database)
     override val movies = SqlMovieLibrary(database)

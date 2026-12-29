@@ -1,0 +1,51 @@
+CREATE TABLE server_profile (
+    id TEXT NOT NULL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    server_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    UNIQUE (kind, server_id, user_id)
+);
+
+-- An item can appear in several views of one account. The view is provenance, not identity.
+CREATE TABLE server_item (
+    profile_id TEXT NOT NULL REFERENCES server_profile(id) ON DELETE CASCADE,
+    media_kind TEXT NOT NULL CHECK(media_kind IN ('MOVIE', 'SERIES')),
+    remote_id TEXT NOT NULL,
+    view_id TEXT NOT NULL,
+    local_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    release_year INTEGER,
+    favorite INTEGER CHECK(favorite IN (0, 1)),
+    played INTEGER CHECK(played IN (0, 1)),
+    position_ticks INTEGER CHECK(position_ticks >= 0),
+    PRIMARY KEY (profile_id, media_kind, remote_id)
+);
+
+CREATE INDEX server_item_local ON server_item(media_kind, local_id);
+
+CREATE TABLE server_external (
+    profile_id TEXT NOT NULL,
+    media_kind TEXT NOT NULL,
+    remote_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    PRIMARY KEY (profile_id, media_kind, remote_id, provider),
+    FOREIGN KEY (profile_id, media_kind, remote_id)
+        REFERENCES server_item(profile_id, media_kind, remote_id) ON DELETE CASCADE
+);
+
+CREATE INDEX server_external_id ON server_external(media_kind, provider, external_id);
+
+-- A local deletion invalidates links in all accounts. Removing a link never deletes its owner.
+CREATE TRIGGER unlink_deleted_movie AFTER DELETE ON movie
+BEGIN
+    DELETE FROM server_item WHERE media_kind = 'MOVIE' AND local_id = old.id;
+END;
+
+CREATE TRIGGER unlink_deleted_series AFTER DELETE ON tv_series
+BEGIN
+    DELETE FROM server_item WHERE media_kind = 'SERIES' AND local_id = old.id;
+END;
