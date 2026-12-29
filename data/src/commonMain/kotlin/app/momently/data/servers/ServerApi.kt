@@ -16,6 +16,8 @@ internal interface ServerApi {
     suspend fun episodes(session: ServerSession, seriesId: String, offset: Int): EpisodePage {
         throw ServerFailure(ServerError.UNSUPPORTED)
     }
+    suspend fun poster(session: ServerSession, remoteId: String): ByteArray =
+        throw ServerFailure(ServerError.UNSUPPORTED)
     suspend fun item(session: ServerSession, remoteId: String): RemoteItem
     suspend fun favorite(session: ServerSession, remoteId: String, value: Boolean)
     suspend fun markPlayed(session: ServerSession, remoteId: String) {

@@ -1,0 +1,8 @@
+<resources>
+    <string name="art_server">Media server</string>
+    <string name="art_server_refresh">Open Linked media on this account to preview the server poster again.</string>
+    <string name="art_backdrop">Backdrop</string>
+    <string name="art_logo">Logo</string>
+    <string name="art_screenshot">Screenshot</string>
+    <string name="art_artist">Artist</string>
+</resources>

@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,6 +61,8 @@ private sealed class Change(val binding: ServerBinding, val label: StringResourc
     )
 }
 
+private class PosterPreview(val binding: ServerBinding, val artwork: Artwork, val image: ImageBitmap)
+
 private class SyncFlow(
     private val manager: ServerManager,
     private val profile: ServerProfile,
@@ -67,6 +71,7 @@ private class SyncFlow(
     var rows by mutableStateOf<List<ServerBinding>?>(null)
     var review by mutableStateOf<FavoriteReview?>(null)
     var pending by mutableStateOf<Change?>(null)
+    var poster by mutableStateOf<PosterPreview?>(null)
     var progress by mutableStateOf<StringResource?>(null)
     var notice by mutableStateOf<StringResource?>(null)
     var error by mutableStateOf<StringResource?>(null)
@@ -92,6 +97,8 @@ private class SyncFlow(
                     rows == null -> Res.string.sync_load_failed
                     failure is ServerFailure && failure.reason == ServerError.BUSY -> Res.string.settings_busy
                     failure is ServerFailure && failure.reason == ServerError.VAULT -> Res.string.settings_vault
+                    label == Res.string.server_poster_loading && failure is ServerFailure &&
+                        failure.reason == ServerError.UNSUPPORTED -> Res.string.server_poster_unavailable
                     failure is ServerFailure && failure.reason == ServerError.UNSUPPORTED -> Res.string.server_unsupported
                     label == Res.string.sync_pushing -> Res.string.sync_uncertain
                     else -> when ((failure as? ServerFailure)?.reason) {
@@ -101,7 +108,11 @@ private class SyncFlow(
                         ServerError.ACCOUNT -> Res.string.server_mismatch
                         ServerError.STALE -> Res.string.sync_stale
                         ServerError.UNSUPPORTED -> Res.string.server_unsupported
-                        else -> if (label == Res.string.sync_comparing) Res.string.sync_compare_failed else Res.string.server_storage_error
+                        else -> when (label) {
+                            Res.string.sync_comparing -> Res.string.sync_compare_failed
+                            Res.string.server_poster_loading -> Res.string.server_poster_invalid
+                            else -> Res.string.server_storage_error
+                        }
                     }
                 }
             } finally {
@@ -116,6 +127,20 @@ private class SyncFlow(
         val fresh = manager.compare(profile, row)
         if (fresh.binding != row) throw ServerFailure(ServerError.STALE)
         review = fresh
+    }
+
+    fun previewPoster(row: ServerBinding) = run(Res.string.server_poster_loading) {
+        val cover = manager.previewPoster(profile, row)
+        poster = PosterPreview(row, cover, CoverDecoder().decode(cover))
+    }
+
+    fun applyPoster(preview: PosterPreview, store: EnrichmentStore) {
+        if (!idle || poster !== preview) return
+        poster = null
+        run(Res.string.server_saving) {
+            store.setArtwork(preview.binding.ref, preview.artwork)
+            notice = Res.string.server_poster_applied
+        }
     }
 
     fun confirm(change: Change) {
@@ -187,6 +212,7 @@ internal fun ServerSyncScreen(
     fun back() {
         when {
             !flow.idle -> return
+            flow.poster != null -> flow.poster = null
             flow.pending != null -> flow.pending = null
             review != null -> flow.review = null
             else -> onBack()
@@ -278,6 +304,8 @@ internal fun ServerSyncScreen(
                                             OutlinedButton({ episodes = row }, Modifier.testTag("syncEpisodes-" + row.remoteId),
                                                 enabled = online && flow.idle) { Text(stringResource(Res.string.episodes_open)) }
                                         }
+                                        OutlinedButton({ flow.previewPoster(row) }, Modifier.testTag("syncPoster-" + row.remoteId),
+                                            enabled = online && flow.idle) { Text(stringResource(Res.string.server_poster_preview)) }
                                         TextButton({ flow.pending = Change.Unlink(row) }, Modifier.testTag("syncUnlink-" + row.remoteId),
                                             enabled = flow.idle) { Text(stringResource(Res.string.sync_unlink)) }
                                     }
@@ -319,6 +347,42 @@ internal fun ServerSyncScreen(
                     if (!online) Text(stringResource(Res.string.sync_offline))
                 }
             }
+        }
+    }
+    flow.poster?.let { preview ->
+        if (!online) {
+            LaunchedEffect(preview) { flow.poster = null }
+        } else {
+            val store = LocalSources.current.store
+            var accepted by remember(preview) { mutableStateOf(false) }
+            fun cancel() { flow.poster = null }
+            AlertDialog(
+                onDismissRequest = ::cancel,
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                        ProfileLabel(profile)
+                        BindingTitle(preview.binding)
+                        Image(preview.image, preview.binding.title,
+                            Modifier.fillMaxWidth().height(180.dp).testTag("syncPosterPreview"))
+                        Text(stringResource(Res.string.server_poster_warning))
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("syncPosterConsent")
+                                .toggleable(accepted, role = Role.Checkbox) { accepted = it },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(accepted, null)
+                            Text(stringResource(Res.string.metadata_rights), Modifier.padding(start = 8.dp))
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button({ flow.applyPoster(preview, store) }, Modifier.testTag("syncPosterApply"),
+                        enabled = accepted && flow.idle) { Text(stringResource(Res.string.server_poster_apply)) }
+                },
+                dismissButton = {
+                    TextButton(::cancel, Modifier.testTag("syncPosterCancel")) { Text(stringResource(Res.string.cancel_label)) }
+                },
+            )
         }
     }
     flow.pending?.let { change ->

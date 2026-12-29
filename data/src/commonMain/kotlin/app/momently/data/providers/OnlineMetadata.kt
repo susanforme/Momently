@@ -95,7 +95,7 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
 
 internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
     val address = input.trim()
-    require(source != ArtworkSource.FILE && address.length <= 2048)
+    require(source != ArtworkSource.FILE && source != ArtworkSource.SERVER && address.length <= 2048)
     require(address.startsWith("https://") && address.none { it.isWhitespace() || it.isISOControl() || it in "?#\\@" })
     val url = Url(address)
     require(url.protocol == URLProtocol.HTTPS && url.port == 443 && url.user == null && url.password == null)

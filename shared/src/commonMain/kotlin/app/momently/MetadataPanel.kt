@@ -98,8 +98,35 @@ private fun PanelBody(
         if (page == Res.string.metadata_sources) {
             Sources(ref, title, state, store, service, actions)
         } else {
-            val linked = state.links.firstOrNull { it.provider.coverSource != null }
-            Covers(ref, cover, linked, store, service, chooseImage, actions)
+            var role by remember { mutableStateOf(ArtworkRole.COVER) }
+            val roles = when (ref.kind) {
+                MediaKind.GAME -> listOf(ArtworkRole.COVER, ArtworkRole.BACKDROP, ArtworkRole.LOGO, ArtworkRole.SCREENSHOT)
+                MediaKind.MUSIC -> listOf(ArtworkRole.COVER, ArtworkRole.ARTIST, ArtworkRole.BACKDROP)
+                else -> listOf(ArtworkRole.COVER, ArtworkRole.BACKDROP, ArtworkRole.LOGO)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                for (item in roles) {
+                    val label = when (item) {
+                        ArtworkRole.COVER -> Res.string.metadata_cover
+                        ArtworkRole.BACKDROP -> Res.string.art_backdrop
+                        ArtworkRole.LOGO -> Res.string.art_logo
+                        ArtworkRole.SCREENSHOT -> Res.string.art_screenshot
+                        ArtworkRole.ARTIST -> Res.string.art_artist
+                    }
+                    FilterChip(item == role, { role = item }, { Text(stringResource(label)) },
+                        Modifier.testTag("artRole-$item"), enabled = !actions.busy)
+                }
+            }
+            key(role) {
+                if (role == ArtworkRole.COVER) {
+                    val linked = state.links.firstOrNull { it.provider.coverSource != null }
+                    Covers(ref, role, cover, linked, store, service, chooseImage, actions)
+                } else {
+                    val extra = remember { store.artwork(ref, role).catch { actions.error = Res.string.metadata_load_error } }
+                        .collectAsState(null)
+                    Covers(ref, role, extra.value, null, store, service, chooseImage, actions)
+                }
+            }
         }
     }
 }
@@ -427,6 +454,7 @@ private fun Candidate(item: MetadataCandidate, actions: Actions, button: @Compos
 
 @Composable
 private fun artworkLabel(cover: Artwork) = when (cover.source) {
+    ArtworkSource.SERVER -> stringResource(Res.string.art_server)
     ArtworkSource.FILE -> stringResource(Res.string.metadata_label_file)
     ArtworkSource.TVMAZE -> ProviderId.TVMAZE.label
     ArtworkSource.FREETOGAME -> ProviderId.FREETOGAME.label
@@ -437,6 +465,7 @@ private fun artworkLabel(cover: Artwork) = when (cover.source) {
 @Composable
 private fun Covers(
     ref: MediaRef,
+    role: ArtworkRole,
     cover: Artwork?,
     linked: MetadataCandidate?,
     store: EnrichmentStore,
@@ -492,7 +521,7 @@ private fun Covers(
         }
         val prompt = stringResource(Res.string.metadata_replace_cover_prompt)
         val apply: suspend () -> Unit = {
-            store.setArtwork(ref, pending)
+            store.setArtwork(ref, pending, role)
             actions.close()
         }
         Button({
@@ -507,6 +536,7 @@ private fun Covers(
     if (cover != null) {
         val prompt = stringResource(Res.string.metadata_remove_prompt)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            if (cover.source == ArtworkSource.SERVER) Text(stringResource(Res.string.art_server_refresh))
             if (cover.source != ArtworkSource.FILE) cover.url?.let { address ->
                 OutlinedButton({ download(cover.source, address) }, Modifier.testTag("artworkRetry"), enabled = idle) {
                     Text(stringResource(Res.string.metadata_retry))
@@ -514,7 +544,7 @@ private fun Covers(
             }
             TextButton({
                 actions.confirmation = Confirmation(prompt, Res.string.metadata_remove) {
-                    store.removeArtwork(ref)
+                    store.removeArtwork(ref, role)
                     actions.close()
                 }
             }, Modifier.testTag("artworkRemove"), enabled = idle) {

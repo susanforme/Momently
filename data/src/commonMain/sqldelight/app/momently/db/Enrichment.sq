@@ -16,22 +16,28 @@ CREATE INDEX metadata_external ON metadata_link(provider, media_kind, external_i
 CREATE TABLE artwork (
     media_kind TEXT NOT NULL,
     media_id TEXT NOT NULL,
+    role TEXT NOT NULL,
     art_source TEXT NOT NULL,
     url TEXT,
     width INTEGER NOT NULL CHECK(width > 0),
     height INTEGER NOT NULL CHECK(height > 0),
     file_key TEXT UNIQUE,
-    PRIMARY KEY (media_kind, media_id),
-    CHECK((art_source = 'FILE') = (url IS NULL))
+    server_profile_id TEXT,
+    server_remote_id TEXT,
+    PRIMARY KEY (media_kind, media_id, role),
+    CHECK((art_source IN ('FILE', 'SERVER')) = (url IS NULL)),
+    CHECK((art_source = 'SERVER') = (server_profile_id IS NOT NULL)),
+    CHECK((art_source = 'SERVER') = (server_remote_id IS NOT NULL)),
+    FOREIGN KEY (server_profile_id, media_kind, server_remote_id)
+        REFERENCES server_item(profile_id, media_kind, remote_id) ON DELETE CASCADE
 );
+
+CREATE INDEX account_posters ON artwork(server_profile_id, server_remote_id);
 
 CREATE TABLE artwork_cache (
     access_sequence INTEGER PRIMARY KEY,
-    media_kind TEXT NOT NULL,
-    media_id TEXT NOT NULL,
-    byte_count INTEGER NOT NULL,
-    UNIQUE (media_kind, media_id),
-    FOREIGN KEY (media_kind, media_id) REFERENCES artwork(media_kind, media_id) ON DELETE CASCADE
+    file_key TEXT NOT NULL UNIQUE REFERENCES artwork(file_key) ON DELETE CASCADE,
+    byte_count INTEGER NOT NULL
 );
 
 CREATE TABLE thumbnail_cache (
@@ -69,14 +75,24 @@ deleteLink:
 DELETE FROM metadata_link WHERE media_kind = ? AND media_id = ? AND provider = ?;
 
 selectedArtwork:
-SELECT * FROM artwork WHERE media_kind = ? AND media_id = ?;
+SELECT * FROM artwork WHERE media_kind = ? AND media_id = ? AND role = ?;
 
 deleteArtwork:
-DELETE FROM artwork WHERE media_kind = ? AND media_id = ?;
+DELETE FROM artwork WHERE media_kind = ? AND media_id = ? AND role = ?;
 
 saveArtwork:
-INSERT INTO artwork(media_kind, media_id, art_source, url, width, height, file_key)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO artwork(media_kind, media_id, role, art_source, url, width, height, file_key, server_profile_id, server_remote_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+verifyServerCover:
+SELECT count(*) FROM server_item s WHERE profile_id = ? AND remote_id = ? AND media_kind = ? AND local_id = ?
+AND s.sync_conflict = 0 AND NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = s.media_kind AND t.media_id = s.local_id);
+
+serverCovers:
+SELECT media_kind, media_id, server_remote_id, file_key FROM artwork WHERE server_profile_id = ?;
+
+removeServerCovers:
+DELETE FROM artwork WHERE server_profile_id = ?;
 
 pendingOriginals:
 SELECT DISTINCT media_kind, media_id FROM pending_original;
@@ -91,21 +107,20 @@ removeChunks:
 DELETE FROM pending_original WHERE media_kind = ? AND media_id = ?;
 
 saveCacheEntry:
-INSERT INTO artwork_cache(media_kind, media_id, byte_count) VALUES (?, ?, ?);
+INSERT INTO artwork_cache(file_key, byte_count) VALUES (?, ?);
 
 touchCacheEntry:
 UPDATE artwork_cache SET access_sequence = (SELECT MAX(access_sequence) + 1 FROM artwork_cache)
-WHERE media_kind = ? AND media_id = ?;
+WHERE file_key = (SELECT file_key FROM artwork WHERE media_kind = ? AND media_id = ? AND role = ?);
 
 cachedCovers:
-SELECT a.file_key, c.byte_count FROM artwork_cache c JOIN artwork a USING(media_kind, media_id)
-ORDER BY c.access_sequence DESC;
+SELECT file_key, byte_count FROM artwork_cache ORDER BY access_sequence DESC;
 
 evictRemote:
 UPDATE artwork SET file_key = NULL WHERE file_key = ? AND art_source <> 'FILE';
 
 evictCacheEntry:
-DELETE FROM artwork_cache WHERE EXISTS (SELECT 1 FROM artwork a WHERE a.media_kind = artwork_cache.media_kind AND a.media_id = artwork_cache.media_id AND a.file_key = ?);
+DELETE FROM artwork_cache WHERE file_key = ?;
 
 clearRemoteKeys:
 UPDATE artwork SET file_key = NULL WHERE art_source <> 'FILE';
@@ -130,7 +145,10 @@ clearThumbnails:
 DELETE FROM thumbnail_cache;
 
 exportCovers:
-SELECT * FROM artwork ORDER BY media_kind, media_id;
+SELECT * FROM artwork WHERE art_source <> 'SERVER' ORDER BY media_kind, media_id, role;
 
 exportLinks:
 SELECT * FROM metadata_link ORDER BY media_kind, media_id, provider;
+
+removeBoundCover:
+DELETE FROM artwork WHERE server_profile_id = ? AND media_kind = ? AND server_remote_id = ? AND media_id = ?;

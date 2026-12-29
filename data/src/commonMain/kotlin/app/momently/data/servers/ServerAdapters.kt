@@ -187,6 +187,30 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         params: Map<String, String>,
         credentials: JsonObject? = null,
     ): JsonElement {
+        val bytes = requestBytes(profile, path, method, session, params, credentials, image = false)
+        if (path == "/Sessions/Logout") return JsonObject(emptyMap())
+        return try {
+            Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
+        } catch (_: Exception) {
+            fail()
+        }
+    }
+
+    override suspend fun poster(session: ServerSession, remoteId: String): ByteArray = requestBytes(
+        session.profile, "/Items/" + remoteId.checkedId() + "/Images/Primary", HttpMethod.Get, session,
+        mapOf(param("MaxWidth") to "800", param("MaxHeight") to "1200", param("Format") to "Jpg"),
+        credentials = null, image = true,
+    )
+
+    private suspend fun requestBytes(
+        profile: ServerProfile,
+        path: String,
+        method: HttpMethod,
+        session: ServerSession?,
+        params: Map<String, String>,
+        credentials: JsonObject?,
+        image: Boolean,
+    ): ByteArray {
         if (profile.kind != kind || serverBaseUrl(kind, profile.baseUrl) != profile.baseUrl) fail(ServerError.ACCOUNT)
         profile.id.checkedId()
         if (session != null) {
@@ -199,7 +223,8 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
             return client.prepareRequest(profile.baseUrl + path) {
                 this.method = method
                 authorize(this, profile.id, session)
-                header(HttpHeaders.Accept, "application/json")
+                header(HttpHeaders.Accept, if (image) "image/jpeg, image/png" else "application/json")
+                if (image) header(HttpHeaders.CacheControl, "no-store")
                 params.forEach { (key, value) -> parameter(key, value) }
                 if (credentials != null) setBody(TextContent(credentials.toString(), ContentType.Application.Json))
             }.execute { response ->
@@ -207,21 +232,25 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
                     200, 204 -> Unit
                     401 -> fail(ServerError.AUTH)
                     403 -> fail(ServerError.FORBIDDEN)
-                    404 -> fail(if (session == null) ServerError.ADDRESS else ServerError.STALE)
+                    404 -> fail(when {
+                        session == null -> ServerError.ADDRESS
+                        image -> ServerError.UNSUPPORTED
+                        else -> ServerError.STALE
+                    })
                     408, 429, in 500..599 -> fail(ServerError.OFFLINE)
                     in 300..399 -> fail(ServerError.ADDRESS)
                     else -> fail()
                 }
-                if (path == "/Sessions/Logout") return@execute JsonObject(emptyMap())
-                if (response.contentType()?.withoutParameters() != ContentType.Application.Json) fail()
-                response.contentLength()?.let { if (it !in 1L..MAX_BYTES.toLong()) fail() }
-                val bytes = response.bodyAsChannel().readRemaining(MAX_BYTES.toLong() + 1).readByteArray()
-                if (bytes.size !in 1..MAX_BYTES) fail()
-                try {
-                    Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
-                } catch (_: Exception) {
-                    fail()
-                }
+                if (path == "/Sessions/Logout") return@execute byteArrayOf()
+                val type = response.contentType()?.withoutParameters()
+                if (image) {
+                    if (type != ContentType.Image.JPEG && type != ContentType.Image.PNG) fail()
+                } else if (type != ContentType.Application.Json) fail()
+                val limit = if (image) MAX_ARTWORK_BYTES else MAX_BYTES
+                response.contentLength()?.let { if (it !in 1L..limit.toLong()) fail() }
+                val bytes = response.bodyAsChannel().readRemaining(limit.toLong() + 1).readByteArray()
+                if (bytes.size !in 1..limit) fail()
+                bytes
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

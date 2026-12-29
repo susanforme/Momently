@@ -92,4 +92,11 @@
     <string name="server_finish_empty">不导入并结束</string>
     <string name="server_finish_prompt">清除「%1$s · %2$s」的导入进度？本页将被跳过，之前导入的记录会保留在本机。</string>
     <string name="server_position_cleared">导入进度已清除</string>
+    <string name="server_poster_preview">预览服务器海报</string>
+    <string name="server_poster_loading">正在通过当前账号获取海报…</string>
+    <string name="server_poster_unavailable">该条目暂无可用主海报。</string>
+    <string name="server_poster_invalid">无法预览该海报。仅支持不超过 5 MiB 的 JPEG 或 PNG。</string>
+    <string name="server_poster_warning">应用后会替换现有封面，包括已导入的原图。海报仅缓存在本机。清除缓存后可回到本关联条目重新获取。</string>
+    <string name="server_poster_apply">设为封面</string>
+    <string name="server_poster_applied">服务器海报已缓存在本机。</string>
 </resources>

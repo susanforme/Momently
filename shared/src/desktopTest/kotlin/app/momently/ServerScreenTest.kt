@@ -146,6 +146,14 @@ class ServerScreenTest {
             "p", "library", "film", MediaRef(MediaKind.MOVIE, "target"), "Lost city", "La ciudad",
             localFavorite = false, remoteFavorite = true, played = false, positionTicks = null,
         )
+        var posterReads = 0
+        override suspend fun previewPoster(profile: ServerProfile, expected: ServerBinding): Artwork {
+            assertEquals(saved, expected)
+            posterReads++
+            val out = java.io.ByteArrayOutputStream()
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(8, 12, 1), "png", out)
+            return inspectArtwork(out.toByteArray(), ArtworkSource.SERVER).copy(linkedId = profile.id + ":" + expected.remoteId)
+        }
         var remote = true
         var played: Boolean? = null
         var ticks: Long? = null
@@ -968,5 +976,56 @@ class ServerScreenTest {
         find("settingsWatchedPreview")
         assertEquals(2, manager.selections.size)
         assertTrue(manager.checks.isEmpty())
+    }
+
+    @Test
+    fun serverPosterNeedsAnExplicitPreviewAndConfirmation() {
+        val folder = java.nio.file.Files.createTempDirectory("momently-server-poster")
+        val library = app.momently.data.openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val manager = TestServer()
+            val profile = ServerProfile("p", ServerKind.JELLYFIN, "Home", "https://example.org", "server", "user", "reader")
+            manager.connected.value = setOf(profile.id)
+            val writes = mutableListOf<Artwork>()
+            val store = object : EnrichmentStore by library.enrichment {
+                override suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole) {
+                    assertEquals(ArtworkRole.COVER, role)
+                    assertEquals(manager.saved?.ref, ref)
+                    writes += artwork
+                }
+            }
+            val files = object : BackupFiles {
+                override suspend fun save(json: String) = false
+                override suspend fun open(): String? = null
+                override suspend fun openImage(): ByteArray? = null
+            }
+            runComposeUiTest {
+                setContent { WithMetadata(store, files) { ServerSyncScreen(manager, profile) {} } }
+                fun waitFor(tag: String) {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                }
+                waitFor("syncPoster-film")
+                assertEquals(0, manager.posterReads)
+                onNodeWithTag("syncPoster-film").performScrollTo().performClick()
+                waitFor("syncPosterPreview")
+                onNodeWithTag("syncPosterApply").assertIsNotEnabled()
+                onNodeWithTag("syncPosterCancel").performClick()
+                assertTrue(writes.isEmpty())
+                onNodeWithTag("syncPoster-film").performScrollTo().performClick()
+                waitFor("syncPosterConsent")
+                onNodeWithTag("syncPosterConsent").performScrollTo().performClick()
+                assertTrue(writes.isEmpty())
+                onNodeWithTag("syncPosterApply").performClick()
+                waitFor("syncPoster-film")
+                assertEquals(2, manager.posterReads)
+                assertEquals("p:film", writes.single().linkedId)
+                assertEquals(null, writes.single().url)
+            }
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
     }
 }

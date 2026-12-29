@@ -29,6 +29,16 @@ class ManagedServersTest {
         val logouts = mutableListOf<String>()
         val favoriteWrites = mutableListOf<Pair<String, Boolean>>()
         val playedWrites = mutableListOf<String>()
+        var posterReads = 0
+        override suspend fun poster(session: ServerSession, remoteId: String): ByteArray {
+            assertEquals(remote.id, remoteId)
+            posterReads++
+            if (expiredId == session.profile.id) throw ServerFailure(ServerError.AUTH)
+            val output = java.io.ByteArrayOutputStream()
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(12, 18, 1), "png", output)
+            return output.toByteArray()
+        }
+
         val fieldWrites = mutableListOf<Pair<PlaybackField, Long>>()
 
         override suspend fun updateField(session: ServerSession, id: String, field: PlaybackField, value: Long) {
@@ -524,5 +534,47 @@ class ManagedServersTest {
         val episode = library.series.entries.first().single().seasons.single().episodes.single()
         assertEquals(2, episode.progressMinutes)
         assertEquals("Keep", episode.watches.single().note)
+    }
+
+    @Test
+    fun serverPosterChecksAccountAndBindingBeforePreviewAndIsNotSavedAutomatically() = withLibrary {
+        val profile = link()
+        val row = binding(profile)
+        val other = login("Bob")
+        rejected(ServerError.STALE) { manager.previewPoster(other, row) }
+        rejected(ServerError.STALE) { manager.previewPoster(profile, row.copy(remoteTitle = "Changed")) }
+        assertEquals(0, jelly.posterReads)
+        val artwork = manager.previewPoster(profile, row)
+        assertEquals(ArtworkSource.SERVER, artwork.source)
+        assertNull(artwork.url)
+        assertEquals(profile.id + ":" + row.remoteId, artwork.linkedId)
+        assertEquals(12, artwork.width)
+        assertNull(library.enrichment.artwork(row.ref).first())
+        library.enrichment.setArtwork(row.ref, artwork)
+        val saved = assertNotNull(library.enrichment.artwork(row.ref).first())
+        assertNull(saved.url)
+        assertContentEquals(artwork.bytes, saved.bytes)
+        library.enrichment.clearCache()
+        assertNull(library.enrichment.artwork(row.ref).first()?.bytes)
+        library.enrichment.setArtwork(row.ref, manager.previewPoster(profile, row))
+        assertEquals(2, jelly.posterReads)
+        manager.signOut(other)
+        assertNotNull(library.enrichment.artwork(row.ref).first()?.bytes)
+        manager.signOut(profile)
+        assertNull(library.enrichment.artwork(row.ref).first()?.bytes)
+        rejected(ServerError.AUTH) { manager.previewPoster(profile, row) }
+    }
+
+    @Test
+    fun unlinkedEmbyPosterCannotBeAppliedAndExpiredTokenEndsTheSession() = withLibrary {
+        val profile = link(emby)
+        val row = binding(profile)
+        val art = manager.previewPoster(profile, row)
+        emby.expiredId = profile.id
+        rejected(ServerError.AUTH) { manager.previewPoster(profile, row) }
+        assertFalse(profile.id in manager.connected.first())
+        manager.unlink(profile, row)
+        assertFails { library.enrichment.setArtwork(row.ref, art) }
+        assertNull(library.enrichment.artwork(row.ref).first())
     }
 }

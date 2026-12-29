@@ -104,6 +104,7 @@ interface ServerSyncStore {
 data class WatchedLink(val remoteId: String, val title: String, val local: LocalEpisode)
 
 interface ServerStore : ServerSyncStore, SyncStore {
+    suspend fun clearPosters(profileId: String)
     suspend fun claimReview(profileId: String, now: Long): SyncLease?
     suspend fun watchedLinks(expected: ServerBinding): List<WatchedLink>
     suspend fun verifyWatched(lease: SyncLease, expected: ServerBinding, now: Long, link: WatchedLink? = null)
@@ -135,6 +136,8 @@ data class FavoriteReview(
 )
 
 interface ServerManager : SyncControls, PlaybackControls {
+    suspend fun previewPoster(profile: ServerProfile, expected: ServerBinding): Artwork =
+        throw ServerFailure(ServerError.UNSUPPORTED)
     suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview
     suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int

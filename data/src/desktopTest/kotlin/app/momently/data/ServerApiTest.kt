@@ -560,4 +560,57 @@ class ServerApiTest {
             assertEquals(invalid.size + 2, checks)
         }
     }
+
+    @Test
+    fun primaryImageUsesTheAuthenticatedSubpathWithoutCredentialsInUrls() {
+        for (kind in ServerKind.entries) {
+            val emby = kind == ServerKind.EMBY
+            val root = if (emby) "/proxy/emby" else "/proxy"
+            val bytes = byteArrayOf(10, 20, 30)
+            fixture(kind, { request ->
+                if (request.url.encodedPath.endsWith("AuthenticateByName")) return@fixture respond(auth, headers = json)
+                assertEquals("$root/Items/42/Images/Primary", request.url.encodedPath)
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals("media.test", request.url.host)
+                assertEquals(URLProtocol.HTTPS, request.url.protocol)
+                assertEquals("800", request.url.parameters[if (emby) "MaxWidth" else "maxWidth"])
+                assertEquals("1200", request.url.parameters[if (emby) "MaxHeight" else "maxHeight"])
+                assertEquals("Jpg", request.url.parameters[if (emby) "Format" else "format"])
+                assertEquals(3, request.url.parameters.names().size)
+                assertFalse(request.url.toString().contains("sample-token"))
+                assertEquals("no-store", request.headers[HttpHeaders.CacheControl])
+                if (emby) assertEquals("sample-token", request.headers["X-Emby-Token"])
+                else assertTrue(request.headers[HttpHeaders.Authorization].orEmpty().contains("sample-token"))
+                respond(bytes, headers = headersOf(HttpHeaders.ContentType, "image/jpeg"))
+            }) {
+                val session = login()
+                assertContentEquals(bytes, poster(session, "42"))
+                assertFailsWith<ServerFailure> { poster(session, "../private") }
+            }
+        }
+    }
+
+    @Test
+    fun invalidOrRedirectedImagesAndExpiredCredentialsFailClosed() {
+        var calls = 0
+        fixture(ServerKind.JELLYFIN, { request ->
+            if (request.url.encodedPath.endsWith("AuthenticateByName")) return@fixture respond(auth, headers = json)
+            calls++
+            when (calls) {
+                1 -> respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://example.org/"))
+                2 -> respond("not an image", headers = json)
+                3 -> respond(ByteArray(MAX_ARTWORK_BYTES + 1), headers = headersOf(HttpHeaders.ContentType, "image/png"))
+                4 -> respond("", HttpStatusCode.NotFound)
+                5 -> respond("", HttpStatusCode.Unauthorized)
+                else -> error("Unexpected image request")
+            }
+        }) {
+            val session = login()
+            for (reason in listOf(ServerError.ADDRESS, ServerError.RESPONSE, ServerError.RESPONSE,
+                ServerError.UNSUPPORTED, ServerError.AUTH)) {
+                assertEquals(reason, assertFailsWith<ServerFailure> { poster(session, "42") }.reason)
+            }
+            assertEquals(5, calls)
+        }
+    }
 }

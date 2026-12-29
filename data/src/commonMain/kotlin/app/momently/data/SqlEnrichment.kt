@@ -18,7 +18,7 @@ private const val THUMBNAIL_BYTES = 64L * 1024 * 1024
 private val artworkWrites = Mutex()
 private val Cover.local get() = art_source == ArtworkSource.FILE.name
 private fun String.provider() = when (this) {
-    "FILE", "URL" -> null
+    "FILE", "URL", "SERVER" -> null
     "COVER_ART_ARCHIVE" -> ProviderId.MUSICBRAINZ
     else -> ProviderId.valueOf(this)
 }
@@ -64,14 +64,15 @@ internal class SqlEnrichment(
 
     override fun links(ref: MediaRef) = snapshots(ref).asFlow().mapToList(Dispatchers.IO)
 
-    private fun selected(ref: MediaRef) = queries.selectedArtwork(ref.kind.name, ref.id)
+    private fun selected(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER) =
+        queries.selectedArtwork(ref.kind.name, ref.id, role.name)
 
-    private suspend fun change(ref: MediaRef, edit: (Cover?) -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun change(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER, edit: (Cover?) -> Unit) = withContext(Dispatchers.IO) {
         artworkWrites.withLock {
             val retired = database.transactionWithResult {
-                val before = selected(ref).executeAsOneOrNull()
+                val before = selected(ref, role).executeAsOneOrNull()
                 edit(before)
-                before?.takeIf { selected(ref).executeAsOneOrNull()?.file_key != it.file_key }
+                before?.takeIf { selected(ref, role).executeAsOneOrNull()?.file_key != it.file_key }
             }
             retired?.file_key?.let { files.remove(retired.local, it) }
             Unit
@@ -84,7 +85,7 @@ internal class SqlEnrichment(
         if (cover?.art_source?.provider() == candidate.provider) {
             val old = linked(ref, candidate.provider)
             if (old == null || old.externalId != candidate.externalId || old.imageUrl != candidate.imageUrl) {
-                queries.deleteArtwork(ref.kind.name, ref.id)
+                queries.deleteArtwork(ref.kind.name, ref.id, ArtworkRole.COVER.name)
             }
         }
         queries.saveLink(
@@ -94,12 +95,12 @@ internal class SqlEnrichment(
     }
 
     override suspend fun unlink(ref: MediaRef, provider: ProviderId) = change(ref) { cover ->
-        if (cover?.art_source?.provider() == provider) queries.deleteArtwork(ref.kind.name, ref.id)
+        if (cover?.art_source?.provider() == provider) queries.deleteArtwork(ref.kind.name, ref.id, ArtworkRole.COVER.name)
         queries.deleteLink(ref.kind.name, ref.id, provider.name)
     }
 
-    private fun observe(ref: MediaRef) = selected(ref).asFlow()
-        .onStart { queries.touchCacheEntry(ref.kind.name, ref.id) }
+    private fun observe(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER) = selected(ref, role).asFlow()
+        .onStart { queries.touchCacheEntry(ref.kind.name, ref.id, role.name) }
         .map { it.executeAsOneOrNull() }
         .distinctUntilChanged()
 
@@ -110,7 +111,7 @@ internal class SqlEnrichment(
             file_key?.let { files.read(local, it) }, linkedId)
     }
 
-    override fun artwork(ref: MediaRef) = observe(ref).map { it?.load() }.flowOn(Dispatchers.IO)
+    override fun artwork(ref: MediaRef, role: ArtworkRole) = observe(ref, role).map { it?.load() }.flowOn(Dispatchers.IO)
 
     override fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray) =
         observe(ref).map { row ->
@@ -147,11 +148,15 @@ internal class SqlEnrichment(
             thumbnail
         }.flowOn(Dispatchers.IO)
 
-    override suspend fun setArtwork(ref: MediaRef, artwork: Artwork) = withContext(Dispatchers.IO) {
+    override suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole) = withContext(Dispatchers.IO) {
         val bytes = requireNotNull(artwork.bytes)
         require(bytes.size in 1..MAX_ARTWORK_BYTES && artwork.width > 0 && artwork.height > 0)
         val local = artwork.source == ArtworkSource.FILE
-        if (local) require(artwork.url == null)
+        val server = artwork.source == ArtworkSource.SERVER
+        require(role == ArtworkRole.COVER || local || artwork.source == ArtworkSource.URL)
+        val profile = if (server) requireNotNull(artwork.linkedId).substringBefore(':') else null
+        val remote = if (server) requireNotNull(artwork.linkedId).substringAfter(':', missingDelimiterValue = "") else null
+        if (local || server) require(artwork.url == null)
         else require(artwork.url?.startsWith("https://", ignoreCase = true) == true)
         artworkWrites.withLock {
             val key = files.save(local, bytes)
@@ -165,16 +170,20 @@ internal class SqlEnrichment(
                         else require(candidate.imageUrl == artwork.url)
                     }
                     val kind = ref.kind.name
-                    val old = selected(ref).executeAsOneOrNull()
+                    if (server) {
+                        require(queries.verifyServerCover(checkNotNull(profile), checkNotNull(remote), kind, ref.id)
+                            .executeAsOne() == 1L)
+                    }
+                    val old = selected(ref, role).executeAsOneOrNull()
                     old?.file_key?.let { retired += old.local to it }
-                    queries.deleteArtwork(kind, ref.id)
-                    queries.saveArtwork(kind, ref.id, artwork.source.name, artwork.url,
-                        artwork.width.toLong(), artwork.height.toLong(), key)
+                    queries.deleteArtwork(kind, ref.id, role.name)
+                    queries.saveArtwork(kind, ref.id, role.name, artwork.source.name, artwork.url,
+                        artwork.width.toLong(), artwork.height.toLong(), key, profile, remote)
                     if (!local) {
-                        queries.saveCacheEntry(kind, ref.id, bytes.size.toLong())
+                        queries.saveCacheEntry(key, bytes.size.toLong())
                         var total = 0L
                         for (row in queries.cachedCovers().executeAsList()) {
-                            val expired = row.file_key ?: continue
+                            val expired = row.file_key
                             total += row.byte_count
                             if (total > CACHE_BYTES) {
                                 queries.evictThumbnail(expired)
@@ -193,7 +202,9 @@ internal class SqlEnrichment(
         }
     }
 
-    override suspend fun removeArtwork(ref: MediaRef) = change(ref) { queries.deleteArtwork(ref.kind.name, ref.id) }
+    override suspend fun removeArtwork(ref: MediaRef, role: ArtworkRole) = change(ref, role) {
+        queries.deleteArtwork(ref.kind.name, ref.id, role.name)
+    }
 
     override suspend fun clearCache() = withContext(Dispatchers.IO) {
         artworkWrites.withLock {

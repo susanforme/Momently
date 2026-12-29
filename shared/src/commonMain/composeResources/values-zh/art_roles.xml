@@ -1,0 +1,8 @@
+<resources>
+    <string name="art_server">媒体服务器</string>
+    <string name="art_server_refresh">请在该账号的已关联媒体中重新预览服务器海报。</string>
+    <string name="art_backdrop">背景图</string>
+    <string name="art_logo">标志</string>
+    <string name="art_screenshot">截图</string>
+    <string name="art_artist">艺人图片</string>
+</resources>

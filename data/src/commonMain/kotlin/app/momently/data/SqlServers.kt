@@ -150,7 +150,7 @@ private class ImportIndex(database: MomentlyDatabase, profileId: String) {
     }
 }
 
-internal class SqlServers(private val database: MomentlyDatabase) : ServerStore {
+internal class SqlServers(private val database: MomentlyDatabase, private val files: ArtworkFiles) : ServerStore {
     private val queries = database.serversQueries
     private val sync = database.syncQueries
     private val writes = Mutex()
@@ -184,7 +184,25 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         }
     }
 
-    override suspend fun remove(profileId: String): Unit = write { queries.removeProfile(profileId) }
+    private suspend fun retirePosters(profileId: String, binding: ServerBinding? = null, change: () -> Unit) {
+        withContext(Dispatchers.IO) {
+            val keys = write {
+                val art = database.enrichmentQueries
+                val removed = art.serverCovers(profileId).executeAsList().filter {
+                    binding == null || (it.media_kind == binding.ref.kind.name &&
+                        it.media_id == binding.ref.id && it.server_remote_id == binding.remoteId)
+                }
+                if (binding == null) art.removeServerCovers(profileId)
+                else art.removeBoundCover(profileId, binding.ref.kind.name, binding.remoteId, binding.ref.id)
+                change()
+                removed.mapNotNull { it.file_key }
+            }
+            keys.forEach { files.remove(false, it) }
+        }
+    }
+
+    override suspend fun clearPosters(profileId: String) = retirePosters(profileId) {}
+    override suspend fun remove(profileId: String) = retirePosters(profileId) { queries.removeProfile(profileId) }
 
     private fun requireProfile(profileId: String) = requireCurrent(accounts.executeAsList().any { it.id == profileId })
 
@@ -539,7 +557,7 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         requireCurrent(updated.value == 1L)
     }
 
-    override suspend fun unlink(expected: ServerBinding) = write {
+    override suspend fun unlink(expected: ServerBinding) = retirePosters(expected.profileId, expected) {
         requireBinding(expected)
         val deleted = queries.unlinkServerItem(expected.profileId, expected.ref.kind.name, expected.remoteId, expected.ref.id)
         requireCurrent(deleted.value == 1L)

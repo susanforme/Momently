@@ -3,6 +3,7 @@ package app.momently.data
 import app.momently.data.providers.checkedCoverUrl
 import app.momently.db.MomentlyDatabase
 import app.momently.media.ArtworkSource
+import app.momently.media.ArtworkRole
 import app.momently.media.MAX_BACKUP_BYTES
 import app.momently.media.ProviderId
 import app.momently.media.inspectArtwork
@@ -42,10 +43,12 @@ internal data class PortableLink(
 @Serializable
 internal data class PortableCover(
     val kind: String, val owner: String, val source: String, val url: String?,
-    val width: Long, val height: Long, val original: String?,
+    val width: Long, val height: Long, val original: String?, val role: String = "COVER",
 ) {
     fun validate(links: Map<Triple<String, String, String>, PortableLink>) {
         val type = ArtworkSource.valueOf(source)
+        require(type != ArtworkSource.SERVER)
+        require(ArtworkRole.valueOf(role) == ArtworkRole.COVER || type == ArtworkSource.FILE || type == ArtworkSource.URL)
         require(width in 1..4096 && height in 1..4096 && width * height <= 8_000_000)
         if (type == ArtworkSource.FILE) {
             require(url == null)
@@ -68,7 +71,7 @@ internal data class PortableArtwork(
 ) {
     fun validate(owners: Map<String, Set<String>>) {
         val index = links.associateBy { Triple(it.kind, it.owner, it.provider) }
-        require(index.size == links.size && covers.distinctBy { it.kind to it.owner }.size == covers.size)
+        require(index.size == links.size && covers.distinctBy { Triple(it.kind, it.owner, it.role) }.size == covers.size)
         for (link in links) {
             require(link.owner in owners[link.kind].orEmpty())
             link.validate()
@@ -87,7 +90,7 @@ internal data class PortableArtwork(
         for (cover in covers) with(cover) {
             // Never interpret an archive field as a path or fetch any URL during restore.
             val key = original?.let { files.save(true, Base64.decode(it)).also(staged::add) }
-            queries.saveArtwork(kind, owner, source, url, width, height, key)
+            queries.saveArtwork(kind, owner, role, source, url, width, height, key, null, null)
         }
     }
 }
@@ -102,7 +105,7 @@ internal fun MomentlyDatabase.portableArtwork(files: ArtworkFiles): PortableArtw
             require(budget >= 0)
             Base64.encode(bytes)
         } else null
-        PortableCover(row.media_kind, row.media_id, row.art_source, row.url, row.width, row.height, original)
+        PortableCover(row.media_kind, row.media_id, row.art_source, row.url, row.width, row.height, original, row.role)
     }
     return PortableArtwork(links, covers)
 }

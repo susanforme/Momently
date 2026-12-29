@@ -248,7 +248,11 @@ class ManagedServers internal constructor(
     override suspend fun signOut(profile: ServerProfile) = account(profile).withLock {
         checkSaved(profile)
         saveOptions(profile, SyncOptions())
-        detach(profile)
+        try {
+            store.clearPosters(profile.id)
+        } finally {
+            detach(profile)
+        }
     }
 
     override suspend fun remove(profile: ServerProfile) = account(profile).withLock {
@@ -339,6 +343,18 @@ class ManagedServers internal constructor(
         if (remote.kind != expected.ref.kind || remote.id != expected.remoteId || remote.title != expected.remoteTitle) stale()
         store.verifyBinding(expected, remote)
         return remote
+    }
+
+    override suspend fun previewPoster(profile: ServerProfile, expected: ServerBinding): Artwork = online(profile) {
+        if (expected.ref.kind != MediaKind.MOVIE && expected.ref.kind != MediaKind.SERIES) unsupported()
+        // Image endpoints can serve public data. First prove this user can read the bound item.
+        verifyItem(expected)
+        val bytes = api.poster(session, expected.remoteId)
+        try {
+            inspectArtwork(bytes, ArtworkSource.SERVER).copy(linkedId = profile.id + ":" + expected.remoteId)
+        } catch (_: IllegalArgumentException) {
+            throw ServerFailure(ServerError.RESPONSE)
+        }
     }
 
     private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {

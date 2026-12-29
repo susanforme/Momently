@@ -23,7 +23,9 @@ interface MetadataProvider {
     suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate>
 }
 
-enum class ArtworkSource { FILE, URL, TVMAZE, FREETOGAME, COVER_ART_ARCHIVE }
+enum class ArtworkSource { FILE, URL, TVMAZE, FREETOGAME, COVER_ART_ARCHIVE, SERVER }
+
+enum class ArtworkRole { COVER, BACKDROP, LOGO, SCREENSHOT, ARTIST }
 
 /** A particular issue of an album or single, distinct from the linked recording. */
 data class ReleaseCover(val releaseId: String, val title: String, val edition: String) {
@@ -59,9 +61,9 @@ interface EnrichmentStore {
     fun links(ref: MediaRef): Flow<List<MetadataCandidate>>
     suspend fun link(ref: MediaRef, candidate: MetadataCandidate)
     suspend fun unlink(ref: MediaRef, provider: ProviderId)
-    fun artwork(ref: MediaRef): Flow<Artwork?>
+    fun artwork(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER): Flow<Artwork?>
     fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray): Flow<Artwork?>
-    suspend fun setArtwork(ref: MediaRef, artwork: Artwork)
-    suspend fun removeArtwork(ref: MediaRef)
+    suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole = ArtworkRole.COVER)
+    suspend fun removeArtwork(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER)
     suspend fun clearCache()
 }

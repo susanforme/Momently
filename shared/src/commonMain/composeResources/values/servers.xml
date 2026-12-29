@@ -92,4 +92,11 @@
     <string name="server_finish_empty">Finish without importing</string>
     <string name="server_finish_prompt">Clear the saved import position for %1$s · %2$s? This page will be skipped. Previously imported records will stay on this device.</string>
     <string name="server_position_cleared">Import position cleared</string>
+    <string name="server_poster_preview">Preview server poster</string>
+    <string name="server_poster_loading">Getting the poster for this account…</string>
+    <string name="server_poster_unavailable">No primary poster is available for this entry.</string>
+    <string name="server_poster_invalid">Cannot preview this poster. Use a JPEG or PNG up to 5 MiB.</string>
+    <string name="server_poster_warning">Applying this poster replaces the current cover, including any imported original. It is cached on this device only. To fetch it again after clearing the cache, return to this linked item.</string>
+    <string name="server_poster_apply">Use as cover</string>
+    <string name="server_poster_applied">Server poster saved on this device.</string>
 </resources>
