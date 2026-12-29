@@ -2,9 +2,20 @@
 
 A local-first personal media journal for Android, iOS, macOS, Windows and Linux. No Momently account, service or network connection is required.
 
-The first slice focuses on movies. Add or edit a title and release year, mark favorites, filter the watchlist, log repeat viewings, and rate a film in half-point steps. Open Timeline to browse viewings across films and correct a date or note. The library lives in a local SQLite database. The UI follows the system language (Chinese or English) and light/dark appearance.
+## What works offline
 
-Games, television, music, backup, third-party metadata and Emby/Jellyfin integration remain planned. This is a development build. Use test data until migrations and backup have been exercised.
+Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. The interface follows the system language (Chinese or English) and light/dark appearance.
+
+| Collection | What you can record |
+| --- | --- |
+| Movies | Title and release year, watchlist, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |
+| Games | Platform, edition, play status, prior minutes and dated sessions. Total time includes prior minutes and all sessions. |
+| TV series | Seasons and episodes, resume position in minutes, completed viewings and rewatches. Season zero is for specials. The watched count excludes specials and counts each regular episode once. |
+| Music | Song, artist, optional album and track number, repeat listens and notes. |
+
+Select **Search** or press Cmd/Ctrl K to search all collections by title, film year, game platform or edition, artist or album. Open a result to see its details. Press Cmd/Ctrl F in a collection list for local filtering. Wide windows show details alongside the list. Narrow windows have a bottom tab bar and a separate detail view.
+
+This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Backup, third-party metadata and Emby/Jellyfin connections are planned.
 
 ## Development
 
@@ -24,7 +35,7 @@ The [verification workflow](.github/workflows/verify.yml) defines the cross-plat
 
 ## Ownership
 
-- `media` defines the shared movie model, validation and library interface.
+- `media` defines media identities, entries, events, validation and library interfaces.
 - `data` implements SQLDelight queries, transactions and platform database factories.
 - `shared` owns the Compose UI, string resources and application composition.
 - `desktopApp`, `androidApp` and `iosApp` launch the shared UI.
