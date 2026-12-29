@@ -491,6 +491,25 @@ class ManagedServersTest {
     }
 
     @Test
+    fun unrepresentableRemoteRatingsCannotBeOverwrittenAsIfEmpty() = withLibrary {
+        val profile = link()
+        library.movies.setRating(binding(profile).ref.id, 16)
+        val empty = review(profile)
+        jelly.remote = jelly.remote.copy(ratingUnsupported = true)
+        rejected(ServerError.STALE) { manager.syncField(profile, empty, PlaybackField.RATING, PUSH) }
+        for (direction in listOf(PUSH, PULL)) {
+            val unsupported = review(profile)
+            assertTrue(unsupported.ratingUnsupported)
+            rejected(ServerError.UNSUPPORTED) { manager.syncField(profile, unsupported, PlaybackField.RATING, direction) }
+        }
+        assertTrue(jelly.fieldWrites.isEmpty())
+        assertEquals(16, binding(profile).localRating)
+        jelly.remote = jelly.remote.copy(ratingUnsupported = false)
+        manager.syncField(profile, review(profile), PlaybackField.RATING, PUSH)
+        assertEquals(listOf(PlaybackField.RATING to 16L), jelly.fieldWrites)
+    }
+
+    @Test
     fun playbackConsentExpiresWhenEitherSideChangesOrReadBackFails() = withLibrary {
         val profile = link()
         val id = binding(profile).ref.id

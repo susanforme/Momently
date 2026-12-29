@@ -30,6 +30,51 @@ import org.jetbrains.compose.resources.stringResource
 private object BatchPage : NavigationEventInfo()
 
 @Composable
+internal fun BatchActions(
+    profile: ServerProfile, rows: List<ServerBinding>, enabled: Boolean, open: (ReviewField) -> Unit,
+) {
+    val movies = remember(rows) { rows.count { it.ref.kind == MediaKind.MOVIE } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        TextButton({ open(ReviewField.Favorite) }, Modifier.testTag("batchFavorites"), enabled = enabled) {
+            Text(stringResource(Res.string.batch_favorite_check, rows.size))
+        }
+        if (movies > 0) {
+            var expanded by remember(rows, profile, enabled) { mutableStateOf(false) }
+            Box {
+                TextButton({ expanded = true }, Modifier.testTag("batchMovieMenu"), enabled = enabled) {
+                    Text(stringResource(Res.string.batch_movie_fields))
+                    StitchIcon(Glyph.More, Modifier.padding(start = 4.dp))
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.batch_positions, movies)) },
+                        onClick = { expanded = false; open(ReviewField.Position) },
+                        modifier = Modifier.testTag("batchPositions"),
+                    )
+                    if (profile.kind == ServerKind.JELLYFIN) DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.batch_ratings, movies)) },
+                        onClick = { expanded = false; open(ReviewField.Rating) },
+                        modifier = Modifier.testTag("batchRatings"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val ReviewField.title get() = when (this) {
+    ReviewField.Favorite -> Res.string.batch_favorite_title
+    ReviewField.Position -> Res.string.batch_position_title
+    ReviewField.Rating -> Res.string.batch_rating_title
+}
+
+private val ReviewField.scope get() = when (this) {
+    ReviewField.Favorite -> Res.string.sync_scope
+    ReviewField.Position -> Res.string.batch_position_scope
+    ReviewField.Rating -> Res.string.batch_rating_scope
+}
+
+@Composable
 internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: () -> Unit) = key(batch) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -65,7 +110,7 @@ internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: 
             LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("batchList"),
                 verticalArrangement = Arrangement.spacedBy(Gap), contentPadding = PaddingValues(bottom = Gap)) {
                 item {
-                    Text(stringResource(Res.string.batch_favorite_title), Modifier.semantics { heading() },
+                    Text(stringResource(batch.field.title), Modifier.semantics { heading() },
                         style = MaterialTheme.typography.headlineSmall)
                     ProfileLabel(batch.profile)
                 }
@@ -87,13 +132,23 @@ internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: 
     if (batch.pending && online) {
         AlertDialog(
             onDismissRequest = batch::dismiss,
-            title = { Text(stringResource(Res.string.batch_favorite_title)) },
+            title = { Text(stringResource(batch.field.title)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(batch.profile)
                     Text(stringResource(Res.string.batch_favorite_summary,
                         batch.count - batch.pushes, batch.pushes, batch.differences.size - batch.count))
-                    Text(stringResource(Res.string.sync_scope))
+                    Text(stringResource(batch.field.scope))
+                    if (batch.field == ReviewField.Rating && batch.pushes > 0) {
+                        Text(stringResource(Res.string.comparison_rating_warning), Modifier.testTag("batchRatingWarning"),
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                    if (batch.field == ReviewField.Position) {
+                        val clear = batch.differences.count { batch.risk(it) == PositionRisk.Clear }
+                        val rewind = batch.differences.count { batch.risk(it) == PositionRisk.Rewind }
+                        if (clear + rewind > 0) Text(stringResource(Res.string.batch_position_warning, clear, rewind),
+                            Modifier.testTag("batchPositionWarning"), color = MaterialTheme.colorScheme.error)
+                    }
                     Text(stringResource(Res.string.batch_favorite_consent))
                     if (batch.pushes > 0 && batch.profile.kind == ServerKind.EMBY) {
                         Text(stringResource(Res.string.sync_emby_warning), Modifier.testTag("batchEmbyWarning"),
@@ -127,8 +182,13 @@ private fun BatchStatus(batch: FavoriteBatch) {
                 Text(stringResource(Res.string.batch_favorite_scanning, batch.checked, batch.total))
             }
             FavoriteStage.Review -> {
-                if (batch.differences.isEmpty()) Text(stringResource(Res.string.batch_favorite_equal, batch.total))
-                else Text(stringResource(Res.string.batch_favorite_differences, batch.total, batch.differences.size))
+                if (batch.ignored > 0) Text(stringResource(Res.string.batch_playback_ignored, batch.ignored))
+                if (!batch.canPush) Text(stringResource(Res.string.batch_emby_positions))
+                if (batch.differences.isNotEmpty()) {
+                    Text(stringResource(Res.string.batch_favorite_differences, batch.total, batch.differences.size))
+                } else if (batch.field == ReviewField.Favorite) {
+                    Text(stringResource(Res.string.batch_favorite_equal, batch.total))
+                } else Text(stringResource(Res.string.batch_playback_none))
             }
             FavoriteStage.Writing -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -153,7 +213,9 @@ private fun BatchStatus(batch: FavoriteBatch) {
                     }
                 }
                 if (message != null) Text(stringResource(message), color = MaterialTheme.colorScheme.error)
-                Text(stringResource(Res.string.batch_favorite_stopped, batch.applied), Modifier.testTag("batchStopped"))
+                val stopped = if (batch.field == ReviewField.Favorite) Res.string.batch_favorite_stopped
+                    else Res.string.batch_playback_stopped
+                Text(stringResource(stopped, batch.applied), Modifier.testTag("batchStopped"))
             }
         }
         batch.current?.let { BindingTitle(it) }
@@ -166,15 +228,39 @@ private fun FavoriteChoice(batch: FavoriteBatch, review: FavoriteReview) {
     SettingsPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
             BindingTitle(row)
-            Text(stringResource(Res.string.sync_local, serverStatus(null, row.localFavorite, null)))
-            Text(stringResource(Res.string.server_remote, serverStatus(null, review.remoteFavorite, null)))
+            @Composable
+            fun display(local: Boolean) = when (batch.field) {
+                ReviewField.Favorite -> serverStatus(null, if (local) row.localFavorite else review.remoteFavorite, null)
+                ReviewField.Position -> comparisonTime(checkNotNull(if (local) row.localPositionTicks else review.positionTicks))
+                ReviewField.Rating -> ratingText(checkNotNull(if (local) row.localRating else review.remoteRating)) + " / 10"
+            }
+            Text(stringResource(Res.string.sync_local, display(true)))
+            Text(stringResource(Res.string.server_remote, display(false)))
+            val warning = when (batch.risk(review)) {
+                PositionRisk.Clear -> Res.string.comparison_clear
+                PositionRisk.Rewind -> Res.string.comparison_rewind
+                null -> if (batch.field == ReviewField.Rating && batch.direction(review) == SyncDirection.PUSH) {
+                    Res.string.comparison_rating_warning
+                } else null
+            }
+            if (warning != null) Text(stringResource(warning), Modifier.testTag("batchRisk-" + row.remoteId),
+                color = MaterialTheme.colorScheme.error)
             Column(Modifier.selectableGroup()) {
                 for (direction in listOf(null, SyncDirection.PULL, SyncDirection.PUSH)) {
+                    if (!batch.canPush && direction == SyncDirection.PUSH) continue
                     val active = batch.direction(review) == direction
                     val label = when (direction) {
                         null -> Res.string.server_skip
-                        SyncDirection.PULL -> Res.string.sync_pull
-                        SyncDirection.PUSH -> Res.string.sync_push
+                        SyncDirection.PULL -> when (batch.field) {
+                            ReviewField.Favorite -> Res.string.sync_pull
+                            ReviewField.Position -> Res.string.comparison_position_pull
+                            ReviewField.Rating -> Res.string.comparison_rating_pull
+                        }
+                        SyncDirection.PUSH -> when (batch.field) {
+                            ReviewField.Favorite -> Res.string.sync_push
+                            ReviewField.Position -> Res.string.comparison_position_push
+                            ReviewField.Rating -> Res.string.comparison_rating_push
+                        }
                     }
                     val tag = "batch-" + (direction?.name ?: "SKIP") + "-" + row.remoteId
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)

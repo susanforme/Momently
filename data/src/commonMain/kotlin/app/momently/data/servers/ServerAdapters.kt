@@ -64,7 +64,9 @@ private fun JsonObject.userData(id: String): JsonObject? {
 private fun JsonObject?.played() = (this?.get("Played") as? JsonPrimitive)?.booleanOrNull
 
 private fun JsonObject?.score(): Int? {
-    val score = (this?.get("Rating") as? JsonPrimitive)?.doubleOrNull ?: return null
+    val field = this?.get("Rating") as? JsonPrimitive ?: return null
+    if (field.isString) return null
+    val score = field.doubleOrNull ?: return null
     if (score !in 0.0..10.0 || score * 2 != (score * 2).toInt().toDouble()) return null
     return (score * 2).toInt()
 }
@@ -404,7 +406,11 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         val item = result.remoteItem(profile.serverId)
         if (item.id != remoteId) fail(ServerError.STALE)
         if (kind == ServerKind.EMBY) return item
-        return item.copy(rating = (result["UserData"] as? JsonObject).score())
+        val user = result["UserData"] as? JsonObject
+        val raw = user?.get("Rating")
+        val rating = user.score()
+        // An existing but unrepresentable personal rating must not look like an empty slot.
+        return item.copy(rating = rating, ratingUnsupported = raw != null && raw != JsonNull && rating == null)
     }
 
     override suspend fun favorite(session: ServerSession, remoteId: String, value: Boolean) {

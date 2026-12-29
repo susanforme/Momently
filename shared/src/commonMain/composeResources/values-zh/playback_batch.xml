@@ -1,0 +1,15 @@
+<resources>
+    <string name="batch_rating_unsupported">服务器评分无法用 0 至 10 分的半分值表示，将保留原值。</string>
+    <string name="batch_movie_fields">电影数据</string>
+    <string name="batch_positions">核对电影进度（%1$d 项）</string>
+    <string name="batch_ratings">核对电影评分（%1$d 项）</string>
+    <string name="batch_position_title">批量核对电影进度</string>
+    <string name="batch_rating_title">批量核对电影评分</string>
+    <string name="batch_position_scope">仅修改电影进度，保留已看状态、收藏、评分和观看历史。</string>
+    <string name="batch_rating_scope">仅发送或保存电影评分，保留收藏、进度和观看历史。</string>
+    <string name="batch_emby_positions">Emby 进度只能采纳到本机。</string>
+    <string name="batch_playback_none">可比较的数值中没有差异。</string>
+    <string name="batch_playback_ignored">已跳过 %1$d 项缺失或不支持的数值。两端都须有明确数值才能批量核对。</string>
+    <string name="batch_playback_stopped">已停止，确认完成 %1$d 项修改。请返回关联列表重新核对此字段后再试。</string>
+    <string name="batch_position_warning">将清零 %1$d 项播放进度，另有 %2$d 项会回退到更早的位置。</string>
+</resources>

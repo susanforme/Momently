@@ -6,6 +6,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
+internal enum class ReviewField { Favorite, Position, Rating }
+internal enum class PositionRisk { Clear, Rewind }
 internal enum class FavoriteStage { Ready, Reading, Review, Writing, Complete, Stopped, Failed }
 
 /** One explicit request for a fixed account and the rows matching the user's filters. */
@@ -14,8 +16,12 @@ internal class FavoriteBatch(
     rows: List<ServerBinding>,
     private val compare: suspend (ServerProfile, ServerBinding) -> FavoriteReview,
     private val write: suspend (ServerProfile, FavoriteReview, SyncDirection) -> Unit,
+    val field: ReviewField = ReviewField.Favorite,
 ) {
-    private val snapshot = rows.toList()
+    private val snapshot = rows.filter { field == ReviewField.Favorite || it.ref.kind == MediaKind.MOVIE }
+    val canPush = field == ReviewField.Favorite || profile.kind == ServerKind.JELLYFIN
+    var ignored by mutableIntStateOf(0)
+        private set
     val total get() = snapshot.size
     var stage by mutableStateOf(FavoriteStage.Ready)
         private set
@@ -56,6 +62,9 @@ internal class FavoriteBatch(
         if (stage != FavoriteStage.Ready) return
         stage = FavoriteStage.Reading
         guarded {
+            if (field == ReviewField.Rating && profile.kind != ServerKind.JELLYFIN) {
+                throw ServerFailure(ServerError.UNSUPPORTED)
+            }
             if (snapshot.any { it.profileId != profile.id } ||
                 snapshot.distinctBy { it.remoteId }.size != total) stale()
             val changes = mutableListOf<FavoriteReview>()
@@ -65,7 +74,11 @@ internal class FavoriteBatch(
                 current = row
                 val review = compare(profile, row)
                 if (review.binding != row) stale()
-                if (review.remoteFavorite != row.localFavorite) changes += review
+                when (different(review)) {
+                    true -> changes += review
+                    false -> Unit
+                    null -> ignored++
+                }
                 checked++
             }
             if (stage != FavoriteStage.Reading) return@guarded
@@ -75,10 +88,46 @@ internal class FavoriteBatch(
         }
     }
 
+    // A batch never guesses an empty rating, rounds an unsupported score or
+    // treats a missing position as the start of a movie.
+    private fun different(review: FavoriteReview): Boolean? = when (field) {
+        ReviewField.Favorite -> review.remoteFavorite != review.binding.localFavorite
+        ReviewField.Position -> {
+            val local = review.binding.localPositionTicks
+            val remote = review.positionTicks
+            if (local == null || remote == null || local < 0 || remote < 0) null else local != remote
+        }
+        ReviewField.Rating -> {
+            val local = review.binding.localRating
+            val remote = review.remoteRating
+            if (review.ratingUnsupported || local == null || remote == null || local !in 0..20 || remote !in 0..20) {
+                null
+            } else local != remote
+        }
+    }
+
     fun direction(review: FavoriteReview) = choices[review.binding.remoteId]
+
+    fun risk(review: FavoriteReview): PositionRisk? {
+        if (field != ReviewField.Position) return null
+        val pull = when (direction(review)) {
+            SyncDirection.PULL -> true
+            SyncDirection.PUSH -> false
+            null -> return null
+        }
+        val local = review.binding.localPositionTicks ?: return null
+        val remote = review.positionTicks ?: return null
+        val target = if (pull) remote else local
+        return when {
+            target == 0L -> PositionRisk.Clear
+            target < (if (pull) local else remote) -> PositionRisk.Rewind
+            else -> null
+        }
+    }
 
     fun choose(review: FavoriteReview, direction: SyncDirection?) {
         if (stage != FavoriteStage.Review || pending || differences.none { it === review }) return
+        if (direction == SyncDirection.PUSH && !canPush) return
         val id = review.binding.remoteId
         if (direction == null) choices.remove(id) else choices[id] = direction
     }
@@ -111,9 +160,10 @@ internal class FavoriteBatch(
                 currentCoroutineContext().ensureActive()
                 current = preview.binding
                 // The manager accepts only the exact latest review for this session.
-                // Compare all fields, including playback, but never write any of them here.
+                // Revalidate the entire snapshot even though only one field is authorized.
                 val fresh = compare(profile, preview.binding)
-                if (fresh != preview) stale()
+                if (fresh != preview || different(fresh) != true) stale()
+                if (!canPush && direction == SyncDirection.PUSH) throw ServerFailure(ServerError.UNSUPPORTED)
                 currentCoroutineContext().ensureActive()
                 if (stopRequested) break
                 uncertain = direction == SyncDirection.PUSH
@@ -126,3 +176,17 @@ internal class FavoriteBatch(
         }
     }
 }
+
+internal fun ServerManager.reviewBatch(
+    profile: ServerProfile, rows: List<ServerBinding>, field: ReviewField,
+) = FavoriteBatch(
+    profile, rows, this::compare,
+    write = { owner, fresh, direction ->
+        when (field) {
+            ReviewField.Favorite -> syncFavorite(owner, fresh, direction)
+            ReviewField.Position -> syncField(owner, fresh, PlaybackField.POSITION, direction)
+            ReviewField.Rating -> syncField(owner, fresh, PlaybackField.RATING, direction)
+        }
+    },
+    field = field,
+)

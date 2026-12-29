@@ -453,10 +453,12 @@ class ServerApiTest {
                 val session = login()
                 for ((input, expected) in listOf(
                     "0" to 0, "8.5" to 17, "10" to 20, "null" to null,
-                    "8.25" to null, "-0.5" to null, "10.5" to null, "false" to null,
+                    "8.25" to null, "-0.5" to null, "10.5" to null, "false" to null, "\"8.5\"" to null,
                 )) {
                     score = input
-                    assertEquals(if (kind == ServerKind.JELLYFIN) expected else null, item(session, "42").rating)
+                    val row = item(session, "42")
+                    assertEquals(if (kind == ServerKind.JELLYFIN) expected else null, row.rating)
+                    assertEquals(kind == ServerKind.JELLYFIN && input != "null" && expected == null, row.ratingUnsupported)
                 }
             }
         }

@@ -27,6 +27,7 @@ data class RemoteItem(
     val played: Boolean? = null,
     val positionTicks: Long? = null,
     val rating: Int? = null,
+    val ratingUnsupported: Boolean = false,
 )
 
 data class ServerPage(val items: List<RemoteItem>, val nextOffset: Int?, val total: Int? = null)
@@ -134,6 +135,7 @@ data class FavoriteReview(
     val played: Boolean?,
     val positionTicks: Long?,
     val remoteRating: Int? = null,
+    val ratingUnsupported: Boolean = false,
 )
 
 interface ServerManager : SyncControls, PlaybackControls {

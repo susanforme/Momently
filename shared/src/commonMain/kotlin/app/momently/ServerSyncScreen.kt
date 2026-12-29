@@ -315,16 +315,10 @@ internal fun ServerSyncScreen(
                                 singleLine = true, label = { Text(stringResource(Res.string.sync_query)) })
                         }
                         if (filtered.isNotEmpty()) item {
-                            TextButton(
-                                onClick = {
-                                    if (online && flow.idle && favorites == null) {
-                                        favorites = FavoriteBatch(profile, filtered, manager::compare, manager::syncFavorite)
-                                    }
-                                },
-                                enabled = online && flow.idle,
-                                modifier = Modifier.testTag("batchFavorites"),
-                            ) {
-                                Text(stringResource(Res.string.batch_favorite_check, filtered.size))
+                            BatchActions(profile, filtered, online && flow.idle) { field ->
+                                if (online && flow.idle && favorites == null) {
+                                    favorites = manager.reviewBatch(profile, filtered, field)
+                                }
                             }
                         }
                         if (filtered.isEmpty()) item { Text(stringResource(Res.string.sync_no_matches)) }
@@ -559,7 +553,7 @@ private fun Change.Field.allowed(kind: ServerKind): Boolean {
     return when (field) {
         PlaybackField.POSITION -> binding.ref.kind == MediaKind.MOVIE && previous != null && target >= 0 &&
             (direction == SyncDirection.PULL || kind == ServerKind.JELLYFIN)
-        PlaybackField.RATING -> kind == ServerKind.JELLYFIN && target in 0L..20L &&
+        PlaybackField.RATING -> kind == ServerKind.JELLYFIN && !review.ratingUnsupported && target in 0L..20L &&
             binding.ref.kind in listOf(MediaKind.MOVIE, MediaKind.SERIES)
         PlaybackField.PLAYED -> false
     }
@@ -598,7 +592,9 @@ private fun FieldActions(
     Text(stringResource(pull.heading()), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     Text(stringResource(Res.string.sync_local, pull.display(pull.local)), Modifier.testTag(tag + "Local"))
     Text(stringResource(Res.string.server_remote, pull.display(pull.remote)), Modifier.testTag(tag + "Remote"))
-    if (pull.remote == null) Text(stringResource(Res.string.comparison_missing))
+    if (field == PlaybackField.RATING && review.ratingUnsupported) {
+        Text(stringResource(Res.string.batch_rating_unsupported), Modifier.testTag("syncRatingUnsupported"))
+    } else if (pull.remote == null) Text(stringResource(Res.string.comparison_missing))
     else if (pull.remote == pull.local) Text(stringResource(Res.string.comparison_same))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         if (pull.allowed(profile.kind)) {

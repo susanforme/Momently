@@ -432,7 +432,7 @@ class ManagedServers internal constructor(
     private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {
         val remote = verifyItem(expected)
         val favorite = remote.favorite ?: throw ServerFailure(ServerError.UNSUPPORTED)
-        return FavoriteReview(expected, favorite, remote.played, remote.positionTicks, remote.rating)
+        return FavoriteReview(expected, favorite, remote.played, remote.positionTicks, remote.rating, remote.ratingUnsupported)
     }
 
     override suspend fun compare(profile: ServerProfile, expected: ServerBinding) = online(profile) {
@@ -485,6 +485,7 @@ class ManagedServers internal constructor(
             val binding = review.binding
             val pull = direction == SyncDirection.PULL
             if ((!pull || field == PlaybackField.RATING) && profile.kind != ServerKind.JELLYFIN) unsupported()
+            if (field == PlaybackField.RATING && review.ratingUnsupported) unsupported()
             if (read(binding) != review) stale()
             when (field) {
                 PlaybackField.POSITION -> {
