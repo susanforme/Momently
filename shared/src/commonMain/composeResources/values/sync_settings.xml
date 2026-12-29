@@ -52,4 +52,5 @@
     <string name="settings_conflict_hint">Local changes are preserved. Compare individual entries in Linked media to resolve conflicts.</string>
     <string name="settings_confirm">Enable</string>
     <string name="settings_changed">Settings changed. Review them again before saving.</string>
+    <string name="settings_disconnected">Remember sign-in is enabled. No active connection. Check the latest result or sign in again.</string>
 </resources>

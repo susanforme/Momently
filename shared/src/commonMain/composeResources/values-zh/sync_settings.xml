@@ -52,4 +52,5 @@
     <string name="settings_conflict_hint">本机修改已保留，请在「关联媒体」中逐项核对并处理冲突。</string>
     <string name="settings_confirm">开启</string>
     <string name="settings_changed">设置已变化，请重新核对后保存。</string>
+    <string name="settings_disconnected">已开启记住登录，当前未连接。请查看最近一次检查结果，或重新登录。</string>
 </resources>

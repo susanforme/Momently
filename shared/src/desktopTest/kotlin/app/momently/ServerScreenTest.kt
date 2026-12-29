@@ -39,7 +39,7 @@ class ServerScreenTest {
             progress.value = mapOf(profile.id to SyncProgress(1, 2, 0, 0))
             fun record(outcome: SyncOutcome): SyncReport {
                 val result = SyncReport(1_800_000_000_000L + checks.size, outcome, 2, 0, 1)
-                settings = settings.copy(history = settings.history + result)
+                settings = settings.copy(history = settings.history + result, unresolved = 1)
                 return result
             }
             try {

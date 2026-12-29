@@ -27,6 +27,7 @@ data class SyncStatus(
     val options: SyncOptions = SyncOptions(),
     val nextAt: Long = 0,
     val history: List<SyncReport> = emptyList(),
+    val unresolved: Long = 0,
 )
 
 data class SyncProgress(val checked: Int, val total: Int, val pulled: Int, val conflicts: Int)

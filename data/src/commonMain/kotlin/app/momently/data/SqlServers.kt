@@ -493,7 +493,7 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
                 SyncReport(at, SyncOutcome.valueOf(outcome), checked.toInt(), pulled.toInt(), conflicts.toInt())
             }.executeAsList()
             val options = SyncOptions(state.remember == 1L, state.interval_minutes.toInt(), state.pull_favorites == 1L)
-            SyncStatus(options, state.next_at, history)
+            SyncStatus(options, state.next_at, history, sync.openConflicts(profileId).executeAsOne())
         }
     }
 

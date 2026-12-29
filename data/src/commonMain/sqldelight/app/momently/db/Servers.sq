@@ -34,6 +34,7 @@ CREATE TABLE server_item (
     PRIMARY KEY (profile_id, media_kind, remote_id)
 );
 
+CREATE INDEX server_open_conflicts ON server_item(profile_id, sync_conflict);
 CREATE INDEX server_item_local ON server_item(media_kind, local_id);
 
 CREATE TABLE server_external (

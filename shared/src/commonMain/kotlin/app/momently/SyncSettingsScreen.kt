@@ -201,6 +201,7 @@ internal fun SyncSettingsScreen(
                 val options = snapshot.options
                 SettingsHeading(Res.string.settings_session)
                 Text(stringResource(when {
+                    options.remember && !online -> Res.string.settings_disconnected
                     options.remember -> Res.string.settings_saved
                     online -> Res.string.settings_session_only
                     else -> Res.string.settings_signed_out
@@ -238,11 +239,11 @@ internal fun SyncSettingsScreen(
                 if (latest == null) Text(stringResource(Res.string.settings_empty))
                 else {
                     ReportCard(latest, "settingsLatest")
-                    if (latest.conflicts > 0) {
-                        Text(stringResource(Res.string.settings_conflict_hint))
-                        OutlinedButton(onLinkedMedia, Modifier.testTag("settingsConflicts"), enabled = !localBusy) {
-                            Text(stringResource(Res.string.settings_conflicts))
-                        }
+                }
+                if (snapshot.unresolved > 0) {
+                    Text(stringResource(Res.string.settings_conflict_hint))
+                    OutlinedButton(onLinkedMedia, Modifier.testTag("settingsConflicts"), enabled = !localBusy) {
+                        Text(stringResource(Res.string.settings_conflicts) + " (" + snapshot.unresolved + ")")
                     }
                 }
                 HorizontalDivider()

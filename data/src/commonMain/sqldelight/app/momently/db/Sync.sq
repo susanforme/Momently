@@ -66,6 +66,9 @@ VALUES (?, ?, ?, ?, ?);
 forgetFavorite:
 DELETE FROM sync_favorite WHERE profile_id = ? AND media_kind = ? AND remote_id = ?;
 
+openConflicts:
+SELECT count(*) FROM server_item WHERE profile_id = ? AND sync_conflict = 1;
+
 syncState:
 SELECT remember, interval_minutes, pull_favorites, next_at, failures, cursor_key
 FROM sync_job WHERE profile_id = ?;

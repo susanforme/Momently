@@ -94,6 +94,8 @@ class SyncStoreTest {
             assertEquals(SyncChange.SAME, servers.refresh(resumed, seriesRow, show, 190_001))
             servers.finish(resumed, success.copy(at = 190_002))
             assertEquals(1_090_002L, servers.status(home.id).nextAt)
+            // The resumed pass is clean but the earlier missing movie still needs review.
+            assertEquals(1L, servers.status(home.id).unresolved)
             assertNull(assertNotNull(servers.claim(home.id, 190_003, manual = true)).cursor)
             servers.remove(home.id)
             assertEquals(SyncStatus(), servers.status(home.id))
@@ -216,6 +218,7 @@ class SyncStoreTest {
             servers.commitFavorite(flagged.last(), false, pull = false)
             val clean = servers.bindings(home.id)
             assertTrue(clean.none { it.conflict })
+            assertEquals(0L, servers.status(home.id).unresolved)
             assertTrue(clean.all { it.localFavorite == it.remoteFavorite })
         }
     }
