@@ -71,8 +71,10 @@ class TokenVaultTest {
     fun unavailableBackendFailsClosedWithoutLeakingDetailsAndPreservesCancellation() = runTest {
         val vault = BoundVault { error("sensitive diagnostic") }
         val failure = assertFailsWith<IllegalStateException> { vault.read(profile) }
-        assertNull(failure.cause)
-        assertFalse(failure.toString().contains("sensitive"))
+        // Coroutine stack recovery can wrap the sanitized failure in another exception.
+        generateSequence<Throwable>(failure) { it.cause }.forEach {
+            assertEquals("Secure storage unavailable", it.message)
+        }
         assertFailsWith<IllegalStateException> { vault.write(profile, "sample") }
         assertFailsWith<IllegalStateException> { vault.delete(profile) }
         val cancelled = BoundVault { throw CancellationException() }
