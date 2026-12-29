@@ -15,6 +15,9 @@ import kotlinx.io.readByteArray
 
 private const val USER_AGENT = "Momently/0.1 (https://github.com/susanforme/Momently)"
 private const val MAX_METADATA_BYTES = 2 * 1024 * 1024
+private val gameThumbnail = Regex("https://www[.]freetogame[.]com/g/[1-9][0-9]{0,17}/thumbnail[.]jpg")
+
+private class ArchiveRedirect(val location: String) : Exception()
 
 private fun defaultClient() = HttpClient {
     followRedirects = false
@@ -31,7 +34,29 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
 
     suspend fun cover(url: String) = fetch(url, emptyMap(), MAX_ARTWORK_BYTES, image = true)
 
-    private suspend fun fetch(url: String, params: Map<String, String>, limit: Int, image: Boolean): ByteArray {
+    // CAA delegates only the chosen release's numbered JPEG thumbnail to the Internet Archive.
+    // Do not follow Location on a manual URL, on other providers or on credentialed requests.
+    suspend fun releaseCover(url: String): ByteArray {
+        val id = archiveReleaseId(url)
+        val allowed = Regex(
+            "https://(?:[a-z0-9-]+[.])*archive[.]org/(?:download|[0-9]+/items)/" +
+                "mbid-$id/mbid-$id-[0-9]+(?:_thumb500|-500)[.]jpg",
+        )
+        var address = url
+        repeat(4) {
+            try {
+                return fetch(address, emptyMap(), MAX_ARTWORK_BYTES, image = true, archive = true)
+            } catch (redirect: ArchiveRedirect) {
+                require(redirect.location.length <= 1024 && allowed.matches(redirect.location))
+                address = redirect.location
+            }
+        }
+        error("Too many cover redirects")
+    }
+
+    private suspend fun fetch(
+        url: String, params: Map<String, String>, limit: Int, image: Boolean, archive: Boolean = false,
+    ): ByteArray {
         require(Url(url).protocol == URLProtocol.HTTPS)
         return client.prepareGet(url) {
             header(HttpHeaders.UserAgent, USER_AGENT)
@@ -39,6 +64,9 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
             params.forEach { (key, value) -> parameter(key, value) }
         }.execute { response ->
             if (response.status.value in listOf(429, 503)) throw ProviderBusyException()
+            if (archive && response.status.value in listOf(301, 302, 303, 307, 308)) {
+                throw ArchiveRedirect(checkNotNull(response.headers[HttpHeaders.Location]))
+            }
             check(response.status == HttpStatusCode.OK)
             val type = response.contentType()?.withoutParameters()
             if (image) require(type == ContentType.Image.JPEG || type == ContentType.Image.PNG)
@@ -61,6 +89,8 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
     require(host.matches(Regex("[a-z0-9-]+(?:[.][a-z0-9-]+)*[.][a-z]{2,}")))
     require(!host.endsWith(".local") && !host.endsWith(".localhost") && !host.endsWith(".internal"))
     if (source == ArtworkSource.TVMAZE) require(host == "static.tvmaze.com")
+    if (source == ArtworkSource.FREETOGAME) require(gameThumbnail.matches(address))
+    if (source == ArtworkSource.COVER_ART_ARCHIVE) archiveReleaseId(address)
     return address
 }
 
@@ -69,7 +99,9 @@ class OnlineMetadata : MetadataService {
     private val client = lazy { defaultClient() }
     private val transport by lazy { ProviderTransport(client.value) }
     private val providers by lazy {
-        listOf(WikidataProvider(transport), TvMazeProvider(transport), MusicBrainzProvider(transport)).associateBy { it.id }
+        listOf(
+            WikidataProvider(transport), TvMazeProvider(transport), MusicBrainzProvider(transport), FreeToGameProvider(transport),
+        ).associateBy { it.id }
     }
 
     override suspend fun search(
@@ -82,9 +114,14 @@ class OnlineMetadata : MetadataService {
         providers.getValue(provider).search(kind, query, language)
     }
 
+    override suspend fun releaseCovers(recordingId: String) = withContext(Dispatchers.Default) {
+        availableReleases(transport, recordingId)
+    }
+
     override suspend fun download(source: ArtworkSource, url: String): Artwork = withContext(Dispatchers.Default) {
         val address = checkedCoverUrl(source, url)
-        inspectArtwork(transport.cover(address), source, address)
+        val bytes = if (source == ArtworkSource.COVER_ART_ARCHIVE) transport.releaseCover(address) else transport.cover(address)
+        inspectArtwork(bytes, source, address)
     }
 
     fun close() {

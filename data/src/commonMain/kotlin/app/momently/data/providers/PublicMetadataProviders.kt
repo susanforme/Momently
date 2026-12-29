@@ -4,6 +4,7 @@ import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.MetadataProvider
 import app.momently.media.ProviderId
+import app.momently.media.ReleaseCover
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -116,7 +117,7 @@ internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider
     }
 }
 
-private val recordingId = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+private val mbidPattern = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 
 internal class MusicBrainzProvider(private val http: MetadataHttp) : MetadataProvider {
     override val id = ProviderId.MUSICBRAINZ
@@ -131,7 +132,7 @@ internal class MusicBrainzProvider(private val http: MetadataHttp) : MetadataPro
             mapOf("query" to "recording:\"$phrase\"", "fmt" to "json", "limit" to RESULT_LIMIT.toString()),
         )
         return response.results("recordings").mapNotNull { row ->
-            val key = row.field("id").lowercase().takeIf(recordingId::matches) ?: return@mapNotNull null
+            val key = row.field("id").lowercase().takeIf(mbidPattern::matches) ?: return@mapNotNull null
             val title = row.field("title").plain()
             if (title.isEmpty()) return@mapNotNull null
             val credit = (row["artist-credit"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
@@ -144,4 +145,51 @@ internal class MusicBrainzProvider(private val http: MetadataHttp) : MetadataPro
             MetadataCandidate(id, key, title, summary, "und", "https://musicbrainz.org/recording/$key")
         }.limited()
     }
+}
+
+private val gamesGate = RequestGate(300)
+private val gameLink = Regex("https://www[.]freetogame[.]com/[a-zA-Z0-9_-]+")
+
+internal class FreeToGameProvider(private val http: MetadataHttp) : MetadataProvider {
+    override val id = ProviderId.FREETOGAME
+
+    override suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate> {
+        val term = query.trim()
+        if (kind != MediaKind.GAME || term.isEmpty()) return emptyList()
+        // The public API supplies a bounded catalog rather than a title search. Never send the local title.
+        val catalog = gamesGate.get(http, "https://www.freetogame.com/api/games", emptyMap())
+        return catalog.results().mapNotNull { game ->
+            val key = game.field("id").toLongOrNull()?.takeIf { it > 0 }?.toString() ?: return@mapNotNull null
+            val title = game.field("title").plain()
+            if (!title.contains(term, ignoreCase = true)) return@mapNotNull null
+            val source = game.field("freetogame_profile_url").takeIf(gameLink::matches) ?: return@mapNotNull null
+            val summary = listOf("release_date", "platform", "genre", "developer", "publisher", "short_description")
+                .map { game.field(it).plain() }.filter(String::isNotBlank).distinct().joinToString(" · ")
+            val cover = game.field("thumbnail").takeIf { it == "https://www.freetogame.com/g/$key/thumbnail.jpg" }
+            MetadataCandidate(id, key, title, summary, "en", source, cover)
+        }.sortedByDescending { it.title.equals(term, true) }.limited()
+    }
+}
+
+internal suspend fun availableReleases(http: MetadataHttp, recording: String): List<ReleaseCover> {
+    require(mbidPattern.matches(recording))
+    val response = musicGate.get(
+        http, "https://musicbrainz.org/ws/2/release",
+        mapOf("recording" to recording, "fmt" to "json", "limit" to "25"),
+    )
+    return response.results("releases").mapNotNull { row ->
+        val id = row.field("id").lowercase().takeIf(mbidPattern::matches) ?: return@mapNotNull null
+        val artwork = row["cover-art-archive"] as? JsonObject ?: return@mapNotNull null
+        if (artwork["front"] != JsonPrimitive(true) || artwork["darkened"] == JsonPrimitive(true)) return@mapNotNull null
+        val title = row.field("title").plain().ifBlank { return@mapNotNull null }
+        val details = listOf("date", "country", "disambiguation")
+            .map { row.field(it).plain() }.filter(String::isNotBlank).joinToString(" · ")
+        ReleaseCover(id, title, details)
+    }.distinctBy { it.releaseId }.take(RESULT_LIMIT).toList()
+}
+
+internal fun archiveReleaseId(url: String): String {
+    val id = url.removePrefix("https://coverartarchive.org/release/").removeSuffix("/front-500")
+    require(mbidPattern.matches(id) && url == "https://coverartarchive.org/release/$id/front-500")
+    return id
 }

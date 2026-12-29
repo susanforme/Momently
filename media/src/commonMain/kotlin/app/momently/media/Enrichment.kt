@@ -6,7 +6,7 @@ const val MAX_ARTWORK_BYTES = 5 * 1024 * 1024
 
 data class MediaRef(val kind: MediaKind, val id: String)
 
-enum class ProviderId { WIKIDATA, TVMAZE, MUSICBRAINZ }
+enum class ProviderId { WIKIDATA, TVMAZE, MUSICBRAINZ, FREETOGAME }
 
 data class MetadataCandidate(
     val provider: ProviderId,
@@ -23,7 +23,13 @@ interface MetadataProvider {
     suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate>
 }
 
-enum class ArtworkSource { FILE, URL, TVMAZE }
+enum class ArtworkSource { FILE, URL, TVMAZE, FREETOGAME, COVER_ART_ARCHIVE }
+
+/** A particular issue of an album or single, distinct from the linked recording. */
+data class ReleaseCover(val releaseId: String, val title: String, val edition: String) {
+    val imageUrl get() = "https://coverartarchive.org/release/$releaseId/front-500"
+    val sourceUrl get() = "https://musicbrainz.org/release/$releaseId"
+}
 
 data class Artwork(
     val source: ArtworkSource,
@@ -38,6 +44,7 @@ class ProviderBusyException : Exception()
 
 interface MetadataService {
     suspend fun search(provider: ProviderId, kind: MediaKind, query: String, language: String): List<MetadataCandidate>
+    suspend fun releaseCovers(recordingId: String): List<ReleaseCover> = emptyList()
     suspend fun download(source: ArtworkSource, url: String): Artwork
 }
 

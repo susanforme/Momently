@@ -27,7 +27,6 @@
     <string name="metadata_replace">更换关联</string>
     <string name="metadata_unlink">解除关联</string>
     <string name="metadata_unlink_prompt">解除与「%1$s」的关联？个人记录会保留在本机。</string>
-    <string name="metadata_tv_removal">现有 TVmaze 封面也将一并移除。</string>
     <string name="metadata_replace_prompt">将「%1$s」的关联更换为「%2$s」？个人记录保持不变。</string>
     <string name="metadata_image_info">请仅使用有权保存的 PNG 或 JPEG。最大 5 MiB，每边不超过 4096 像素，总计不超过 800 万像素。备份不含封面、图片地址和在线资料关联。</string>
     <string name="metadata_file">选择图片文件</string>
@@ -50,4 +49,14 @@
     <string name="metadata_clear">清除所有封面缓存</string>
     <string name="metadata_clear_prompt">清除整个媒体库的网络封面缓存？已导入的文件和图片链接会保留。再次下载后才可离线查看网络封面。</string>
     <string name="metadata_cleared">已清除网络封面缓存。</string>
+    <string name="metadata_linked_cover_removal">来自此来源的当前封面也会移除。</string>
+    <string name="metadata_games_info">FreeToGame 收录免费 PC 和网页游戏。搜索时下载公开目录，在本机匹配英文名称。</string>
+    <string name="metadata_game_hint">关联后可在「封面」中预览 FreeToGame 缩略图。</string>
+    <string name="metadata_game_download">预览 FreeToGame 缩略图</string>
+    <string name="metadata_album_hint">关联后可在「封面」中选择此录音的发行版本。</string>
+    <string name="metadata_album_info">将向 MusicBrainz 发送录音 ID。请先核对发行版本，再从 Cover Art Archive 获取 500 像素的正面封面。</string>
+    <string name="metadata_album_browse">查找发行版本封面</string>
+    <string name="metadata_album_none">前 25 个发行版本中未找到正面封面。</string>
+    <string name="metadata_album_preview">预览此版本封面</string>
+    <string name="metadata_rights">我有权保存此图片供个人使用。</string>
 </resources>
