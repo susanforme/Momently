@@ -28,27 +28,36 @@ class MovieFlowTest {
                         }
                     }
 
+                    fun saveAndClose() {
+                        onNodeWithTag("save").performClick()
+                        // The database flow can emit before the editor's save callback dismisses the dialog.
+                        waitUntil(conditionDescription = "Movie editor closed", timeoutMillis = 10_000) {
+                            onAllNodesWithTag("save").fetchSemanticsNodes().isEmpty()
+                        }
+                    }
+
                     awaitNode(hasTestTag("addMovie"))
                     onNodeWithTag("addMovie").performClick()
                     onNodeWithTag("movieTitle").performTextInput("Northern Light")
-                    onNodeWithTag("save").performClick()
+                    saveAndClose()
 
                     awaitNode(hasTestTag("logWatch"))
                     onNodeWithTag("logWatch").performClick()
                     onNodeWithTag("watchDate").performTextReplacement("2025-03-10")
                     onNodeWithTag("watchNote").performTextInput("Friday show")
-                    onNodeWithTag("save").performClick()
+                    saveAndClose()
 
                     awaitNode(hasTestTag("editWatch"))
                     onNodeWithTag("editWatch").performClick()
                     onNodeWithTag("watchNote").assertTextContains("Friday show")
                     onNodeWithTag("watchDate").performTextReplacement("2025-03-14")
-                    onNodeWithTag("save").performClick()
+                    saveAndClose()
 
                     awaitNode(hasText("2025-03-14", substring = true) and !hasSetTextAction())
                     onNodeWithTag("editRating").performClick()
+                    awaitNode(hasTestTag("movieRating"))
                     onNodeWithTag("movieRating").performTextInput("8.5")
-                    onNodeWithTag("save").performClick()
+                    saveAndClose()
                     awaitNode(hasText("8.5 / 10"))
                 }
             } finally {
