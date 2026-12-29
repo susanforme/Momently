@@ -57,6 +57,29 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun customFieldsPreserveOwnersAndRejectMalformedBackups() = withFolder { folder ->
+        val field = CustomField("渠道", "100%_Live")
+        val (ref, json) = folder.resolve("source.db").useLibrary {
+            val ref = MediaRef(MediaKind.MUSIC, music.addSong(SongDraft("Song", "Artist")))
+            enrichment.saveCustomField(ref, field)
+            management.trash(setOf(ref))
+            ref to backup.exportJson(includeArtwork = true)
+        }
+        folder.resolve("target.db").useLibrary {
+            for (invalid in listOf(json.replace("MUSIC", "MOVIE"), json.replace("渠道", " "), json.replace("100%_Live", ""))) {
+                assertFailsWith<IllegalArgumentException> { backup.restore(invalid) }
+            }
+            backup.restore(json)
+            assertEquals(json, backup.exportJson(includeArtwork = true))
+            assertTrue(search("渠道").first().isEmpty())
+            management.restore(setOf(ref))
+            assertEquals(listOf(field), enrichment.customFields(ref).first())
+            assertEquals(ref.id, search("渠道").first().single().id)
+            assertEquals(ref.id, search("%_").first().single().id)
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

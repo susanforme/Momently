@@ -75,6 +75,9 @@ data class ArtworkUsage(
 
 /** Provider snapshots and the selected cover have a lifecycle independent of personal records. */
 interface EnrichmentStore {
+    fun customFields(ref: MediaRef): Flow<List<CustomField>>
+    suspend fun saveCustomField(ref: MediaRef, field: CustomField, previous: CustomField? = null)
+    suspend fun deleteCustomField(ref: MediaRef, expected: CustomField)
     fun links(ref: MediaRef): Flow<List<MetadataCandidate>>
     suspend fun link(ref: MediaRef, candidate: MetadataCandidate)
     suspend fun unlink(ref: MediaRef, provider: ProviderId)

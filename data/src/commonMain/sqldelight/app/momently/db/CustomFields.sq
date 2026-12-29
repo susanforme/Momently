@@ -1,0 +1,45 @@
+CREATE TABLE custom_field (
+    media_kind TEXT NOT NULL CHECK(media_kind IN ('MOVIE', 'GAME', 'SERIES', 'MUSIC')),
+    media_id TEXT NOT NULL,
+    name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 64),
+    value TEXT NOT NULL CHECK(length(trim(value)) BETWEEN 1 AND 2048),
+    PRIMARY KEY (media_kind, media_id, name)
+);
+
+CREATE TRIGGER clean_movie_fields AFTER DELETE ON movie
+BEGIN
+    DELETE FROM custom_field WHERE media_kind = 'MOVIE' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_game_fields AFTER DELETE ON game_entry
+BEGIN
+    DELETE FROM custom_field WHERE media_kind = 'GAME' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_series_fields AFTER DELETE ON tv_series
+BEGIN
+    DELETE FROM custom_field WHERE media_kind = 'SERIES' AND media_id = old.id;
+END;
+
+CREATE TRIGGER clean_song_fields AFTER DELETE ON music_song
+BEGIN
+    DELETE FROM custom_field WHERE media_kind = 'MUSIC' AND media_id = old.id;
+END;
+
+fieldsForMedia:
+SELECT name, value FROM custom_field
+WHERE media_kind = ? AND media_id = ?
+ORDER BY name COLLATE NOCASE, name;
+
+backupCustomFields:
+SELECT media_kind, media_id, name, value FROM custom_field ORDER BY media_kind, media_id, name;
+
+insertCustomField:
+INSERT INTO custom_field(media_kind, media_id, name, value) VALUES (?, ?, ?, ?);
+
+editCustomField:
+UPDATE custom_field SET name = ?, value = ?
+WHERE media_kind = ? AND media_id = ? AND name = ? AND value = ?;
+
+deleteCustomField:
+DELETE FROM custom_field WHERE media_kind = ? AND media_id = ? AND name = ? AND value = ?;

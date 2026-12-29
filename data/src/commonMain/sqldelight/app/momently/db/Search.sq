@@ -40,5 +40,9 @@ WHERE e.kind IN :kinds AND e.favorite >= :favorite
     OR e.extra LIKE :pattern ESCAPE '!' OR e.notes LIKE :pattern ESCAPE '!' OR EXISTS (
       SELECT 1 FROM media_tag x
       WHERE x.media_kind = e.kind AND x.media_id = e.mediaId AND x.tag LIKE :pattern ESCAPE '!'
+    ) OR EXISTS (
+      SELECT 1 FROM custom_field f
+      WHERE f.media_kind = e.kind AND f.media_id = e.mediaId
+        AND (f.name LIKE :pattern ESCAPE '!' OR f.value LIKE :pattern ESCAPE '!')
     ))
 ORDER BY e.mediaTitle COLLATE NOCASE, e.kind, e.mediaId;

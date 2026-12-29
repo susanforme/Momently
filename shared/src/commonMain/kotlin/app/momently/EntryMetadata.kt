@@ -50,14 +50,16 @@ internal fun WithMetadata(store: EnrichmentStore, files: BackupFiles, content: @
 internal fun EntryMetadata(kind: MediaKind, id: String, title: String) {
     val sources = LocalSources.current
     val images = remember(kind, id, sources) { CheckedImages(sources.service) }
+    val ref = MediaRef(kind, id)
     CompositionLocalProvider(LocalDecoder provides images.decoder) {
-        MetadataPanel(MediaRef(kind, id), title, sources.store, images) {
+        MetadataPanel(ref, title, sources.store, images) {
             sources.files.openImage()?.let { bytes ->
                 withContext(Dispatchers.Default) {
                     inspectArtwork(bytes).also { images.decoder.decode(it) }
                 }
             }
         }
+        CustomFields(ref, sources.store)
     }
 }
 

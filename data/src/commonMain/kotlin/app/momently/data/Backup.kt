@@ -2,6 +2,7 @@ package app.momently.data
 
 import app.momently.db.MomentlyDatabase
 import app.momently.media.BackupSummary
+import app.momently.media.CustomField
 import app.momently.media.GameStatus
 import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
@@ -58,6 +59,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
                     tracks = backupTracks(::TrackRow).executeAsList(),
                     listens = backupListens(::ListenRow).executeAsList(),
                     trash = database.managementQueries.backupTrash(::TrashRow).executeAsList(),
+                    customFields = database.customFieldsQueries.backupCustomFields(::FieldRow).executeAsList(),
                     tags = database.managementQueries.backupTags(::TagRow).executeAsList(),
                 )
             }
@@ -141,6 +143,9 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
         snapshot.tracks.forEach { musicQueries.insertTrack(it.songId, it.albumId, it.position) }
         snapshot.listens.forEach { backupQueries.restoreListen(it.id, it.songId, it.date, it.note, it.trashedAt) }
         snapshot.trash.forEach { managementQueries.trash(it.kind, it.mediaId, it.trashedAt) }
+        snapshot.customFields.forEach {
+            customFieldsQueries.insertCustomField(it.kind, it.mediaId, it.name, it.value)
+        }
         snapshot.tags.forEach { managementQueries.addTag(it.kind, it.mediaId, it.tag) }
     }
 }
@@ -164,6 +169,7 @@ private data class Snapshot(
     val tracks: List<TrackRow>,
     val listens: List<ListenRow>,
     val trash: List<TrashRow> = emptyList(),
+    val customFields: List<FieldRow> = emptyList(),
     val tags: List<TagRow> = emptyList(),
     val artwork: PortableArtwork? = null,
 ) {
@@ -276,6 +282,11 @@ private data class Snapshot(
         artwork?.validate(owners, requireDigest = version == ARTWORK_VERSION)
         trash.requireUnique { it.kind to it.mediaId }
         trash.forEach { require(it.mediaId in owners[it.kind].orEmpty() && it.trashedAt > 0) }
+        customFields.requireUnique { Triple(it.kind, it.mediaId, it.name) }
+        customFields.forEach {
+            require(it.mediaId in owners[it.kind].orEmpty())
+            CustomField(it.name, it.value)
+        }
         tags.requireUnique { it }
         tags.forEach { require(it.mediaId in owners[it.kind].orEmpty() && checkedTag(it.tag) == it.tag) }
     }
@@ -351,6 +362,9 @@ private data class ListenRow(val id: String, val songId: String, val date: Strin
 
 @Serializable
 private data class TrashRow(val kind: String, val mediaId: String, val trashedAt: Long)
+
+@Serializable
+private data class FieldRow(val kind: String, val mediaId: String, val name: String, val value: String)
 
 @Serializable
 private data class TagRow(val kind: String, val mediaId: String, val tag: String)

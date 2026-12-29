@@ -63,6 +63,31 @@ internal class SqlEnrichment(
         require(queries.mediaOwner(ref.kind.name, ref.id).executeAsOne() == 1L)
     }
 
+    override fun customFields(ref: MediaRef) =
+        database.customFieldsQueries.fieldsForMedia(ref.kind.name, ref.id, ::CustomField)
+            .asFlow().mapToList(Dispatchers.IO)
+
+    private suspend fun writeField(ref: MediaRef, change: () -> Long) = withContext(Dispatchers.IO) {
+        database.transaction {
+            check(database.managementQueries.ownerState(ref.kind.name, ref.id).executeAsOneOrNull() == false)
+            // A stale edit, deletion or undo must never replace another edit.
+            check(change() == 1L)
+        }
+    }
+
+    override suspend fun saveCustomField(ref: MediaRef, field: CustomField, previous: CustomField?) = writeField(ref) {
+        val fields = database.customFieldsQueries
+        if (previous == null) {
+            fields.insertCustomField(ref.kind.name, ref.id, field.name, field.value).value
+        } else {
+            fields.editCustomField(field.name, field.value, ref.kind.name, ref.id, previous.name, previous.value).value
+        }
+    }
+
+    override suspend fun deleteCustomField(ref: MediaRef, expected: CustomField) = writeField(ref) {
+        database.customFieldsQueries.deleteCustomField(ref.kind.name, ref.id, expected.name, expected.value).value
+    }
+
     private fun snapshots(ref: MediaRef) = queries.metadataLinks(ref.kind.name, ref.id) {
         provider, id, title, description, language, source, image ->
         MetadataCandidate(ProviderId.valueOf(provider), id, title, description, language, source, image)

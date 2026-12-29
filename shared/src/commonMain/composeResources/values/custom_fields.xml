@@ -1,0 +1,17 @@
+<resources>
+    <string name="custom_title">Custom fields</string>
+    <string name="custom_local">Personal details stay on this device and in your JSON backups. They are never sent to media services.</string>
+    <string name="custom_add">Add field</string>
+    <string name="custom_edit">Edit field</string>
+    <string name="custom_name">Field name</string>
+    <string name="custom_value">Value</string>
+    <string name="custom_invalid_name">Enter a single line of up to %1$d characters.</string>
+    <string name="custom_invalid_value">Enter up to %1$d characters.</string>
+    <string name="custom_duplicate">This item already has a field with that name.</string>
+    <string name="custom_stale">This field changed. Close the editor and try again.</string>
+    <string name="custom_delete">Delete field</string>
+    <string name="custom_delete_prompt">Delete “%1$s” and its value from this item?</string>
+    <string name="custom_deleted">Deleted “%1$s”</string>
+    <string name="custom_action_error">Could not update this field. Check the current values and try again.</string>
+    <string name="custom_retry">Could not load fields. Retry</string>
+</resources>
