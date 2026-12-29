@@ -148,7 +148,7 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Open
             query = ""
             filter = Filter.All
             selectedId = request.id
-            listState.scrollToItem(movies.indexOfFirst { it.id == request.id }.coerceAtLeast(0))
+            listState.requestScrollToItem(1 + movies.indexOfFirst { it.id == request.id })
             request.consumed()
         }
     }
@@ -194,7 +194,11 @@ private fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Open
             }) {
                 if (showList) {
                     Column(if (wide) Modifier.width(380.dp) else Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(horizontal = Gutter, vertical = Gap)) {
+                        Column(
+                            Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * 0.5f)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = Gutter, vertical = Gap),
+                        ) {
                             FlowRow(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -65,12 +65,11 @@ internal fun LibrarySearch(library: MediaLibrary, dismiss: () -> Unit, open: (Me
                                         shape = PanelShape,
                                     ) {
                                         ListItem(
-                                            headlineContent = { Text(hit.title) },
                                             supportingContent = {
                                                 Text(listOf(hit.kind.label(), hit.subtitle)
                                                     .filter { it.isNotBlank() }.joinToString(" · "))
                                             },
-                                        )
+                                        ) { Text(hit.title) }
                                     }
                                 }
                             }

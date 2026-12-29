@@ -90,7 +90,7 @@ internal fun <T : Any> RecordShelf(
                 favorites = false
                 selectedId = request.id
                 previous = newest
-                listState.scrollToItem(entries.indexOfFirst { id(it) == request.id }.coerceAtLeast(0))
+                listState.requestScrollToItem(entries.indexOfFirst { id(it) == request.id }.coerceAtLeast(0))
                 request.consumed()
             } else if (newest != previous && newest != null) {
                 selectedId = newest
@@ -133,7 +133,11 @@ internal fun <T : Any> RecordShelf(
             }) {
                 if (showList) {
                     Column(if (wide) Modifier.width(380.dp) else Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(horizontal = Gutter, vertical = Gap)) {
+                        Column(
+                            Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * 0.5f)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = Gutter, vertical = Gap),
+                        ) {
                             Brand()
                             OutlinedTextField(
                                 query, { query = it; selectedId = null },
