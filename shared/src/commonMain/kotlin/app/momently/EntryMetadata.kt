@@ -16,6 +16,8 @@ import app.momently.media.*
 import app.momently.resources.Res
 import app.momently.resources.metadata_file_failed
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
@@ -32,38 +34,65 @@ private val LocalSources = staticCompositionLocalOf<EntrySources> { error("Missi
 internal fun WithMetadata(store: EnrichmentStore, files: BackupFiles, content: @Composable () -> Unit) {
     val service = remember { OnlineMetadata() }
     DisposableEffect(service) { onDispose { service.close() } }
-    val sources = remember(store, files, service) { EntrySources(store, CheckedImages(service), files) }
+    val sources = remember(store, files, service) { EntrySources(store, service, files) }
     CompositionLocalProvider(LocalSources provides sources) { MomentlyTheme(content) }
 }
 
 @Composable
 internal fun EntryMetadata(kind: MediaKind, id: String, title: String) {
     val sources = LocalSources.current
-    MetadataPanel(MediaRef(kind, id), title, sources.store, sources.service) {
-        val bytes = sources.files.openImage() ?: return@MetadataPanel null
-        withContext(Dispatchers.Default) {
-            inspectArtwork(bytes).also { it.decodeCover() }
+    val images = remember(kind, id, sources) { CheckedImages(sources.service) }
+    CompositionLocalProvider(LocalDecoder provides images.decoder) {
+        MetadataPanel(MediaRef(kind, id), title, sources.store, images) {
+            sources.files.openImage()?.let { bytes ->
+                withContext(Dispatchers.Default) {
+                    inspectArtwork(bytes).also { images.decoder.decode(it) }
+                }
+            }
         }
     }
 }
 
 private class CheckedImages(private val remote: MetadataService) : MetadataService by remote {
+    val decoder = CoverDecoder()
+
     override suspend fun download(source: ArtworkSource, url: String): Artwork {
         val cover = remote.download(source, url)
-        return withContext(Dispatchers.Default) { cover.also { it.decodeCover() } }
+        decoder.decode(cover)
+        return cover
     }
 }
 
-private fun Artwork.decodeCover(): ImageBitmap {
-    val bitmap = requireNotNull(bytes).decodeToImageBitmap()
-    require(bitmap.width == width && bitmap.height == height)
-    return bitmap
+private val LocalDecoder = staticCompositionLocalOf<CoverDecoder?> { null }
+
+// Share a single decoded bitmap between validation, preview and the active detail view.
+// SQLite may deliver a fresh byte array for exactly the same image after an insert.
+internal class CoverDecoder {
+    private val lock = Mutex()
+    private var last: Pair<ByteArray, ImageBitmap>? = null
+
+    suspend fun decode(artwork: Artwork): ImageBitmap = withContext(Dispatchers.Default) {
+        val bytes = requireNotNull(artwork.bytes)
+        lock.withLock {
+            val previous = last
+            val bitmap = if (previous != null && previous.first.contentEquals(bytes)) {
+                previous.second
+            } else {
+                inspectArtwork(bytes)
+                bytes.decodeToImageBitmap()
+            }
+            require(bitmap.width == artwork.width && bitmap.height == artwork.height)
+            last = bytes to bitmap
+            bitmap
+        }
+    }
 }
 
 @Composable
 internal fun CoverImage(artwork: Artwork, description: String, modifier: Modifier) = key(artwork) {
-    val image by produceState<Result<ImageBitmap>?>(null, artwork) {
-        value = withContext(Dispatchers.Default) { runCatching { artwork.decodeCover() } }
+    val decoder = LocalDecoder.current ?: remember { CoverDecoder() }
+    val image by produceState<Result<ImageBitmap>?>(null, artwork, decoder) {
+        value = runCatching { decoder.decode(artwork) }
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         val bitmap = image?.getOrNull()

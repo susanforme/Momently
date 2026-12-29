@@ -207,7 +207,11 @@ private fun Sources(
         else -> listOf(ProviderId.WIKIDATA)
     }
     var provider by remember { mutableStateOf(providers.first()) }
-    var language by remember { mutableStateOf("en") }
+    var language by remember {
+        val linked = links.firstOrNull { it.provider == ProviderId.WIKIDATA }
+        val chinese = linked?.language?.startsWith("zh") ?: title.any { it in '\u4e00'..'\u9fff' }
+        mutableStateOf(if (chinese) "zh" else "en")
+    }
     var query by remember { mutableStateOf(title.take(256)) }
     var results by remember(provider, query, language) { mutableStateOf<List<MetadataCandidate>?>(null) }
     val idle = !actions.busy
