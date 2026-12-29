@@ -20,6 +20,7 @@ private class PendingImport(
     val offset: Int,
     val rows: List<ImportMatch>,
     val next: ImportCheckpoint?,
+    val discovery: Boolean,
 )
 
 private class Connection(val api: ServerApi, val session: ServerSession) {
@@ -284,10 +285,27 @@ class ManagedServers internal constructor(
         api.views(session).map { it.copy(resumeOffset = saved[it.id]?.nextOffset) }.also { views = it }
     }
 
-    override suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int) = online(profile) {
+    private suspend fun Connection.matchPage(view: ServerView, offset: Int): ImportPage {
+        if (offset < 0 || views.none { it.id == view.id && it.name == view.name }) stale()
+        val page = api.items(session, view.id, offset)
+        val rows = store.preview(session.profile.id, page.items)
+        return ImportPage(rows, page.nextOffset, page.total)
+    }
+
+    override suspend fun discover(profile: ServerProfile, view: ServerView, offset: Int) = online(profile) {
+        matchPage(view, offset)
+    }
+
+    override suspend fun previewDiscovery(profile: ServerProfile, view: ServerView, offset: Int) =
+        prepareImport(profile, view, offset, discovery = true)
+
+    override suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int) =
+        prepareImport(profile, view, offset, discovery = false)
+
+    private suspend fun prepareImport(profile: ServerProfile, view: ServerView, offset: Int, discovery: Boolean) = online(profile) {
         preview = null
         if (views.none { it.id == view.id && it.name == view.name }) stale()
-        if (offset > 0) {
+        if (!discovery && offset > 0) {
             val saved = store.checkpoints(profile.id)[view.id]
             if (saved?.nextOffset == offset) {
                 // Offset pagination can shift after a server rescan. Check the boundary before resuming.
@@ -295,19 +313,22 @@ class ManagedServers internal constructor(
                 if (boundary.items.firstOrNull()?.id != saved.lastRemoteId) stale()
             }
         }
-        val page = api.items(session, view.id, offset)
-        val rows = store.preview(profile.id, page.items)
-        preview = PendingImport(view.id, offset, rows, page.nextOffset?.let { ImportCheckpoint(it, page.items.last().id) })
-        ImportPage(rows, page.nextOffset, page.total)
+        val page = matchPage(view, offset)
+        val next = page.nextOffset?.let { ImportCheckpoint(it, page.rows.last().item.id) }
+        preview = PendingImport(view.id, offset, page.rows, next, discovery)
+        page
     }
 
     override suspend fun importItems(profile: ServerProfile, view: ServerView, choices: List<ImportChoice>) =
         online(profile) {
             val pending = preview ?: stale()
             if (pending.viewId != view.id) stale()
+            if (pending.discovery && (choices.isEmpty() || choices.any { it.expected?.match == MatchKind.LINKED })) stale()
             for (choice in choices) {
                 val row = choice.expected ?: stale()
-                if (row.item != choice.item || row !in pending.rows || row.match == MatchKind.CONFLICT) stale()
+                // Identical metadata can appear on multiple accounts or in a read-only scan.
+                // Only accept the row instance returned by this account's active import preview.
+                if (row.item != choice.item || pending.rows.none { it === row } || row.match == MatchKind.CONFLICT) stale()
             }
             if (choices.isEmpty() && (pending.next != null || view.id !in store.checkpoints(profile.id))) stale()
             // Verify the reviewed identities and page boundary before advancing the cursor.
@@ -319,7 +340,7 @@ class ManagedServers internal constructor(
                 preview = null
                 stale()
             }
-            store.apply(profile.id, view.id, choices, pending.next).also { preview = null }
+            store.apply(profile.id, view.id, choices, pending.next, preserveCheckpoint = pending.discovery).also { preview = null }
         }
 
     override suspend fun bindings(profile: ServerProfile) = account(profile).withLock {

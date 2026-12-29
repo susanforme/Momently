@@ -1,0 +1,11 @@
+<resources>
+    <string name="server_discovery">Check for new items</string>
+    <string name="server_discovery_scope">Read-only check of this library. New means no match in Momently. Review a page to select items manually.</string>
+    <string name="server_discovery_progress">Items checked · %1$s</string>
+    <string name="server_discovery_changed">The library changed during this check. Refresh before reviewing.</string>
+    <string name="server_discovery_none">All items in this library are already linked.</string>
+    <string name="server_discovery_continue">Check the next batch</string>
+    <string name="server_discovery_counts">%1$d new · %2$d to review · %3$d conflicts</string>
+    <string name="server_discovery_review">Review items %1$d–%2$d</string>
+    <string name="server_discovery_manual">Only unlinked items from this page are shown. Select items before importing. Your regular import position stays unchanged.</string>
+</resources>

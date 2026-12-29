@@ -122,6 +122,7 @@ interface ServerStore : ServerSyncStore, SyncStore {
         viewId: String,
         choices: List<ImportChoice>,
         checkpoint: ImportCheckpoint? = null,
+        preserveCheckpoint: Boolean = false,
     ): ImportResult
 }
 
@@ -153,6 +154,11 @@ interface ServerManager : SyncControls, PlaybackControls {
     suspend fun signOut(profile: ServerProfile)
     suspend fun remove(profile: ServerProfile)
     suspend fun views(profile: ServerProfile): List<ServerView>
+    /** A read-only scan never grants import consent or consumes an existing import preview. */
+    suspend fun discover(profile: ServerProfile, view: ServerView, offset: Int): ImportPage =
+        throw ServerFailure(ServerError.UNSUPPORTED)
+    suspend fun previewDiscovery(profile: ServerProfile, view: ServerView, offset: Int): ImportPage =
+        throw ServerFailure(ServerError.UNSUPPORTED)
     suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int): ImportPage
     suspend fun importItems(profile: ServerProfile, view: ServerView, choices: List<ImportChoice>): ImportResult
 }

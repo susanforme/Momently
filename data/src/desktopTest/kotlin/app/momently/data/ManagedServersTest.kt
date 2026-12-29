@@ -577,4 +577,51 @@ class ManagedServersTest {
         assertFails { library.enrichment.setArtwork(row.ref, art) }
         assertNull(library.enrichment.artwork(row.ref).first())
     }
+
+    @Test
+    fun discoveringNewMediaNeverImportsOrMovesTheBatchCheckpoint() = withLibrary {
+        val (profile, view) = resumeAfterFirstPage()
+        val original = library.servers.checkpoints(profile.id)
+        val known = manager.discover(profile, view, 0)
+        assertTrue(known.rows.all { it.match == MatchKind.LINKED })
+        val found = manager.discover(profile, view, 2).rows.single()
+        assertEquals(MatchKind.NEW, found.match)
+        val unapproved = ImportChoice(found.item, null, found)
+        rejected(ServerError.STALE) { manager.importItems(profile, view, listOf(unapproved)) }
+        assertEquals(2, library.movies.entries.first().size)
+        assertEquals(original, library.servers.checkpoints(profile.id))
+        val linked = manager.previewDiscovery(profile, view, 0).rows.first()
+        rejected(ServerError.STALE) {
+            manager.importItems(profile, view, listOf(ImportChoice(linked.item, linked.candidates.first().id, linked)))
+        }
+        val row = manager.previewDiscovery(profile, view, 2).rows.single()
+        rejected(ServerError.STALE) { manager.importItems(profile, view, emptyList()) }
+        rejected(ServerError.STALE) { manager.importItems(profile, view, listOf(unapproved)) }
+        assertEquals(1, manager.importItems(profile, view, listOf(ImportChoice(row.item, null, row))).created)
+        assertEquals(original, library.servers.checkpoints(profile.id))
+        assertEquals(MatchKind.LINKED, manager.discover(profile, view, 2).rows.single().match)
+        assertTrue(jelly.favoriteWrites.isEmpty() && jelly.playedWrites.isEmpty() && jelly.fieldWrites.isEmpty())
+    }
+
+    @Test
+    fun discoveryKeepsConcurrentPreviewsIsolatedEvenWithIdenticalRemoteItems() = withLibrary {
+        val alice = login("Alice")
+        val bob = login("Bob")
+        val view = manager.views(alice).first()
+        val sameView = manager.views(bob).first()
+        val aliceRow = manager.previewDiscovery(alice, view, 0).rows.single()
+        val bobRow = manager.preview(bob, sameView, 0).rows.single()
+        assertEquals(aliceRow, bobRow)
+        manager.discover(alice, view, 0)
+        manager.discover(bob, sameView, 0)
+        rejected(ServerError.STALE) {
+            manager.importItems(bob, sameView, listOf(ImportChoice(aliceRow.item, null, aliceRow)))
+        }
+        rejected(ServerError.STALE) {
+            manager.importItems(alice, view, listOf(ImportChoice(bobRow.item, null, bobRow)))
+        }
+        assertEquals(1, manager.importItems(alice, view, listOf(ImportChoice(aliceRow.item, null, aliceRow))).created)
+        assertTrue(manager.bindings(bob).isEmpty())
+        assertEquals(1, manager.bindings(alice).size)
+    }
 }

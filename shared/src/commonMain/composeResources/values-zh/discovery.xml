@@ -1,0 +1,11 @@
+<resources>
+    <string name="server_discovery">检查新增</string>
+    <string name="server_discovery_scope">只读检查当前媒体库。「新增」指在本机未找到匹配的条目。打开页面后可手动选择要导入的内容。</string>
+    <string name="server_discovery_progress">已检查 %1$s 条</string>
+    <string name="server_discovery_changed">检查期间媒体库发生变化，请刷新后再预览。</string>
+    <string name="server_discovery_none">该媒体库中没有未关联条目。</string>
+    <string name="server_discovery_continue">继续检查下一批</string>
+    <string name="server_discovery_counts">新增 %1$d · 待核对 %2$d · 冲突 %3$d</string>
+    <string name="server_discovery_review">预览第 %1$d–%2$d 条</string>
+    <string name="server_discovery_manual">只显示本页未关联的条目。请逐项选择后再确认导入。常规导入进度保持不变。</string>
+</resources>

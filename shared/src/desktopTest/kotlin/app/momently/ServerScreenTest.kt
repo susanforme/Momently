@@ -118,6 +118,18 @@ class ServerScreenTest {
         val offsets = mutableListOf<Int>()
         override suspend fun views(profile: ServerProfile) = listOf(ServerView("library", "Library", savedOffset))
 
+        val discoveries = mutableListOf<Int>()
+        override suspend fun discover(profile: ServerProfile, view: ServerView, offset: Int): ImportPage {
+            discoveries += offset
+            val linked = match.copy(match = MatchKind.LINKED)
+            if (offset == 0) return ImportPage(listOf(linked), 1, total = 2)
+            val show = RemoteItem("show", MediaKind.SERIES, "The lakes")
+            return ImportPage(listOf(ImportMatch(show, MatchKind.NEW, emptyList())), null, total = 2)
+        }
+
+        override suspend fun previewDiscovery(profile: ServerProfile, view: ServerView, offset: Int) =
+            preview(profile, view, offset)
+
         override suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int): ImportPage {
             offsets += offset
             if (withConflict) {
@@ -1027,5 +1039,39 @@ class ServerScreenTest {
             library.close()
             folder.toFile().deleteRecursively()
         }
+    }
+
+    @Test
+    fun checkLibraryIsReadOnlyAndReopensTheSelectedPageWithNothingSelected() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.JELLYFIN, "Home", "https://example.org", "server", "user", "reader")
+        manager.profiles.value = listOf(profile)
+        manager.connected.value = setOf(profile.id)
+        setContent { MomentlyTheme { ServerScreen(manager) {} } }
+        fun click(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(tag).performScrollTo().performClick()
+        }
+        click("serverBrowse-p")
+        click("serverDiscover-library")
+        click("discoveryClose")
+        assertTrue(manager.imports.isEmpty())
+        assertTrue(manager.offsets.isEmpty())
+        manager.discoveries.clear()
+        click("serverDiscover-library")
+        click("discoveryReview-1")
+        assertEquals(listOf(0, 1), manager.discoveries)
+        assertEquals(listOf(1), manager.offsets)
+        onNodeWithTag("serverSkip-show").assertIsSelected()
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverApply"))
+        onNodeWithTag("serverApply").assertIsNotEnabled()
+        assertTrue(manager.imports.isEmpty())
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverCreate-show"))
+        click("serverCreate-show")
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverApply"))
+        click("serverApply")
+        assertEquals("show", manager.imports.single().item.id)
     }
 }

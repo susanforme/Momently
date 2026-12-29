@@ -50,8 +50,11 @@ private sealed class Step(val title: StringResource) {
     class Settings(val profile: ServerProfile) : Step(Res.string.settings_action)
     class Login(val profile: ServerProfile?) : Step(if (profile == null) Res.string.server_add else Res.string.server_signin)
     class Browse(val profile: ServerProfile, val views: List<ServerView>) : Step(Res.string.server_libraries)
-    class Review(val source: Browse, val view: ServerView, val offset: Int, val page: ImportPage) : Step(Res.string.server_preview) {
-        val defaults = page.rows.mapNotNull { row ->
+    class Review(
+        val source: Browse, val view: ServerView, val offset: Int, val page: ImportPage, val discovery: Boolean,
+    ) : Step(Res.string.server_preview) {
+        val visible = if (discovery) page.rows.filter { it.match != MatchKind.LINKED } else page.rows
+        val defaults: Map<RemoteItem, ImportChoice> = if (discovery) emptyMap() else page.rows.mapNotNull { row ->
             val target = when (row.match) {
                 MatchKind.LINKED, MatchKind.EXTERNAL -> row.candidates.firstOrNull()?.id ?: return@mapNotNull null
                 MatchKind.NEW -> null
@@ -61,13 +64,13 @@ private sealed class Step(val title: StringResource) {
         }.toMap()
         val choices = mutableStateMapOf<RemoteItem, ImportChoice>().apply { putAll(defaults) }
         var needsRefresh by mutableStateOf(false)
-        val canFinish get() = choices.isEmpty() && page.nextOffset == null && view.resumeOffset != null
+        val canFinish get() = !discovery && choices.isEmpty() && page.nextOffset == null && view.resumeOffset != null
     }
     class Receipt(val review: Review, val result: ImportResult) : Step(
         if (review.canFinish) Res.string.server_position_cleared else Res.string.server_results,
     ) {
         // Only an applied page advances the saved position. A preview or skip leaves it intact.
-        val view = review.view.copy(resumeOffset = review.page.nextOffset)
+        val view = if (review.discovery) review.view else review.view.copy(resumeOffset = review.page.nextOffset)
         val source = Browse(review.source.profile, review.source.views.map { if (it.id == view.id) view else it })
     }
 }
@@ -149,13 +152,15 @@ private class ServerFlow(
         navigate(Step.Browse(profile, manager.views(profile)))
     }
 
-    fun preview(source: Step.Browse, view: ServerView, offset: Int) = start(
+    fun preview(source: Step.Browse, view: ServerView, offset: Int, discovery: Boolean = false) = start(
         Res.string.server_loading,
-        stale = if (offset > 0) Res.string.server_resume_stale else Res.string.server_stale,
+        stale = if (offset > 0 && !discovery) Res.string.server_resume_stale else Res.string.server_stale,
     ) {
         // Starting another preview consumes the old one, even when loading the next page fails.
         (step as? Step.Review)?.needsRefresh = true
-        navigate(Step.Review(source, view, offset, manager.preview(source.profile, view, offset)))
+        val page = if (discovery) manager.previewDiscovery(source.profile, view, offset)
+            else manager.preview(source.profile, view, offset)
+        navigate(Step.Review(source, view, offset, page, discovery))
     }
 
     fun applyPage(review: Step.Review, finishOnly: Boolean = false) {
@@ -195,9 +200,11 @@ internal fun ServerScreen(
         return
     }
     val list = rememberLazyListState()
+    var discovery by remember(step) { mutableStateOf<ServerView?>(null) }
     var matching by remember(step) { mutableStateOf<ImportMatch?>(null) }
     fun back() {
         when {
+            discovery != null -> discovery = null
             matching != null -> matching = null
             flow.confirmation != null -> flow.confirmation = null
             else -> flow.back(discard)
@@ -260,16 +267,22 @@ internal fun ServerScreen(
                             }
                             if (step.views.isEmpty()) Text(stringResource(Res.string.server_no_libraries))
                         }
-                        items(step.views) { view -> LibraryActions(step, view, flow) }
+                        items(step.views) { view -> LibraryActions(step, view, flow) { discovery = view } }
                     }
                     is Step.Review -> {
                         item { ReviewHeader(step, flow, discard) }
-                        items(step.page.rows) { row -> MatchCard(row, step, flow.idle && !step.needsRefresh) { matching = row } }
+                        items(step.visible) { row -> MatchCard(row, step, flow.idle && !step.needsRefresh) { matching = row } }
                         item { ReviewFooter(step, flow, discard) }
                     }
                     is Step.Receipt -> item { Receipt(step, flow) }
                 }
             }
+        }
+    }
+    if (step is Step.Browse) discovery?.let { view ->
+        ServerDiscovery(manager, step.profile, view, dismiss = { discovery = null }) { offset ->
+            discovery = null
+            flow.preview(step, view, offset, discovery = true)
         }
     }
     if (step is Step.Review) matching?.let { row ->
@@ -443,24 +456,25 @@ private fun SignIn(profile: ServerProfile?, flow: ServerFlow) {
 }
 
 @Composable
-private fun LibraryActions(source: Step.Browse, view: ServerView, flow: ServerFlow) {
+private fun LibraryActions(source: Step.Browse, view: ServerView, flow: ServerFlow, discover: () -> Unit) {
     val offset = view.resumeOffset
-    if (offset != null && offset > 0) {
-        SettingsPanel(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
-                Text(view.name, style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+    SettingsPanel(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+            Text(view.name, style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                if (offset != null && offset > 0) {
                     Button({ flow.preview(source, view, offset) }, Modifier.testTag("serverResume-" + view.id),
                         enabled = flow.idle) { Text(stringResource(Res.string.server_resume, offset + 1)) }
-                    TextButton({ flow.preview(source, view, 0) }, Modifier.testTag("serverView-" + view.id),
-                        enabled = flow.idle) { Text(stringResource(Res.string.server_restart)) }
+                }
+                OutlinedButton({ flow.preview(source, view, 0) }, Modifier.testTag("serverView-" + view.id),
+                    enabled = flow.idle) {
+                    Text(stringResource(if (offset != null) Res.string.server_restart else Res.string.server_preview))
+                }
+                TextButton(discover, Modifier.testTag("serverDiscover-" + view.id), enabled = flow.idle) {
+                    Text(stringResource(Res.string.server_discovery))
                 }
             }
         }
-    } else {
-        OutlinedButton({ flow.preview(source, view, 0) },
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverView-" + view.id),
-            enabled = flow.idle) { Text(view.name) }
     }
 }
 
@@ -486,22 +500,22 @@ private fun ReviewHeader(review: Step.Review, flow: ServerFlow, discard: String)
             Text(stringResource(Res.string.server_refresh_required), Modifier.testTag("serverRefreshRequired"),
                 color = MaterialTheme.colorScheme.error)
         } else {
-            Text(stringResource(Res.string.server_preview_hint))
+            Text(stringResource(if (review.discovery) Res.string.server_discovery_manual else Res.string.server_preview_hint))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             TextButton({
-                flow.leaveReview(review, discard) { flow.preview(review.source, review.view, review.offset) }
+                flow.leaveReview(review, discard) { flow.preview(review.source, review.view, review.offset, review.discovery) }
             }, Modifier.testTag("serverRefresh"), enabled = flow.idle) { Text(stringResource(Res.string.server_refresh)) }
             TextButton({ review.choices.clear() }, Modifier.testTag("serverSkipAll"),
                 enabled = flow.idle && !review.needsRefresh && review.choices.isNotEmpty()) { Text(stringResource(Res.string.server_skip_all)) }
-            TextButton({
+            if (!review.discovery) TextButton({
                 review.choices.clear()
                 review.choices.putAll(review.defaults)
             }, enabled = flow.idle && !review.needsRefresh && review.choices.toMap() != review.defaults) {
                 Text(stringResource(Res.string.server_select_default))
             }
         }
-        if (review.page.rows.isEmpty()) Text(stringResource(Res.string.server_empty_page))
+        if (review.visible.isEmpty()) Text(stringResource(Res.string.server_empty_page))
     }
 }
 
@@ -635,7 +649,7 @@ private fun ReviewFooter(review: Step.Review, flow: ServerFlow, discard: String)
     val create = selected.count { it.localId == null }
     val refresh = review.page.rows.count { it.match == MatchKind.LINKED && it.item in review.choices }
     Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
-        ImportCounts(create, selected.size - create - refresh, refresh, review.page.rows.size - selected.size)
+        ImportCounts(create, selected.size - create - refresh, refresh, review.visible.size - selected.size)
         if (review.canFinish) {
             val prompt = stringResource(Res.string.server_finish_prompt, review.source.profile.name, review.view.name)
             OutlinedButton({
@@ -651,7 +665,7 @@ private fun ReviewFooter(review: Step.Review, flow: ServerFlow, discard: String)
                 Text(stringResource(Res.string.server_apply, selected.size))
             }
         }
-        review.page.nextOffset?.let { offset ->
+        if (!review.discovery) review.page.nextOffset?.let { offset ->
             TextButton({
                 flow.leaveReview(review, discard) { flow.preview(review.source, review.view, offset) }
             }, Modifier.testTag("serverSkipPage"), enabled = flow.idle && !review.needsRefresh) {
@@ -669,8 +683,8 @@ private fun Receipt(receipt: Step.Receipt, flow: ServerFlow) {
     Column(Modifier.testTag("serverReceipt"), verticalArrangement = Arrangement.spacedBy(Gap)) {
         ProfileLabel(review.source.profile)
         PageRange(review)
-        ImportCounts(result.created, result.linked, result.refreshed, review.page.rows.size - review.choices.size)
-        review.page.nextOffset?.let { offset ->
+        ImportCounts(result.created, result.linked, result.refreshed, review.visible.size - review.choices.size)
+        if (!review.discovery) review.page.nextOffset?.let { offset ->
             Text(stringResource(Res.string.server_saved_position, offset + 1), style = MaterialTheme.typography.bodySmall)
             Button({ flow.preview(receipt.source, receipt.view, offset) }, Modifier.testTag("serverNext"), enabled = flow.idle) {
                 Text(stringResource(Res.string.server_next))

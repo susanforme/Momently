@@ -251,6 +251,7 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
         viewId: String,
         choices: List<ImportChoice>,
         checkpoint: ImportCheckpoint?,
+        preserveCheckpoint: Boolean,
     ) = write {
         requireProfile(profileId)
         requireCurrent(serverKey.matches(viewId))
@@ -288,10 +289,9 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
             val localId = target ?: create(item)
             snapshot(profileId, viewId, remote, localId, refresh)
         }
-        if (checkpoint == null) {
-            queries.clearCheckpoint(profileId, viewId)
-        } else {
-            queries.saveCheckpoint(profileId, viewId, checkpoint.nextOffset.toLong(), checkpoint.lastRemoteId)
+        if (!preserveCheckpoint) {
+            if (checkpoint == null) queries.clearCheckpoint(profileId, viewId)
+            else queries.saveCheckpoint(profileId, viewId, checkpoint.nextOffset.toLong(), checkpoint.lastRemoteId)
         }
         ImportResult(created, linked, refreshed)
     }
