@@ -168,6 +168,29 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun appendsEpisodeTitlesAndEmptySeasonEstimatesWithoutInventingWatches() = withFolder { folder ->
+        val json = folder.resolve("source.db").useLibrary {
+            val id = series.addSeries(SeriesDraft("海"))
+            series.saveSeasonDetails(id, 1, 4)
+            series.saveSeasonDetails(id, 2, 3)
+            series.saveEpisodeDetails(id, 1, 3, "风暴", date)
+            backup.exportJson()
+        }
+        folder.resolve("target.db").useLibrary {
+            movies.addMovie("Unrelated", null, null, null)
+            assertFailsWith<IllegalArgumentException> { backup.review(json.replace("2024-02-29", "2024-02-31")) }
+            backup.review(json).confirm()
+            val show = series.entries.first().single()
+            assertEquals(7L, show.expectedCount)
+            assertEquals(1, show.savedCount)
+            assertEquals(0, show.watchedCount)
+            assertEquals(date, show.seasons.flatMap { it.episodes }.single().airedOn)
+            assertEquals(show.id, search("风暴").first().single().id)
+            assertEquals(0, backup.review(json).summary.series)
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

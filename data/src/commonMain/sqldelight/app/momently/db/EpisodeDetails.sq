@@ -1,0 +1,25 @@
+CREATE TABLE tv_season_details (
+    season_id TEXT NOT NULL PRIMARY KEY REFERENCES tv_season(id) ON DELETE CASCADE,
+    expected_episodes INTEGER NOT NULL CHECK(expected_episodes BETWEEN 1 AND 2147483647)
+);
+
+CREATE TABLE tv_episode_details (
+    episode_id TEXT NOT NULL PRIMARY KEY REFERENCES tv_episode(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    aired_on TEXT
+);
+
+saveSeasonTotal:
+INSERT OR REPLACE INTO tv_season_details(season_id, expected_episodes) VALUES (?, ?);
+
+clearSeasonTotal:
+DELETE FROM tv_season_details WHERE season_id = ?;
+
+saveEpisodeInfo:
+INSERT OR REPLACE INTO tv_episode_details(episode_id, title, aired_on) VALUES (?, ?, ?);
+
+clearEpisodeInfo:
+DELETE FROM tv_episode_details WHERE episode_id = ?;
+
+savedEpisodeCount:
+SELECT COUNT(*) FROM tv_episode WHERE season_id = ?;

@@ -23,6 +23,7 @@ import kotlin.uuid.Uuid
 
 internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
     private val queries = db.seriesQueries
+    private val details = db.episodeDetailsQueries
     override val entries: Flow<List<SeriesEntry>> = queries.seriesEntries().asFlow()
         .mapToList(Dispatchers.IO)
         .map { rows ->
@@ -40,9 +41,13 @@ internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
                                 row.watchId?.let { Watch(it, row.watched_on?.let { d -> LocalDate.parse(d) }, row.watchNote.orEmpty()) }
                             },
                             seenWithoutHistory = first.seen_without_history == 1L,
+                            title = first.episodeTitle.orEmpty(),
+                            airedOn = first.aired_on?.let { LocalDate.parse(it) },
                         )
                     }
-                    SeriesSeason(seasonId, checkNotNull(seasonRows.first().season_number).toInt(), episodes)
+                    val season = seasonRows.first()
+                    SeriesSeason(seasonId, checkNotNull(season.season_number).toInt(), episodes,
+                        season.expected_episodes?.toInt())
                 }
                 SeriesEntry(seriesId, SeriesDraft(show.title, show.rating?.toInt(), show.favorite == 1L, show.seriesNote), seasons)
             }
@@ -52,6 +57,38 @@ internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
 
     override suspend fun editSeries(id: String, draft: SeriesDraft) {
         store(id, draft)
+    }
+
+    override suspend fun saveSeasonDetails(
+        seriesId: String, season: Int, expectedEpisodes: Int?,
+    ): Unit = withContext(Dispatchers.IO) {
+        require(season >= 0 && (expectedEpisodes == null || expectedEpisodes > 0))
+        queries.transaction {
+            check(queries.activeSeries(seriesId).executeAsOneOrNull() != null)
+            if (expectedEpisodes != null) queries.ensureSeason(Uuid.random().toString(), seriesId, season.toLong())
+            val id = queries.seasonId(seriesId, season.toLong()).executeAsOne()
+            if (expectedEpisodes == null) details.clearSeasonTotal(id)
+            else {
+                require(expectedEpisodes.toLong() >= details.savedEpisodeCount(id).executeAsOne())
+                details.saveSeasonTotal(id, expectedEpisodes.toLong())
+            }
+        }
+    }
+
+    override suspend fun saveEpisodeDetails(
+        seriesId: String, season: Int, episode: Int, title: String, airedOn: LocalDate?,
+    ): Unit = withContext(Dispatchers.IO) {
+        require(season >= 0 && episode > 0 && (airedOn == null || airedOn.year in 1..9999))
+        val clear = title.isBlank() && airedOn == null
+        queries.transaction {
+            check(queries.activeSeries(seriesId).executeAsOneOrNull() != null)
+            if (!clear) queries.ensureSeason(Uuid.random().toString(), seriesId, season.toLong())
+            val seasonId = queries.seasonId(seriesId, season.toLong()).executeAsOne()
+            if (!clear) queries.ensureEpisode(Uuid.random().toString(), seasonId, episode.toLong())
+            val id = queries.episodeId(seasonId, episode.toLong()).executeAsOne()
+            if (clear) details.clearEpisodeInfo(id)
+            else details.saveEpisodeInfo(id, title.trim(), airedOn?.toString())
+        }
     }
 
     private suspend fun store(existing: String?, draft: SeriesDraft): String = withContext(Dispatchers.IO) {

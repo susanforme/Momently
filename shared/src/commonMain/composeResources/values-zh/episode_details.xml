@@ -1,0 +1,19 @@
+<resources>
+    <string name="season_details">季信息</string>
+    <string name="season_expected">预计总集数</string>
+    <string name="season_total_help">总集数未知时可留空。填写预计集数不会创建单集或观看记录。</string>
+    <string name="season_bad_total">请输入正整数，且不能少于已录入集数。</string>
+    <string name="season_summary">已看 %1$d 集 · 已录入 %2$d 集 · 预计 %3$d 集</string>
+    <string name="season_unknown">已看 %1$d 集 · 已录入 %2$d 集 · 总集数未知</string>
+    <string name="season_outdated">已录入集数超过预计总集数，请更新季信息。</string>
+    <string name="season_progress">已看 %1$d 集 · 预计 %2$s 集</string>
+    <string name="episode_new">添加单集</string>
+    <string name="episode_edit">编辑单集信息</string>
+    <string name="episode_edit_label">编辑%1$s的信息</string>
+    <string name="episode_title">单集标题</string>
+    <string name="episode_air">播出日期（YYYY-MM-DD）</string>
+    <string name="episode_aired">播出日期 · %1$s</string>
+    <string name="episode_bad_air">请按 YYYY-MM-DD 输入有效日期，或者留空。</string>
+    <string name="episode_taken">该集已录入，请在对应季的列表里编辑。</string>
+    <string name="episode_no_log">请填写标题或播出日期。添加单集不会标记为已看。</string>
+</resources>

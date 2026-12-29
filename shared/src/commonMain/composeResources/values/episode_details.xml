@@ -1,0 +1,19 @@
+<resources>
+    <string name="season_details">Season details</string>
+    <string name="season_expected">Expected episodes</string>
+    <string name="season_total_help">Leave blank if unknown. An estimate does not create episodes or viewing history.</string>
+    <string name="season_bad_total">Enter a positive whole number at least as large as the number of saved episodes.</string>
+    <string name="season_summary">%1$d watched · %2$d saved · %3$d expected</string>
+    <string name="season_unknown">%1$d watched · %2$d saved · total unknown</string>
+    <string name="season_outdated">More episodes are saved than expected. Update this estimate.</string>
+    <string name="season_progress">%1$d watched · %2$s expected</string>
+    <string name="episode_new">Add episode</string>
+    <string name="episode_edit">Edit episode details</string>
+    <string name="episode_edit_label">Edit details for %1$s</string>
+    <string name="episode_title">Episode title</string>
+    <string name="episode_air">Air date (YYYY-MM-DD)</string>
+    <string name="episode_aired">Air date · %1$s</string>
+    <string name="episode_bad_air">Use a valid date in YYYY-MM-DD format, or leave blank.</string>
+    <string name="episode_taken">This episode is already saved. Edit it in the season list.</string>
+    <string name="episode_no_log">Add a title or an air date. This will not mark the episode watched.</string>
+</resources>

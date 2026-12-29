@@ -37,6 +37,12 @@ FROM tv_series AS s JOIN personal_series AS p ON p.series_id = s.id ORDER BY s.s
 backupSeasons:
 SELECT id, series_id, season_number FROM tv_season ORDER BY id;
 
+backupSeasonDetails:
+SELECT season_id, expected_episodes FROM tv_season_details ORDER BY season_id;
+
+backupEpisodeDetails:
+SELECT episode_id, title, aired_on FROM tv_episode_details ORDER BY episode_id;
+
 backupEpisodes:
 SELECT id, season_id, episode_number, progress_minutes, seen_without_history FROM tv_episode ORDER BY id;
 

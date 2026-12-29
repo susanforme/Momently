@@ -97,6 +97,9 @@ internal fun SeriesBatchDialog(
                         Column(Modifier.weight(1f)) {
                             Text(if (number == 0) stringResource(Res.string.series_special_label, index)
                                 else stringResource(Res.string.series_label, checkNotNull(number), index))
+                            if (item != null && item.title.isNotBlank()) {
+                                Text(item.title, style = MaterialTheme.typography.titleSmall)
+                            }
                             val context = when {
                                 item == null -> Res.string.series_new_number
                                 item.watches.isNotEmpty() -> Res.string.series_protected
