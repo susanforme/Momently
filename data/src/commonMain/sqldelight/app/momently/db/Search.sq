@@ -10,7 +10,8 @@ FROM (
     SELECT 'MOVIE' AS kind, m.id AS mediaId, m.title AS mediaTitle, p.rating, p.favorite,
            m.release_year AS releaseYear, COALESCE(CAST(m.release_year AS TEXT), '') AS detail,
            '' AS extra, COALESCE(i.original_title || char(10) || i.genres || char(10) || i.synopsis ||
-             char(10) || i.directors || char(10) || i.cast_names || char(10) || i.review, '') AS notes,
+             char(10) || i.directors || char(10) || i.cast_names || char(10) || i.review ||
+             char(10) || COALESCE(i.premiere_date, ''), '') AS notes,
            CASE WHEN p.seen_without_history = 1 OR EXISTS (
                SELECT 1 FROM viewing v WHERE v.movie_id = m.id AND v.trashed_at IS NULL
            ) THEN 'MOVIE_WATCHED' ELSE 'MOVIE_UNWATCHED' END AS userStatus,
@@ -23,7 +24,8 @@ FROM (
     )
     UNION ALL
     SELECT 'GAME', g.id, g.title, g.rating, g.favorite, CAST(substr(g.release_date, 1, 4) AS INTEGER),
-           g.platform, g.edition, g.notes || char(10) || g.developer || char(10) || g.publisher || char(10) || g.genre,
+           g.platform, g.edition, g.notes || char(10) || g.developer || char(10) || g.publisher ||
+             char(10) || g.genre || char(10) || COALESCE(g.release_date, ''),
            'GAME_' || g.play_status, 0
     FROM game_entry g
     WHERE :allDates = 1 OR EXISTS (
@@ -83,11 +85,22 @@ WHERE e.kind IN :kinds AND e.favorite >= :favorite
         AND (f.name LIKE :pattern ESCAPE '!' OR f.value LIKE :pattern ESCAPE '!')
     ) OR EXISTS (
         SELECT 1 FROM metadata_link l WHERE l.media_kind = e.kind AND l.media_id = e.mediaId
-        AND (l.external_id LIKE :pattern ESCAPE '!' OR l.title LIKE :pattern ESCAPE '!')
-    ) OR (e.kind = 'SERIES' AND EXISTS (
+        AND (l.external_id LIKE :pattern ESCAPE '!' OR l.title LIKE :pattern ESCAPE '!'
+             OR l.description LIKE :pattern ESCAPE '!')
+    ) OR (e.kind = 'MOVIE' AND EXISTS (
+        -- Keep literal credit matches above. Also accept names without a Chinese or Japanese middle dot.
+        SELECT 1 FROM movie_details credit WHERE credit.movie_id = e.mediaId AND (
+            replace(replace(credit.directors, '·', ''), '・', '') LIKE :pattern ESCAPE '!'
+            OR replace(replace(credit.cast_names, '·', ''), '・', '') LIKE :pattern ESCAPE '!'
+        )
+    )) OR (e.kind = 'SERIES' AND EXISTS (
         SELECT 1 FROM tv_season se JOIN tv_episode ep ON ep.season_id = se.id
-        JOIN tv_episode_details ed ON ed.episode_id = ep.id
-        WHERE se.series_id = e.mediaId AND ed.title LIKE :pattern ESCAPE '!'
+        LEFT JOIN tv_episode_details ed ON ed.episode_id = ep.id
+        LEFT JOIN tv_episode_source src ON src.episode_id = ep.id
+        WHERE se.series_id = e.mediaId AND (
+            ed.title LIKE :pattern ESCAPE '!' OR ed.aired_on LIKE :pattern ESCAPE '!'
+            OR src.external_id LIKE :pattern ESCAPE '!'
+        )
     )) OR (e.kind = 'MUSIC' AND (
         EXISTS (SELECT 1 FROM music_details md WHERE md.song_id = e.mediaId AND md.genre LIKE :pattern ESCAPE '!')
         OR EXISTS (SELECT 1 FROM music_release other JOIN music_album rel ON rel.id = other.album_id
