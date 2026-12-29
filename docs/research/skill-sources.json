@@ -1,0 +1,91 @@
+{
+  "kotlin-tooling-native-build-performance": {
+    "repository": "https://github.com/Kotlin/kotlin-agent-skills",
+    "commit": "698af2dc51df8052a29284f14e6494805c23989d",
+    "source": "skills/kotlin-tooling-native-build-performance/",
+    "licenseFromRoot": "LICENSE",
+    "sha256": {
+      "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "SKILL.md": "948fcecafa9fd0dcd447682e1fef7046b542be710ee27c2f25eade31c182455e",
+      "evals/EVALUATION.md": "f7f4a9c7412e6e40e9b9fc66f4654fbc35c790c8a89a4ec77e1f3eeaf0219e7c",
+      "references/artifacts-and-targets.md": "5dceccd55aa6b517b1f2e48b76b585958244ee66818ecbb4cfa056c0f8cc66ff",
+      "references/caching-and-gradle.md": "2f7f316e62d3b79adc9b80348b0f25b1ded3d9871d3a528dd1db3af3ecd792cf",
+      "references/experimental.md": "e0e83e36ebdd41f393082680ed06ff396077540544c5723cace80a2058a5eb1f",
+      "references/exports-and-generated-code.md": "76d94b9a08e933f09eaae66e8a613f79726dbabc65f765e2130fabf93c0f87d3",
+      "scripts/audit-native-build.sh": "94af58014fb24aaf1e7757ce804ea19e4023cc778da77ac0d725bd19aa0ba9e7"
+    }
+  },
+  "kmp-compose-state-hoisting": {
+    "repository": "https://github.com/ronjunevaldoz/kmp-agent-skills",
+    "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+    "source": "skills/kmp-compose-state-hoisting/",
+    "licenseFromRoot": "LICENSE",
+    "sha256": {
+      "LICENSE": "3a0abdb2a219455ade2a59ed06ec450c2b1444bd3fd196d829a1d3a62eded484",
+      "SKILL.md": "b974ad5614493282748b35865c409010881f93b47f725e0acca93834a8cd5ecd",
+      "references/common-mistakes.md": "09d9fa7df6ed0c5761ebe83be1615f5033e54dbcf557f8e3db20be9ca4d7daf3",
+      "references/hoist-until-shared-rule.md": "7730e9f5b2496439b95fcd45078f1d1e7f9014fe49c3660c50ef13fc1fd80771",
+      "references/testing.md": "19b9415f2e43350cae7da88c55beea3ee01de2bf5cb45390d1efeb851f1e8a64"
+    }
+  },
+  "kmp-testing-strategy": {
+    "repository": "https://github.com/filippkowalski/kmp-skills-by-filip",
+    "commit": "13211c14104ef03a25cbce0edd56f3b6ff21c2df",
+    "source": "skills/kmp-testing-strategy/",
+    "licenseFromRoot": "LICENSE",
+    "sha256": {
+      "LICENSE": "33ab5a6e9484950b0e10d47223b75e8e5014daaaf43ce2eb37ce93533d500175",
+      "SKILL.md": "3a5cece00a0693af74721b9014b743765038fbcaa2c5dee599b411760d36bfee"
+    }
+  },
+  "mobile-design": {
+    "repository": "https://github.com/RubenGlez/mobile-design",
+    "commit": "fac8ab400594e278c1580e8e8e8c7deece1f161a",
+    "source": ".",
+    "licenseFromRoot": "LICENSE",
+    "sha256": {
+      "LICENSE": "de3c230e0c738d9ac961b53b87f507dec3a9944d633881b56cef935ad390bf29",
+      "SKILL.md": "e81409fd671bf019dc9c056d4210c111d05f6530c06fe061f427fc538c0a6f3c",
+      "evals/cases.md": "0b609af46b7ada27723d966131ec1f58c24acd526b501460c38e64dcd83e1c37",
+      "evals/results-2026-11.md": "976b51bfaa79ab691c78d587c2e5da4c83e31cc4b17cf70693204671ecd65102",
+      "references/accessibility-touch.md": "431bf117d39366262d12ba8504589bc660a559dd53ef4662fd81aa1c9daaf7af",
+      "references/adaptivity-localization.md": "bd5d8e18f4a82c68d60fc22dfdd8d7a968083d4886a53eeb898a45bd9ed5b374",
+      "references/craft-floor.md": "e578c5dd5508a04620d5f897580d45316852378d0dc3215420b8a6243ec3ef56",
+      "references/critique.md": "e527888234c93bd9dd7f18ea29f4d5dca6c99b6756b7acf91d221f9689e2c9f3",
+      "references/design-process.md": "98ae036037dd9b8d15a5493c0f9352f0f3ff824bec387d53a4e36a7a23c3580c",
+      "references/forms.md": "f5d521ac53add0cbc0ba75e85241efbc677a0eb6fea50f8d96241439415d51e7",
+      "references/modes.md": "0a1f51e7be3fdc1664e1376306f086eb29182db85b4e66b4ae17b31044cb7277",
+      "references/motion-haptics.md": "a3a0fbc0f761b54a9fbf41277ddd1fbf3b911707b91f58f48a69255562e1a8e3",
+      "references/navigation.md": "c32f8daf03aea32ad4ee468e6fc45be06b2a82aa7ab6bee94cb9116b754c9af1",
+      "references/platform-android.md": "102ccaffb1e0ef95e2ca08fff9f789069e6495f0188cbac90778f13ef2b59f55",
+      "references/platform-ios.md": "d59e4c07ff681e4630f5c9a3af8dab1055ce6653ec4c2ef74175a5a765869621",
+      "references/principles.md": "d6671b063b9f88e897c1353fe05e040f0b1843bff5872960225f2a80fa3fb6c3",
+      "references/screen-patterns.md": "2b6c605251f0f101f0c8a3b14110be13b0b9a387db9a533d9bde68e834c859e2",
+      "references/source-map.md": "6b3d06bda71438db47a6138ec56f4997c670a298e7daabde6d0e8cded71d2db9",
+      "references/states-edge-cases.md": "41164413acc13e8d2ea040901ef15e2c9c308d8698bb16f7ecc1b84b4297ae52",
+      "references/trust-ethics.md": "8ebf7a5ec81a45b88c568417902d1c9b90e69381e6dd05d5944a072e736a20cf",
+      "references/typography-color.md": "3c0cc0693db70d34bc6a2ed8217232e2c8211dd83e3049105796d66c70336b97",
+      "references/ux-writing.md": "c8d1c64bd60de09133701892931b61cee41c6814ecec25e9bb389daac2703c92",
+      "references/visual-system.md": "f3c432db08a257169758e819c56fbf0b4fe0160b2be06db1da15c916b8b4eada"
+    }
+  },
+  "product-design": {
+    "repository": "https://github.com/mblode/agent-skills",
+    "commit": "09d35021026cae7542b17d4df529a1a0b4ec3546",
+    "source": "skills/product-design/",
+    "licenseFromRoot": "LICENSE.md",
+    "sha256": {
+      "LICENSE.md": "81ac64b19ea7ae7f9a8d197705df58f48ffca02c74fca13e565dedf4f7595b46",
+      "SKILL.md": "1f5b964df7a7ff4ad9243a079f254fc670dda85fd70e931c514e3f40cd1ed302",
+      "evals/evals.json": "591ebda2ea4de0bbbbe9e0be927a00466d231abb3e7c228a164ecdecdd46bf5c",
+      "evals/files/archive/archive-flow.md": "f6a2494221f5beea1116758191526d111a510cfb0eda255828ff1dcc1f981d8a",
+      "evals/files/invite/invite-flow.md": "2b3d716f94816dfbf979ce62e5aa39dfee3e8bf8c1cd85283067acdb852eb69e",
+      "evals/files/notifications/notification-brief.md": "e3f0638b09fb2580a5d84108c3ae4e5b1c154fd58060f1053a6b913158a4ff1e",
+      "references/interface-quality.md": "e92b535385469e20a25c95bf6952e5724f5739b9322d1e3f3d3092415f0c2e0f",
+      "references/naming-and-copy.md": "b96e3e8072643f34a74a4674a4c3fe4159f9f0ef60fb4d364fa80141b2b74355",
+      "references/product-judgment.md": "a3d86d1fcc94a587d9dc44fba324d476d346bbbb1dcc4e29f7b30358434ec299",
+      "references/rules.md": "6a7af2f874360172fc4b3c44fe672f4212573b97984122a939b5adad75712034",
+      "references/surfaces.md": "34dc1453abbf7850e1cb6a48c43e717b4be98fecae2921a4abcf255ebc06470b"
+    }
+  }
+}

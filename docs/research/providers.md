@@ -1,0 +1,71 @@
+# 02 · Provider、授权与同步可行性
+
+[回到规划](../PLAN.md) · 2026-12-29 UTC。链接为本轮核查入口。下文区分文档能力与项目建议。没有使用真实账号、抓取用户媒体库或测量命中率。没有写明的价格、缓存权、热链权、再分发权和配额均未确认。上线前以申请时合同、地区、账户等级及实际服务版本重新核对。
+
+## 游戏的关键选择
+
+**建议按用途组合。** 用户可完全手工创建。先评估 IGDB 的作品和版本检索，Steam 只补拥有关系与时长，SteamGridDB 只补选图。老游戏和跨区发行查 MobyGames 或 TheGamesDB。第一版只接一种检索来源，其余按样本缺口决定。Momently 永久采用纯客户端架构。IGDB 保留为数据覆盖候选，不内置 Twitch Client Secret。只有在官方允许个人应用凭据由用户自行配置或提供适用于公开客户端的授权方式时才接入。没有合规直连路径就暂缓，绝不为此建设代理。Apple Music 等需私钥签名的接口同样受此限制。
+
+|来源与官方证据|内容、ID 与图片|接入、限制和建议|
+|---|---|---|
+|[IGDB v4](https://api-docs.igdb.com/)|Game、平台、发行日期、involved_companies 的开发/发行角色、version_parent、DLC、重制关系、external_games、别名与地区本地化。cover、artwork、截图，可按比例选背景。不能保证每款都有横竖双封或透明 Logo。|Twitch 应用 Client ID 和客户端凭据换令牌，4 请求/秒且最多 8 个在途请求。FAQ 允许本地缓存数据，称 API 免费，变现项目要走合作和可见署名。Twitch 法律页本次仅返回外壳，图片再分发及合同细节未核清。|
+|[Steam Web API](https://partner.steamgames.com/doc/webapi/IPlayerService)、[条款](https://steamcommunity.com/dev/apiterms)、[库美术规格](https://partner.steamgames.com/doc/store/assets/libraryassets)|SteamID 下 GetOwnedGames 等受可见性影响。AppID 识别应用，不能代表所有版本。商店有本地化和库封面、Hero、Logo 等素材规格，不能据此推断第三方读取权。|Web API Key 保密，条款上限 100,000 次/日，不套给 Store。未确认公开稳定的 Store appdetails 合约，不依赖推测 CDN 路径、商店抓取或受发行商限制的方法。累计时长做来源快照，不重复累加。|
+|[SteamGridDB v2 OpenAPI](https://www.steamgriddb.com/static/openapi.yml)|按 gameId 或支持的外部平台 ID 查 Grids（如 600×900、920×430）、Heroes、Logos、Icons，可区分定制素材。不能据此推出开发商、版本或截图。|Bearer API Key。条款页未能读到正文，免费额度、原作者授权、长期缓存、热链与商业使用待确认。作为可选手动选图源，未过许可检查不开启。|
+|[RAWG](https://rawg.io/apidocs)|开发商、发行商、平台、商店、标签、DLC、截图，适合补充发现。中文、透明标及跨商店版本精度待测。|需 API Key。定价卡列个人非商业每月 20,000 次、使用页面须反链，Business 每月 149 美元含 50,000 次。依较严格口径处理，商用前核合同。|
+|[MobyGames 弃用说明](https://www.mobygames.com/info/api/) 与 [v2](https://documenter.getpostman.com/view/39086103/2sAY55Zci2)|Hobbyist 字段含平台、开发发行、封面和截图。Bronze 增平台发行和宣传图，Silver 增别名、标识、产品码和部分原图。适合评估老游戏、多地区盒装和掌机。|需申请，v1 已弃用。不能把旧页 720 次/小时套给 v2。v2 各级价格和授权待确认，尤其不要把跨源标识当成基础权益。|
+|[TheGamesDB 规范](https://api.thegamesdb.net/spec.yaml)|平台、地区、开发发行及游戏 ID，图片分类含 boxart、fanart、banner、clearlogo、screenshot、titlescreen。|补充复古平台样本。规范标示的代码许可不能代替图片许可，配额与商用待核。|
+|[Giant Bomb](https://www.giantbomb.com/api/)|官方说明 Games、Releases、Companies 等 API 当前不可用。|暂排除，旧 SDK 不作为可用证据。|
+|[PCGamingWiki](https://www.pcgamingwiki.com/wiki/PCGamingWiki:Copyrights)|拟作 PC 技术信息参考，本次版权页返回 403。|暂不自动采集，不推断 API 与图片许可。|
+
+**拟议验证集**：PC 非 Steam、Steam、主机、掌机、独立、老游戏各 10 个，分组去重，另外标记中英别名、移植、重制、合集、DLC 和地区差异。人工标注目标作品与发行。分别记录 Top-1/Top-5、错误自动合并、中文标题与简介覆盖、开发发行完整度、外部 ID、一横一竖封面、背景、透明 Logo、截图及许可可用率。分母为该组全部样本，另报请求失败。未完成前不作覆盖率排名。
+
+**身份案例**：同名原作和重制版是两部作品，用 remake_of 关联。移植优先建同作品下的发行，DLC 有独立条目并关联本体。合集用 contains 多对多。Steam AppID 绑定可确认的具体粒度，不能把一个商店包强绑为唯一作品。先匹配同命名空间、同实体类型的精确键，再核平台、年代和版本。只有标题相同则进候选，用户拒绝的匹配需记住，可撤销合并并保留原关系。
+
+## 电影和剧集
+
+|来源|文档结论与建议|
+|---|---|
+|[TMDB 电影演职员](https://developer.themoviedb.org/reference/movie-credits)、[剧](https://developer.themoviedb.org/reference/tv-series-details)、[季](https://developer.themoviedb.org/reference/tv-season-details)、[图片](https://developer.themoviedb.org/docs/image-languages)|首选验证电影、剧、季、集、演员和导演。导演从 crew 职务提取，分集演职员独立。按语言请求标题和简介，图片语言另选，海报与背景用[配置和尺寸](https://developer.themoviedb.org/docs/image-basics)组装。中文译名与无字背景命中率待测。|
+|[TMDB 条款 §1–3](https://www.themoviedb.org/api-terms-of-use)、[FAQ](https://developer.themoviedb.org/docs/faq)、[限流](https://developer.themoviedb.org/docs/rate-limiting)|非商业依条款免费，商用须协议。按要求在关于或致谢使用官方 Logo 和声明 “This product uses the TMDB API but is not endorsed or certified by TMDB.” 禁止将任何获取的信息缓存超过 6 个月，终止时须清理，限制衍生使用。约 40 次/秒是可变保护值，服从 429。缓存规则覆盖文本、派生搜索索引和图片，不能复制到长期备份绕过。外部 ID 的长期保留也需核实。|
+|[TVmaze API](https://www.tvmaze.com/api)|剧集、季、集、特别篇、演员、剧组和图片的补充，别名不能代替完整中文简介。公开接口每 IP 每 10 秒至少 20 次，数据 CC BY-SA，需署名与相同方式共享评估。文档允许图片热链、推荐缓存并说明固定 URL 可长期缓存，单张版权和再发布仍需另核。|
+|[IMDb 非商业数据集](https://developer.imdb.com/non-commercial-datasets/)|个人非商业可在条款下持有子集，含 tconst、akas、crew、episode、ratings 等。适合做交叉识别，不提供完整海报库。商业授权与公开 API 价格未核定，不以非官方抓取代替。|
+
+## 音乐
+
+- [MusicBrainz 数据模型](https://musicbrainz.org/doc/MusicBrainz_Database/Schema)、[API](https://musicbrainz.org/doc/MusicBrainz_API) 和 [许可](https://musicbrainz.org/doc/About/Data_License) 支持以 MBID 区分艺人、发行组、具体发行、媒介、音轨和录音。首选非商业元数据，客户端最多每秒 1 次，提供能识别应用和联系人的 User-Agent。核心数据 CC0，补充数据按 CC BY-NC-SA 3.0 等具体分类处理，商用服务另核。
+- [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API) 按发行 MBID 查前后封与缩略图，发行组回退要标记为替代封面。图片版权不随 MusicBrainz 核心数据许可转移。缺图或使用权未核清时用占位和用户自有图。
+- [Spotify 政策](https://developer.spotify.com/policy)要求相应链接，不允许将元数据、封面或预览作为独立服务或产品。[配额模式](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)涉及账号审批，暂不做独立刮削源。
+- [Apple Music API](https://developer.apple.com/documentation/applemusicapi) 提供目录与用户库能力。[开发者令牌](https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens)需要签名，私钥不得随客户端分发。用户授权、地区、缓存和订阅条件另核。[Last.fm 条款](https://www.last.fm/api/tos)本轮返回 406，暂缓收听历史接入。
+
+## Emby 与 Jellyfin 的读写边界
+
+核查 [Emby 认证](https://dev.emby.media/doc/restapi/index.html)、[静态 OpenAPI 4.1.1.0](https://swagger.emby.media/openapi.json) 与 [Jellyfin stable OpenAPI 12.4.0](https://api.jellyfin.org/openapi/jellyfin-openapi-stable.json)。静态文档与部署版本可能差异很大。下表仅代表文档描述，**实测可写项为零**。
+
+|能力|Emby|Jellyfin|默认策略|
+|---|---|---|---|
+|媒体、剧、图|用户 Items、Shows/{Id}/Seasons 和 Episodes、图片|Items、Shows/{seriesId}/Seasons 和 Episodes、图片|先授权选库，只读分页，图片跟随服务器访问权限|
+|用户数据|UserItemDataDto|UserItemDataDto 和 GET UserItems/{itemId}/UserData|独立保存 Played、PlayCount、LastPlayedDate、PlaybackPositionTicks、Likes、Rating、IsFavorite。快照不能还原每次观看|
+|已看和收藏|Users/{UserId}/PlayedItems/{Id}、FavoriteItems/{Id}|UserPlayedItems/{itemId}、UserFavoriteItems/{itemId}|都有 POST 和 DELETE。验证日期、重复调用副作用和回读后才开放|
+|评分|Users/{UserId}/Items/{Id}/Rating 参数 Likes|UserItems/{itemId}/Rating 参数 likes|布尔偏好独立存，不能折算个人十分制|
+|进度与数值评分|未从该静态规范确认通用编辑入口|POST UserItems/{itemId}/UserData 的 UpdateUserItemDataDto 含 PlaybackPositionTicks 和 Rating|Jellyfin 可做隔离实验，验证是否真正持久、缺省字段会否清零。两者的 Sessions/Playing/Progress 是播放会话，不模拟播放写历史|
+
+逐台以 serverId、账户和库隔离，检查服务版本、令牌权限、反向代理基路径及重连。首个真实试验使用专用测试用户和可恢复样本，保存初值，写一次、回读、重放、并发改动、还原并核对其他字段。禁止在用户生产库盲写。未证实的能力显示为只读或不支持。
+
+## 客户端存储与双媒体库
+
+**决策**：Momently 永久仅作为客户端。第三方服务由用户选择和授权。下面为设计建议，未连接真实账号。
+
+### 同一作品来自两台服务器
+
+例如 Emby 报告某片已看，Jellyfin 报告未看，本地有独立评分。若同一可靠外部 ID、类型和版本均一致，可在一个本地详情页显示两份来源快照。加长版和院线版分别绑定，剧集另核集序。用户可查看和解除每条绑定。
+
+- 首次导入显示两端差异，用户选择采纳某端或保留本地。未知、未看、无权限分别处理。不得相加两端播放次数，或把快照直接还原为多次观看事件。
+- 记录变更来源。导入、恢复、设备间合并都不默认产生外部写回。用户主动编辑后，仅对已开启且验证过的目标分别预览、提交和回读。防止 Emby → 本地 → Jellyfin → 本地循环。
+- 两端互不等待。一端成功、另一端离线时分别显示结果，只重试失败目标。退出账户清理其令牌与私有缓存，保留个人记录。按服务实例和用户隔离游标，按库和字段分别保存同步基线。
+
+### 便携存储与 GitHub 候选
+
+1. **首版**：设备独立持有 SQLite。通过系统文件选择器导出版本化 JSON 和允许备份的附件，允许用户自行选择保存位置。即使没有第三方账户，也能从文件恢复。禁止把活动数据库、WAL 或 SHM 文件放进共享同步目录。
+2. **可选备份**：优先验证用户选择目录的导出与恢复。若后续支持直连 GitHub，仅考虑用户单独授权的私有数据仓库，与源码仓库隔离。默认排除图片缓存、受限元数据、服务器地址、凭据和任务队列。提供上传清单和隐私提示。远程私密内容建议先在客户端加密，恢复密钥由用户保管并验证换机恢复。私有仓库仍有历史版本，删除当前文件不保证历史消失。
+3. **跨设备合并**：备份只解决恢复。需要多端编辑时再评估分记录文件或不可变变更批次，携带稳定记录 ID、变更 ID、基线版本和删除标记。读取新版本后本地合并，同字段并发修改交用户处理。网络中断、陈旧基线、重放、删除后离线编辑都需测试。不要直接以时间戳或 Git 文本合并决定用户数据。
+4. **可行性边界**：[GitHub Free](https://docs.github.com/en/get-started/learning-about-github/githubs-plans)有私有仓库，但免费不代表容量或频率无限。[仓库限制](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)建议生成文件存放在 Git 之外，另需遵守[可接受使用政策](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies)。因此暂不推荐高频推送、全库二进制快照或大量图片。若评估小规模文件版本管理，[Contents API](https://docs.github.com/en/rest/repos/contents)更新需原文件 blob SHA，遇 409 重新读取并检查冲突；逐文件调用不能视为跨文件事务。需实测授权最小范围、历史增长、隐私、离线冲突和恢复成本，条件不合适则保留通用文件导出。
