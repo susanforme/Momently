@@ -1,0 +1,10 @@
+CREATE TABLE movie_details (
+    movie_id TEXT NOT NULL PRIMARY KEY REFERENCES movie(id) ON DELETE CASCADE,
+    original_title TEXT NOT NULL,
+    premiere_date TEXT,
+    genres TEXT NOT NULL,
+    synopsis TEXT NOT NULL,
+    directors TEXT NOT NULL,
+    cast_names TEXT NOT NULL,
+    review TEXT NOT NULL
+);

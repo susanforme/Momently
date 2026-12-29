@@ -15,6 +15,10 @@ backupMovies:
 SELECT m.id, m.title, m.release_year, p.rating, p.favorite, p.seen_without_history, p.position_ticks
 FROM movie AS m JOIN personal_movie AS p ON p.movie_id = m.id ORDER BY m.sequence;
 
+backupMovieDetails:
+SELECT movie_id, original_title, premiere_date, genres, synopsis, directors, cast_names, review
+FROM movie_details ORDER BY movie_id;
+
 backupMovieWatches:
 SELECT id, movie_id, watched_on, note, trashed_at FROM viewing ORDER BY sequence;
 

@@ -1,0 +1,16 @@
+<resources>
+    <string name="movie_show_details">电影资料与影评</string>
+    <string name="movie_hide_details">收起电影资料与影评</string>
+    <string name="movie_about">电影资料</string>
+    <string name="movie_original_title">原片名</string>
+    <string name="movie_premiere">首映日期</string>
+    <string name="movie_premiere_hint">选填，格式为年-月-日。若上映年份留空，将采用首映日期的年份。</string>
+    <string name="movie_premiere_error">请按 YYYY-MM-DD 格式填写有效的首映日期。</string>
+    <string name="movie_year_conflict">请将上映年份改为 %1$d 年，或清空年份以采用首映日期。</string>
+    <string name="movie_genres">类型</string>
+    <string name="movie_directors">导演</string>
+    <string name="movie_cast">演员</string>
+    <string name="movie_synopsis">剧情简介</string>
+    <string name="movie_review">我的影评</string>
+    <string name="movie_review_hint">影评保存在电影条目中，每次观看可另写笔记。</string>
+</resources>

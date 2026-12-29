@@ -1,0 +1,16 @@
+<resources>
+    <string name="movie_show_details">Movie details and review</string>
+    <string name="movie_hide_details">Hide movie details and review</string>
+    <string name="movie_about">About the movie</string>
+    <string name="movie_original_title">Original title</string>
+    <string name="movie_premiere">Premiere date</string>
+    <string name="movie_premiere_hint">Optional · YYYY-MM-DD. Leave the year above blank to use this date’s year.</string>
+    <string name="movie_premiere_error">Enter a valid premiere date in YYYY-MM-DD format.</string>
+    <string name="movie_year_conflict">Match the release year to %1$d or clear it to use the premiere date.</string>
+    <string name="movie_genres">Genres</string>
+    <string name="movie_directors">Directors</string>
+    <string name="movie_cast">Cast</string>
+    <string name="movie_synopsis">Synopsis</string>
+    <string name="movie_review">My review</string>
+    <string name="movie_review_hint">This review stays with the movie. Each viewing has its own notes.</string>
+</resources>

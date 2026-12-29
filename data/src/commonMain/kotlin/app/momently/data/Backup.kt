@@ -44,6 +44,7 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
                     version = if (includeArtwork) ARTWORK_VERSION else JOURNAL_VERSION,
                     artwork = if (includeArtwork) database.portableArtwork(files) else null,
                     movies = backupMovies(::MovieRow).executeAsList(),
+                    movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
                     movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
                     games = backupGames(::GameRow).executeAsList(),
                     sessions = backupSessions(::SessionRow).executeAsList(),
@@ -103,6 +104,11 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
             libraryQueries.insertMovie(it.id, it.title, it.year)
             backupQueries.restoreMovieRecord(it.id, it.rating, it.favorite, it.seenWithoutHistory, it.positionTicks)
         }
+        snapshot.movieDetails.forEach {
+            movieDetailsQueries.saveDetails(
+                it.movieId, it.originalTitle, it.premiereDate, it.genres, it.synopsis, it.directors, it.cast, it.review,
+            )
+        }
         snapshot.movieWatches.forEach {
             backupQueries.restoreMovieWatch(it.id, it.movieId, it.date, it.note, it.trashedAt)
         }
@@ -144,6 +150,7 @@ private data class Snapshot(
     val format: String,
     val version: Int,
     val movies: List<MovieRow>,
+    val movieDetails: List<MovieInfoRow> = emptyList(),
     val movieWatches: List<MovieWatchRow>,
     val games: List<GameRow>,
     val sessions: List<SessionRow>,
@@ -185,6 +192,15 @@ private data class Snapshot(
             validateRecord(it.title, it.rating, it.favorite)
             require(it.year == null || it.year in 1L..9999L)
             require(it.seenWithoutHistory in 0L..1L && it.positionTicks >= 0)
+        }
+        val releaseYears = movies.associate { it.id to it.year }
+        movieDetails.requireUnique { it.movieId }
+        movieDetails.forEach {
+            require(it.movieId in movieIds)
+            it.premiereDate?.let { text ->
+                val date = LocalDate.parse(text)
+                require(date.toString() == text && date.year.toLong() == releaseYears[it.movieId])
+            }
         }
         movieWatches.ids { it.id }
         movieWatches.forEach {
@@ -276,6 +292,12 @@ private data class MovieRow(
     val id: String, val title: String, val year: Long?, val rating: Long?, val favorite: Long,
     val seenWithoutHistory: Long = 0,
     val positionTicks: Long = 0,
+)
+
+@Serializable
+private data class MovieInfoRow(
+    val movieId: String, val originalTitle: String, val premiereDate: String?, val genres: String,
+    val synopsis: String, val directors: String, val cast: String, val review: String,
 )
 
 @Serializable

@@ -36,6 +36,27 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun movieDetailsSurviveTrashAndRemainSearchableAfterRestore() = withFolder { folder ->
+        val details = MovieInfo("Ebb Tide", date, "剧情", "潮汐", "Director", "Actor", "私人评价")
+        val (ref, json) = folder.resolve("source.db").useLibrary {
+            val id = movies.addMovie("岸", null, null, null, details = details)
+            val ref = MediaRef(MediaKind.MOVIE, id)
+            management.trash(setOf(ref))
+            ref to backup.exportJson()
+        }
+        folder.resolve("target.db").useLibrary {
+            assertFailsWith<IllegalArgumentException> { backup.preview(json.replace("2024-02-29", "2023-02-28")) }
+            backup.restore(json)
+            assertTrue(search("私人评价").first().isEmpty())
+            management.restore(setOf(ref))
+            assertEquals(details, movies.entries.first().single().details)
+            for (term in listOf("ebb tide", "剧情", "潮汐", "Director", "Actor", "私人评价")) {
+                assertEquals(ref.id, search(term).first().single().id)
+            }
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

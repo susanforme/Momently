@@ -1,0 +1,28 @@
+CREATE TABLE movie_details (
+    movie_id TEXT NOT NULL PRIMARY KEY REFERENCES movie(id) ON DELETE CASCADE,
+    original_title TEXT NOT NULL,
+    premiere_date TEXT,
+    genres TEXT NOT NULL,
+    synopsis TEXT NOT NULL,
+    directors TEXT NOT NULL,
+    cast_names TEXT NOT NULL,
+    review TEXT NOT NULL
+);
+
+-- Keep long reviews and synopses out of the one-row-per-viewing projection.
+visibleDetails:
+SELECT * FROM movie_details AS info
+WHERE NOT EXISTS (
+    SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MOVIE' AND d.media_id = info.movie_id
+);
+
+existingDetails:
+SELECT * FROM movie_details WHERE movie_id = ?;
+
+saveDetails:
+INSERT OR REPLACE INTO movie_details(
+    movie_id, original_title, premiere_date, genres, synopsis, directors, cast_names, review
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+clearDetails:
+DELETE FROM movie_details WHERE movie_id = ?;

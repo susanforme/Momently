@@ -1,11 +1,11 @@
 package app.momently.data
 
 import app.cash.sqldelight.coroutines.asFlow
-import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.Movie
+import app.momently.media.MovieInfo
 import app.momently.media.MovieLibrary
 import app.momently.media.ProviderId
 import app.momently.media.Watch
@@ -23,11 +23,21 @@ import kotlin.uuid.Uuid
 
 internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLibrary {
     private val queries = database.libraryQueries
+    private val info = database.movieDetailsQueries
 
     override val entries: Flow<List<Movie>> = queries.library()
         .asFlow()
-        .mapToList(Dispatchers.IO)
-        .map { rows ->
+        .map { query ->
+            // Every metadata edit updates the parent movie. Read both projections from one snapshot.
+            val (rows, details) = database.transactionWithResult {
+                query.executeAsList() to info.visibleDetails().executeAsList()
+            }
+            val byMovie = details.associate { row ->
+                row.movie_id to MovieInfo(
+                    row.original_title, row.premiere_date?.let { LocalDate.parse(it) }, row.genres,
+                    row.synopsis, row.directors, row.cast_names, row.review,
+                )
+            }
             rows.groupBy { it.movieId }.values.map { history ->
                 val movie = history.first()
                 Movie(
@@ -38,6 +48,7 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
                     favorite = movie.favorite == 1L,
                     seenWithoutHistory = movie.seen_without_history == 1L,
                     positionTicks = movie.position_ticks,
+                    details = byMovie[movie.movieId] ?: MovieInfo(),
                     watches = history.mapNotNull { row ->
                         row.watchId?.let { id ->
                             Watch(id, row.watched_on?.let { LocalDate.parse(it) }, row.note.orEmpty())
@@ -54,12 +65,15 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
         rating: Int?,
         firstWatch: WatchDraft?,
         source: MetadataCandidate?,
+        details: MovieInfo,
     ): String = withContext(Dispatchers.IO) {
-        validateMovie(title, year, rating)
+        val releaseYear = details.releaseYear(year)
+        validateMovie(title, releaseYear, rating)
         val id = Uuid.random().toString()
         queries.transaction {
-            queries.insertMovie(id, title.trim(), year?.toLong())
+            queries.insertMovie(id, title.trim(), releaseYear?.toLong())
             queries.insertPersonal(id, rating?.toLong())
+            if (details != MovieInfo()) saveDetails(id, details)
             firstWatch?.let { insertWatch(id, it) }
             if (source != null) {
                 // A lookup is optional. Reject stale or malformed links without committing half a movie.
@@ -100,12 +114,27 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
         }
     }
 
-    override suspend fun editMovie(movieId: String, title: String, year: Int?) = withContext(Dispatchers.IO) {
-        validateMovie(title, year, rating = null)
-        queries.transaction {
-            val count = queries.updateMovie(title.trim(), year?.toLong(), movieId).value
-            check(count == 1L) { "Movie no longer exists" }
+    override suspend fun editMovie(movieId: String, title: String, year: Int?, details: MovieInfo?) =
+        withContext(Dispatchers.IO) {
+            queries.transaction {
+                val current = details ?: MovieInfo(
+                    premiereDate = info.existingDetails(movieId).executeAsOneOrNull()?.premiere_date?.let { LocalDate.parse(it) },
+                )
+                val releaseYear = current.releaseYear(year)
+                validateMovie(title, releaseYear, rating = null)
+                val count = queries.updateMovie(title.trim(), releaseYear?.toLong(), movieId).value
+                check(count == 1L) { "Movie no longer exists" }
+                if (details != null) {
+                    if (details == MovieInfo()) info.clearDetails(movieId) else saveDetails(movieId, details)
+                }
+            }
         }
+
+    private fun saveDetails(id: String, details: MovieInfo) {
+        info.saveDetails(
+            id, details.originalTitle.trim(), details.premiereDate?.toString(), details.genres.trim(),
+            details.synopsis.trim(), details.directors.trim(), details.cast.trim(), details.review.trim(),
+        )
     }
 
     override suspend fun setFavorite(movieId: String, favorite: Boolean) = withContext(Dispatchers.IO) {

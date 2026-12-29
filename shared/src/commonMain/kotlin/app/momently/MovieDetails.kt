@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.dp
 import app.momently.media.MediaKind
 import app.momently.media.Movie
+import app.momently.media.MovieInfo
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -158,6 +159,9 @@ internal fun MovieDetails(
                 }
                 if (failed) Text(stringResource(Res.string.save_error),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+                if (movie.details.review.isNotBlank()) {
+                    MovieFact(stringResource(Res.string.movie_review), movie.details.review, "filmReview")
+                }
                 watches.firstOrNull()?.let { watch ->
                     Row(Modifier.fillMaxWidth().padding(top = space - 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(Res.string.film_review), Modifier.weight(1f),
@@ -191,7 +195,28 @@ internal fun MovieDetails(
                 EntryMetadata(MediaKind.MOVIE, movie.id, movie.title)
                 MovieResume(movie.positionTicks, !saving) { ticks -> update { onPosition(ticks) } }
             }
+            val details = movie.details
+            if (details.copy(review = "") != MovieInfo()) item {
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                Text(stringResource(Res.string.movie_about), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium)
+                MovieFact(stringResource(Res.string.movie_original_title), details.originalTitle, "filmOriginalTitle")
+                MovieFact(stringResource(Res.string.movie_premiere), details.premiereDate?.toString().orEmpty(), "filmPremiere")
+                MovieFact(stringResource(Res.string.movie_genres), details.genres, "filmGenres")
+                MovieFact(stringResource(Res.string.movie_directors), details.directors, "filmDirectors")
+                MovieFact(stringResource(Res.string.movie_cast), details.cast, "filmCast")
+                MovieFact(stringResource(Res.string.movie_synopsis), details.synopsis, "filmSynopsis")
+            }
         }
+    }
+}
+
+@Composable
+private fun MovieFact(label: String, value: String, tag: String) {
+    if (value.isBlank()) return
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).testTag(tag).semantics(mergeDescendants = true) {}) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

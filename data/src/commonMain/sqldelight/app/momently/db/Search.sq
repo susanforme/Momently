@@ -9,8 +9,10 @@ SELECT e.kind, e.mediaId, e.mediaTitle, e.detail, e.extra, e.rating, e.favorite
 FROM (
     SELECT 'MOVIE' AS kind, m.id AS mediaId, m.title AS mediaTitle, p.rating, p.favorite,
            m.release_year AS releaseYear, COALESCE(CAST(m.release_year AS TEXT), '') AS detail,
-           '' AS extra, '' AS notes
+           '' AS extra, COALESCE(i.original_title || char(10) || i.genres || char(10) || i.synopsis ||
+             char(10) || i.directors || char(10) || i.cast_names || char(10) || i.review, '') AS notes
     FROM movie m JOIN personal_movie p ON p.movie_id = m.id
+    LEFT JOIN movie_details i ON i.movie_id = m.id
     UNION ALL
     SELECT 'GAME', g.id, g.title, g.rating, g.favorite, CAST(substr(g.release_date, 1, 4) AS INTEGER),
            g.platform, g.edition, g.notes || char(10) || g.developer || char(10) || g.publisher || char(10) || g.genre
