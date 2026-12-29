@@ -6,6 +6,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
 import app.momently.media.Listen
 import app.momently.media.MusicLibrary
@@ -24,51 +27,42 @@ import kotlin.time.Clock
 internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     RecordShelf(
+        kind = MediaKind.MUSIC,
         request = request,
         records = library.songs,
         id = { it.id },
         title = { it.details.title },
-        subtitle = { song ->
+        activity = { song -> song.listens.firstOrNull()?.date },
+        caption = { song, date ->
             val draft = song.details
-            draft.artist + "  ·  " + draft.album.ifBlank { stringResource(Res.string.music_single) }
+            val album = draft.album.ifBlank { stringResource(Res.string.music_single) }
+            ShelfCaption(draft.artist + " · " + album, draft.rating, draft.favorite, date)
         },
-        favorite = { it.details.favorite },
+        filters = listOf(
+            ShelfFilter<Song>(stringResource(Res.string.shelves_listened)) { it.listens.isNotEmpty() },
+            ShelfFilter<Song>(stringResource(Res.string.filter_favorites)) { it.details.favorite },
+            ShelfFilter<Song>(stringResource(Res.string.shelves_rated)) { it.details.rating != null },
+        ),
         matches = { song, term -> song.matches(term) },
         addLabel = stringResource(Res.string.music_add),
         onAdd = { adding = true },
-    ) { song ->
-        key(song.id) { MusicDetails(library, song) }
+    ) { song, entries, select ->
+        MusicDetails(library, song, entries, select)
     }
     if (adding) MusicEditor(library, null) { adding = false }
 }
 
 @Composable
-private fun MusicDetails(library: MusicLibrary, song: Song) {
-    EntryMetadata(MediaKind.MUSIC, song.id, song.details.title)
+private fun MusicDetails(library: MusicLibrary, song: Song, entries: List<Song>, select: (Song) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingListenId by rememberSaveable { mutableStateOf<String?>(null) }
     val draft = song.details
-    Text(draft.artist, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-    Text(
-        listOfNotNull(
-            draft.album.ifBlank { stringResource(Res.string.music_single) },
-            draft.track?.let { stringResource(Res.string.music_track_value, it) },
-        ).joinToString("  ·  "),
-    )
-    Text(
-        stringResource(Res.string.my_rating) + "  ·  " +
-            (draft.rating?.let { ratingText(it) + " / 10" } ?: stringResource(Res.string.unrated_label)),
-    )
+    ShelfActions(stringResource(Res.string.music_log), "musicListen", { logging = true },
+        stringResource(Res.string.music_edit), { editing = true }, "musicEdit")
     if (draft.note.isNotBlank()) Text(draft.note)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        Button({ logging = true }, Modifier.testTag("musicListen")) {
-            Text(stringResource(Res.string.music_log))
-        }
-        OutlinedButton({ editing = true }, Modifier.testTag("musicEdit")) {
-            Text(stringResource(Res.string.music_edit))
-        }
-    }
+    if (draft.album.isNotBlank()) AlbumTracks(song, entries, select)
+    HorizontalDivider()
     Text(
         stringResource(Res.string.music_history) + "  ·  " + song.listens.size,
         style = MaterialTheme.typography.titleMedium,
@@ -95,6 +89,40 @@ private fun MusicDetails(library: MusicLibrary, song: Song) {
             MusicListenDialog(library, song, listen) { editingListenId = null }
         }
     }
+}
+
+@Composable
+private fun AlbumTracks(current: Song, entries: List<Song>, select: (Song) -> Unit) {
+    val album = current.details.album
+    val artist = current.details.artist
+    val tracks = remember(entries, artist, album) {
+        entries.filter { it.details.album == album && it.details.artist == artist }
+            .sortedWith(compareBy<Song> { it.details.track ?: Int.MAX_VALUE }.thenBy { it.details.title })
+    }
+    var limit by rememberSaveable { mutableIntStateOf(12) }
+    Text(stringResource(Res.string.shelves_tracks) + "  ·  " + tracks.size, style = MaterialTheme.typography.titleMedium)
+    ShelfRows {
+        tracks.take(limit).forEachIndexed { index, track ->
+            if (index > 0) HorizontalDivider()
+            val active = current.id == track.id
+            Surface(
+                selected = active, onClick = { select(track) },
+                modifier = Modifier.fillMaxWidth().testTag("track-" + track.id),
+                color = if (active) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
+            ) {
+                Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val number = track.details.track?.toString()?.padStart(2, '0') ?: "–"
+                    Text(number, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium)
+                    Text(track.details.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (track.details.favorite) StitchIcon(Glyph.Heart, Modifier.size(16.dp), MaterialTheme.colorScheme.tertiary)
+                    StitchIcon(if (active) Glyph.Check else Glyph.ChevronRight, Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+    if (tracks.size > limit) TextButton({ limit += 12 }) { Text(stringResource(Res.string.shelves_more_tracks)) }
 }
 
 @Composable

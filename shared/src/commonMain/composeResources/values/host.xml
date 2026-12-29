@@ -1,5 +1,4 @@
 <resources>
     <string name="library_open_failed">Could not open your local library. Check available storage and file permissions, then try again.</string>
     <string name="library_retry">Try again</string>
-    <string name="library_more">More options</string>
 </resources>

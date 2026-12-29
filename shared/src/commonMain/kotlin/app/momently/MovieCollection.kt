@@ -1,0 +1,216 @@
+package app.momently
+
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import app.momently.media.*
+import app.momently.resources.*
+import kotlin.time.Clock
+import kotlinx.datetime.*
+import org.jetbrains.compose.resources.stringResource
+
+internal val MovieCorner = RoundedCornerShape(12.dp)
+
+@Composable
+internal fun MovieArt(movie: Movie, modifier: Modifier, shadow: Dp = 2.dp) {
+    MediaArtwork(MediaRef(MediaKind.MOVIE, movie.id), movie.title,
+        modifier.aspectRatio(2f / 3f).shadow(shadow, MovieCorner).clip(MovieCorner))
+}
+
+@Composable
+internal fun EmptyMovieShelf(onAdd: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.padding(bottom = 24.dp).size(188.dp, 124.dp), contentAlignment = Alignment.Center) {
+                listOf(-1, 1, 0).forEach { side ->
+                    val ink = when (side) {
+                        -1 -> colors.tertiary
+                        1 -> colors.secondary
+                        else -> colors.primary
+                    }
+                    Box(Modifier.offset(x = (side * 38).dp, y = if (side == 0) 0.dp else 7.dp)
+                        .rotate(side * 13f).size(76.dp, 110.dp)
+                        .shadow(5.dp, MovieCorner).background(colors.surfaceContainerLowest)
+                        .background(Brush.linearGradient(listOf(ink.copy(alpha = .13f), ink.copy(alpha = .32f)))),
+                        contentAlignment = Alignment.Center) {
+                        if (side == 0) {
+                            StitchIcon(Glyph.Movie, Modifier.size(36.dp), colors.primary)
+                        }
+                    }
+                }
+            }
+            Text(stringResource(Res.string.start_title), style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(stringResource(Res.string.start_hint), Modifier.padding(top = 8.dp, bottom = 20.dp),
+                style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
+            Button(onAdd, Modifier.heightIn(min = 48.dp).testTag("addMovie"), shape = MovieCorner) {
+                StitchIcon(Glyph.Plus, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(Res.string.add_first_movie))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Column(Modifier.fillMaxWidth().testTag("movieCard").clickable(
+        interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick,
+    )) {
+        Box {
+            MovieArt(movie, Modifier.fillMaxWidth(), if (hovered) 6.dp else 2.dp)
+            if (movie.favorite) {
+                val favorite = stringResource(Res.string.favorite_label)
+                Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
+                    color = colors.surfaceContainerLowest.copy(alpha = .94f)) {
+                    StitchIcon(Glyph.Heart, Modifier.padding(6.dp).size(16.dp).semantics { contentDescription = favorite })
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val lines = if (compact) 2 else 1
+            Text(movie.title, Modifier.weight(1f).then(if (hovered && !compact) Modifier.basicMarquee() else Modifier),
+                style = MaterialTheme.typography.titleMedium,
+                minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            movie.year?.let { NumberLabel(it.toString(), Modifier.padding(top = 3.dp)) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            StitchIcon(Glyph.Clock, Modifier.size(14.dp), colors.onSurfaceVariant)
+            Text(movieDate(movie), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            movie.rating?.let { CollectionScore(it) }
+        }
+    }
+}
+
+@Composable
+private fun movieDate(movie: Movie): String {
+    val date = movie.watches.mapNotNull { it.date }.maxOrNull()
+        ?: return stringResource(if (movie.watched) Res.string.unknown_date else Res.string.filter_later)
+    return CollectionDate(date)
+}
+
+@Composable
+internal fun CollectionDate(date: LocalDate): String {
+    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    return when (val elapsed = date.daysUntil(today)) {
+        0 -> stringResource(Res.string.film_today)
+        1 -> stringResource(Res.string.film_yesterday)
+        in 2..6 -> stringResource(Res.string.film_days, elapsed)
+        else -> if (date.year == today.year) stringResource(Res.string.film_day, date.month.number, date.day)
+            else stringResource(Res.string.film_full_day, date.year, date.month.number, date.day)
+    }
+}
+
+@Composable
+internal fun CollectionScore(rating: Int) {
+    val number = ratingText(rating) + if (rating % 2 == 0) ".0" else ""
+    StitchIcon(Glyph.Star, Modifier.size(14.dp), MaterialTheme.colorScheme.secondary)
+    Text(number, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold)
+    NumberLabel("/10")
+}
+
+@Composable
+private fun NumberLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun MovieTableHeader(dateWidth: Dp) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val style = MaterialTheme.typography.labelSmall
+            val tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(stringResource(Res.string.film_title), Modifier.weight(1f), style = style, color = tint)
+            Text(stringResource(Res.string.film_year), Modifier.width(72.dp), style = style, color = tint)
+            Text(stringResource(Res.string.last_viewing), Modifier.width(dateWidth), style = style, color = tint)
+            Text(stringResource(Res.string.film_score), Modifier.width(88.dp), style = style, color = tint)
+            Text(stringResource(Res.string.film_actions), Modifier.width(132.dp),
+                style = style, color = tint, textAlign = TextAlign.End)
+        }
+        HorizontalDivider()
+    }
+}
+
+@Composable
+internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick: () -> Unit, onWatch: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Column {
+        Row(Modifier.fillMaxWidth().testTag("movieCard").clip(MovieCorner)
+            .background(if (hovered) colors.surfaceContainerLow else colors.surfaceContainerLowest)
+            .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                MovieArt(movie, Modifier.width(40.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(movie.title, maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium)
+                    if (compact) NumberLabel(listOfNotNull(movie.year, movieDate(movie)).joinToString(" · "))
+                    else if (movie.watches.isNotEmpty()) Text(
+                        stringResource(Res.string.history_label) + " · " + stringResource(Res.string.film_watch_count, movie.watches.size),
+                        Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            if (!compact) {
+                NumberLabel(movie.year?.toString() ?: "—", Modifier.width(72.dp))
+                Text(movieDate(movie), Modifier.width(dateWidth), style = MaterialTheme.typography.bodyMedium)
+            }
+            val score = movie.rating?.let { ratingText(it) + if (it % 2 == 0) ".0" else "" }
+            Text(score?.let { "$it / 10" } ?: "—", if (compact) Modifier else Modifier.width(88.dp),
+                style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+            Row(if (compact) Modifier else Modifier.width(132.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                if (!compact) OutlinedButton(onWatch, Modifier.widthIn(max = 106.dp),
+                    border = BorderStroke(1.dp, colors.outlineVariant), shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(stringResource(if (movie.watched) Res.string.rewatch else Res.string.first_viewing),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+                StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
+            }
+        }
+        HorizontalDivider()
+    }
+}

@@ -21,13 +21,13 @@ import kotlinx.coroutines.runBlocking
 @OptIn(ExperimentalTestApi::class)
 class ServerNavigationTest {
     @Test
-    fun compactMenuAndWideToolbarReachOfflineLinksAndLocalMarksPersist() {
+    fun compactAndWideSettingsReachOfflineLinksAndLocalMarksPersist() {
         val folder = Files.createTempDirectory("momently-server-navigation")
         val path = folder.resolve("library.db")
         try {
             val library = openMediaLibrary(path)
             try {
-                runBlocking {
+                val seriesId = runBlocking {
                     library.movies.addMovie("The Crossing", 2021, null, null)
                     val profile = ServerProfile("home", ServerKind.JELLYFIN, "Home", "https://media.invalid", "host", "user", "reader")
                     val item = RemoteItem("show", MediaKind.SERIES, "Golden Valley", favorite = true)
@@ -38,10 +38,11 @@ class ServerNavigationTest {
                     val binding = store.bindings(profile.id).single()
                     val episode = RemoteEpisode("pilot", 1, 1, "Pilot", played = true, positionTicks = 4_300_000_000L)
                     store.addEpisodes(binding, listOf(episode))
+                    binding.ref.id
                 }
 
                 runComposeUiTest {
-                    val width = mutableStateOf(390.dp)
+                    val width = mutableStateOf(320.dp)
                     setContent {
                         Box(Modifier.fillMaxSize()) {
                             Box(Modifier.width(width.value)) { App(library, NoDocuments) }
@@ -56,28 +57,38 @@ class ServerNavigationTest {
                     }
 
                     fun inspectOfflineSeries() {
-                        await("libraryServers").performClick()
+                        await("librarySettings").performClick()
+                        await("appearanceServers").performScrollTo().performClick()
                         await("serverSync-home").performScrollTo().performClick()
                         await("syncEpisodes-show").assertIsNotEnabled()
                         onNodeWithTag("syncCompare-show").assertIsNotEnabled()
                         onNodeWithTag("syncUnlink-show").assertIsEnabled()
                         onNodeWithTag("syncBack").performClick()
                         await("serverBack").performClick()
+                        await("appearanceBack").performClick()
                     }
 
-                    await("libraryMore").performClick()
+                    await("libraryModules").assertIsSelected()
                     inspectOfflineSeries()
-                    await("libraryMore")
+                    await("movieCard").performClick()
+                    await("logWatch").assertExists()
+                    await("movieBack").performClick()
                     runOnIdle { width.value = 960.dp }
-                    await("libraryServers")
-                    onNodeWithTag("libraryMore").assertDoesNotExist()
+                    await("categoryMovies").assertIsSelected()
+                    onNodeWithTag("libraryModules").assertDoesNotExist()
                     inspectOfflineSeries()
 
+                    await("movieList").performClick()
+                    await("movieCard").performClick()
                     await("movieSeen").assertIsNotSelected().performScrollTo().performClick()
                     waitUntil(timeoutMillis = 10_000) {
                         onAllNodes(hasTestTag("movieSeen") and isSelected()).fetchSemanticsNodes().isNotEmpty()
                     }
+                    await("movieBack").performClick()
+                    await("movieGrid").performClick()
+                    await("movieCard").assertExists()
                     onNodeWithTag("categorySeries").performClick()
+                    await("entry-" + seriesId).performClick()
                     await("clearEpisodeMark").performScrollTo().performClick()
                     waitUntil(timeoutMillis = 10_000) {
                         onAllNodesWithTag("clearEpisodeMark").fetchSemanticsNodes().isEmpty()

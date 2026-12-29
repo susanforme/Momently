@@ -6,7 +6,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -125,7 +128,8 @@ internal fun MovieEditor(
     Dialog(onDismissRequest = ::dismiss) {
         Surface(
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding(),
-            shape = PanelShape,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
         ) {
             val scroll = rememberScrollState()
             Column(
@@ -149,16 +153,24 @@ internal fun MovieEditor(
                     TextButton(::dismiss, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.continue_edit)) }
                     return@Column
                 }
-                Text(
-                    stringResource(when (mode) {
-                        Editor.New -> Res.string.add_movie
-                        Editor.Metadata -> Res.string.edit_movie
-                        Editor.Watch -> if (movie?.watched != true) Res.string.first_viewing else Res.string.rewatch
-                        Editor.Edit -> Res.string.edit_watch
-                        Editor.Rating -> Res.string.edit_rating
-                    }),
-                    style = MaterialTheme.typography.titleLarge,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (movie != null && !isNew) MovieArt(movie, Modifier.width(48.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(when (mode) {
+                                Editor.New -> Res.string.add_movie
+                                Editor.Metadata -> Res.string.edit_movie
+                                Editor.Watch -> if (movie?.watched != true) Res.string.first_viewing else Res.string.rewatch
+                                Editor.Edit -> Res.string.edit_watch
+                                Editor.Rating -> Res.string.edit_rating
+                            }),
+                            Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
+                        )
+                        if (!showMetadata) Text(movie?.title.orEmpty(), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                HorizontalDivider()
                 if (showMetadata) {
                     OutlinedTextField(
                         title, { title = it }, Modifier.fillMaxWidth().testTag("movieTitle"),
@@ -172,8 +184,6 @@ internal fun MovieEditor(
                         singleLine = true, isError = validated && badYear,
                     )
                     if (validated && badYear) ErrorLabel(stringResource(Res.string.year_error))
-                } else {
-                    Text(movie?.title.orEmpty(), color = MaterialTheme.colorScheme.primary)
                 }
                 if (isNew) {
                     Text(stringResource(Res.string.choose_status), style = MaterialTheme.typography.labelLarge)
@@ -190,6 +200,7 @@ internal fun MovieEditor(
                     OutlinedTextField(
                         rating, { rating = it }, Modifier.fillMaxWidth().testTag("movieRating"),
                         enabled = !saving, label = { Text(stringResource(Res.string.rating_range)) },
+                        leadingIcon = { StitchIcon(Glyph.Star, tint = MaterialTheme.colorScheme.secondary) },
                         singleLine = true, isError = validated && badRating,
                     )
                     if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error))
@@ -200,6 +211,7 @@ internal fun MovieEditor(
                             dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("watchDate"),
                             enabled = !saving, label = { Text(stringResource(Res.string.watched_on)) },
                             placeholder = { Text(stringResource(Res.string.date_hint)) },
+                            leadingIcon = { StitchIcon(Glyph.Calendar) },
                             isError = validated && badDate, singleLine = true,
                         )
                         if (validated && badDate) ErrorLabel(stringResource(Res.string.date_error))
@@ -215,7 +227,7 @@ internal fun MovieEditor(
                 }
                 if (failed) ErrorLabel(stringResource(Res.string.save_error))
                 if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                Button(::save, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save"), enabled = !saving) {
+                Button(::save, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save"), shape = MovieCorner, enabled = !saving) {
                     Text(stringResource(Res.string.save_local))
                 }
                 TextButton(::dismiss, Modifier.fillMaxWidth(), enabled = !saving) { Text(stringResource(Res.string.cancel_label)) }

@@ -1,0 +1,176 @@
+package app.momently
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.momently.media.MediaKind
+import app.momently.media.MediaRef
+import app.momently.resources.*
+import kotlinx.datetime.LocalDate
+import org.jetbrains.compose.resources.stringResource
+
+internal class ShelfFilter<T>(val label: String, val accepts: (T) -> Boolean)
+
+internal class ShelfCaption(
+    val subtitle: String,
+    val rating: Int?,
+    val favorite: Boolean,
+    val date: LocalDate?,
+    val progress: Float? = null,
+)
+
+private val MediaRef.ratio get() = if (kind == MediaKind.MUSIC) 1f else 2f / 3f
+private val TileCorner = RoundedCornerShape(12.dp)
+
+@Composable
+private fun CaptionMeta(caption: ShelfCaption) {
+    if (caption.date == null && caption.rating == null) return
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        caption.date?.let { date ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                StitchIcon(Glyph.Clock, Modifier.size(14.dp), muted)
+                Text(CollectionDate(date), color = muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        caption.rating?.let { rating ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                CollectionScore(rating)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ShelfRows(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = TileCorner, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+internal fun ShelfProgress(fraction: Float) {
+    val shape = RoundedCornerShape(4.dp)
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(shape).background(MaterialTheme.colorScheme.primary))
+    }
+}
+
+@Composable
+private fun ShelfTitle(title: String, favorite: Boolean, detail: Boolean, grid: Boolean) {
+    val lines = if (grid && !LocalShellCompact.current) 1 else 2
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            title, Modifier.weight(1f).then(if (detail) Modifier.semantics { heading() } else Modifier),
+            style = if (detail) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            minLines = if (grid) lines else 1, maxLines = if (detail) Int.MAX_VALUE else lines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (favorite) {
+            val favoriteLabel = stringResource(Res.string.favorite_label)
+            StitchIcon(Glyph.Heart, Modifier.size(16.dp).semantics { contentDescription = favoriteLabel },
+                MaterialTheme.colorScheme.tertiary)
+        }
+    }
+}
+
+@Composable
+private fun ShelfText(
+    title: String, caption: ShelfCaption, detail: Boolean, modifier: Modifier, grid: Boolean = false,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (detail) 8.dp else 4.dp)) {
+        ShelfTitle(title, caption.favorite && !grid, detail, grid)
+        Text(caption.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = if (detail) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+            maxLines = if (detail) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+        if (!grid && !detail) caption.progress?.let { ShelfProgress(it) }
+        CaptionMeta(caption)
+    }
+}
+
+@Composable
+internal fun ShelfIdentity(ref: MediaRef, title: String, caption: ShelfCaption) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MediaArtwork(ref, title, Modifier.width(if (ref.kind == MediaKind.MUSIC) 96.dp else 80.dp)
+            .aspectRatio(ref.ratio).shadow(2.dp, TileCorner).clip(TileCorner))
+        ShelfText(title, caption, true, Modifier.weight(1f))
+    }
+}
+
+@Composable
+internal fun ShelfTile(ref: MediaRef, title: String, caption: ShelfCaption, grid: Boolean, open: () -> Unit) {
+    Surface(
+        onClick = open, modifier = Modifier.fillMaxWidth().testTag("entry-${ref.id}"),
+        shape = TileCorner,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
+        if (grid) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current || ref.kind == MediaKind.MUSIC) 6.dp else 8.dp)) {
+                Box {
+                    MediaArtwork(ref, title, Modifier.fillMaxWidth().aspectRatio(ref.ratio)
+                        .shadow(2.dp, TileCorner).clip(TileCorner))
+                    if (caption.favorite) {
+                        val label = stringResource(Res.string.favorite_label)
+                        Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {
+                            StitchIcon(Glyph.Heart, Modifier.padding(6.dp).size(16.dp)
+                                .semantics { contentDescription = label })
+                        }
+                    }
+                }
+                ShelfText(title, caption, false, Modifier.fillMaxWidth(), grid = true)
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MediaArtwork(ref, title, Modifier.height(68.dp).aspectRatio(ref.ratio).clip(RoundedCornerShape(6.dp)))
+                ShelfText(title, caption, false, Modifier.weight(1f))
+                StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ShelfActions(label: String, tag: String, log: () -> Unit, editLabel: String, edit: () -> Unit, editTag: String? = null) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            log, Modifier.testTag(tag).heightIn(min = 48.dp),
+            shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(16.dp, 10.dp),
+        ) {
+            StitchIcon(Glyph.Plus, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label)
+        }
+        TextButton(edit, if (editTag == null) Modifier else Modifier.testTag(editTag)) {
+            StitchIcon(Glyph.Edit, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(editLabel)
+        }
+    }
+}

@@ -257,8 +257,7 @@ internal fun ServerSyncScreen(
                         }
                         if (filtered.isEmpty()) item { Text(stringResource(Res.string.sync_no_matches)) }
                         items(filtered) { row ->
-                            Surface(Modifier.fillMaxWidth(), shape = PanelShape,
-                                color = if (row.conflict) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
+                            SettingsPanel(Modifier.fillMaxWidth(), attention = row.conflict) {
                                 Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                                     if (row.conflict) {
                                         Text(stringResource(Res.string.sync_conflict), Modifier.testTag("syncConflict-" + row.remoteId),

@@ -1,0 +1,19 @@
+<resources>
+    <string name="film_title">Title</string>
+    <string name="film_year">Year</string>
+    <string name="film_actions">Actions</string>
+    <string name="film_today">Today</string>
+    <string name="film_yesterday">Yesterday</string>
+    <string name="film_days">%1$d days ago</string>
+    <string name="film_day">%1$d/%2$d</string>
+    <string name="film_recent">Recent</string>
+    <string name="film_full_day">%2$d/%3$d/%1$d</string>
+    <string name="film_score">Rating</string>
+    <string name="film_more">More actions</string>
+    <string name="film_review">Viewing note</string>
+    <string name="film_no_review">No note for this viewing</string>
+    <string name="film_sources">Sources</string>
+    <string name="film_search">Search movies…</string>
+    <string name="film_watch_count">%1$d</string>
+    <string name="film_source_count">%1$d</string>
+</resources>

@@ -1,0 +1,281 @@
+package app.momently
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.momently.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+private val ControlShape = RoundedCornerShape(12.dp)
+
+@Composable
+internal fun CollectionAdd(label: String, tag: String, onAdd: () -> Unit, modifier: Modifier = Modifier) {
+    val compact = LocalShellCompact.current
+    val size = if (compact) 44.dp else 32.dp
+    Button(
+        onClick = onAdd,
+        modifier = modifier.testTag(tag).then(if (LocalDensity.current.fontScale > 1f) Modifier.heightIn(min = size) else Modifier.height(size)),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (compact) 12.dp else 8.dp),
+        shape = ControlShape,
+    ) {
+        StitchIcon(Glyph.Plus, Modifier.size(if (compact) 18.dp else 16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+internal fun CollectionBar(
+    title: String,
+    compact: Boolean,
+    empty: Boolean,
+    grid: Boolean,
+    onGrid: (Boolean) -> Unit,
+    onHistory: (() -> Unit)?,
+    addLabel: String,
+    addTag: String,
+    onAdd: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val scale = LocalDensity.current.fontScale
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(title, Modifier.align(Alignment.CenterVertically).semantics { heading() },
+            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Row(
+            Modifier.align(Alignment.CenterVertically).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onHistory != null) {
+                val label = stringResource(Res.string.shelf_history)
+                IconButton(onHistory, Modifier.size(if (compact) 36.dp else 32.dp).testTag("timeline").semantics { contentDescription = label }) {
+                    StitchIcon(Glyph.Clock)
+                }
+            }
+            if (!empty) {
+                Row(if (compact) Modifier else Modifier.clip(ControlShape).background(colors.surfaceContainerLow).padding(2.dp)) {
+                    for (tile in listOf(true, false)) {
+                        val selected = grid == tile
+                        val label = stringResource(if (tile) Res.string.shelves_grid else Res.string.shelves_list)
+                        val tag = if (onHistory != null) "movie" else "entry"
+                        val iconsOnly = compact || scale > 1.2f
+                        Surface(
+                            selected = selected, onClick = { onGrid(tile) },
+                            modifier = Modifier.height(if (compact) 36.dp else 24.dp)
+                                .testTag(tag + if (tile) "Grid" else "List")
+                                .semantics { if (iconsOnly) contentDescription = label },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected && !compact || !selected && compact) colors.surfaceContainerLowest
+                                else colors.surfaceContainerLow,
+                            contentColor = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                            shadowElevation = if (selected && !compact) 1.dp else 0.dp,
+                        ) {
+                            Row(
+                                Modifier.widthIn(min = if (compact) 40.dp else 24.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                            ) {
+                                StitchIcon(if (tile) Glyph.Grid else Glyph.List, Modifier.size(if (compact) 20.dp else 16.dp))
+                                if (!iconsOnly) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(label, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!compact) CollectionAdd(addLabel, addTag, onAdd)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CollectionSearch(
+    compact: Boolean,
+    fieldState: TextFieldState,
+    focus: FocusRequester,
+    placeholder: String,
+    searchTag: String,
+    filterLabels: List<String>,
+    filterTags: List<String>,
+    filter: Int,
+    onFilter: (Int) -> Unit,
+    orderLabels: List<String>,
+    order: Int,
+    onOrder: (Int) -> Unit,
+    directFilters: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val field = @Composable { modifier: Modifier ->
+        var focused by remember { mutableStateOf(false) }
+        val query = fieldState.text
+        BasicTextField(
+            fieldState, modifier
+                .focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag(searchTag)
+                .semantics { contentDescription = placeholder }
+                .clip(ControlShape).background(colors.surfaceContainerLow)
+                .then(if (focused) Modifier.border(1.dp, colors.primary, ControlShape) else Modifier),
+            textStyle = (if (compact || directFilters) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall).copy(color = colors.onSurface),
+            cursorBrush = SolidColor(colors.primary), lineLimits = TextFieldLineLimits.SingleLine,
+            decorator = { text ->
+                Row(
+                    Modifier.heightIn(min = if (compact) 40.dp else 36.dp).padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StitchIcon(Glyph.Search, Modifier.size(18.dp), colors.onSurfaceVariant)
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                        text()
+                    }
+                    if (query.isNotEmpty()) {
+                        val clear = stringResource(Res.string.shelves_clear_query)
+                        IconButton({ fieldState.clearText(); focus.requestFocus() }, Modifier.size(36.dp).semantics { contentDescription = clear }) {
+                            StitchIcon(Glyph.Close, Modifier.size(if (compact) 20.dp else 16.dp))
+                        }
+                    }
+                }
+            }
+        )
+    }
+    val filters = @Composable { modifier: Modifier ->
+        val height = if (compact || directFilters) 32.dp else 36.dp
+        val label = stringResource(Res.string.shelves_filter)
+        val menuTag = searchTag + "Filter"
+        var chooseFilter by remember { mutableStateOf(false) }
+        var chooseOrder by remember { mutableStateOf(false) }
+        Row(
+            modifier.horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (directFilters) 4.dp else 8.dp),
+        ) {
+            if (directFilters) {
+                filterLabels.forEachIndexed { index, text ->
+                    if (index == 0) return@forEachIndexed
+                    val active = filter == index
+                    Surface(
+                        selected = active, onClick = { onFilter(if (active) 0 else index) },
+                        modifier = Modifier.testTag(filterTags[index]), shape = RoundedCornerShape(50),
+                        color = if (active) colors.primary else colors.surfaceContainerLow,
+                        contentColor = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                    ) {
+                        Box(Modifier.heightIn(min = height).padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center) {
+                            Text(text, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    selected = true,
+                    onClick = { if (filter == 0) chooseFilter = true else onFilter(0) },
+                    modifier = Modifier.testTag(filterTags[filter]),
+                    shape = RoundedCornerShape(50), color = colors.surfaceContainerLow, contentColor = colors.onSurface,
+                ) {
+                    Row(Modifier.heightIn(min = height).padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(filterLabels[filter], style = MaterialTheme.typography.labelMedium)
+                        if (filter != 0) StitchIcon(Glyph.Close, Modifier.size(14.dp), colors.onSurfaceVariant)
+                    }
+                }
+                Box {
+                    ToolbarPill(label, Glyph.Filter, height, Modifier.testTag(menuTag)) { chooseFilter = true }
+                    DropdownMenu(chooseFilter, { chooseFilter = false }) {
+                        filterLabels.forEachIndexed { index, text ->
+                            DropdownMenuItem(
+                                text = { Text(text) },
+                                modifier = Modifier.testTag(if (filter == index) menuTag + "Selected" else filterTags[index]),
+                                trailingIcon = { if (filter == index) StitchIcon(Glyph.Check) },
+                                onClick = { chooseFilter = false; onFilter(index) },
+                            )
+                        }
+                    }
+                }
+            }
+            if (orderLabels.isNotEmpty()) Box {
+                val description = stringResource(Res.string.shelves_sort, orderLabels[order])
+                val sort = Modifier.testTag(searchTag + "Sort").semantics { contentDescription = description }
+                if (directFilters) {
+                    IconButton({ chooseOrder = true }, sort.size(36.dp)) {
+                        StitchIcon(Glyph.Sort, Modifier.size(16.dp), colors.onSurfaceVariant)
+                    }
+                } else {
+                    ToolbarPill(orderLabels[order], Glyph.Sort, height, sort) { chooseOrder = true }
+                }
+                DropdownMenu(chooseOrder, { chooseOrder = false }) {
+                    orderLabels.forEachIndexed { index, text ->
+                        DropdownMenuItem(
+                            text = { Text(text) },
+                            trailingIcon = { if (order == index) StitchIcon(Glyph.Check) },
+                            onClick = { chooseOrder = false; onOrder(index) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (compact || maxWidth < 580.dp || LocalDensity.current.fontScale > 1.25f) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    field(Modifier.fillMaxWidth())
+                    filters(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (directFilters) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)) {
+                    if (directFilters) {
+                        field(Modifier.weight(1f, fill = false).padding(end = 12.dp).widthIn(max = 320.dp))
+                        filters(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .6f))
+                    } else {
+                        field(Modifier.weight(1f))
+                        filters(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .68f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarPill(text: String, icon: Glyph, height: Dp, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick, modifier = modifier, shape = RoundedCornerShape(50),
+        color = colors.surfaceContainerLowest, contentColor = colors.onSurfaceVariant,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Row(Modifier.heightIn(min = height).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            StitchIcon(icon, Modifier.size(16.dp))
+            Text(text, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}

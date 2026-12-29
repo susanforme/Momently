@@ -1,7 +1,7 @@
 <resources>
     <string name="server_action">服务器</string>
     <string name="server_title">媒体服务器</string>
-    <string name="server_back">返回媒体库</string>
+    <string name="server_back">返回设置</string>
     <string name="server_up">返回</string>
     <string name="server_empty">连接 Emby 或 Jellyfin 账号，导入电影和剧集。</string>
     <string name="server_add">添加服务器</string>

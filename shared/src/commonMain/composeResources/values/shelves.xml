@@ -1,0 +1,21 @@
+<resources>
+    <string name="shelves_filter">Filter</string>
+    <string name="shelves_grid">Grid</string>
+    <string name="shelves_list">List</string>
+    <string name="shelves_clear_query">Clear search</string>
+    <string name="shelves_sort">Sort by %1$s</string>
+    <string name="shelves_newest">Recently added</string>
+    <string name="shelves_title">Title</string>
+    <string name="shelves_recent">Recent activity</string>
+    <string name="shelves_game_search">Search games, platforms or editions</string>
+    <string name="shelves_music_search">Search songs, artists or albums</string>
+    <string name="shelves_series_search">Search series or notes</string>
+    <string name="shelves_rated">Rated</string>
+    <string name="shelves_listened">Listened</string>
+    <string name="shelves_tracks">Tracks on this album</string>
+    <string name="shelves_watching">Watching</string>
+    <string name="shelves_caught_up">Caught up</string>
+    <string name="shelves_episode_progress">%1$d of %2$d saved episodes watched</string>
+    <string name="shelves_season">Season %1$d</string>
+    <string name="shelves_more_tracks">Show more tracks</string>
+</resources>

@@ -28,11 +28,13 @@ fun main() = application {
     var scheduled by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
     var tray by remember { mutableStateOf<BackgroundTray?>(null) }
+    val requestClose: () -> Unit = {
+        if (scheduled && tray?.keepRunning == true) visible = false else exitApplication()
+    }
     Window(
         title = "Momently",
-        onCloseRequest = {
-            if (scheduled && tray?.keepRunning == true) visible = false else exitApplication()
-        },
+        onCloseRequest = requestClose,
+        undecorated = !useNativeMacFrame,
         visible = visible,
         state = state,
     ) {
@@ -51,7 +53,9 @@ fun main() = application {
         }
         val files = remember(window) { DesktopBackupFiles(window) }
         val schedule = remember { { enabled: Boolean -> scheduled = enabled } }
-        LibraryHost(files = files, vault = vault, schedule = schedule) { openMediaLibrary() }
+        MomentlyWindow(state, requestClose) {
+            LibraryHost(files = files, vault = vault, schedule = schedule) { openMediaLibrary() }
+        }
     }
 }
 
@@ -94,7 +98,7 @@ private fun trayImage() = BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB).app
     val graphics = createGraphics()
     try {
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        graphics.color = Color(0x19604C)
+        graphics.color = Color(0x18181B)
         graphics.fillRoundRect(1, 1, 62, 62, 20, 20)
         graphics.color = Color.WHITE
         graphics.stroke = java.awt.BasicStroke(7f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)

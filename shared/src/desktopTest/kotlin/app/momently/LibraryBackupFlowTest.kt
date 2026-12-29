@@ -46,7 +46,7 @@ class LibraryBackupFlowTest {
                     runComposeUiTest {
                         setContent {
                             Box(Modifier.fillMaxSize()) {
-                                Box(Modifier.width(390.dp)) {
+                                Box(Modifier.width(320.dp)) {
                                     key(active.value) { App(active.value, files) }
                                 }
                             }
@@ -58,10 +58,14 @@ class LibraryBackupFlowTest {
                             }
                         }
 
-                        awaitTag("libraryMore")
-                        onNodeWithTag("libraryMore").performClick()
-                        awaitTag("libraryBackup")
-                        onNodeWithTag("libraryBackup").performClick()
+                        fun openBackup() {
+                            awaitTag("librarySettings")
+                            onNodeWithTag("librarySettings").performClick()
+                            awaitTag("appearanceBackup")
+                            onNodeWithTag("appearanceBackup").performScrollTo().performClick()
+                        }
+
+                        openBackup()
                         onNodeWithTag("backupExport").performScrollTo().performClick()
                         waitUntil(timeoutMillis = 10_000) {
                             onAllNodes(hasTestTag("backupExport") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
@@ -70,16 +74,15 @@ class LibraryBackupFlowTest {
 
                         // Recreate the whole application on a distinct, empty SQLite database.
                         runOnIdle { active.value = target }
-                        awaitTag("libraryMore")
-                        onNodeWithTag("libraryMore").performClick()
-                        awaitTag("libraryBackup")
-                        onNodeWithTag("libraryBackup").performClick()
+                        openBackup()
                         onNodeWithTag("backupOpen").performScrollTo().performClick()
                         awaitTag("backupPreview")
                         assertTrue(runBlocking { target.games.games.first().isEmpty() })
                         onNodeWithTag("backupConfirm").performScrollTo().performClick()
                         awaitTag("backupResult")
                         onNodeWithTag("backupBack").performScrollTo().performClick()
+                        awaitTag("appearanceBack")
+                        onNodeWithTag("appearanceBack").performClick()
 
                         awaitTag("categoryGames")
                         onNodeWithTag("categoryGames").performClick()

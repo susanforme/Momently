@@ -200,7 +200,7 @@ private fun SectionTitle(title: StringResource) {
 
 @Composable
 private fun Summary(summary: BackupSummary, tag: String) {
-    Surface(Modifier.fillMaxWidth().testTag(tag), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+    SettingsPanel(Modifier.fillMaxWidth().testTag(tag)) {
         Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
             SummaryRow(Res.string.backup_summary_movies, summary.movies)
             SummaryRow(Res.string.backup_summary_games, summary.games)

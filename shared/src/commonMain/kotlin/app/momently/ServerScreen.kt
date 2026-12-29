@@ -298,9 +298,17 @@ private val ServerKind.label get() = if (this == ServerKind.EMBY) "Emby" else "J
 
 @Composable
 internal fun ProfileLabel(profile: ServerProfile) {
-    Text(profile.name, style = MaterialTheme.typography.titleMedium)
-    Text(profile.kind.label + " · " + profile.username, color = MaterialTheme.colorScheme.primary)
-    Text(profile.baseUrl, style = MaterialTheme.typography.bodySmall)
+    val colors = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(Gap), verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
+            StitchIcon(Glyph.Server, Modifier.padding(10.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(profile.name, style = MaterialTheme.typography.titleMedium)
+            Text(profile.kind.label + " · " + profile.username, style = MaterialTheme.typography.bodyMedium)
+            Text(profile.baseUrl, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
@@ -321,7 +329,9 @@ private fun ServerAccounts(flow: ServerFlow) {
             return@Column
         }
         if (accounts.profiles.isEmpty()) Text(stringResource(Res.string.server_empty))
-        Button({ flow.navigate(Step.Login(null)) }, Modifier.testTag("serverAdd"), enabled = flow.idle) {
+        Button({ flow.navigate(Step.Login(null)) }, Modifier.testTag("serverAdd"), enabled = flow.idle, shape = MaterialTheme.shapes.medium) {
+            StitchIcon(Glyph.Plus)
+            Spacer(Modifier.width(6.dp))
             Text(stringResource(Res.string.server_add))
         }
         for (profile in accounts.profiles) {
@@ -329,7 +339,7 @@ private fun ServerAccounts(flow: ServerFlow) {
             val account = profile.name + " · " + profile.username
             val prompt = stringResource(Res.string.server_remove_prompt, account)
             val signOut = stringResource(Res.string.server_signout_prompt, account)
-            Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+            SettingsPanel(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(profile)
                     Text(stringResource(if (active) Res.string.server_active else Res.string.server_inactive),
@@ -436,7 +446,7 @@ private fun SignIn(profile: ServerProfile?, flow: ServerFlow) {
 private fun LibraryActions(source: Step.Browse, view: ServerView, flow: ServerFlow) {
     val offset = view.resumeOffset
     if (offset != null && offset > 0) {
-        Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        SettingsPanel(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Text(view.name, style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {

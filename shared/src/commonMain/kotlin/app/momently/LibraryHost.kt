@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
@@ -68,18 +69,29 @@ fun LibraryHost(
 
     MomentlyTheme {
         Surface(Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.safeDrawingPadding().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            ) {
-                if (failed) {
-                    Text(stringResource(Res.string.library_open_failed))
-                    Button(onClick = { attempt++ }) { Text(stringResource(Res.string.library_retry)) }
-                } else {
-                    CircularProgressIndicator()
+            Column(Modifier.safeDrawingPadding()) {
+                if (LocalDesktopWindow.current != null) {
+                    DesktopBar(ShellPage.Library, search = null)
+                    HorizontalDivider()
                 }
+                LibraryLoading(failed) { attempt++ }
             }
+        }
+    }
+}
+
+@Composable
+private fun LibraryLoading(failed: Boolean, retry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        if (failed) {
+            Text(stringResource(Res.string.library_open_failed))
+            Button(onClick = retry) { Text(stringResource(Res.string.library_retry)) }
+        } else {
+            CircularProgressIndicator()
         }
     }
 }

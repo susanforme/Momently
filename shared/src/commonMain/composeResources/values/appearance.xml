@@ -1,0 +1,19 @@
+<resources>
+    <string name="appearance_title">Settings</string>
+    <string name="appearance_display">Appearance</string>
+    <string name="appearance_theme">Color mode</string>
+    <string name="appearance_system">System</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="appearance_failed">This change only applies to the current session. Select a mode to try saving again.</string>
+    <string name="appearance_local">Local database and backup</string>
+    <string name="appearance_files">Import and export</string>
+    <string name="appearance_files_detail">Save a JSON archive or restore your library.</string>
+    <string name="appearance_sync">Sources and sync</string>
+    <string name="appearance_servers_detail">Manage Emby and Jellyfin, import media and review changes.</string>
+    <string name="window_search">Search…</string>
+    <string name="window_minimize">Minimize</string>
+    <string name="window_maximize">Maximize</string>
+    <string name="window_restore">Restore</string>
+    <string name="window_close">Close window</string>
+</resources>

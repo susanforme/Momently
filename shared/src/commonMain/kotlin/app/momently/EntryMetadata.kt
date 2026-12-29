@@ -9,6 +9,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.momently.data.providers.OnlineMetadata
@@ -35,7 +42,7 @@ internal fun WithMetadata(store: EnrichmentStore, files: BackupFiles, content: @
     val service = remember { OnlineMetadata() }
     DisposableEffect(service) { onDispose { service.close() } }
     val sources = remember(store, files, service) { EntrySources(store, service, files) }
-    CompositionLocalProvider(LocalSources provides sources) { MomentlyTheme(content) }
+    CompositionLocalProvider(LocalSources provides sources) { MomentlyTheme(content = content) }
 }
 
 @Composable
@@ -102,4 +109,47 @@ internal fun CoverImage(artwork: Artwork, description: String, modifier: Modifie
             else -> Text(stringResource(Res.string.metadata_file_failed))
         }
     }
+}
+
+// Keep a scrolling row from retaining the original multi-megapixel bitmap.
+private val thumbnailSlots = kotlinx.coroutines.sync.Semaphore(2)
+
+internal suspend fun Artwork.thumbnail(): ImageBitmap? {
+    if (bytes == null) return null
+    return withContext(Dispatchers.Default) {
+        thumbnailSlots.withPermit {
+            val source = CoverDecoder().decode(this@thumbnail)
+            val ratio = 480f / maxOf(width, height)
+            if (ratio >= 1f) return@withPermit source
+            val small = ImageBitmap((width * ratio).toInt().coerceAtLeast(1), (height * ratio).toInt().coerceAtLeast(1))
+            Canvas(small).drawImageRect(source, dstSize = IntSize(small.width, small.height),
+                paint = Paint().apply { filterQuality = FilterQuality.Medium })
+            small
+        }
+    }
+}
+
+@Composable
+internal fun MediaArtwork(ref: MediaRef, title: String, modifier: Modifier) = key(ref) {
+    val store = LocalSources.current.store
+    val bitmap by produceState<ImageBitmap?>(null, store, ref) {
+        try {
+            store.artwork(ref).collectLatest { art ->
+                value = try {
+                    art?.thumbnail()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            value = null
+        }
+    }
+    val cover = bitmap
+    if (cover == null) ArtworkFallback(ref.kind, title, modifier)
+    else Image(cover, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
 }

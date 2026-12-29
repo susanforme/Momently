@@ -58,7 +58,16 @@ private fun PanelBody(
     }
     var dialog by remember { mutableStateOf<StringResource?>(null) }
     val cover = state.cover
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
+    if (ref.kind == MediaKind.MOVIE) {
+        MovieDetailRow(stringResource(Res.string.film_sources), stringResource(Res.string.film_source_count, state.links.size),
+            "metadataOpen") { dialog = Res.string.metadata_sources }
+        val status = when {
+            cover == null -> ""
+            cover.bytes == null -> stringResource(Res.string.metadata_missing)
+            else -> stringResource(Res.string.metadata_offline)
+        }
+        MovieDetailRow(stringResource(Res.string.metadata_cover), status, "artworkOpen") { dialog = Res.string.metadata_cover }
+    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
         if (cover?.bytes != null) {
             CoverImage(cover, title, Modifier.size(68.dp, 92.dp).testTag("artworkThumbnail"))
         }
@@ -286,7 +295,7 @@ private fun Sources(
 @Composable
 private fun Candidate(item: MetadataCandidate, actions: Actions, button: @Composable () -> Unit) {
     val handler = LocalUriHandler.current
-    Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+    SettingsPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
             Text(item.title, style = MaterialTheme.typography.titleMedium)
             if (item.description.isNotBlank()) Text(item.description)

@@ -22,7 +22,7 @@ compose.desktop {
             packageName = "Momently"
             packageVersion = "0.1.0"
             description = "Personal media journal"
-            modules("java.sql", "jdk.unsupported", "jdk.localedata")
+            modules("java.sql", "java.prefs", "jdk.unsupported", "jdk.localedata")
             macOS {
                 bundleID = "app.momently"
                 // JDK 21 jpackage requires a positive first version component on macOS.

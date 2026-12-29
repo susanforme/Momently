@@ -1,7 +1,7 @@
 <resources>
     <string name="server_action">Servers</string>
     <string name="server_title">Media servers</string>
-    <string name="server_back">Back to library</string>
+    <string name="server_back">Back to settings</string>
     <string name="server_up">Back</string>
     <string name="server_empty">Connect to an Emby or Jellyfin account to import movies and series.</string>
     <string name="server_add">Add server</string>

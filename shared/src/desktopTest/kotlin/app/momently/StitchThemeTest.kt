@@ -1,0 +1,82 @@
+package app.momently
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import app.momently.media.inspectArtwork
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
+import kotlin.test.*
+import kotlinx.coroutines.runBlocking
+
+@OptIn(ExperimentalTestApi::class)
+class StitchThemeTest {
+    private class MemoryStore(var text: String? = null) : AppearanceStore {
+        override fun read() = text
+        override fun write(key: String) { text = key }
+    }
+
+    @Test
+    fun appearanceFollowsTheDeviceUntilOverriddenAndSurvivesReopening() {
+        val store = MemoryStore("unknown")
+        val state = AppearanceState(store)
+        assertSame(StitchStyle.light, StitchStyle.colors(state.mode, false))
+        assertSame(StitchStyle.dark, StitchStyle.colors(state.mode, true))
+        state.select(AppearanceMode.Dark)
+        assertSame(StitchStyle.dark, StitchStyle.colors(AppearanceState(store).mode, false))
+        state.select(AppearanceMode.Light)
+        assertSame(StitchStyle.light, StitchStyle.colors(AppearanceState(store).mode, true))
+        state.select(AppearanceMode.System)
+        assertEquals(AppearanceMode.System, AppearanceState(store).mode)
+    }
+
+    @Test
+    fun textRolesHaveReadableContrastInBothModes() {
+        for (c in listOf(StitchStyle.light, StitchStyle.dark)) {
+            for ((fg, bg) in listOf(c.onPrimary to c.primary, c.onSurface to c.surface,
+                c.onSurfaceVariant to c.surfaceContainerLow, c.secondary to c.surfaceContainerLowest,
+                c.tertiary to c.surfaceContainerLowest, c.onSecondaryContainer to c.secondaryContainer)) {
+                val a = fg.luminance()
+                val b = bg.luminance()
+                assertTrue((maxOf(a,b) + .05f) / (minOf(a,b) + .05f) >= 4.5f, "Contrast of $fg on $bg")
+            }
+        }
+    }
+
+    @Test
+    fun compactAppearanceRemainsUsableIfThePreferenceCannotBeWritten() = runComposeUiTest {
+        val state = AppearanceState(object : AppearanceStore {
+            override fun read(): String? = error("unavailable")
+            override fun write(key: String) = error("unavailable")
+        })
+        setContent {
+            CompositionLocalProvider(LocalAppearance provides state, LocalShellCompact provides true) {
+                MomentlyTheme {
+                    Box(Modifier.width(320.dp)) { AppearanceScreen({}, {}, {}) }
+                }
+            }
+        }
+        onNodeWithTag("appearance-system").assertIsSelected()
+        onNodeWithTag("appearance-dark").performClick().assertIsSelected()
+        assertTrue(state.temporary)
+        onNodeWithTag("appearance-light").performClick().assertIsSelected()
+        onNodeWithTag("appearance-system").performClick().assertIsSelected()
+        onNodeWithTag("appearanceServers").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun largeLocalCoverIsDownscaledAndEvictedCoverHasNoBitmap() = runBlocking {
+        val output = ByteArrayOutputStream()
+        ImageIO.write(BufferedImage(800, 1200, BufferedImage.TYPE_INT_RGB), "png", output)
+        val art = inspectArtwork(output.toByteArray())
+        val thumbnail = assertNotNull(art.thumbnail())
+        assertEquals(320 to 480, thumbnail.width to thumbnail.height)
+        assertNull(art.copy(bytes = null).thumbnail())
+    }
+}

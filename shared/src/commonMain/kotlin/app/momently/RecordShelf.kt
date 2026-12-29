@@ -1,11 +1,14 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -13,6 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -22,8 +28,12 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import app.momently.resources.*
+import app.momently.media.MediaKind
+import app.momently.media.MediaRef
+import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -61,140 +71,190 @@ private object EntryPage : NavigationEventInfo()
 
 @Composable
 internal fun <T : Any> RecordShelf(
+    kind: MediaKind,
     request: OpenEntry?,
     records: Flow<List<T>>,
     id: (T) -> String,
     title: (T) -> String,
-    subtitle: @Composable (T) -> String,
-    favorite: (T) -> Boolean,
+    activity: (T) -> LocalDate?,
+    caption: @Composable (T, LocalDate?) -> ShelfCaption,
+    filters: List<ShelfFilter<T>>,
     matches: (T, String) -> Boolean,
     addLabel: String,
     onAdd: () -> Unit,
-    details: @Composable (T) -> Unit,
+    details: @Composable (T, List<T>, (T) -> Unit) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var favorites by rememberSaveable { mutableStateOf(false) }
+    val field = rememberTextFieldState()
+    val query = field.text.toString()
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var order by rememberSaveable { mutableIntStateOf(0) }
+    var grid by rememberSaveable { mutableStateOf(true) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val search = remember { FocusRequester() }
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    val gutter = if (compact) 16.dp else 24.dp
+    val close = { selectedId = null }
+    val reset = { field.clearText(); filter = 0 }
+    val state = rememberLazyGridState()
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.drop(1).collect { state.requestScrollToItem(0) }
+    }
     RecordFeed(records) { entries ->
-        val filtered = remember(entries, query, favorites) {
+        val filtered = remember(entries, query, filter, order) {
             val term = query.trim()
-            entries.filter { (!favorites || favorite(it)) && (term.isEmpty() || matches(it, term)) }
+            val selected = filters.getOrNull(filter - 1)
+            val rows = entries.filter { selected?.accepts(it) != false && (term.isEmpty() || matches(it, term)) }
+            when (order) {
+                1 -> rows.sortedBy { title(it).lowercase() }
+                2 -> rows.map { it to activity(it) }.sortedByDescending { it.second }.map { it.first }
+                else -> rows
+            }
         }
-        val listState = rememberLazyListState()
         val newest = entries.firstOrNull()?.let(id)
         var previous by rememberSaveable { mutableStateOf(newest) }
         LaunchedEffect(newest, request?.id) {
             if (request != null) {
-                query = ""
-                favorites = false
+                reset()
                 selectedId = request.id
                 previous = newest
-                listState.requestScrollToItem(entries.indexOfFirst { id(it) == request.id }.coerceAtLeast(0))
                 request.consumed()
             } else if (newest != previous && newest != null) {
                 selectedId = newest
                 previous = newest
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 840.dp
-            val selected = entries.firstOrNull { id(it) == selectedId } ?: filtered.firstOrNull()?.takeIf { wide }
-            val showList = wide || selected == null
-            if (LocalNavigationEventDispatcherOwner.current != null) {
-                NavigationBackHandler(
-                    state = rememberNavigationEventState(EntryPage),
-                    isBackEnabled = !showList,
-                ) { selectedId = null }
+        val selected = selectedId?.let { key -> entries.firstOrNull { id(it) == key } }
+        LaunchedEffect(selectedId, filtered) {
+            val key = selectedId ?: return@LaunchedEffect
+            if (state.layoutInfo.visibleItemsInfo.none { it.key == key }) {
+                val index = filtered.indexOfFirst { id(it) == key }
+                if (index >= 0) state.requestScrollToItem(index)
             }
-            if (entries.isEmpty()) {
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gutter),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Gutter, Alignment.CenterVertically),
-                ) {
-                    Brand()
-                    Text(stringResource(Res.string.shelf_empty), style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(Res.string.shelf_empty_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onAdd, Modifier.testTag("addEntry").heightIn(min = 48.dp)) { Text(addLabel) }
-                }
-                return@BoxWithConstraints
-            }
-            Row(Modifier.fillMaxSize().onPreviewKeyEvent {
+        }
+        if (LocalNavigationEventDispatcherOwner.current != null) {
+            NavigationBackHandler(rememberNavigationEventState(EntryPage), isBackEnabled = selected != null,
+                onBackCompleted = close)
+        }
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(colors.surfaceContainerLowest).onPreviewKeyEvent { event ->
                 when {
-                    it.type != KeyEventType.KeyDown -> false
-                    it.key == Key.Escape && !showList -> { selectedId = null; true }
-                    showList && it.key == Key.F && (it.isCtrlPressed || it.isMetaPressed) -> {
-                        search.requestFocus()
-                        true
-                    }
+                    event.type != KeyEventType.KeyDown -> false
+                    event.key == Key.Escape && selected != null -> { close(); true }
+                    selected == null && entries.isNotEmpty() && event.key == Key.F &&
+                        (event.isCtrlPressed || event.isMetaPressed) -> { search.requestFocus(); true }
                     else -> false
                 }
-            }) {
-                if (showList) {
-                    Column(if (wide) Modifier.width(380.dp) else Modifier.fillMaxWidth()) {
-                        Column(
-                            Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * 0.5f)
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = Gutter, vertical = Gap),
-                        ) {
-                            Brand()
-                            OutlinedTextField(
-                                query, { query = it; selectedId = null },
-                                Modifier.fillMaxWidth().focusRequester(search).testTag("entrySearch"),
-                                singleLine = true, label = { Text(stringResource(Res.string.shelf_search)) },
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                FilterChip(!favorites, { favorites = false; selectedId = null },
-                                    { Text(stringResource(Res.string.filter_all)) })
-                                FilterChip(favorites, { favorites = true; selectedId = null },
-                                    { Text(stringResource(Res.string.filter_favorites)) })
-                            }
+            },
+        ) {
+            val behind = if (selected == null) Modifier else Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false }
+            val empty = entries.isEmpty()
+            val columns = when {
+                !grid -> 1
+                compact -> if (maxWidth < 560.dp) 2 else 3
+                maxWidth < 1088.dp -> 4
+                else -> 5
+            }
+            Column(Modifier.fillMaxSize().then(behind)) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
+                        .padding(horizontal = gutter, vertical = if (compact) 12.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CollectionBar(kind.label(), compact, empty, grid, { grid = it }, null, addLabel, "addEntry", onAdd)
+                    if (compact) ShellCategories()
+                    if (!empty) {
+                        val placeholder = when (kind) {
+                            MediaKind.GAME -> Res.string.shelves_game_search
+                            MediaKind.SERIES -> Res.string.shelves_series_search
+                            MediaKind.MUSIC -> Res.string.shelves_music_search
+                            else -> Res.string.shelf_search
                         }
-                        HorizontalDivider()
-                        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(Gap)) {
-                            if (filtered.isEmpty()) item {
-                                Text(stringResource(Res.string.shelf_no_results))
-                                TextButton({ query = ""; favorites = false; selectedId = null }) {
-                                    Text(stringResource(Res.string.clear_filters))
-                                }
-                            }
-                            items(filtered, key = id) { entry ->
-                                val active = selected?.let(id) == id(entry)
-                                Surface(
-                                    selected = active, onClick = { selectedId = id(entry) },
-                                    shape = PanelShape,
-                                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                ) {
-                                    Column(Modifier.fillMaxWidth().padding(Gap)) {
-                                        Text(title(entry), style = MaterialTheme.typography.titleMedium)
-                                        val marker = if (favorite(entry)) stringResource(Res.string.favorite_label) else null
-                                        Text(listOfNotNull(marker, subtitle(entry)).joinToString(" · "),
-                                            style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
+                        CollectionSearch(
+                            compact, field, search,
+                            stringResource(placeholder), "entrySearch",
+                            listOf(stringResource(Res.string.filter_all)) + filters.map { it.label },
+                            (0..filters.size).map { "entryFilter$it" }, filter, { filter = it; state.requestScrollToItem(0) },
+                            listOf(Res.string.shelves_newest, Res.string.shelves_title, Res.string.shelves_recent)
+                                .map { stringResource(it) },
+                            order, { order = it; state.requestScrollToItem(0) },
+                            directFilters = kind != MediaKind.GAME,
+                        )
+                    }
+                }
+                HorizontalDivider()
+                if (filtered.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(gutter),
+                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val icon = when {
+                            !empty -> Glyph.Search
+                            kind == MediaKind.GAME -> Glyph.Game
+                            kind == MediaKind.MUSIC -> Glyph.Music
+                            else -> Glyph.Series
                         }
-                        Button(onAdd, Modifier.fillMaxWidth().padding(Gutter).testTag("addEntry").heightIn(min = 48.dp)) {
-                            Text(addLabel)
+                        Box(Modifier.size(64.dp).background(colors.surfaceContainerLow, RoundedCornerShape(18.dp)),
+                            contentAlignment = Alignment.Center) { StitchIcon(icon, Modifier.size(32.dp)) }
+                        Text(stringResource(if (empty) Res.string.shelf_empty else Res.string.shelf_no_results),
+                            style = MaterialTheme.typography.titleLarge)
+                        if (empty) {
+                            Text(stringResource(Res.string.shelf_empty_hint), color = colors.onSurfaceVariant)
+                            CollectionAdd(addLabel, "addEntry", onAdd)
+                        } else TextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        GridCells.Fixed(columns), Modifier.weight(1f).fillMaxWidth().testTag("entryCollection"),
+                        state = state, contentPadding = PaddingValues(gutter),
+                        horizontalArrangement = Arrangement.spacedBy(if (kind == MediaKind.GAME || compact) 16.dp else 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (!grid) 0.dp else if (compact) 16.dp else 24.dp),
+                    ) {
+                        items(filtered, key = id) { entry ->
+                            val date = remember(entry) { activity(entry) }
+                            Column {
+                                ShelfTile(MediaRef(kind, id(entry)), title(entry), caption(entry, date), grid) {
+                                    selectedId = id(entry)
+                                }
+                                if (!grid) HorizontalDivider()
+                            }
                         }
                     }
                 }
-                if (wide) VerticalDivider()
-                if (selected != null) key(id(selected)) {
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gutter),
-                        verticalArrangement = Arrangement.spacedBy(Gap),
-                    ) {
-                        if (!wide) TextButton({ selectedId = null }, Modifier.testTag("entryBack")) { Text(stringResource(Res.string.shelf_back)) }
-                        Text(title(selected), style = MaterialTheme.typography.headlineLarge)
+                if (compact && !empty) {
+                    HorizontalDivider()
+                    CollectionAdd(addLabel, "addEntry", onAdd, Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp))
+                }
+            }
+            if (selected != null) key(id(selected)) {
+                val name = title(selected)
+                val back = stringResource(Res.string.shelf_back)
+                val backFocus = remember { FocusRequester() }
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .25f))
+                    .clickable(interactionSource = null, indication = null, onClickLabel = back, onClick = close))
+                val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.9f)
+                    else Modifier.align(Alignment.CenterEnd).width(400.dp).fillMaxHeight()
+                Surface(panel.semantics { paneTitle = name }, color = colors.surfaceContainerLowest,
+                    shape = if (compact) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else RoundedCornerShape(0.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(kind.label(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                                color = colors.onSurfaceVariant)
+                            IconButton(close, Modifier.size(if (compact) 44.dp else 32.dp).focusRequester(backFocus).testTag("entryBack")
+                                .semantics { contentDescription = back }) { StitchIcon(Glyph.Close) }
+                        }
+                        LaunchedEffect(Unit) { backFocus.requestFocus() }
+                        if (compact) ShellCategories()
+                        ShelfIdentity(MediaRef(kind, id(selected)), name, caption(selected, remember(selected) { activity(selected) }))
                         if (filtered.none { id(it) == id(selected) }) {
                             Text(stringResource(Res.string.filtered_out))
-                            TextButton({ query = ""; favorites = false }) {
-                                Text(stringResource(Res.string.clear_filters))
-                            }
+                            TextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
                         }
-                        details(selected)
+                        details(selected, entries) { selectedId = id(it) }
+                        HorizontalDivider()
+                        EntryMetadata(kind, id(selected), name)
                     }
                 }
             }

@@ -28,7 +28,8 @@ def wait_for(*labels):
         for node in root.iter("node"):
             if node.get("package") != PACKAGE:
                 continue
-            if node.get("text") in labels or node.get("content-desc") in labels:
+            # Compose can expose a clickable settings row as a title and subtitle on separate lines.
+            if any(node.get(key, "").partition("\n")[0] in labels for key in ("text", "content-desc")):
                 print("Found", labels[0], flush=True)
                 return node
         time.sleep(1)
@@ -42,10 +43,8 @@ def tap(node):
 
 def verify():
     wait_for("Add your first movie", "添加第一部电影")
-    entry = wait_for("More options", "更多操作", "Servers", "服务器")
-    tap(entry)
-    if any(entry.get(k) in ("More options", "更多操作") for k in ("text", "content-desc")):
-        tap(wait_for("Servers", "服务器"))
+    tap(wait_for("Settings", "设置"))
+    tap(wait_for("Servers", "服务器"))
     wait_for("Media servers", "媒体服务器")
     tap(wait_for("Add server", "添加服务器"))
     wait_for("Jellyfin")

@@ -46,37 +46,47 @@ private fun Game.summary() = listOf(
 internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     RecordShelf(
+        kind = MediaKind.GAME,
         request = request,
         records = library.games,
         id = { it.id },
         title = { it.details.title },
-        subtitle = { it.summary() },
-        favorite = { it.details.favorite },
+        activity = { game -> game.sessions.firstOrNull()?.date },
+        caption = { game, date ->
+            val info = game.details
+            val summary = listOf(info.platform, info.edition, info.status.label())
+                .filter(String::isNotBlank).joinToString(" · ")
+            ShelfCaption(summary, info.rating, info.favorite, date)
+        },
+        filters = listOf(
+            ShelfFilter<Game>(GameStatus.PLAYING.label()) { it.details.status == GameStatus.PLAYING },
+            ShelfFilter<Game>(GameStatus.COMPLETED.label()) { it.details.status == GameStatus.COMPLETED },
+            ShelfFilter<Game>(stringResource(Res.string.filter_favorites)) { it.details.favorite },
+            ShelfFilter<Game>(stringResource(Res.string.shelves_rated)) { it.details.rating != null },
+        ),
         matches = { game, query -> game.matches(query) },
         addLabel = stringResource(Res.string.game_add),
         onAdd = { adding = true },
-        details = { game -> key(game.id) { GameDetails(library, game) } },
+        details = { game, _, _ -> GameDetails(library, game) },
     )
     if (adding) GameEditor(library, null) { adding = false }
 }
 
 @Composable
 private fun GameDetails(library: GameLibrary, game: Game) {
-    EntryMetadata(MediaKind.GAME, game.id, game.details.title)
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     val details = game.details
-    Text(listOf(details.platform, details.edition, details.status.label())
-        .filter { it.isNotBlank() }.joinToString(" · "))
-    Text(stringResource(Res.string.game_total), style = MaterialTheme.typography.labelLarge)
-    Text(durationLabel(game.totalMinutes), style = MaterialTheme.typography.headlineMedium)
-    details.rating?.let { Text(stringResource(Res.string.game_rating, ratingText(it))) }
+    Text(stringResource(Res.string.game_total), style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(durationLabel(game.totalMinutes), style = MaterialTheme.typography.headlineSmall)
+    ShelfActions(stringResource(Res.string.game_log), "gameLog", { logging = true },
+        stringResource(Res.string.game_edit), { editing = true })
     if (details.notes.isNotBlank()) Text(details.notes)
-    Button(onClick = { logging = true }, modifier = Modifier.testTag("gameLog")) { Text(stringResource(Res.string.game_log)) }
-    OutlinedButton(onClick = { editing = true }) { Text(stringResource(Res.string.game_edit)) }
     HorizontalDivider()
-    Text(stringResource(Res.string.game_history), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(Res.string.game_history) + "  ·  " + game.sessions.size,
+        style = MaterialTheme.typography.titleMedium)
     if (details.priorMinutes > 0) {
         Text(stringResource(Res.string.game_prior) + " · " + details.priorMinutes)
     }

@@ -4,7 +4,7 @@ A local-first personal media journal for Android, iOS, macOS, Windows and Linux.
 
 ## What works offline
 
-Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. The interface follows the system language (Chinese or English) and light/dark appearance.
+Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. The interface follows the system language (Chinese or English). Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. This preference stays on the device and is independent of library backups.
 
 | Collection | What you can record |
 | --- | --- |
@@ -13,7 +13,7 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 | TV series | Seasons and episodes, resume position in minutes, completed viewings and rewatches. Season zero is for specials. The watched count excludes specials and counts each regular episode once. |
 | Music | Song, artist, optional album and track number, repeat listens and notes. |
 
-Select **Search** or press Cmd/Ctrl K to search all collections by title, film year, game platform or edition, artist or album. Open a result to see its details. Press Cmd/Ctrl F in a collection list for local filtering. Wide windows show details alongside the list. Narrow windows have a bottom tab bar and a separate detail view.
+Select **Search** or press Cmd/Ctrl K to search all collections by title, film year, game platform or edition, artist or album. Open a result to see its details. Press Cmd/Ctrl F in a collection list for local filtering. Switch between covers and a list. Wide windows have a sidebar and a detail drawer. Narrow windows have bottom navigation and a separate detail view. **Activity** groups recorded events across collections without inventing dates for status-only marks.
 
 ## Find metadata and choose a cover
 
@@ -31,7 +31,7 @@ Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels. 
 
 ## Connect Emby and Jellyfin
 
-1. Select **Servers** on a wide screen or **More options → Servers** on a narrow screen. Choose **Add server**, select the service and enter the HTTPS base address, including any proxy path. Use a trusted certificate. For Emby the app appends `/emby` if needed. Redirects, embedded credentials and HTTP URLs are rejected.
+1. Open **Settings → Servers**. Choose **Add server**, select the service and enter the HTTPS base address, including any proxy path. Use a trusted certificate. For Emby the app appends `/emby` if needed. Redirects, embedded credentials and HTTP URLs are rejected.
 2. Sign in with a server account. Each account has its own library access, links and import position. The device saves the server address, name, username and identifiers. Passwords are never saved. **Sync settings → Remember sign-in** opts into secure device storage for the session token. Without that setting, sign in again after restarting. Sign out explicitly to request remote logout. If the server is offline, sign-out is local only.
 3. Choose a library and review up to 40 movies and series per page. Check editions and years. For translated titles you can find a local entry manually. Ambiguous matches are skipped until you choose. Confirm each page to save it. Resume after signing in again, or restart from the beginning if the catalog order changed.
 4. Open **Linked media** on the server account to check saved status offline, compare online or remove a link. For a series, choose missing episodes to import. Selecting all regular episodes excludes specials. Existing local episodes, notes and history are protected.
@@ -61,8 +61,8 @@ Use a test account first. Jellyfin 12.4 was exercised with an isolated test libr
 
 ## Back up and restore
 
-1. Select **Backup** in the navigation bar (under **More options** on small screens). Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
-2. On an empty installation, open **Backup** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
+1. Open **Settings → Import and export**. Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
+2. On an empty installation, open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
 3. Confirm the restore, then return to the library. A nonempty library blocks restoration. Cancelling the preview leaves the database unchanged.
 
 The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. It excludes linked provider data, external IDs, cover URLs, imported images, downloaded covers, server accounts, bindings, checkpoints and credentials. Keep your original images separately. Never upload a private backup to a public repository.

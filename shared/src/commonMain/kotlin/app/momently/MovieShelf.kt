@@ -1,0 +1,236 @@
+package app.momently
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.media.Movie
+import app.momently.media.MovieLibrary
+import app.momently.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+private object MoviePage : NavigationEventInfo()
+
+internal enum class Editor { New, Watch, Edit, Rating, Metadata }
+internal enum class MovieFilter { All, Watched, Later, Favorites }
+internal enum class MovieOrder { Recent, Title, Year, Rating }
+
+@Composable
+internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: OpenEntry?) {
+    var timeline by rememberSaveable { mutableStateOf(false) }
+    val field = rememberTextFieldState()
+    val query = field.text.toString()
+    var filter by rememberSaveable { mutableStateOf(MovieFilter.All) }
+    var order by rememberSaveable { mutableStateOf(MovieOrder.Recent) }
+    var grid by rememberSaveable { mutableStateOf(true) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
+    var watchId by rememberSaveable { mutableStateOf<String?>(null) }
+    val sorted = remember(movies, order) {
+        when (order) {
+            MovieOrder.Recent -> movies.map { movie -> movie to movie.watches.mapNotNull { it.date }.maxOrNull() }
+                .sortedByDescending { it.second }.map { it.first }
+            MovieOrder.Title -> movies.sortedBy { it.title.lowercase() }
+            MovieOrder.Year -> movies.sortedByDescending { it.year }
+            MovieOrder.Rating -> movies.sortedByDescending { it.rating }
+        }
+    }
+    val filtered = remember(sorted, query, filter) {
+        val term = query.trim()
+        sorted.filter {
+            it.title.contains(term, ignoreCase = true) && when (filter) {
+                MovieFilter.All -> true
+                MovieFilter.Watched -> it.watched
+                MovieFilter.Later -> !it.watched
+                MovieFilter.Favorites -> it.favorite
+            }
+        }
+    }
+    val listState = rememberLazyGridState()
+    val search = remember { FocusRequester() }
+    val compact = LocalShellCompact.current
+    val selected = movies.firstOrNull { it.id == selectedId }
+    fun reset() { field.clearText(); filter = MovieFilter.All }
+    LaunchedEffect(field) {
+        var previous = field.text.toString()
+        snapshotFlow { field.text.toString() }.collect {
+            if (previous != it) listState.requestScrollToItem(0)
+            previous = it
+        }
+    }
+    LaunchedEffect(request?.id) {
+        if (request != null) {
+            timeline = false
+            reset()
+            selectedId = request.id
+            request.consumed()
+        }
+    }
+    LaunchedEffect(selectedId, filtered, compact) {
+        if (selectedId != null) {
+            val index = filtered.indexOfFirst { it.id == selectedId }
+            if (index >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.key == selectedId }) {
+                val headerCount = if (!grid && !compact) 1 else 0
+                listState.requestScrollToItem(index + headerCount)
+            }
+        }
+    }
+
+    if (timeline) {
+        ViewingHistory(movies, onBack = { timeline = false }) { movieId, id ->
+            selectedId = movieId
+            watchId = id
+            editor = Editor.Edit
+        }
+    } else {
+        val close = { selectedId = null }
+        if (LocalNavigationEventDispatcherOwner.current != null) {
+            NavigationBackHandler(
+                state = rememberNavigationEventState(MoviePage),
+                isBackEnabled = selected != null && editor == null,
+                onBackCompleted = close,
+            )
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || editor != null) return@onPreviewKeyEvent false
+                when {
+                    event.key == Key.Escape && selected != null -> { close(); true }
+                    selected == null && movies.isNotEmpty() && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
+                        search.requestFocus()
+                        true
+                    }
+                    else -> false
+                }
+            }) {
+            val margin = if (compact) 16.dp else 24.dp
+            val dateWidth = (maxWidth - 652.dp).coerceIn(100.dp, 180.dp)
+            val empty = movies.isEmpty()
+            val add = { editor = Editor.New }
+            val behind = if (selected == null) Modifier else Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false }
+            Column(Modifier.fillMaxSize().then(behind)) {
+                Column(Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
+                    .padding(horizontal = margin, vertical = if (compact) 12.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CollectionBar(stringResource(Res.string.category_movie), compact, empty, grid,
+                        { grid = it; listState.requestScrollToItem(0) }, { timeline = true },
+                        stringResource(Res.string.add_movie), "addMovie", add)
+                    if (compact) ShellCategories()
+                    if (!empty) CollectionSearch(
+                        compact, field, search,
+                        stringResource(Res.string.film_search), "search",
+                        listOf(Res.string.filter_all, Res.string.filter_watched, Res.string.filter_later, Res.string.filter_favorites)
+                            .map { stringResource(it) },
+                        MovieFilter.entries.map { "filter" + it.name }, filter.ordinal,
+                        { filter = MovieFilter.entries[it]; listState.requestScrollToItem(0) },
+                        listOf(Res.string.film_recent, Res.string.film_title, Res.string.film_year, Res.string.my_rating)
+                            .map { stringResource(it) },
+                        order.ordinal, { order = MovieOrder.entries[it]; listState.requestScrollToItem(0) },
+                    )
+                }
+                HorizontalDivider()
+                if (empty) {
+                    EmptyMovieShelf(add)
+                } else {
+                    if (filtered.isEmpty()) {
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            StitchIcon(Glyph.Search, Modifier.size(30.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(Res.string.no_match), Modifier.padding(top = 12.dp))
+                            TextButton(::reset) { Text(stringResource(Res.string.clear_filters)) }
+                        }
+                    } else {
+                        val columns = when {
+                            !grid -> 1
+                            compact -> if (this@BoxWithConstraints.maxWidth < 560.dp) 2 else 3
+                            this@BoxWithConstraints.maxWidth < 1088.dp -> 4
+                            else -> 5
+                        }
+                        LazyVerticalGrid(
+                            GridCells.Fixed(columns),
+                            Modifier.weight(1f).fillMaxWidth().testTag("movieCollection"),
+                            state = listState,
+                            contentPadding = PaddingValues(horizontal = margin, vertical = if (grid) margin else 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (grid) 24.dp else 0.dp),
+                        ) {
+                            if (!grid && !compact) item(key = "head") { MovieTableHeader(dateWidth) }
+                            items(filtered, key = { it.id }) { movie ->
+                                val open = { selectedId = movie.id }
+                                if (grid) MoviePoster(movie, compact, open)
+                                else MovieListRow(movie, compact, dateWidth, open) {
+                                    selectedId = movie.id
+                                    editor = Editor.Watch
+                                }
+                            }
+                        }
+                    }
+                    if (compact) {
+                        HorizontalDivider()
+                        Box(Modifier.padding(horizontal = margin, vertical = 8.dp)) {
+                            CollectionAdd(stringResource(Res.string.add_movie), "addMovie", add,
+                                Modifier.fillMaxWidth().heightIn(min = 44.dp))
+                        }
+                    }
+                }
+            }
+            if (selected != null) key(selected.id) {
+                val backLabel = stringResource(Res.string.back_library)
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (compact) .45f else .25f))
+                    .clickable(interactionSource = null, indication = null, onClickLabel = backLabel, onClick = close))
+                val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.88f)
+                    else Modifier.align(Alignment.CenterEnd).width(400.dp).fillMaxHeight()
+                Surface(
+                    panel.semantics { paneTitle = selected.title },
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    shape = if (compact) RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp) else RoundedCornerShape(0.dp),
+                    shadowElevation = 16.dp,
+                ) {
+                    MovieDetails(
+                        movie = selected,
+                        compact = compact,
+                        onBack = close,
+                        filteredOut = filtered.none { it.id == selected.id },
+                        clearFilters = ::reset,
+                        onPosition = { library.setPosition(selected.id, it) },
+                        onSeen = { library.setSeenWithoutHistory(selected.id, it) },
+                        onFavorite = { library.setFavorite(selected.id, it) },
+                    ) { mode, watch ->
+                        watchId = watch
+                        editor = mode
+                    }
+                }
+            }
+        }
+    }
+    editor?.let { mode ->
+        MovieEditor(
+            library, movies, mode, selected, watchId,
+            onDismiss = { editor = null; if (timeline) selectedId = null },
+            onSaved = { id -> selectedId = id.takeUnless { timeline }; editor = null },
+        )
+    }
+}

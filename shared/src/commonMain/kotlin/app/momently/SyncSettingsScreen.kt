@@ -327,10 +327,16 @@ private fun ReportCard(report: SyncReport, tag: String) {
         SyncOutcome.PAUSED -> Res.string.settings_paused
         SyncOutcome.FAILED -> Res.string.settings_error
     }
-    Surface(Modifier.fillMaxWidth().testTag(tag), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(Gap)) {
-            Text(localTime(report.at), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
+    SettingsPanel(Modifier.fillMaxWidth().testTag(tag)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val success = report.outcome == SyncOutcome.SUCCESS
+                StitchIcon(if (success) Glyph.Check else Glyph.Info, Modifier.size(18.dp),
+                    tint = if (success) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary)
+                Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(localTime(report.at), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text(stringResource(Res.string.settings_result, report.checked, report.conflicts),
                 Modifier.testTag(tag + "Totals"))
             if (report.watched > 0) Text(stringResource(Res.string.settings_watched_history, report.watched))

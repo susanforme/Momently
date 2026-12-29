@@ -1,0 +1,21 @@
+<resources>
+    <string name="shelves_filter">筛选</string>
+    <string name="shelves_grid">海报墙</string>
+    <string name="shelves_list">列表</string>
+    <string name="shelves_clear_query">清空搜索</string>
+    <string name="shelves_sort">排序方式 · %1$s</string>
+    <string name="shelves_newest">最近添加</string>
+    <string name="shelves_title">名称</string>
+    <string name="shelves_recent">最近体验</string>
+    <string name="shelves_game_search">搜索游戏、平台或版本…</string>
+    <string name="shelves_music_search">搜索歌曲、艺术家或专辑…</string>
+    <string name="shelves_series_search">搜索剧集或笔记…</string>
+    <string name="shelves_rated">已评分</string>
+    <string name="shelves_listened">听过</string>
+    <string name="shelves_tracks">专辑曲目</string>
+    <string name="shelves_watching">在看</string>
+    <string name="shelves_caught_up">已追平</string>
+    <string name="shelves_episode_progress">已看 %1$d / %2$d 集（已收录）</string>
+    <string name="shelves_season">第 %1$d 季</string>
+    <string name="shelves_more_tracks">显示更多曲目</string>
+</resources>

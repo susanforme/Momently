@@ -1,77 +1,112 @@
 package app.momently
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.momently.resources.Res
+import app.momently.resources.schibsted_bold
+import app.momently.resources.schibsted_semibold
+import org.jetbrains.compose.resources.Font
 
 internal val Gutter = 20.dp
 internal val Gap = 12.dp
-internal val PanelShape = RoundedCornerShape(16.dp)
+internal val PanelShape @Composable get() = MaterialTheme.shapes.large
 
-private val Day = lightColorScheme(
-    primary = Color(0xFF19604C), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD9EEE3), onPrimaryContainer = Color(0xFF10392D),
-    secondaryContainer = Color(0xFFD9EEE3), onSecondaryContainer = Color(0xFF10392D),
-    surface = Color(0xFFFAFAF7), onSurface = Color(0xFF202824),
-    surfaceContainer = Color(0xFFEEF1EB), onSurfaceVariant = Color(0xFF53635B),
-    outlineVariant = Color(0xFFD8DFDA), error = Color(0xFFA12820),
-)
-
-private val Night = darkColorScheme(
-    primary = Color(0xFF8DD7BB), onPrimary = Color(0xFF0B3025),
-    primaryContainer = Color(0xFF204639), onPrimaryContainer = Color(0xFFC1F2DC),
-    secondaryContainer = Color(0xFF204639), onSecondaryContainer = Color(0xFFC1F2DC),
-    surface = Color(0xFF131A17), onSurface = Color(0xFFE6EEE9),
-    surfaceContainer = Color(0xFF1E2924), onSurfaceVariant = Color(0xFFB4C6BB),
-    outlineVariant = Color(0xFF35463D), error = Color(0xFFFFB4AB),
-)
-
-@Composable
-internal fun MomentlyTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Night else Day, content = content)
+// A style owns both palettes. Device brightness and a user's override are independent of the style.
+internal class MomentlyStyle(
+    val light: ColorScheme,
+    val dark: ColorScheme,
+    val shapes: Shapes,
+    val typography: @Composable () -> Typography,
+) {
+    fun colors(mode: AppearanceMode, systemDark: Boolean) =
+        if (mode == AppearanceMode.Dark || mode == AppearanceMode.System && systemDark) dark else light
 }
 
-/** A decorative frame of film; never displayed as a movie poster. */
+internal val StitchStyle = MomentlyStyle(
+    light = lightColorScheme(
+        primary = Color(0xFF18181B), onPrimary = Color.White,
+        primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color.White,
+        inversePrimary = Color(0xFFFAFAFA),
+        secondary = Color(0xFFB45309), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFFEF3C7), onSecondaryContainer = Color(0xFF78350F),
+        tertiary = Color(0xFF2563EB), onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFDBEAFE), onTertiaryContainer = Color(0xFF1E3A8A),
+        background = Color(0xFFFAFAFA), onBackground = Color(0xFF18181B),
+        surface = Color(0xFFFAFAFA), onSurface = Color(0xFF18181B),
+        surfaceDim = Color(0xFFE4E4E7), surfaceBright = Color.White,
+        surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF4F4F5),
+        surfaceContainer = Color(0xFFEFEFF1), surfaceContainerHigh = Color(0xFFE4E4E7),
+        surfaceContainerHighest = Color(0xFFD4D4D8), surfaceTint = Color(0xFF18181B),
+        surfaceVariant = Color(0xFFE4E4E7), onSurfaceVariant = Color(0xFF52525B),
+        inverseSurface = Color(0xFF18181B), inverseOnSurface = Color(0xFFFAFAFA),
+        outline = Color(0xFF71717A), outlineVariant = Color(0xFFE4E4E7),
+        error = Color(0xFFDC2626), onError = Color.White,
+        errorContainer = Color(0xFFFEE2E2), onErrorContainer = Color(0xFF991B1B),
+    ),
+    dark = darkColorScheme(
+        primary = Color(0xFFFAFAFA), onPrimary = Color(0xFF18181B),
+        primaryContainer = Color(0xFF27272A), onPrimaryContainer = Color(0xFFFAFAFA),
+        inversePrimary = Color(0xFF18181B),
+        secondary = Color(0xFFFBBF24), onSecondary = Color(0xFF451A03),
+        secondaryContainer = Color(0xFF78350F), onSecondaryContainer = Color(0xFFFEF3C7),
+        tertiary = Color(0xFF60A5FA), onTertiary = Color(0xFF1B347D),
+        tertiaryContainer = Color(0xFF1E3A8A), onTertiaryContainer = Color(0xFFDBEAFE),
+        background = Color(0xFF09090B), onBackground = Color(0xFFFAFAFA),
+        surface = Color(0xFF09090B), onSurface = Color(0xFFFAFAFA),
+        surfaceDim = Color(0xFF09090B), surfaceBright = Color(0xFF27272A),
+        surfaceContainerLowest = Color(0xFF09090B), surfaceContainerLow = Color(0xFF18181B),
+        surfaceContainer = Color(0xFF1F1F23), surfaceContainerHigh = Color(0xFF27272A),
+        surfaceContainerHighest = Color(0xFF3F3F46), surfaceTint = Color(0xFFFAFAFA),
+        surfaceVariant = Color(0xFF27272A), onSurfaceVariant = Color(0xFFA1A1AA),
+        inverseSurface = Color(0xFFFAFAFA), inverseOnSurface = Color(0xFF18181B),
+        outline = Color(0xFF71717A), outlineVariant = Color(0xFF27272A),
+        error = Color(0xFFFCA5A5), onError = Color(0xFF7F1D1D),
+        errorContainer = Color(0xFF991B1B), onErrorContainer = Color(0xFFFEE2E2),
+    ),
+    shapes = Shapes(
+        extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(8.dp),
+        medium = RoundedCornerShape(10.dp), large = RoundedCornerShape(12.dp),
+        extraLarge = RoundedCornerShape(16.dp),
+    ),
+    typography = { stitchTypography() },
+)
+
 @Composable
-internal fun FilmFrame() {
-    Canvas(Modifier.widthIn(max = 380.dp).aspectRatio(2.15f).clip(PanelShape)) {
-        val w = size.width
-        val h = size.height
-        drawRect(Brush.verticalGradient(listOf(Color(0xFFE8AC78), Color(0xFFFAE1B9))))
-        drawCircle(Color(0xFFFFF2D2), h * .18f, Offset(w * .66f, h * .44f))
-        fun ridge(color: Long, vararg heights: Float) {
-            val path = Path().apply {
-                moveTo(0f, h)
-                heights.forEachIndexed { index, y -> lineTo(index * w / heights.lastIndex, y * h) }
-                lineTo(w, h)
-                close()
-            }
-            drawPath(path, Color(color))
-        }
-        ridge(0xFF91A090, .49f, .35f, .46f, .40f, .53f, .62f, .56f, .49f, .52f, .39f)
-        ridge(0xFF426C61, .41f, .53f, .62f, .70f, .61f, .64f, .56f, .44f)
-        ridge(0xFF174C40, .54f, .60f, .73f, .77f, .74f, .80f, .69f, .63f)
-        val ink = Color(0xFF12342F)
-        ridge(0xFF12342F, .80f, .81f, .87f, .91f, .83f, .81f, .67f)
-        for (y in listOf(0f, .9f)) {
-            drawRect(ink, Offset(0f, y * h), Size(w, .1f * h))
-            repeat(16) { i ->
-                drawRect(Color(0xFFD4DED3), Offset((i + .27f) * w / 16, (y + .03f) * h), Size(.055f * h, .04f * h))
-            }
-        }
+private fun stitchTypography(): Typography {
+    val semi = Font(Res.font.schibsted_semibold, FontWeight.SemiBold)
+    val bold = Font(Res.font.schibsted_bold, FontWeight.Bold)
+    return remember(semi, bold) {
+        val display = FontFamily(semi, bold)
+        fun text(size: Int, line: Int, weight: Int, spacing: Float = 0f, family: FontFamily = FontFamily.SansSerif) =
+            TextStyle(fontFamily = family, fontSize = size.sp, lineHeight = line.sp,
+                fontWeight = FontWeight(weight), letterSpacing = spacing.sp)
+        Typography(
+            displayLarge = text(36, 44, 700, -.5f, display),
+            displayMedium = text(32, 40, 700, -.4f, display),
+            displaySmall = text(28, 34, 700, -.25f, display),
+            headlineLarge = text(24, 32, 600, -.25f, display),
+            headlineMedium = text(20, 28, 600, family = display),
+            headlineSmall = text(18, 26, 600, family = display),
+            titleLarge = text(18, 26, 600), titleMedium = text(16, 24, 600), titleSmall = text(14, 20, 600),
+            bodyLarge = text(15, 24, 400), bodyMedium = text(14, 20, 400), bodySmall = text(13, 18, 400),
+            labelLarge = text(14, 20, 500), labelMedium = text(12, 16, 500, .1f), labelSmall = text(12, 14, 500, .2f),
+        )
+    }
+}
+
+@Composable
+internal fun MomentlyTheme(style: MomentlyStyle = StitchStyle, content: @Composable () -> Unit) {
+    val appearance = LocalAppearance.current ?: rememberAppearance()
+    val colors = style.colors(appearance.mode, isSystemInDarkTheme())
+    CompositionLocalProvider(LocalAppearance provides appearance) {
+        MaterialTheme(colorScheme = colors, shapes = style.shapes, typography = style.typography(), content = content)
     }
 }
