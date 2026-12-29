@@ -51,7 +51,7 @@
 
 ## Emby 与 Jellyfin 的读写边界
 
-核查 [Emby 认证](https://dev.emby.media/doc/restapi/index.html)、[静态 OpenAPI 4.1.1.0](https://swagger.emby.media/openapi.json) 与 [Jellyfin stable OpenAPI 12.4.0](https://api.jellyfin.org/openapi/jellyfin-openapi-stable.json)。静态文档与部署版本可能差异很大。下表仅代表文档描述，**实测可写项为零**。
+核查 [Emby 认证](https://dev.emby.media/doc/restapi/index.html)、[静态 OpenAPI 4.1.1.0](https://swagger.emby.media/openapi.json) 与 [Jellyfin stable OpenAPI 12.4.0](https://api.jellyfin.org/openapi/jellyfin-openapi-stable.json)。静态文档与部署版本可能差异很大。下表表示文档能力，实际客户端范围与测试证据另列在表后。
 
 |能力|Emby|Jellyfin|默认策略|
 |---|---|---|---|
@@ -61,7 +61,21 @@
 |评分|Users/{UserId}/Items/{Id}/Rating 参数 Likes|UserItems/{itemId}/Rating 参数 likes|布尔偏好独立存，不能折算个人十分制|
 |进度与数值评分|未从该静态规范确认通用编辑入口|POST UserItems/{itemId}/UserData 的 UpdateUserItemDataDto 含 PlaybackPositionTicks 和 Rating|Jellyfin 可做隔离实验，验证是否真正持久、缺省字段会否清零。两者的 Sessions/Playing/Progress 是播放会话，不模拟播放写历史|
 
-逐台以 serverId、账户和库隔离，检查服务版本、令牌权限、反向代理基路径及重连。首个真实试验使用专用测试用户和可恢复样本，保存初值，写一次、回读、重放、并发改动、还原并核对其他字段。禁止在用户生产库盲写。未证实的能力显示为只读或不支持。
+### 客户端已接入范围和证据
+
+2026-12-29 UTC。仅用户主动发起的单次操作。没有使用私人服务器或个人凭据。Emby 根据[认证说明](https://dev.emby.media/doc/restapi/User-Authentication.html)和静态规范做了 Ktor 模拟响应测试，尚未接入真实实例。Jellyfin 使用仅监听回环地址的 12.4 测试实例、自签测试证书、隔离的信任库和临时用户。通过 Linux 桌面版的 Ktor 和 SQLDelight 实现访问，未关闭 TLS 验证。样片为本地生成的无声视频。
+
+|操作|客户端策略|证据及局限|
+|---|---|---|
+|添加和移除账户|HTTPS 地址可含反向代理前缀。拒绝明文、内嵌凭据、查询参数和跳转。Emby 补齐 /emby。用户名和实例地址保存在设备上，令牌仅在应用内存中。移除只清除对应配置、绑定和断点|Jellyfin 已验证登录、退出、重连和移除。离线退出无法让服务器撤销旧令牌。必要时从服务器管理页面撤销设备|
+|电影、剧集和分集|按用户和库每次取最多 40 条。确认后写入本机，重新扫描不因远端缺失而删除。未编号、合并集及同页重复集号跳过。特别篇单独勾选|Jellyfin 实测一个电影库和一个剧集库。S01E01 已看，S01E02 未看、续播 2 分钟。已确认两种状态落库。未测试真实大库吞吐|
+|收藏|电影与剧集可逐项选择方向。推送前重新读取，按目标值 POST 或 DELETE，再 GET 核对。Emby 推送明确标记实验性|Jellyfin 电影已验证设为收藏、拉取、取消收藏及回读。剧集收藏和 Emby 尚无真实实例写回证据|
+|电影已看|两端都允许采纳已看，既有历史不变。仅 Jellyfin 可单向补标服务器已看。只在远端明确未看、零进度且能确定单用户会话时发送。没有取消已看接口|Jellyfin 电影实际验证推送、回读、本机清除独立标记再拉取。服务器可能更新播放次数、时间，且会重置位置。参见 [PlaystateController](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/PlaystateController.cs) 与 [BaseItem](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Controller/Entities/BaseItem.cs)|
+|历史、进度和评分|不上传笔记、评分、历史和进度。补缺集时将播放位置向下取整到分钟，保留已有单集。已看标记不制造个人观看事件|未实现逐集写回。不能由服务返回的最近时间或次数还原完整历史|
+
+**一致性边界**。以服务类型、实例和用户 ID 识别账户。每次写入核对绑定、条目、个人状态及远端关键字段。Jellyfin 补标已看还要读取当前会话列表并验证设备、会话和参与用户。没有横跨本机和服务器的原子事务，复核与远端写入之间仍可能发生竞态。写入超时或回读不符时提示结果未确认，重新比较才可重试。断点以库和账户隔离，核对上次分页边界可发现部分排序变化，不能保证发现所有重排。遇到变动可从头核对。
+
+**平台权限**。[Android 17 且目标 API 37](https://developer.android.com/privacy-and-security/local-network-permission#android-17-enforcement) 通过服务器页按需申请局域网权限。iOS 使用 [NSLocalNetworkUsageDescription](https://developer.apple.com/documentation/bundleresources/information-property-list/nslocalnetworkusagedescription) 说明访问目的。未添加自动发现、关闭证书校验或绕过系统网络策略的设置。移动端局域网授权及家庭代理环境仍需实机覆盖。
 
 ## 客户端存储与双媒体库
 

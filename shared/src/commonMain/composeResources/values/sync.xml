@@ -37,4 +37,5 @@
     <string name="sync_played_emby">Sending watched status to Emby is unavailable.</string>
     <string name="sync_played_unknown">Watched status is unknown. This item cannot be updated.</string>
     <string name="sync_played_equal">Watched status already matches.</string>
+    <string name="sync_emby_warning">Experimental Emby write. Use a test account first to check how your server handles favorites.</string>
 </resources>

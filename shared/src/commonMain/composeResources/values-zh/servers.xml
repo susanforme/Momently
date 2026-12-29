@@ -88,4 +88,8 @@
     <string name="server_find_limit">已显示前 25 项，请缩小搜索范围。</string>
     <string name="server_conflict">关联冲突 · 已跳过</string>
     <string name="server_conflict_hint">外部编号或年份与原关联不符。请先核实作品，在「关联媒体」中解除关联后再重新匹配。</string>
+    <string name="server_refresh_required">预览已失效，请刷新后再调整选择或导入。</string>
+    <string name="server_finish_empty">不导入并结束</string>
+    <string name="server_finish_prompt">清除「%1$s · %2$s」的导入进度？本页将被跳过，之前导入的记录会保留在本机。</string>
+    <string name="server_position_cleared">导入进度已清除</string>
 </resources>

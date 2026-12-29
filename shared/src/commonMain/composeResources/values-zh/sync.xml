@@ -37,4 +37,5 @@
     <string name="sync_played_emby">暂不支持向 Emby 写入观看状态。</string>
     <string name="sync_played_unknown">观看状态未知，无法同步此项。</string>
     <string name="sync_played_equal">两端的观看状态一致。</string>
+    <string name="sync_emby_warning">Emby 收藏写回仍属实验功能，建议先用测试账号确认服务器行为。</string>
 </resources>

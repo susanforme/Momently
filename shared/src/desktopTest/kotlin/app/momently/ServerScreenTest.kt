@@ -58,6 +58,8 @@ class ServerScreenTest {
 
         var savedOffset: Int? = null
         var staleBoundary = false
+        var stalePreflight = false
+        var emptySubmissions = 0
         val offsets = mutableListOf<Int>()
         override suspend fun views(profile: ServerProfile) = listOf(ServerView("library", "Library", savedOffset))
 
@@ -77,6 +79,8 @@ class ServerScreenTest {
         override suspend fun importItems(
             profile: ServerProfile, view: ServerView, choices: List<ImportChoice>,
         ): ImportResult {
+            if (stalePreflight) throw ServerFailure(ServerError.STALE)
+            if (choices.isEmpty()) emptySubmissions++
             savedOffset = if (offsets.last() == 0) 1 else null
             imports = choices
             val new = choices.count { it.localId == null }
@@ -467,5 +471,58 @@ class ServerScreenTest {
         find("serverApply").performScrollTo().performClick()
         find("serverReceipt")
         assertEquals(listOf(ImportChoice(manager.match.item, result.id, manager.match, manual = result)), manager.imports)
+    }
+
+    @Test
+    fun invalidatedReviewsRequireRefreshAndClearingTheCheckpointNeedsConfirmation() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.profiles.value = listOf(profile)
+        manager.connected.value = setOf(profile.id)
+        manager.savedOffset = 1
+        manager.staleBoundary = true
+        setContent { MomentlyTheme { ServerScreen(manager) {} } }
+
+        fun find(tag: String): SemanticsNodeInteraction {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            return onNodeWithTag(tag)
+        }
+        fun scroll(tag: String): SemanticsNodeInteraction {
+            onNodeWithTag("serverList").performScrollToNode(hasTestTag(tag))
+            return onNodeWithTag(tag)
+        }
+
+        find("serverBrowse-p").performScrollTo().performClick()
+        find("serverView-library").performScrollTo().performClick()
+        scroll("serverSkipPage").performClick()
+        find("serverRefreshRequired")
+        scroll("serverFind-film").assertIsNotEnabled()
+        scroll("serverSkipPage").assertIsNotEnabled()
+        runOnIdle { manager.staleBoundary = false }
+        scroll("serverRefresh").performClick()
+        scroll("serverSkipPage").performClick()
+        runOnIdle { manager.stalePreflight = true }
+        scroll("serverApply").performClick()
+        find("serverRefreshRequired")
+        scroll("serverApply").assertIsNotEnabled()
+        assertEquals(1, manager.savedOffset)
+
+        runOnIdle { manager.stalePreflight = false }
+        scroll("serverRefresh").performClick()
+        scroll("serverSkipAll").performClick()
+        scroll("serverFinishEmpty").performClick()
+        find("serverCancel").performClick()
+        assertEquals(0, manager.emptySubmissions)
+        assertEquals(1, manager.savedOffset)
+        scroll("serverFinishEmpty").performClick()
+        find("serverConfirm").performClick()
+        find("serverReceipt")
+        assertEquals(1, manager.emptySubmissions)
+        assertEquals(null, manager.savedOffset)
+        onNodeWithTag("serverBack").performClick()
+        find("serverView-library")
+        onNodeWithTag("serverResume-library").assertDoesNotExist()
     }
 }

@@ -29,15 +29,27 @@ Select **Search** or press Cmd/Ctrl K to search all collections by title, film y
 
 Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels. Use a direct HTTPS link without credentials, a query string, redirects or a fragment. Remote covers share a 32 MiB cache. Clearing it removes downloaded bytes across all collections and retains the links. Use the cover dialog to download again. File imports are independent copies and survive cache clearing. Unlinking TVmaze removes a cover obtained from that link.
 
+## Connect Emby and Jellyfin
+
+1. Select **Servers** on a wide screen or **More options → Servers** on a narrow screen. Choose **Add server**, select the service and enter the HTTPS base address, including any proxy path. Use a trusted certificate. For Emby the app appends `/emby` if needed. Redirects, embedded credentials and HTTP URLs are rejected.
+2. Sign in with a server account. Each account has its own library access, links and import position. The device saves the server address, name, username and identifiers. Passwords and session tokens stay in memory. Sign in again after restarting. Sign out explicitly to request remote logout. If the server is offline, sign-out is local only.
+3. Choose a library and review up to 40 movies and series per page. Check editions and years. For translated titles you can find a local entry manually. Ambiguous matches are skipped until you choose. Confirm each page to save it. Resume after signing in again, or restart from the beginning if the catalog order changed.
+4. Open **Linked media** on the server account to check saved status offline, compare online or remove a link. For a series, choose missing episodes to import. Selecting all regular episodes excludes specials. Existing local episodes, notes and history are protected.
+5. Compare a single linked entry before pulling or sending a favorite. A separate confirmation applies one change to one account. If a write cannot be verified, compare again before retrying. There is no automatic forwarding between servers.
+
+You can adopt a watched movie status without inventing a viewing. The only watched push is marking an unplayed Jellyfin movie as watched when the server reports zero progress and a single-user session can be verified. Jellyfin can update play counts and the last played time. Momently never sends a mark-unwatched request or uploads ratings, notes, episode history or resume positions.
+
+Use a test account first. Jellyfin 12.4 was exercised with an isolated test library. Emby coverage comes from its OpenAPI description and simulated responses. See [provider verification and limitations](docs/research/providers.md).
+
 ## Back up and restore
 
-1. Select **Backup** in the navigation bar (the archive box on small screens). Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
+1. Select **Backup** in the navigation bar (under **More options** on small screens). Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
 2. On an empty installation, open **Backup** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
 3. Confirm the restore, then return to the library. A nonempty library blocks restoration. Cancelling the preview leaves the database unchanged.
 
-The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. It excludes linked provider data, external IDs, cover URLs, imported images, downloaded covers and credentials. Keep your original images separately. Never upload a private backup to a public repository.
+The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. It excludes linked provider data, external IDs, cover URLs, imported images, downloaded covers, server accounts, bindings, checkpoints and credentials. Keep your original images separately. Never upload a private backup to a public repository.
 
-This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Merging into an existing library and Emby/Jellyfin connections are planned.
+This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Restoring a backup currently requires an empty library.
 
 ## Development
 

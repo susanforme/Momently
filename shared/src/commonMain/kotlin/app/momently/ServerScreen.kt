@@ -59,8 +59,12 @@ private sealed class Step(val title: StringResource) {
             row.item to ImportChoice(row.item, target, row)
         }.toMap()
         val choices = mutableStateMapOf<RemoteItem, ImportChoice>().apply { putAll(defaults) }
+        var needsRefresh by mutableStateOf(false)
+        val canFinish get() = choices.isEmpty() && page.nextOffset == null && view.resumeOffset != null
     }
-    class Receipt(val review: Review, val result: ImportResult) : Step(Res.string.server_results) {
+    class Receipt(val review: Review, val result: ImportResult) : Step(
+        if (review.canFinish) Res.string.server_position_cleared else Res.string.server_results,
+    ) {
         // Only an applied page advances the saved position. A preview or skip leaves it intact.
         val view = review.view.copy(resumeOffset = review.page.nextOffset)
         val source = Browse(review.source.profile, review.source.views.map { if (it.id == view.id) view else it })
@@ -146,13 +150,17 @@ private class ServerFlow(
         Res.string.server_loading,
         stale = if (offset > 0) Res.string.server_resume_stale else Res.string.server_stale,
     ) {
+        // Starting another preview consumes the old one, even when loading the next page fails.
+        (step as? Step.Review)?.needsRefresh = true
         navigate(Step.Review(source, view, offset, manager.preview(source.profile, view, offset)))
     }
 
-    fun applyPage(review: Step.Review) {
+    fun applyPage(review: Step.Review, finishOnly: Boolean = false) {
+        if (step !== review || review.needsRefresh) return
         val approved = review.page.rows.mapNotNull { review.choices[it.item] }
-        if (approved.isEmpty()) return
+        if (finishOnly && !review.canFinish || !finishOnly && approved.isEmpty()) return
         start(Res.string.server_saving) {
+            review.needsRefresh = true
             val result = manager.importItems(review.source.profile, review.view, approved)
             navigate(Step.Receipt(review, result))
         }
@@ -245,7 +253,7 @@ internal fun ServerScreen(
                     }
                     is Step.Review -> {
                         item { ReviewHeader(step, flow, discard) }
-                        items(step.page.rows) { row -> MatchCard(row, step, flow.idle) { matching = row } }
+                        items(step.page.rows) { row -> MatchCard(row, step, flow.idle && !step.needsRefresh) { matching = row } }
                         item { ReviewFooter(step, flow, discard) }
                     }
                     is Step.Receipt -> item { Receipt(step, flow) }
@@ -269,7 +277,7 @@ internal fun ServerScreen(
                 }
             },
             dismissButton = {
-                TextButton({ flow.confirmation = null }) { Text(stringResource(Res.string.cancel_label)) }
+                TextButton({ flow.confirmation = null }, Modifier.testTag("serverCancel")) { Text(stringResource(Res.string.cancel_label)) }
             },
         )
     }
@@ -445,17 +453,22 @@ private fun ReviewHeader(review: Step.Review, flow: ServerFlow, discard: String)
     Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
         ProfileLabel(review.source.profile)
         PageRange(review)
-        Text(stringResource(Res.string.server_preview_hint))
+        if (review.needsRefresh && flow.idle) {
+            Text(stringResource(Res.string.server_refresh_required), Modifier.testTag("serverRefreshRequired"),
+                color = MaterialTheme.colorScheme.error)
+        } else {
+            Text(stringResource(Res.string.server_preview_hint))
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             TextButton({
                 flow.leaveReview(review, discard) { flow.preview(review.source, review.view, review.offset) }
             }, Modifier.testTag("serverRefresh"), enabled = flow.idle) { Text(stringResource(Res.string.server_refresh)) }
             TextButton({ review.choices.clear() }, Modifier.testTag("serverSkipAll"),
-                enabled = flow.idle && review.choices.isNotEmpty()) { Text(stringResource(Res.string.server_skip_all)) }
+                enabled = flow.idle && !review.needsRefresh && review.choices.isNotEmpty()) { Text(stringResource(Res.string.server_skip_all)) }
             TextButton({
                 review.choices.clear()
                 review.choices.putAll(review.defaults)
-            }, enabled = flow.idle && review.choices.toMap() != review.defaults) {
+            }, enabled = flow.idle && !review.needsRefresh && review.choices.toMap() != review.defaults) {
                 Text(stringResource(Res.string.server_select_default))
             }
         }
@@ -594,14 +607,25 @@ private fun ReviewFooter(review: Step.Review, flow: ServerFlow, discard: String)
     val refresh = review.page.rows.count { it.match == MatchKind.LINKED && it.item in review.choices }
     Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
         ImportCounts(create, selected.size - create - refresh, refresh, review.page.rows.size - selected.size)
-        Button({ flow.applyPage(review) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverApply"),
-            enabled = flow.idle && selected.isNotEmpty()) {
-            Text(stringResource(Res.string.server_apply, selected.size))
+        if (review.canFinish) {
+            val prompt = stringResource(Res.string.server_finish_prompt, review.source.profile.name, review.view.name)
+            OutlinedButton({
+                flow.confirmation = ConfirmationRequest(prompt, Res.string.server_finish_empty) {
+                    flow.applyPage(review, finishOnly = true)
+                }
+            }, Modifier.testTag("serverFinishEmpty"), enabled = flow.idle && !review.needsRefresh) {
+                Text(stringResource(Res.string.server_finish_empty))
+            }
+        } else {
+            Button({ flow.applyPage(review) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverApply"),
+                enabled = flow.idle && !review.needsRefresh && selected.isNotEmpty()) {
+                Text(stringResource(Res.string.server_apply, selected.size))
+            }
         }
         review.page.nextOffset?.let { offset ->
             TextButton({
                 flow.leaveReview(review, discard) { flow.preview(review.source, review.view, offset) }
-            }, Modifier.testTag("serverSkipPage"), enabled = flow.idle) {
+            }, Modifier.testTag("serverSkipPage"), enabled = flow.idle && !review.needsRefresh) {
                 Text(stringResource(Res.string.server_skip_page))
             }
             Text(stringResource(Res.string.server_skip_hint), style = MaterialTheme.typography.bodySmall)

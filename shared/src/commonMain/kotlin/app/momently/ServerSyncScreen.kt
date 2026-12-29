@@ -73,6 +73,7 @@ private class SyncFlow(
             } catch (failure: Exception) {
                 error = when {
                     rows == null -> Res.string.sync_load_failed
+                    failure is ServerFailure && failure.reason == ServerError.UNSUPPORTED -> Res.string.server_unsupported
                     label == Res.string.sync_pushing -> Res.string.sync_uncertain
                     else -> when ((failure as? ServerFailure)?.reason) {
                         ServerError.AUTH -> Res.string.server_expired
@@ -274,6 +275,9 @@ internal fun ServerSyncScreen(manager: ServerManager, profile: ServerProfile, on
                         }
                     }
                     Text(message)
+                    if (change is Change.Favorite && change.direction == SyncDirection.PUSH && profile.kind == ServerKind.EMBY) {
+                        Text(stringResource(Res.string.sync_emby_warning), color = MaterialTheme.colorScheme.error)
+                    }
                 }
             },
             confirmButton = {

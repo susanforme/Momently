@@ -88,4 +88,8 @@
     <string name="server_find_limit">Showing the first 25 matches. Narrow your search for more precise results.</string>
     <string name="server_conflict">Link conflict · Skipped</string>
     <string name="server_conflict_hint">External IDs or the release year differ from the saved link. Verify the title, then unlink it in Linked media before matching again.</string>
+    <string name="server_refresh_required">This preview is out of date. Refresh before making changes or importing.</string>
+    <string name="server_finish_empty">Finish without importing</string>
+    <string name="server_finish_prompt">Clear the saved import position for %1$s · %2$s? This page will be skipped. Previously imported records will stay on this device.</string>
+    <string name="server_position_cleared">Import position cleared</string>
 </resources>
