@@ -36,6 +36,7 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            usage = null
             message = Res.string.art_failed
         } finally {
             clear = false
@@ -47,6 +48,7 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
             StorageRow(Res.string.art_originals, it.originals)
             StorageRow(Res.string.art_downloads, it.downloads)
             StorageRow(Res.string.art_thumbnails, it.thumbnails)
+            if (it.cleanupPending) Text(stringResource(Res.string.art_cleanup_pending), color = MaterialTheme.colorScheme.error)
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let {
@@ -56,7 +58,7 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             TextButton({ revision++ }, enabled = !busy) { Text(stringResource(Res.string.art_refresh)) }
             OutlinedButton({ confirm = true }, Modifier.testTag("settingsClearCache"),
-                enabled = !busy && usage?.let { it.downloads + it.thumbnails > 0 } == true) {
+                enabled = !busy && usage?.let { it.cleanupPending || it.downloads + it.thumbnails > 0 } != false) {
                 Text(stringResource(Res.string.metadata_clear))
             }
         }

@@ -1,5 +1,5 @@
 ALTER TABLE artwork_cache RENAME TO old_download;
-DROP TABLE thumbnail_cache;
+ALTER TABLE thumbnail_cache RENAME TO old_thumbnail;
 ALTER TABLE artwork RENAME TO old_artwork;
 
 CREATE TABLE artwork (
@@ -40,5 +40,9 @@ SELECT media_kind, media_id, 'COVER', art_source, url, width, height, file_key F
 INSERT INTO artwork_cache(access_sequence, file_key, byte_count)
 SELECT d.access_sequence, a.file_key, d.byte_count FROM old_download d JOIN old_artwork a
 ON a.media_kind = d.media_kind AND a.media_id = d.media_id WHERE a.file_key IS NOT NULL;
+INSERT INTO thumbnail_cache(access_sequence, file_key, byte_count)
+SELECT t.access_sequence, t.file_key, t.byte_count FROM old_thumbnail t JOIN artwork a
+ON a.file_key = t.file_key;
+DROP TABLE old_thumbnail;
 DROP TABLE old_download;
 DROP TABLE old_artwork;

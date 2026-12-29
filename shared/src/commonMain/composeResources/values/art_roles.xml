@@ -11,4 +11,5 @@
     <string name="art_thumbnails">Thumbnails</string>
     <string name="art_refresh">Refresh</string>
     <string name="art_failed">Unable to read or clear image storage. Try again.</string>
+    <string name="art_cleanup_pending">Unused files remain in the image cache. Clear the cache to remove them.</string>
 </resources>

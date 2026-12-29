@@ -6,6 +6,7 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.sql.DriverManager
 import javax.imageio.ImageIO
 import kotlin.test.*
 import kotlinx.coroutines.flow.first
@@ -50,6 +51,81 @@ class ServerPosterStorageTest {
         val cache = resolveSibling("$fileName.cache")
         if (!Files.exists(cache)) return 0
         return Files.walk(cache).use { stream -> stream.filter { Files.isRegularFile(it) }.count() }
+    }
+
+    @Test
+    fun failedThumbnailIndexWriteLeavesNoPrivatePreview() = withDatabase { path ->
+        val film = path.useLibrary {
+            val row = importFilm(home)
+            enrichment.setArtwork(row.ref, row.poster())
+            row
+        }
+        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+            db.createStatement().use {
+                it.execute("CREATE TRIGGER fail_preview BEFORE INSERT ON thumbnail_cache BEGIN SELECT RAISE(ABORT, 'test'); END")
+            }
+        }
+        path.useLibrary {
+            assertFailsWith<java.sql.SQLException> {
+                enrichment.thumbnail(film.ref) { image(6).bytes!! }.first()
+            }
+            assertEquals(1L, path.cacheCount())
+            servers.clearPosters(home.id)
+            assertEquals(0L, path.cacheCount())
+        }
+    }
+
+    @Test
+    fun reindexesExistingThumbnailWithoutRenderingOrTouchingTheOriginal() = withDatabase { path ->
+        val preview = image(6).bytes!!
+        val film = path.useLibrary {
+            val row = importFilm(home)
+            enrichment.setArtwork(row.ref, row.poster())
+            enrichment.thumbnail(row.ref) { preview }.first()
+            row
+        }
+        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+            db.createStatement().use { it.execute("DELETE FROM thumbnail_cache") }
+        }
+        path.useLibrary {
+            assertTrue(enrichment.artworkUsage().cleanupPending)
+            assertContentEquals(preview, enrichment.thumbnail(film.ref) { error("Unexpected render") }.first()?.bytes)
+            assertFalse(enrichment.artworkUsage().cleanupPending)
+            assertContentEquals(film.poster().bytes, enrichment.artwork(film.ref).first()?.bytes)
+        }
+    }
+
+    @Test
+    fun failedDiskCleanupCannotBlockSignOutAndCanBeRetried() = withDatabase { path ->
+        path.useLibrary {
+            val row = importFilm(home)
+            enrichment.setArtwork(row.ref, row.poster())
+            enrichment.thumbnail(row.ref) { image(6).bytes!! }.first()
+            val downloads = path.resolveSibling("library.db.cache/downloads")
+            val key = Files.list(downloads).use { it.findFirst().get() }
+            // A non-empty directory cannot be deleted, even by a privileged test runner.
+            Files.delete(key)
+            Files.createDirectory(key)
+            val remaining = Files.write(key.resolve("blocked"), byteArrayOf(1))
+            val manager = ManagedServers(servers, { error("Offline sign-out cannot require network access") })
+            try {
+                manager.signOut(home)
+            } finally {
+                manager.close()
+            }
+            assertNull(enrichment.artwork(row.ref).first())
+            assertTrue(enrichment.artworkUsage().cleanupPending)
+            assertEquals(0L, enrichment.artworkUsage().thumbnails)
+            assertFailsWith<java.io.IOException> { enrichment.clearCache() }
+            Files.delete(remaining)
+            enrichment.clearCache()
+            assertEquals(ArtworkUsage(0, 0, 0), enrichment.artworkUsage())
+            // Unreadable folders must not masquerade as empty directories.
+            Files.delete(downloads)
+            Files.write(downloads, byteArrayOf(1))
+            assertFailsWith<java.io.IOException> { enrichment.artworkUsage() }
+            assertFailsWith<java.io.IOException> { enrichment.clearCache() }
+        }
     }
 
     @Test

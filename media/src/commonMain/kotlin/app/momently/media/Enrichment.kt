@@ -56,7 +56,12 @@ interface MetadataService {
     suspend fun download(source: ArtworkSource, url: String): Artwork
 }
 
-data class ArtworkUsage(val originals: Long, val downloads: Long, val thumbnails: Long)
+data class ArtworkUsage(
+    val originals: Long,
+    val downloads: Long,
+    val thumbnails: Long,
+    val cleanupPending: Boolean = false,
+)
 
 /** Provider snapshots and the selected cover have a lifecycle independent of personal records. */
 interface EnrichmentStore {

@@ -53,8 +53,8 @@ internal class ArtworkFiles(originals: String, cache: String) {
     private fun discard(path: Path) {
         try {
             fs.delete(path)
-        } catch (_: IOException) {
-            // A committed replacement must never be rolled back after its predecessor is unlinked.
+        } catch (_: Exception) {
+            // Never undo a committed replacement or sign-out. Storage settings flag unindexed files.
         }
     }
 
@@ -65,16 +65,37 @@ internal class ArtworkFiles(originals: String, cache: String) {
         discard(path(local, key))
     }
 
-    fun usage(): ArtworkUsage {
-        fun size(folder: Path): Long = fs.listOrNull(folder).orEmpty().sumOf { entry ->
+    private fun entries(folder: Path): List<Path> {
+        val info = fs.metadataOrNull(folder) ?: return emptyList()
+        if (!info.isDirectory || info.symlinkTarget != null) throw IOException("Invalid artwork directory")
+        return fs.list(folder)
+    }
+
+    fun usage(downloadKeys: Set<String>, previewKeys: Set<String>): ArtworkUsage {
+        var pending = false
+        fun size(folder: Path, keys: Set<String>? = null): Long = entries(folder).sumOf { entry ->
+            if (keys != null && entry.name !in keys) pending = true
             fs.metadataOrNull(entry)?.takeIf { it.isRegularFile }?.size ?: 0L
         }
-        return ArtworkUsage(size(library), size(downloads), size(previews))
+        return ArtworkUsage(size(library), size(downloads, downloadKeys), size(previews, previewKeys), pending)
     }
 
     fun clearCache() {
+        // Try both directories even when one is inaccessible. Never follow a directory link.
+        var failed = false
         for (folder in listOf(downloads, previews)) {
-            fs.listOrNull(folder)?.forEach { fs.delete(it) }
+            try {
+                for (entry in entries(folder)) {
+                    try {
+                        fs.delete(entry)
+                    } catch (_: IOException) {
+                        failed = true
+                    }
+                }
+            } catch (_: IOException) {
+                failed = true
+            }
         }
+        if (failed) throw IOException("Incomplete artwork cleanup")
     }
 }

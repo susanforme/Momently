@@ -186,18 +186,21 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
 
     private suspend fun retirePosters(profileId: String, binding: ServerBinding? = null, change: () -> Unit) {
         withContext(Dispatchers.IO) {
-            val keys = write {
-                val art = database.enrichmentQueries
-                val removed = art.serverCovers(profileId).executeAsList().filter {
-                    binding == null || (it.media_kind == binding.ref.kind.name &&
-                        it.media_id == binding.ref.id && it.server_remote_id == binding.remoteId)
+            // Lock order: artwork, then the short server transaction. No network or vault I/O.
+            artworkWrites.withLock {
+                val keys = write {
+                    val art = database.enrichmentQueries
+                    val removed = art.serverCovers(profileId).executeAsList().filter {
+                        binding == null || (it.media_kind == binding.ref.kind.name &&
+                            it.media_id == binding.ref.id && it.server_remote_id == binding.remoteId)
+                    }
+                    if (binding == null) art.removeServerCovers(profileId)
+                    else art.removeBoundCover(profileId, binding.ref.kind.name, binding.remoteId, binding.ref.id)
+                    change()
+                    removed.mapNotNull { it.file_key }
                 }
-                if (binding == null) art.removeServerCovers(profileId)
-                else art.removeBoundCover(profileId, binding.ref.kind.name, binding.remoteId, binding.ref.id)
-                change()
-                removed.mapNotNull { it.file_key }
+                keys.forEach { files.remove(false, it) }
             }
-            keys.forEach { files.remove(false, it) }
         }
     }
 

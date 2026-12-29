@@ -11,4 +11,5 @@
     <string name="art_thumbnails">缩略图</string>
     <string name="art_refresh">刷新</string>
     <string name="art_failed">无法读取或清理图片存储，请重试。</string>
+    <string name="art_cleanup_pending">图片缓存中仍有未使用的文件，请清除缓存以删除这些文件。</string>
 </resources>

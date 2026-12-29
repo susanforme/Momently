@@ -15,7 +15,7 @@ import okio.IOException
 
 private const val CACHE_BYTES = 32L * 1024 * 1024
 private const val THUMBNAIL_BYTES = 64L * 1024 * 1024
-private val artworkWrites = Mutex()
+internal val artworkWrites = Mutex()
 private val Cover.local get() = art_source == ArtworkSource.FILE.name
 private fun String.provider() = when (this) {
     "FILE", "URL", "SERVER" -> null
@@ -116,12 +116,17 @@ internal class SqlEnrichment(
     override fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray) =
         observe(ref).map { row ->
             val key = row?.file_key ?: return@map null
-            val cached = files.read(row.local, key, preview = true)?.let {
-                try { inspectArtwork(it) } catch (_: IllegalArgumentException) { null }
-            }
-            if (cached != null && maxOf(cached.width, cached.height) <= 480) {
-                queries.touchThumbnail(key)
-                return@map cached
+            artworkWrites.withLock {
+                if (selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
+                val cached = files.read(row.local, key, preview = true)?.let {
+                    try { inspectArtwork(it) } catch (_: IllegalArgumentException) { null }
+                }
+                if (cached != null && maxOf(cached.width, cached.height) <= 480) {
+                    if (queries.touchThumbnail(key).value == 0L) {
+                        indexThumbnail(key, checkNotNull(cached.bytes).size)
+                    }
+                    return@map cached
+                }
             }
             val source = row.load()
             if (source.bytes == null) return@map null
@@ -132,21 +137,30 @@ internal class SqlEnrichment(
                 if (selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
                 try {
                     files.saveThumbnail(key, bytes)
-                    queries.saveThumbnail(key, bytes.size.toLong())
-                    var total = 0L
-                    for (item in queries.cachedThumbnails().executeAsList()) {
-                        total += item.byte_count
-                        if (total > THUMBNAIL_BYTES) {
-                            queries.evictThumbnail(item.file_key)
-                            files.discardThumbnail(item.file_key)
-                        }
-                    }
+                    indexThumbnail(key, bytes.size)
                 } catch (_: IOException) {
                     // Rendering may succeed even when there is no space to cache the result.
                 }
             }
             thumbnail
         }.flowOn(Dispatchers.IO)
+
+    private fun indexThumbnail(key: String, size: Int) {
+        try {
+            queries.saveThumbnail(key, size.toLong())
+        } catch (failure: Throwable) {
+            files.discardThumbnail(key)
+            throw failure
+        }
+        var total = 0L
+        for (item in queries.cachedThumbnails().executeAsList()) {
+            total += item.byte_count
+            if (total > THUMBNAIL_BYTES) {
+                queries.evictThumbnail(item.file_key)
+                files.discardThumbnail(item.file_key)
+            }
+        }
+    }
 
     override suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole) = withContext(Dispatchers.IO) {
         val bytes = requireNotNull(artwork.bytes)
@@ -206,7 +220,14 @@ internal class SqlEnrichment(
         queries.deleteArtwork(ref.kind.name, ref.id, role.name)
     }
 
-    override suspend fun artworkUsage() = withContext(Dispatchers.IO) { files.usage() }
+    override suspend fun artworkUsage() = withContext(Dispatchers.IO) {
+        artworkWrites.withLock {
+            files.usage(
+                queries.cachedCovers().executeAsList().mapTo(mutableSetOf()) { it.file_key },
+                queries.cachedThumbnails().executeAsList().mapTo(mutableSetOf()) { it.file_key },
+            )
+        }
+    }
 
     override suspend fun clearCache() = withContext(Dispatchers.IO) {
         artworkWrites.withLock {
