@@ -12,13 +12,17 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 private const val FORMAT = "Momently"
 private const val VERSION = 1
+
+// Events are civil dates without offsets. A valid day in UTC+14 can be two dates ahead of UTC-12.
+internal fun latestBackupDate(now: Instant): LocalDate = now.toLocalDateTime(TimeZone.of("+14:00")).date
 
 internal class SqlLibraryBackup(private val database: MomentlyDatabase, private val files: ArtworkFiles) : LibraryBackup {
     private val queries = database.backupQueries
@@ -157,10 +161,10 @@ private data class Snapshot(
 
     fun validate() {
         require(format == FORMAT && version == VERSION)
-        val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+        val latest = latestBackupDate(Clock.System.now())
         fun validateDate(text: String) {
             val date = LocalDate.parse(text)
-            require(date.toString() == text && isValidEventDate(date, today))
+            require(date.toString() == text && isValidEventDate(date, latest))
         }
         fun validateRecord(title: String, rating: Long?, favorite: Long) {
             require(title.isNotBlank() && (rating == null || rating in 0L..20L) && favorite in 0L..1L)

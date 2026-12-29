@@ -5,9 +5,15 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.test.*
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 
 class BackupTest {
     private val date = LocalDate(2024, 2, 29)
@@ -49,6 +55,33 @@ class BackupTest {
         music.logListen(song, date, "Morning")
         music.logListen(song, date, "Evening")
         return backup.exportJson()
+    }
+
+    @Test
+    fun snapshotBoundaryFollowsMidnightAtUtcPlusFourteenWithoutRelaxingNewEntries() {
+        assertEquals(LocalDate(2024, 12, 31), latestBackupDate(Instant.parse("2024-12-31T09:59:59Z")))
+        val now = Instant.parse("2024-12-31T10:00:00Z")
+        val localDay = now.toLocalDateTime(TimeZone.of("-12:00")).date
+        val remoteDay = LocalDate(2025, 1, 1)
+        assertEquals(LocalDate(2024, 12, 30), localDay)
+        assertEquals(remoteDay, latestBackupDate(now))
+        assertFalse(isValidEventDate(remoteDay, localDay))
+    }
+
+    @Test
+    fun snapshotAcceptsTheLatestPossibleCivilDayButRejectsImpossibleFutureDates() = withFolder { folder ->
+        val json = folder.resolve("source.db").useLibrary { seed() }
+        val latest = latestBackupDate(Clock.System.now())
+        val portable = json.replace(date.toString(), latest.toString())
+        // Leave a day of headroom if the boundary passes during the test.
+        val future = json.replace(date.toString(), latest.plus(2, DateTimeUnit.DAY).toString())
+        folder.resolve("target.db").useLibrary {
+            assertFailsWith<IllegalArgumentException> { backup.preview(future) }
+            assertFailsWith<IllegalArgumentException> { backup.restore(future) }
+            assertTrue(backup.preview(portable).canRestore)
+            backup.restore(portable)
+            assertEquals(portable, backup.exportJson())
+        }
     }
 
     @Test
