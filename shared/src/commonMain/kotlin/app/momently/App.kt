@@ -51,8 +51,9 @@ fun App(library: MediaLibrary) {
     var searching by remember { mutableStateOf(false) }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
+    val initialTab = remember { FocusRequester() }
     val tabs = @Composable {
-        CollectionTabs(page, search = { searching = true }) {
+        CollectionTabs(page, initialTab, search = { searching = true }) {
             pendingId = null
             page = it
         }
@@ -71,6 +72,9 @@ fun App(library: MediaLibrary) {
                 } else false
             }) {
                 val compact = maxWidth < 840.dp
+                LaunchedEffect(Unit) {
+                    if (!compact) initialTab.requestFocus()
+                }
                 Column {
                     if (!compact) tabs()
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -91,14 +95,20 @@ fun App(library: MediaLibrary) {
 }
 
 @Composable
-private fun CollectionTabs(current: MediaKind, search: () -> Unit, select: (MediaKind) -> Unit) {
+private fun CollectionTabs(
+    current: MediaKind,
+    initialTab: FocusRequester,
+    search: () -> Unit,
+    select: (MediaKind) -> Unit,
+) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             MediaKind.entries.forEach { page ->
                 Tab(
                     selected = page == current,
                     onClick = { select(page) },
-                    modifier = Modifier.weight(1f).testTag(page.tabTag),
+                    modifier = Modifier.weight(1f).testTag(page.tabTag)
+                        .then(if (page == current) Modifier.focusRequester(initialTab) else Modifier),
                     selectedContentColor = MaterialTheme.colorScheme.primary,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ) {
