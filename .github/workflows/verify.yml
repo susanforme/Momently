@@ -6,6 +6,12 @@ on:
     paths-ignore: ['**/*.md']
   pull_request:
   workflow_dispatch:
+    inputs:
+      desktop_installers:
+        description: Build unsigned desktop installers and SHA-256 manifests as temporary artifacts
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -14,7 +20,7 @@ permissions:
 jobs:
   desktop:
     concurrency:
-      group: verify-${{ github.ref }}-desktop-${{ matrix.os }}
+      group: verify-${{ github.ref }}-desktop-${{ matrix.os }}-${{ inputs.desktop_installers && 'installer' || 'check' }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
@@ -33,7 +39,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gnome-keyring libsecret-1-0 libglib2.0-bin dbus-daemon
+          sudo apt-get install -y --no-install-recommends gnome-keyring libsecret-1-0 libglib2.0-bin dbus-daemon x11-utils
       - name: Run desktop tests and build the application
         shell: bash
         run: |
@@ -61,6 +67,56 @@ jobs:
           else
             "${cmd[@]}"
           fi
+      - name: Launch the bundled desktop app with an empty local library
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a python3 .github/desktop-smoke.py
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            python .github/desktop-smoke.py
+          else
+            python3 .github/desktop-smoke.py
+          fi
+      - name: Build an unsigned installer for this OS and verify its checksum
+        if: github.event_name == 'workflow_dispatch' && inputs.desktop_installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux)
+              sudo apt-get install -y --no-install-recommends fakeroot
+              format=deb ;;
+            Windows)
+              if [[ -n "${WIX:-}" ]]; then export PATH="$(cygpath -u "$WIX")/bin:$PATH"; fi
+              format=msi ;;
+            macOS) format=dmg ;;
+            *) exit 1 ;;
+          esac
+          ./gradlew :desktopApp:packageDistributionForCurrentOS
+          dest="$PWD/desktopApp/build/installers"
+          cd "desktopApp/build/compose/binaries/main/$format"
+          shopt -s nullglob
+          files=(*."$format")
+          [[ ${#files[@]} -eq 1 && -s "${files[0]}" ]]
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            hash=(shasum -a 256)
+          else
+            hash=(sha256sum)
+          fi
+          "${hash[@]}" "${files[0]}" > SHA256SUMS
+          mkdir -p "$dest"
+          cp "${files[0]}" SHA256SUMS "$dest/"
+          cd "$dest"
+          "${hash[@]}" -c SHA256SUMS
+      - name: Retain the unsigned installer for manual testing
+        if: github.event_name == 'workflow_dispatch' && inputs.desktop_installers
+        uses: actions/upload-artifact@v6
+        with:
+          name: Momently-unsigned-${{ matrix.os }}-${{ github.sha }}
+          path: desktopApp/build/installers/
+          retention-days: 7
+          if-no-files-found: error
       - name: Collect desktop packaging diagnostics
         if: failure()
         uses: actions/upload-artifact@v6
