@@ -1,0 +1,24 @@
+plugins {
+    alias(libs.plugins.application)
+    alias(libs.plugins.compiler)
+}
+
+android {
+    namespace = "app.momently"
+    compileSdk = libs.versions.compileSdk.get().toInt()
+
+    defaultConfig {
+        applicationId = "app.momently"
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.compileSdk.get().toInt()
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":shared"))
+    implementation(project(":data"))
+    implementation(libs.activity)
+}

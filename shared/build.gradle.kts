@@ -1,0 +1,46 @@
+plugins {
+    alias(libs.plugins.multiplatform)
+    alias(libs.plugins.library)
+    alias(libs.plugins.compose)
+    alias(libs.plugins.compiler)
+}
+
+kotlin {
+    jvm("desktop")
+    listOf(iosArm64(), iosSimulatorArm64()).forEach {
+        it.binaries.framework {
+            baseName = "Shared"
+            isStatic = true
+        }
+    }
+    android {
+        namespace = "app.momently.shared"
+        compileSdk = libs.versions.compileSdk.get().toInt()
+        minSdk = libs.versions.minSdk.get().toInt()
+        withHostTestBuilder {}
+    }
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":media"))
+            implementation(project(":data"))
+            implementation(libs.material3)
+            implementation(libs.foundation)
+            implementation(libs.navigationevent)
+            implementation(libs.resources)
+        }
+        named("desktopTest") {
+            dependencies {
+                implementation(libs.compose.test)
+                implementation(libs.coroutines.swing)
+            }
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.coroutines.test)
+        }
+    }
+}
+
+compose.resources {
+    packageOfResClass = "app.momently.resources"
+}
