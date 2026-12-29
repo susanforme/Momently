@@ -9,6 +9,7 @@ data class Movie(
     val year: Int?,
     val rating: Int?,
     val watches: List<Watch>,
+    val favorite: Boolean = false,
 )
 
 data class Watch(val id: String, val date: LocalDate?, val note: String)
@@ -22,6 +23,8 @@ interface MovieLibrary {
     suspend fun addMovie(title: String, year: Int?, rating: Int?, firstWatch: WatchDraft?): String
     suspend fun addWatch(movieId: String, watch: WatchDraft)
     suspend fun editWatch(watchId: String, watch: WatchDraft)
+    suspend fun editMovie(movieId: String, title: String, year: Int?)
+    suspend fun setFavorite(movieId: String, favorite: Boolean)
     suspend fun setRating(movieId: String, rating: Int?)
     fun close()
 }

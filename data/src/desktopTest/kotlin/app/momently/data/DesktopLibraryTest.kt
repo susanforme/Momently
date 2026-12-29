@@ -9,6 +9,7 @@ import java.sql.SQLException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
@@ -132,6 +133,59 @@ class DesktopLibraryTest {
                 assertTrue(library.movies.first().isEmpty())
                 library.addMovie("Valid", 2024, 20, null)
                 assertEquals("Valid", library.movies.first().single().title)
+            }
+        }
+    }
+
+    @Test
+    fun upgradesVersionOneAndPersistsEditsWithoutReplacingHistory() = runTest {
+        withDatabase { path ->
+            Files.createDirectories(path.parent)
+            val oldSchema = checkNotNull(DesktopLibraryTest::class.java.getResource("/library-v1.sql")).readText()
+            oldSchema.split(';').filter { it.isNotBlank() }.forEach { path.executeSql(it) }
+            path.executeSql("INSERT INTO movie(id, title, release_year) VALUES ('m', 'Old', 2001)")
+            path.executeSql("INSERT INTO personal_movie(movie_id, rating) VALUES ('m', 17)")
+            path.executeSql("INSERT INTO viewing(id, movie_id, note) VALUES ('w', 'm', 'First')")
+
+            path.withLibrary { library ->
+                val original = library.movies.first().single()
+                assertFalse(original.favorite)
+                assertEquals("Old", original.title)
+                assertEquals(2001, original.year)
+                library.setFavorite(original.id, true)
+                library.editMovie(original.id, "  Corrected  ", 2002)
+            }
+            path.withLibrary { library ->
+                val updated = library.movies.first().single()
+                assertEquals("m", updated.id)
+                assertTrue(updated.favorite)
+                assertEquals("Corrected", updated.title)
+                assertEquals(2002, updated.year)
+                assertEquals(17, updated.rating)
+                assertEquals("w", updated.watches.single().id)
+                assertEquals("First", updated.watches.single().note)
+            }
+        }
+    }
+
+    @Test
+    fun favoriteAndMovieEditsAffectOnlySelectedMovie() = runTest {
+        withDatabase { path ->
+            path.withLibrary { library ->
+                val id = library.addMovie("Original", 2000, 10, null)
+                library.addMovie("Other", 2001, null, null)
+                library.setFavorite(id, true)
+                library.editMovie(id, "Updated", null)
+                val (other, updated) = library.movies.first()
+                assertEquals("Other", other.title)
+                assertFalse(other.favorite)
+                assertTrue(updated.favorite)
+                assertNull(updated.year)
+                assertFailsWith<IllegalArgumentException> { library.editMovie(id, " ", 2000) }
+                assertFailsWith<IllegalStateException> { library.editMovie("missing", "Title", null) }
+                assertFailsWith<IllegalStateException> { library.setFavorite("missing", true) }
+                library.setFavorite(id, false)
+                assertEquals(updated.copy(favorite = false), library.movies.first().last())
             }
         }
     }

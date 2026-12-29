@@ -35,6 +35,7 @@ internal class SqlMovieLibrary(private val driver: SqlDriver) : MovieLibrary {
                     title = movie.title,
                     year = movie.release_year?.toInt(),
                     rating = movie.rating?.toInt(),
+                    favorite = movie.favorite == 1L,
                     watches = history.mapNotNull { row ->
                         row.watchId?.let { id ->
                             Watch(id, row.watched_on?.let { LocalDate.parse(it) }, row.note.orEmpty())
@@ -76,6 +77,21 @@ internal class SqlMovieLibrary(private val driver: SqlDriver) : MovieLibrary {
         validateRating(rating)
         queries.transaction {
             val count = queries.updateRating(rating?.toLong(), movieId).value
+            check(count == 1L) { "Movie no longer exists" }
+        }
+    }
+
+    override suspend fun editMovie(movieId: String, title: String, year: Int?) = withContext(Dispatchers.IO) {
+        validateMovie(title, year, rating = null)
+        queries.transaction {
+            val count = queries.updateMovie(title.trim(), year?.toLong(), movieId).value
+            check(count == 1L) { "Movie no longer exists" }
+        }
+    }
+
+    override suspend fun setFavorite(movieId: String, favorite: Boolean) = withContext(Dispatchers.IO) {
+        queries.transaction {
+            val count = queries.updateFavorite(if (favorite) 1L else 0L, movieId).value
             check(count == 1L) { "Movie no longer exists" }
         }
     }

@@ -8,7 +8,8 @@ CREATE TABLE movie (
 
 CREATE TABLE personal_movie (
     movie_id TEXT NOT NULL PRIMARY KEY REFERENCES movie(id) ON DELETE CASCADE,
-    rating INTEGER CHECK(rating BETWEEN 0 AND 20)
+    rating INTEGER CHECK(rating BETWEEN 0 AND 20),
+    favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0, 1))
 );
 
 CREATE TABLE viewing (
@@ -22,7 +23,7 @@ CREATE TABLE viewing (
 CREATE INDEX viewing_history ON viewing(movie_id, watched_on DESC, sequence DESC);
 
 library:
-SELECT m.id AS movieId, m.title, m.release_year, p.rating,
+SELECT m.id AS movieId, m.title, m.release_year, p.rating, p.favorite,
        v.id AS watchId, v.watched_on, v.note
 FROM movie AS m
 JOIN personal_movie AS p ON p.movie_id = m.id
@@ -43,3 +44,9 @@ UPDATE viewing SET watched_on = ?, note = ? WHERE id = ?;
 
 updateRating:
 UPDATE personal_movie SET rating = ? WHERE movie_id = ?;
+
+updateMovie:
+UPDATE movie SET title = ?, release_year = ? WHERE id = ?;
+
+updateFavorite:
+UPDATE personal_movie SET favorite = ? WHERE movie_id = ?;
