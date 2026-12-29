@@ -1,0 +1,11 @@
+<resources>
+    <string name="maze_difference_summary">TVmaze entries that differ across all seasons · %1$d. Compare them below. Saved episodes stay unchanged.</string>
+    <string name="maze_season_differences">Differences · %1$d</string>
+    <string name="maze_absent">Previously imported episodes missing from this response · %1$d. The list may be incomplete. All saved episodes stay on your device.</string>
+    <string name="maze_number_changed">Number differs</string>
+    <string name="maze_title_changed">Title differs</string>
+    <string name="maze_identity_changed">Source ID differs</string>
+    <string name="maze_local">On device · %1$s</string>
+    <string name="maze_number_taken">The new number is already in use · %1$s</string>
+    <string name="maze_without_title">No local title</string>
+</resources>

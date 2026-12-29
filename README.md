@@ -17,6 +17,8 @@ In a song, open **Album appearances → Add album** to place the same recording 
 
 Link games across platforms, editions, remakes or DLC without combining playtime. Both endpoints must be new to append a relationship from a backup.
 
+When reviewing TVmaze episodes, compare changed titles, moved episodes, conflicting IDs and occupied numbers. Missing source episodes stay in the local library. Select only genuinely missing episodes for import.
+
 In a series, **Next** uses gaps in a season with a consistent expected count. Otherwise it opens the first known unwatched regular episode. **Manage episodes** starts with nothing selected. Choose a season and mark or unmark specific episodes. To fill gaps, enter a last episode number (1–1000) and select the missing episodes to create. Changing the scope resets the selection. This only changes independent watched marks. Existing viewings and resume positions are protected.
 
 ### Find and organize entries

@@ -149,6 +149,8 @@ private fun TvMazePreview(
 private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confirm: (Int, Set<String>) -> Unit) {
     if (catalog.skipped > 0) Text(stringResource(Res.string.maze_skipped, catalog.skipped),
         style = MaterialTheme.typography.bodySmall)
+    val comparison = remember(entry, catalog) { TvMazeComparison(entry, catalog) }
+    TvMazeDifferenceSummary(comparison)
     val seasons = remember(catalog) { catalog.episodes.groupBy { it.season } }
     if (seasons.isEmpty()) {
         Text(stringResource(Res.string.maze_empty))
@@ -156,11 +158,8 @@ private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confir
     }
     var season by remember(catalog) { mutableIntStateOf(seasons.keys.first()) }
     val rows = seasons.getValue(season)
-    val available = remember(entry, rows) {
-        val existing = entry.seasons.firstOrNull { it.number == season }?.episodes.orEmpty().map { it.number }.toSet()
-        val origins = entry.seasons.flatMap { it.episodes }.mapNotNull { it.origin }
-            .filter { it.provider == catalog.provider }.map { it.externalId }.toSet()
-        rows.filter { it.number !in existing && it.externalId !in origins }.map { it.externalId }.toSet()
+    val available = remember(comparison, rows) {
+        rows.map { it.externalId }.toSet() - comparison.protectedIds
     }
     var selected by remember(season, available) { mutableStateOf(emptySet<String>()) }
     var confirming by remember(season, available) { mutableStateOf(false) }
@@ -168,8 +167,12 @@ private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confir
     if (!confirming) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(seasons.keys.toList(), key = { it }) { number ->
+                val count = seasons.getValue(number).count { it.externalId in comparison.differences }
                 FilterChip(number == season, { season = number }, modifier = Modifier.testTag("mazeSeason-$number"),
-                    label = { Text(stringResource(Res.string.shelves_season, number)) })
+                    label = {
+                        val title = stringResource(Res.string.shelves_season, number)
+                        Text(if (count == 0) title else title + " · " + stringResource(Res.string.maze_season_differences, count))
+                    })
             }
         }
         if (available.isNotEmpty()) {
@@ -195,7 +198,7 @@ private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confir
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!confirming) Checkbox(checked, null, enabled = eligible)
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.series_label, season, item.number) + " · " + item.title)
+                        TvMazeComparedTitle(item, comparison.differences[id])
                         item.airedOn?.let { Text(stringResource(Res.string.episode_aired, it.toString()),
                             style = MaterialTheme.typography.bodySmall) }
                         if (!eligible) Text(stringResource(Res.string.maze_existing),

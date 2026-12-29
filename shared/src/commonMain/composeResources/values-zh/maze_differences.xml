@@ -1,0 +1,11 @@
+<resources>
+    <string name="maze_difference_summary">所有季共 %1$d 条 TVmaze 分集与本机有差异，可在下方逐项对照。已有分集不会被覆盖。</string>
+    <string name="maze_season_differences">%1$d 项差异</string>
+    <string name="maze_absent">本次列表未包含之前导入的 %1$d 集，可能是来源数据不完整。这些分集仍保留在本机。</string>
+    <string name="maze_number_changed">季号或集号不同</string>
+    <string name="maze_title_changed">标题不同</string>
+    <string name="maze_identity_changed">来源编号不同</string>
+    <string name="maze_local">本机 · %1$s</string>
+    <string name="maze_number_taken">新集号已被占用 · %1$s</string>
+    <string name="maze_without_title">本机无标题</string>
+</resources>
