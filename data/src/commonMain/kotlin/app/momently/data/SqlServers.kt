@@ -421,8 +421,27 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         requireBinding(expected)
     }
 
-    override suspend fun verifyWatched(lease: SyncLease, expected: ServerBinding, now: Long) = write {
+    // Only read the selected episode during preflight, even for shows with thousands of links.
+    private fun requireEpisodeLink(expected: ServerBinding, link: WatchedLink): String {
+        val local = link.local
+        requireCurrent(expected.ref.kind == MediaKind.SERIES)
+        val id = sync.linkedEpisodeId(expected.profileId, expected.remoteId, link.remoteId, link.title)
+            .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
+        val row = database.seriesQueries.episodeForReview(expected.ref.id, local.season.toLong(), local.number.toLong())
+            .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
+        requireCurrent(row.id == id && row.watched == local.watched.flag() && row.progress_minutes == local.progressMinutes.toLong())
+        return id
+    }
+
+    override suspend fun verifyWatched(
+        lease: SyncLease, expected: ServerBinding, now: Long, link: WatchedLink?,
+    ) = write {
         requireWatched(lease, expected, now)
+        if (link != null) {
+            requireCurrent(link.local.watched)
+            requireEpisodeLink(expected, link)
+        }
+        Unit
     }
 
     override suspend fun adoptWatched(
@@ -436,15 +455,8 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
             requireCurrent(expected.ref.kind == MediaKind.MOVIE && expected.localPlayed == false)
             database.libraryQueries.updateSeenWithoutHistory(1, expected.ref.id)
         } else {
-            val local = link.local
-            requireCurrent(expected.ref.kind == MediaKind.SERIES && !local.watched)
-            val episodeId = sync.linkedEpisodeId(expected.profileId, expected.remoteId, link.remoteId, link.title)
-                .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
-            val series = database.seriesQueries
-            val row = series.episodeForReview(expected.ref.id, local.season.toLong(), local.number.toLong())
-                .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
-            requireCurrent(row.id == episodeId && row.watched == 0L && row.progress_minutes == local.progressMinutes.toLong())
-            series.markEpisodeSeen(episodeId)
+            requireCurrent(!link.local.watched)
+            database.seriesQueries.markEpisodeSeen(requireEpisodeLink(expected, link))
         }
         requireCurrent(mark.value == 1L)
     }

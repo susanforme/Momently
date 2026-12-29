@@ -282,6 +282,10 @@ class SyncStoreTest {
             series.recordEpisode(row.ref.id, 0, 2, WatchDraft(null, "My note"))
             series.saveProgress(row.ref.id, 0, 2, second.local.progressMinutes)
             assertFailsWith<ServerFailure> { servers.adoptWatched(lease, row, second, 120_004) }
+            val confirmed = servers.watchedLinks(row).last()
+            servers.verifyWatched(lease, row, 120_004, confirmed)
+            assertFailsWith<ServerFailure> { servers.verifyWatched(lease, row, 120_004, second) }
+            assertFailsWith<ServerFailure> { servers.verifyWatched(lease, row, 120_004, confirmed.copy(remoteId = "a")) }
             val updated = servers.watchedLinks(row).first()
             servers.adoptWatched(lease, row, updated, 120_005)
             val (special, recorded) = series.entries.first().single().seasons.single().episodes

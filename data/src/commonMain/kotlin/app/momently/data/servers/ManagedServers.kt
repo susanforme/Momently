@@ -60,8 +60,7 @@ class ManagedServers internal constructor(
             page = { profile, row, offset -> online(profile) { episodePage(row, offset) } },
             mark = { profile, lease, row, link ->
                 online(profile) {
-                    if (link != null && link !in store.watchedLinks(row)) stale()
-                    store.verifyWatched(lease, row, nowMillis())
+                    store.verifyWatched(lease, row, nowMillis(), link)
                     api.markPlayed(session, link?.remoteId ?: row.remoteId)
                 }
             },
