@@ -1,0 +1,9 @@
+<resources>
+    <string name="csv_title">Spreadsheet summary</string>
+    <string name="csv_info">One row per movie, game, series or song. Includes personal ratings, favorites, tags and activity totals. Excludes trash, private notes, artwork and server details. Paths and links are omitted.</string>
+    <string name="csv_privacy">CSV is unencrypted and cannot restore a library. Save the file privately. UTF-8, 16 MiB maximum.</string>
+    <string name="csv_export">Export CSV</string>
+    <string name="csv_busy">Preparing CSV…</string>
+    <string name="csv_saved">CSV exported.</string>
+    <string name="csv_failed">Could not save the CSV. Check free space and permissions, or try a new filename. The file must be at most 16 MiB.</string>
+</resources>

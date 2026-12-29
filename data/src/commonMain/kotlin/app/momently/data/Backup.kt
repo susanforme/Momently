@@ -22,6 +22,7 @@ private const val VERSION = 1
 
 internal class SqlLibraryBackup(private val database: MomentlyDatabase, private val files: ArtworkFiles) : LibraryBackup {
     private val queries = database.backupQueries
+    override suspend fun exportCsv(): String = database.exportCsvSummary()
 
     override suspend fun exportJson(includeArtwork: Boolean): String = withContext(Dispatchers.IO) {
         val snapshot = database.transactionWithResult {

@@ -131,7 +131,7 @@ class MetadataPanelTest {
                 }
             }
             val files = object : BackupFiles {
-                override suspend fun save(json: String) = false
+                override suspend fun save(text: String, format: ExportFormat) = false
                 override suspend fun open(): String? = null
                 override suspend fun openImage(): ByteArray? = null
             }

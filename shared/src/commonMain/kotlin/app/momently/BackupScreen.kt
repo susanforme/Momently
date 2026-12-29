@@ -35,6 +35,7 @@ private object BackupPage : NavigationEventInfo()
 
 private enum class Operation(val label: StringResource, val error: StringResource) {
     Export(Res.string.backup_exporting, Res.string.backup_save_failed),
+    Csv(Res.string.csv_busy, Res.string.csv_failed),
     Open(Res.string.backup_reading, Res.string.backup_open_failed),
     Restore(Res.string.backup_restoring, Res.string.backup_restore_failed),
 }
@@ -78,6 +79,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         notice = if (files.save(backup.exportJson(includeArtwork))) Res.string.backup_saved
                         else Res.string.backup_cancelled
                     }
+                    Operation.Csv -> {
+                        notice = if (files.save(backup.exportCsv(), ExportFormat.CSV)) Res.string.csv_saved
+                        else Res.string.backup_cancelled
+                    }
                     Operation.Open -> {
                         val json = files.open()
                         if (json == null) {
@@ -99,7 +104,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 error = Res.string.backup_blocked
             } catch (_: IllegalArgumentException) {
                 preview = null
-                error = if (operation == Operation.Export) operation.error else Res.string.backup_invalid
+                error = if (operation == Operation.Export || operation == Operation.Csv) operation.error
+                else Res.string.backup_invalid
             } catch (_: Exception) {
                 error = operation.error
             } finally {
@@ -196,6 +202,16 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         Modifier.heightIn(min = 48.dp).testTag("backupOpen"),
                         enabled = idle,
                     ) { Text(stringResource(Res.string.backup_open)) }
+                    HorizontalDivider(Modifier.padding(vertical = Gap))
+                    SectionTitle(Res.string.csv_title)
+                    Text(stringResource(Res.string.csv_info))
+                    Text(stringResource(Res.string.csv_privacy), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(
+                        { start(Operation.Csv) },
+                        Modifier.heightIn(min = 48.dp).testTag("backupCsv"),
+                        enabled = idle,
+                    ) { Text(stringResource(Res.string.csv_export)) }
                 }
             }
         }

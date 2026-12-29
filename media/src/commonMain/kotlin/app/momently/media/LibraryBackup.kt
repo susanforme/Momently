@@ -17,6 +17,7 @@ class LibraryNotEmptyException : IllegalStateException("Restore requires an empt
 
 /** A user-initiated snapshot. Preview is read-only and restore rechecks the target inside its transaction. */
 interface LibraryBackup {
+    suspend fun exportCsv(): String
     suspend fun exportJson(includeArtwork: Boolean = false): String
     suspend fun preview(json: String): BackupSummary
     suspend fun restore(json: String): BackupSummary

@@ -12,13 +12,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** One pair of launchers per activity, registered before the activity starts. */
+/** One set of launchers per activity, registered before the activity starts. */
 internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
     private val resolver = activity.contentResolver
     private var pending: CompletableDeferred<Uri?>? = null
 
     private val create = activity.registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
+        ActivityResultContracts.CreateDocument(ExportFormat.JSON.mimeType),
+    ) { pending?.complete(it) }
+    private val createCsv = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.CSV.mimeType),
     ) { pending?.complete(it) }
     private val choose = activity.registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -36,11 +39,12 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
         }
     }
 
-    override suspend fun save(json: String): Boolean {
+    override suspend fun save(text: String, format: ExportFormat): Boolean {
         val bytes = withContext(Dispatchers.IO) {
-            json.encodeToByteArray().also { require(it.size <= MAX_BACKUP_BYTES) }
+            text.encodeToByteArray().also { require(it.size in 1..MAX_BACKUP_BYTES) }
         }
-        val uri = pick { create.launch("Momently.json") } ?: return false
+        val launcher = if (format == ExportFormat.CSV) createCsv else create
+        val uri = pick { launcher.launch("Momently.${format.extension}") } ?: return false
         withContext(Dispatchers.IO) {
             val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open output")
             stream.use { it.write(bytes) }

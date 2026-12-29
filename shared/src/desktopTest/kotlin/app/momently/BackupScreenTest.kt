@@ -17,9 +17,11 @@ class BackupScreenTest {
     private class Document : BackupFiles {
         override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
         var contents: String? = null
+        var format: ExportFormat? = null
 
-        override suspend fun save(json: String): Boolean {
-            contents = json
+        override suspend fun save(text: String, format: ExportFormat): Boolean {
+            contents = text
+            this.format = format
             return true
         }
 
@@ -30,6 +32,7 @@ class BackupScreenTest {
         val restored = mutableListOf<String>()
         private val summary = BackupSummary(2, 1, 3, 4, 12, canRestore = empty)
 
+        override suspend fun exportCsv() = "title\r\n"
         override suspend fun exportJson(includeArtwork: Boolean) = """{"version":1}"""
         override suspend fun preview(json: String) = summary
         override suspend fun restore(json: String): BackupSummary {
@@ -52,6 +55,7 @@ class BackupScreenTest {
         onNodeWithTag("backupExport").performScrollTo().performClick()
         waitForIdle()
         assertEquals(backup.exportJson(), files.contents)
+        assertEquals(ExportFormat.JSON, files.format)
         onNodeWithTag("backupOpen").performScrollTo().performClick()
         onNodeWithTag("backupPreview").assertExists()
         onNodeWithTag("backupBack").performScrollTo().performClick()
@@ -62,6 +66,23 @@ class BackupScreenTest {
         onNodeWithTag("backupConfirm").performScrollTo().performClick()
         onNodeWithTag("backupResult").assertExists()
         assertEquals(listOf(backup.exportJson()), backup.restored)
+    }
+
+    @Test
+    fun csvUsesItsOwnDocumentTypeWithoutEnteringRestore() = runComposeUiTest {
+        val backup = Snapshot(empty = false)
+        val files = Document()
+        setContent { MomentlyTheme { BackupScreen(backup, files) {} } }
+        onNodeWithTag("backupArtwork").performClick()
+        onNodeWithTag("backupCsv").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(ExportFormat.CSV, files.format)
+        assertEquals("csv", files.format?.extension)
+        assertEquals("text/csv", files.format?.mimeType)
+        assertEquals(backup.exportCsv(), files.contents)
+        onNodeWithTag("backupNotice").assertExists()
+        onNodeWithTag("backupPreview").assertDoesNotExist()
+        assertEquals(emptyList(), backup.restored)
     }
 
     @Test

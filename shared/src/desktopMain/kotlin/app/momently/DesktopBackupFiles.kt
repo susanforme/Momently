@@ -14,20 +14,20 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
-    private suspend fun select(mode: Int): Path? = suspendCancellableCoroutine { continuation ->
+    private suspend fun select(mode: Int, format: ExportFormat = ExportFormat.JSON): Path? = suspendCancellableCoroutine { continuation ->
         // Enter the modal AWT loop after Compose has released the current input dispatch.
         EventQueue.invokeLater {
             if (!continuation.isActive) return@invokeLater
-            continuation.resumeWith(runCatching { showDialog(mode) })
+            continuation.resumeWith(runCatching { showDialog(mode, format) })
         }
     }
 
-    private fun showDialog(mode: Int): Path? {
+    private fun showDialog(mode: Int, format: ExportFormat): Path? {
         val dialog = FileDialog(owner, "Momently", mode)
         try {
             if (mode == FileDialog.SAVE) {
                 val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-                dialog.file = "Momently-$stamp.json"
+                dialog.file = "Momently-$stamp.${format.extension}"
             }
             dialog.isVisible = true
             return dialog.files.singleOrNull()?.toPath()
@@ -46,9 +46,9 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
         return withContext(Dispatchers.IO) { readBackup(path) }
     }
 
-    override suspend fun save(json: String): Boolean {
-        val path = select(FileDialog.SAVE) ?: return false
-        withContext(Dispatchers.IO) { writeBackup(path, json) }
+    override suspend fun save(text: String, format: ExportFormat): Boolean {
+        val path = select(FileDialog.SAVE, format) ?: return false
+        withContext(Dispatchers.IO) { writeBackup(path, text) }
         return true
     }
 }

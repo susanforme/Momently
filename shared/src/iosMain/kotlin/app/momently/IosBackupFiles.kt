@@ -21,6 +21,7 @@ import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
 import platform.UniformTypeIdentifiers.UTTypeJPEG
 import platform.UniformTypeIdentifiers.UTTypeJSON
+import platform.UniformTypeIdentifiers.UTTypeCommaSeparatedText
 import platform.UniformTypeIdentifiers.UTTypePNG
 import platform.darwin.NSObject
 import platform.posix.SEEK_END
@@ -56,11 +57,14 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
             }
         }
 
-    override suspend fun save(json: String): Boolean {
-        val path = NSTemporaryDirectory().trimEnd('/') + "/Momently-${NSUUID().UUIDString}.json"
+    override suspend fun save(text: String, format: ExportFormat): Boolean {
+        // UIKit infers the exported document type from the source URL's extension.
+        val type = if (format == ExportFormat.CSV) UTTypeCommaSeparatedText else UTTypeJSON
+        val suffix = type.preferredFilenameExtension ?: format.extension
+        val path = NSTemporaryDirectory().trimEnd('/') + "/Momently-${NSUUID().UUIDString}.$suffix"
         try {
             withContext(Dispatchers.IO) {
-                val bytes = json.encodeToByteArray()
+                val bytes = text.encodeToByteArray()
                 require(bytes.size in 1..MAX_BACKUP_BYTES)
                 val file = checkNotNull(fopen(path, "wb"))
                 try {

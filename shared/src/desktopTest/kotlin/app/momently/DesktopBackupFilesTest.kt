@@ -8,7 +8,7 @@ import kotlin.test.*
 
 internal object NoDocuments : BackupFiles {
     override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
-    override suspend fun save(json: String): Boolean = error("Unexpected document save")
+    override suspend fun save(text: String, format: ExportFormat): Boolean = error("Unexpected document save")
     override suspend fun open(): String? = error("Unexpected document open")
 }
 

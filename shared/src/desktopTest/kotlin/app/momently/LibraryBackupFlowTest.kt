@@ -24,8 +24,8 @@ class LibraryBackupFlowTest {
     private class Document : BackupFiles {
         override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
         var json: String? = null
-        override suspend fun save(json: String): Boolean {
-            this.json = json
+        override suspend fun save(text: String, format: ExportFormat): Boolean {
+            this.json = text
             return true
         }
         override suspend fun open() = json
