@@ -77,7 +77,7 @@ class MovieFlowTest {
                 val film = runBlocking { reopened.movies.entries.first() }.single()
                 assertEquals("Northern Light", film.title)
                 assertEquals(17, film.rating)
-                assertEquals(759 * 10_000_000L, film.positionTicks)
+                assertEquals((12 * 60 + 59) * 10_000_000L, film.positionTicks)
                 assertEquals(LocalDate(2025, 3, 14), film.watches.single().date)
                 assertEquals("Friday show", film.watches.single().note)
             } finally {
