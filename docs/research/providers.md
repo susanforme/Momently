@@ -63,17 +63,27 @@
 
 ### 客户端已接入范围和证据
 
-2026-12-29 UTC。仅用户主动发起的单次操作。没有使用私人服务器或个人凭据。Emby 根据[认证说明](https://dev.emby.media/doc/restapi/User-Authentication.html)和静态规范做了 Ktor 模拟响应测试，尚未接入真实实例。Jellyfin 使用仅监听回环地址的 12.4 测试实例、自签测试证书、隔离的信任库和临时用户。通过 Linux 桌面版的 Ktor 和 SQLDelight 实现访问，未关闭 TLS 验证。样片为本地生成的无声视频。
+2026-12-29 UTC。写回仅由用户逐项确认。没有使用私人服务器或个人凭据。Emby 根据[认证说明](https://dev.emby.media/doc/restapi/User-Authentication.html)和静态规范做了 Ktor 模拟响应测试，尚未接入真实实例。Jellyfin 使用仅监听回环地址的 12.4 测试实例、自签测试证书、隔离的信任库和临时用户。通过 Linux 桌面版的 Ktor 和 SQLDelight 实现访问，未关闭 TLS 验证。样片为本地生成的无声视频。
 
 |操作|客户端策略|证据及局限|
 |---|---|---|
-|添加和移除账户|HTTPS 地址可含反向代理前缀。拒绝明文、内嵌凭据、查询参数和跳转。Emby 补齐 /emby。用户名和实例地址保存在设备上，令牌仅在应用内存中。移除只清除对应配置、绑定和断点|Jellyfin 已验证登录、退出、重连和移除。离线退出无法让服务器撤销旧令牌。必要时从服务器管理页面撤销设备|
+|添加和移除账户|HTTPS 地址可含反向代理前缀。拒绝明文、内嵌凭据、查询参数和跳转。Emby 补齐 /emby。用户名和实例地址保存在设备上，令牌默认只在内存中，可单独开启记住登录。移除只清除对应配置、绑定和断点|Jellyfin 已验证登录、退出、重连和移除。离线退出无法让服务器撤销旧令牌。必要时从服务器管理页面撤销设备|
 |电影、剧集和分集|按用户和库每次取最多 40 条。确认后写入本机，重新扫描不因远端缺失而删除。未编号、合并集及同页重复集号跳过。特别篇单独勾选|Jellyfin 实测一个电影库和一个剧集库。S01E01 已看，S01E02 未看、续播 2 分钟。已确认两种状态落库。未测试真实大库吞吐|
 |收藏|电影与剧集可逐项选择方向。推送前重新读取，按目标值 POST 或 DELETE，再 GET 核对。Emby 推送明确标记实验性|Jellyfin 电影已验证设为收藏、拉取、取消收藏及回读。剧集收藏和 Emby 尚无真实实例写回证据|
-|电影已看|两端都允许采纳已看，既有历史不变。仅 Jellyfin 可单向补标服务器已看。只在远端明确未看、零进度且能确定单用户会话时发送。没有取消已看接口|Jellyfin 电影实际验证推送、回读、本机清除独立标记再拉取。服务器可能更新播放次数、时间，且会重置位置。参见 [PlaystateController](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/PlaystateController.cs) 与 [BaseItem](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Controller/Entities/BaseItem.cs)|
-|历史、进度和评分|不上传笔记、评分、历史和进度。补缺集时将播放位置向下取整到分钟，保留已有单集。已看标记不制造个人观看事件|未实现逐集写回。不能由服务返回的最近时间或次数还原完整历史|
+|电影或单集已看|两端都允许采纳已看，既有历史不变。两者可向服务器补标已看。Emby 需额外确认实验性写入。只在远端明确未看、零进度且能确定单用户会话时发送。客户端不发送取消已看请求|Jellyfin 电影实际验证推送、回读、本机清除独立标记再拉取。服务器可能更新播放次数、时间，且会重置位置。参见 [PlaystateController](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/PlaystateController.cs) 与 [BaseItem](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Controller/Entities/BaseItem.cs)|
+|续播位置|两端可采纳服务器位置。电影保留原始 ticks，本机编辑精确到秒。单集向下取整到分钟，比较时不覆盖同一分钟的更细进度。Jellyfin 可单独发送 PlaybackPositionTicks|通过客户端向 Jellyfin 12.4 写入电影 42 秒、单集 3 分钟，分别拉取再恢复为 0 秒、2 分钟。Emby 未确认独立写入口，不模拟播放|
+|个人评分|仅 Jellyfin。电影和剧集比较 0 至 10 分的半分值，评分不使用社区分数。单独发送 Rating，不能用空值清除|Jellyfin 电影实测 7.5 与 8.5 分双向核对，写分会影响 Likes。参见 [UserItemData](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Controller/Entities/UserItemData.cs)。剧集评分仅有协议覆盖。Emby 的 Likes 参数无法表示半分评分|
+|历史|只保存本机明确录入的观看场次。已看与进度独立于观看历史|不能从服务返回的最近时间或次数还原完整历史。不会上传私人笔记|
 
-**一致性边界**。以服务类型、实例和用户 ID 识别账户。每次写入核对绑定、条目、个人状态及远端关键字段。Jellyfin 补标已看还要读取当前会话列表并验证设备、会话和参与用户。没有横跨本机和服务器的原子事务，复核与远端写入之间仍可能发生竞态。写入超时或回读不符时提示结果未确认，重新比较才可重试。断点以库和账户隔离，核对上次分页边界可发现部分排序变化，不能保证发现所有重排。遇到变动可从头核对。
+### 定时任务与安全边界
+
+- 每个账户独立选择手动或定时检查。扫描已绑定电影和剧集，每条读取一次最新状态。没有使用服务端增量令牌，不会自动导入新片或枚举分集。只有额外授权的收藏能自动写入本机，需有双方曾经一致的基线。手动改动和另一来源的拉取会使旧基线失效。
+- SQLite 事务同时保存单条结果、冲突和游标。账户租约在每次提交后续期，异常退出后两分钟过期。取消保留断点，网络失败按 1、2、4 分钟递增，最多 60 分钟。实际重试受系统唤醒限制。每账户保留最近 20 次时间、类别和计数。明细按当前绑定展示。实际验证了独立任务使用临时内存凭据恢复 Jellyfin 会话和完成检查。密钥环另行隔离测试。
+- [Android WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) 以唯一周期任务检查到期账户。[iOS BGAppRefreshTask](https://developer.apple.com/documentation/backgroundtasks/bgapprefreshtask) 由系统调度，过期时取消协程。两者都无法保证准点执行。桌面需要进程存活，托盘保留需用户选择。前台与工作任务共享租约，同一进程内 SQLDelight 提交会通知打开的列表。
+- 令牌与服务类型、地址、实例、账户和本机配置标识绑定。Android 使用 Keystore 保护 AES-GCM 密钥，密文保存在 noBackupFilesDir。iOS Keychain 采用首次解锁后仅本机可用策略。桌面通过 JNA 调用 macOS Keychain、Windows Credential Manager 或 Linux libsecret。Linux 隔离密钥环实测了读写、覆盖、地址隔离、删除和服务不可用。没有明文回退。密码、令牌均不进入数据库、同步历史、工作参数或 JSON。
+- 设备解锁后拥有同一用户权限的程序仍可能访问凭据。登录恢复需验证服务 ID、用户 ID 和名称。保留证书与主机名校验，拒绝重定向。服务拒绝登录后清除对应旧令牌，网络失败时保留，避免迟到的失败响应清掉新登录。
+
+**一致性边界**。以服务类型、实例和用户 ID 识别账户。每次写入核对绑定、条目、个人状态及远端关键字段。两种服务补标已看还要读取当前会话列表并验证设备、会话和参与用户。没有横跨本机和服务器的原子事务，复核与远端写入之间仍可能发生竞态。写入超时或回读不符时提示结果未确认，重新比较才可重试。断点以库和账户隔离，核对上次分页边界可发现部分排序变化，不能保证发现所有重排。遇到变动可从头核对。
 
 **平台权限**。[Android 17 且目标 API 37](https://developer.android.com/privacy-and-security/local-network-permission#android-17-enforcement) 通过服务器页按需申请局域网权限。iOS 使用 [NSLocalNetworkUsageDescription](https://developer.apple.com/documentation/bundleresources/information-property-list/nslocalnetworkusagedescription) 说明访问目的。未添加自动发现、关闭证书校验或绕过系统网络策略的设置。移动端局域网授权及家庭代理环境仍需实机覆盖。
 

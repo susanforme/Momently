@@ -8,7 +8,7 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 
 | Collection | What you can record |
 | --- | --- |
-| Movies | Title and release year, watchlist, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |
+| Movies | Title and release year, watchlist, resume position, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |
 | Games | Platform, edition, play status, prior minutes and dated sessions. Total time includes prior minutes and all sessions. |
 | TV series | Seasons and episodes, resume position in minutes, completed viewings and rewatches. Season zero is for specials. The watched count excludes specials and counts each regular episode once. |
 | Music | Song, artist, optional album and track number, repeat listens and notes. |
@@ -32,12 +32,28 @@ Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels. 
 ## Connect Emby and Jellyfin
 
 1. Select **Servers** on a wide screen or **More options → Servers** on a narrow screen. Choose **Add server**, select the service and enter the HTTPS base address, including any proxy path. Use a trusted certificate. For Emby the app appends `/emby` if needed. Redirects, embedded credentials and HTTP URLs are rejected.
-2. Sign in with a server account. Each account has its own library access, links and import position. The device saves the server address, name, username and identifiers. Passwords and session tokens stay in memory. Sign in again after restarting. Sign out explicitly to request remote logout. If the server is offline, sign-out is local only.
+2. Sign in with a server account. Each account has its own library access, links and import position. The device saves the server address, name, username and identifiers. Passwords are never saved. **Sync settings → Remember sign-in** opts into secure device storage for the session token. Without that setting, sign in again after restarting. Sign out explicitly to request remote logout. If the server is offline, sign-out is local only.
 3. Choose a library and review up to 40 movies and series per page. Check editions and years. For translated titles you can find a local entry manually. Ambiguous matches are skipped until you choose. Confirm each page to save it. Resume after signing in again, or restart from the beginning if the catalog order changed.
 4. Open **Linked media** on the server account to check saved status offline, compare online or remove a link. For a series, choose missing episodes to import. Selecting all regular episodes excludes specials. Existing local episodes, notes and history are protected.
 5. Compare a single linked entry before pulling or sending a favorite. A separate confirmation applies one change to one account. If a write cannot be verified, compare again before retrying. There is no automatic forwarding between servers.
 
-You can adopt a watched movie status without inventing a viewing. The only watched push is marking an unplayed Jellyfin movie as watched when the server reports zero progress and a single-user session can be verified. Jellyfin can update play counts and the last played time. Momently never sends a mark-unwatched request or uploads ratings, notes, episode history or resume positions.
+| Per-item review | Emby | Jellyfin |
+| --- | --- | --- |
+| Favorite on a movie or series | Pull or send | Pull or send |
+| Mark a movie or individual episode watched | Pull or send | Pull or send |
+| Resume position on a movie or existing episode | Pull | Pull or send |
+| Half-point movie or series rating | Unavailable | Pull or send |
+
+Marking watched never creates a local viewing. Sending it requires a verified private session and zero remote progress. The server can update play counts and timestamps. Jellyfin can change Likes when you send a rating. Movie resume positions are editable in minutes and seconds. Local episodes store whole minutes. Check episode numbering before confirming. Momently never clears watched status remotely, uploads notes or reconstructs viewing history.
+
+### Schedule a check
+
+1. On an account, open **Sync settings**. Use **Check now** for a one-time refresh. Enable **Remember sign-in** and pick 15 minutes, one hour, six hours or daily for periodic checks. Both options start off.
+2. Checks refresh linked movie and series snapshots. New titles and episode lists still require import. To also follow favorite changes, enable **Apply server favorite changes**. This requires a previous agreement and no intervening local edit. Background checks never write to the server.
+3. Use **Review conflicts** to inspect differences and missing or changed identities. A missing entry does not delete a record. Recheck the link before choosing a direction. Interrupted runs resume after the last committed entry.
+4. Android uses WorkManager with a network constraint. iOS grants time opportunistically with Background App Refresh. Desktop checks run while the app is open. With a supported system tray, enable the keep-running option in the tray menu for this session to keep checking after the window closes. Quitting stops the process.
+
+Remembered sessions use Android Keystore with encrypted app-private files, Apple Keychain, Windows Credential Manager or Linux Secret Service. Linux needs libsecret and an unlocked keyring. If secure storage is unavailable, use a session-only login. Forgetting a sign-in removes the saved token and disables periodic checks. Signing out also disconnects the current session. Server credentials and job data are excluded from JSON backups.
 
 Use a test account first. Jellyfin 12.4 was exercised with an isolated test library. Emby coverage comes from its OpenAPI description and simulated responses. See [provider verification and limitations](docs/research/providers.md).
 
