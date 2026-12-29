@@ -69,10 +69,10 @@ private fun SongShelf(library: MusicLibrary, request: OpenEntry?) {
         matches = { song, term -> song.matches(term) },
         addLabel = stringResource(Res.string.music_add),
         onAdd = { adding = true },
+        addDialog = { entries -> if (adding) MusicEditor(library, null, entries) { adding = false } },
     ) { song, entries, select ->
         MusicDetails(library, song, entries, select)
     }
-    if (adding) MusicEditor(library, null) { adding = false }
 }
 
 @Composable
@@ -154,7 +154,9 @@ private fun AlbumTracks(current: Song, entries: List<Song>, select: (Song) -> Un
 }
 
 @Composable
-private fun MusicEditor(library: MusicLibrary, song: Song?, onDismiss: () -> Unit) {
+private fun MusicEditor(
+    library: MusicLibrary, song: Song?, known: List<Song> = emptyList(), onDismiss: () -> Unit,
+) {
     val source = rememberDraftSource()
     val original = song?.details ?: SongDraft("", "")
     var title by rememberSaveable { mutableStateOf(original.title) }
@@ -183,6 +185,7 @@ private fun MusicEditor(library: MusicLibrary, song: Song?, onDismiss: () -> Uni
         dirty = draft != original || badTrack || badRating || badDisc || source.value != null,
         valid = title.isNotBlank() && artist.isNotBlank() && !badTrack && !badRating && !badDisc && !badGuests && !badGenre,
         onDismiss = onDismiss,
+        findDuplicate = { duplicateSong(known, draft) },
         onSave = {
             if (song == null) library.addSong(draft, source.value) else library.editSong(song.id, draft)
         },

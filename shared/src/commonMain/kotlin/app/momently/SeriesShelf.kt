@@ -71,9 +71,9 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
         },
         addLabel = stringResource(Res.string.series_add),
         onAdd = { adding = true },
+        addDialog = { entries -> if (adding) SeriesEditor(library, null, entries) { adding = false } },
         details = { entry, _, _ -> SeriesDetails(entry, library) },
     )
-    if (adding) SeriesEditor(library, null) { adding = false }
 }
 
 @Composable
@@ -268,7 +268,9 @@ private fun ImportedMark(label: String, clear: suspend () -> Unit) {
 }
 
 @Composable
-private fun SeriesEditor(library: SeriesLibrary, entry: SeriesEntry?, dismiss: () -> Unit) {
+private fun SeriesEditor(
+    library: SeriesLibrary, entry: SeriesEntry?, known: List<SeriesEntry> = emptyList(), dismiss: () -> Unit,
+) {
     val source = rememberDraftSource()
     val original = entry?.details ?: SeriesDraft("")
     val initialRating = original.rating?.let(::ratingText).orEmpty()
@@ -282,6 +284,7 @@ private fun SeriesEditor(library: SeriesLibrary, entry: SeriesEntry?, dismiss: (
         dirty = original != draft || rating != initialRating || source.value != null,
         valid = name.isNotBlank() && (rating.isBlank() || draft.rating != null),
         onDismiss = dismiss,
+        findDuplicate = { duplicateSeries(known, name) },
         onSave = {
             if (entry == null) library.addSeries(draft, source.value)
             else library.editSeries(entry.id, draft)

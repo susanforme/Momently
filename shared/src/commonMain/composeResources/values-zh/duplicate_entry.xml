@@ -1,0 +1,13 @@
+<resources>
+    <string name="duplicate_title">核对重复条目</string>
+    <string name="duplicate_summary">资料库中有 %1$d 条记录与以下信息相同</string>
+    <string name="duplicate_value">%1$s · %2$s</string>
+    <string name="duplicate_platform">平台</string>
+    <string name="duplicate_edition">版本</string>
+    <string name="duplicate_album">专辑</string>
+    <string name="duplicate_disc">碟号</string>
+    <string name="duplicate_track">曲序</string>
+    <string name="duplicate_unset">未填写</string>
+    <string name="duplicate_separate">新条目会单独记录历史。若只是再次游玩、观看或收听，可在已有条目中添加记录。</string>
+    <string name="duplicate_keep">仍然新增，保留两条</string>
+</resources>

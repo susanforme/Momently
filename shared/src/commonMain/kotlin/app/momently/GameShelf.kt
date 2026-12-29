@@ -69,9 +69,9 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
         matches = { game, query -> game.matches(query) },
         addLabel = stringResource(Res.string.game_add),
         onAdd = { adding = true },
+        addDialog = { entries -> if (adding) GameEditor(library, null, entries) { adding = false } },
         details = { game, games, open -> GameDetails(library, game, games, open) },
     )
-    if (adding) GameEditor(library, null) { adding = false }
 }
 
 @Composable
@@ -137,7 +137,9 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
 }
 
 @Composable
-private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
+private fun GameEditor(
+    library: GameLibrary, game: Game?, known: List<Game> = emptyList(), dismiss: () -> Unit,
+) {
     val source = rememberDraftSource()
     val initial = game?.details
     val initialRating = initial?.rating?.let(::ratingText).orEmpty()
@@ -185,6 +187,7 @@ private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
         dirty = dirty || source.value != null,
         valid = title.isNotBlank() && datesValid && minutes != null && (rating.isBlank() || score != null),
         onDismiss = dismiss,
+        findDuplicate = { duplicateGame(known, title, platform, edition) },
         onSave = {
             library.saveGame(
                 game?.id,
@@ -205,11 +208,11 @@ private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
         )
         if (dirty && title.isBlank()) Text(stringResource(Res.string.game_required), color = MaterialTheme.colorScheme.error)
         OutlinedTextField(
-            platform, { platform = it }, Modifier.fillMaxWidth(), singleLine = true,
+            platform, { platform = it }, Modifier.fillMaxWidth().testTag("gamePlatform"), singleLine = true,
             label = { Text(stringResource(Res.string.game_platform)) },
         )
         OutlinedTextField(
-            edition, { edition = it }, Modifier.fillMaxWidth(), singleLine = true,
+            edition, { edition = it }, Modifier.fillMaxWidth().testTag("gameEdition"), singleLine = true,
             label = { Text(stringResource(Res.string.game_edition)) },
         )
         TextButton({ expanded = !expanded }, Modifier.testTag("gameInfo")) {

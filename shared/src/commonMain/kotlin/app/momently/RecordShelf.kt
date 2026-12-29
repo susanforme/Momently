@@ -82,6 +82,7 @@ internal fun <T : Any> RecordShelf(
     matches: (T, String) -> Boolean,
     addLabel: String,
     onAdd: () -> Unit,
+    addDialog: @Composable (List<T>) -> Unit,
     details: @Composable (T, List<T>, (T) -> Unit) -> Unit,
 ) {
     val field = rememberTextFieldState()
@@ -101,6 +102,8 @@ internal fun <T : Any> RecordShelf(
         snapshotFlow { field.text.toString() }.drop(1).collect { state.requestScrollToItem(0) }
     }
     RecordFeed(records) { entries ->
+        // Creation checks the whole active collection, including items hidden by a filter.
+        addDialog(entries)
         val filtered = remember(entries, query, filter, order) {
             val term = query.trim()
             val selected = filters.getOrNull(filter - 1)
@@ -269,23 +272,54 @@ internal fun EntryDialog(
     valid: Boolean,
     onDismiss: () -> Unit,
     onSave: suspend () -> Unit,
+    findDuplicate: () -> DuplicateEntry? = { null },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var discard by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var duplicate by remember { mutableStateOf<DuplicateEntry?>(null) }
     val scope = rememberCoroutineScope()
     fun close() {
         when {
             saving -> return
+            duplicate != null -> duplicate = null
             discard -> discard = false
             dirty -> discard = true
             else -> onDismiss()
         }
     }
+    fun save(confirmed: DuplicateEntry? = null) {
+        if (saving || !valid) return
+        val current = findDuplicate()
+        if (current != null && current != confirmed) {
+            duplicate = current
+            return
+        }
+        duplicate = null
+        saving = true
+        failed = false
+        scope.launch {
+            try {
+                onSave()
+                onDismiss()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                saving = false
+            }
+        }
+    }
     Dialog(onDismissRequest = ::close) {
         Surface(Modifier.widthIn(max = 500.dp).imePadding(), shape = PanelShape) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter),
+            val formScroll = rememberScrollState()
+            val match = duplicate
+            // Keep one dialog and one focus owner. The editor holds the draft while the prompt is visible.
+            if (match != null) {
+                DuplicateConfirmation(match, { duplicate = null }, { save(match) })
+            } else Column(Modifier.verticalScroll(formScroll).padding(Gutter),
                 verticalArrangement = Arrangement.spacedBy(Gap)) {
                 if (discard) {
                     Text(stringResource(Res.string.confirm_discard), style = MaterialTheme.typography.titleLarge)
@@ -297,24 +331,7 @@ internal fun EntryDialog(
                     if (failed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
                     if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Button(
-                        onClick = {
-                            if (!saving && valid) {
-                                saving = true
-                                failed = false
-                                scope.launch {
-                                    try {
-                                        onSave()
-                                        onDismiss()
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        failed = true
-                                    } finally {
-                                        saving = false
-                                    }
-                                }
-                            }
-                        },
+                        onClick = { save() },
                         enabled = valid && !saving,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("saveEntry"),
                     ) { Text(stringResource(Res.string.save_local)) }
