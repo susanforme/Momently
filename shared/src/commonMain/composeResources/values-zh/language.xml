@@ -1,0 +1,9 @@
+<resources>
+    <string name="language_title">语言</string>
+    <string name="language_code">zh</string>
+    <string name="language_app">界面语言</string>
+    <string name="language_metadata">资料检索语言</string>
+    <string name="language_follow_app">跟随界面</string>
+    <string name="language_metadata_hint">设置 Wikidata 和 TMDB 的默认检索语言。可在单次搜索时切换，不会更改已保存的标题和简介。</string>
+    <string name="language_temporary">本次选择仅在当前会话生效。可重新选择以尝试保存。</string>
+</resources>

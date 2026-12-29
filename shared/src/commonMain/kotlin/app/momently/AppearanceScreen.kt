@@ -74,6 +74,9 @@ internal fun AppearanceScreen(
                 SettingsLink(Glyph.Server, Res.string.server_action, Res.string.appearance_servers_detail,
                     "appearanceServers", servers)
             }
+            SettingsGroup(Res.string.language_title) {
+                LanguageSettings(state)
+            }
             if (artwork != null) SettingsGroup(Res.string.art_storage) {
                 ArtworkSettings(artwork)
             }

@@ -1,0 +1,9 @@
+<resources>
+    <string name="language_title">Language</string>
+    <string name="language_code">en</string>
+    <string name="language_app">App language</string>
+    <string name="language_metadata">Metadata search language</string>
+    <string name="language_follow_app">Follow app</string>
+    <string name="language_metadata_hint">Sets the default for Wikidata and TMDB. You can switch languages for a single search. Saved titles and descriptions stay unchanged.</string>
+    <string name="language_temporary">This choice applies for this session only. Select it again to retry saving.</string>
+</resources>

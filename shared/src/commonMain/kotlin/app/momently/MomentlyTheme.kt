@@ -107,6 +107,8 @@ internal fun MomentlyTheme(style: MomentlyStyle = StitchStyle, content: @Composa
     val appearance = LocalAppearance.current ?: rememberAppearance()
     val colors = style.colors(appearance.mode, isSystemInDarkTheme())
     CompositionLocalProvider(LocalAppearance provides appearance) {
-        MaterialTheme(colorScheme = colors, shapes = style.shapes, typography = style.typography(), content = content)
+        ProvideAppLanguage(appearance.uiLanguage.overrideTag) {
+            MaterialTheme(colorScheme = colors, shapes = style.shapes, typography = style.typography(), content = content)
+        }
     }
 }

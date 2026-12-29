@@ -4,11 +4,11 @@ A local-first personal media journal for Android, iOS, macOS, Windows and Linux.
 
 ## What works offline
 
-Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. The interface follows the system language (Chinese or English). Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. This preference stays on the device and is independent of library backups.
+Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. Under **Settings → Language**, choose Chinese, English or the system default. Set a separate metadata language or follow the interface. Individual searches can override that preference. Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. This preference stays on the device and is independent of library backups.
 
 | Collection | What you can record |
 | --- | --- |
-| Movies | Title and release year, watchlist, resume position, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |
+| Movies | Title, original title, release year or premiere date, genres, synopsis, directors, cast, personal review, watchlist, resume position, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |
 | Games | Platform and edition, developer, publisher, genre, release date, start and completion dates, play status, prior minutes and dated sessions with individual notes. |
 | TV series | Seasons, episodes, resume minutes, viewings and rewatches. Season zero holds specials. Each watched regular episode counts once. |
 | Music | Song, primary artist, optional album and track number, repeat listens and notes. Browse **Artists** and **Albums** for track lists and listen counts, then open a song to edit it. |
@@ -20,6 +20,7 @@ In a series, **Next** opens the first known unwatched regular episode. **Manage 
 - Open **Search** with Cmd/Ctrl+K. Type a title, tag, game platform, edition, developer, publisher, genre, artist or album, or apply filters without a keyword. Choose any combination of media types, favorites, a personal rating range, release years and tags. All selected tags must match. A rating range excludes unrated entries. Years apply only to movies and games with known release years. Search terms, filters and the selected activity period stay in memory while switching tabs. They reset when the library closes.
 - Use Cmd/Ctrl+F within a collection list or the media manager. Esc closes the current detail or backs out of the current selection. Wide windows use a sidebar and detail drawer. Narrow windows use bottom navigation and a separate detail view.
 - Choose **Select** in a collection or open **Settings → Media and trash**. Review the selected entries before changing favorites, adding or removing tags, or moving them to the trash. Restore entries with their history, tags and artwork. These actions leave server media untouched.
+- In entry details, add named custom fields. Search by field name or value. Fields stay local and travel with JSON backups, including entries in the trash.
 - **Activity** shows recorded events, category totals, play minutes, monthly trends and the three most active titles. Filter by year, month or unknown date. Undated events stay out of monthly totals. Game totals include prior minutes, while Activity counts only individual sessions. Resume positions and watched marks alone create no events. Remove a single event here, then undo immediately or restore it from the removed events list.
 
 ## Find metadata and choose artwork

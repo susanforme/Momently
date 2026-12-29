@@ -9,11 +9,23 @@ internal enum class AppearanceMode(val key: String, val icon: Glyph) {
     }
 }
 
-internal const val AppearanceKey = "appearance.mode"
+private const val AppearanceKey = "appearance.mode"
+internal const val UiLanguageKey = "language.ui"
+private const val MetadataLanguageKey = "language.metadata"
+
+internal enum class LanguageChoice(val key: String) {
+    Follow("follow"), Chinese("zh"), English("en");
+
+    val overrideTag: String? get() = key.takeUnless { this == Follow }
+
+    companion object {
+        fun parse(key: String?) = entries.firstOrNull { it.key == key } ?: Follow
+    }
+}
 
 internal interface AppearanceStore {
-    fun read(): String?
-    fun write(key: String)
+    fun read(key: String): String?
+    fun write(key: String, value: String)
 }
 
 @Composable
@@ -21,14 +33,35 @@ internal expect fun rememberAppearanceStore(): AppearanceStore
 
 @Stable
 internal class AppearanceState(private val store: AppearanceStore) {
-    var mode by mutableStateOf(AppearanceMode.parse(runCatching { store.read() }.getOrNull()))
+    private fun saved(key: String) = runCatching { store.read(key) }.getOrNull()
+
+    var mode by mutableStateOf(AppearanceMode.parse(saved(AppearanceKey)))
         private set
     var temporary by mutableStateOf(false)
         private set
 
+    var uiLanguage by mutableStateOf(LanguageChoice.parse(saved(UiLanguageKey)))
+        private set
+    var metadataLanguage by mutableStateOf(LanguageChoice.parse(saved(MetadataLanguageKey)))
+        private set
+    var uiTemporary by mutableStateOf(false)
+        private set
+    var metadataTemporary by mutableStateOf(false)
+        private set
+
+    fun selectUiLanguage(choice: LanguageChoice) {
+        uiLanguage = choice
+        uiTemporary = runCatching { store.write(UiLanguageKey, choice.key) }.isFailure
+    }
+
+    fun selectMetadataLanguage(choice: LanguageChoice) {
+        metadataLanguage = choice
+        metadataTemporary = runCatching { store.write(MetadataLanguageKey, choice.key) }.isFailure
+    }
+
     fun select(next: AppearanceMode) {
         mode = next
-        temporary = runCatching { store.write(next.key) }.isFailure
+        temporary = runCatching { store.write(AppearanceKey, next.key) }.isFailure
     }
 }
 

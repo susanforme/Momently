@@ -18,8 +18,8 @@ import kotlinx.coroutines.runBlocking
 @OptIn(ExperimentalTestApi::class)
 class StitchThemeTest {
     private class MemoryStore(var text: String? = null) : AppearanceStore {
-        override fun read() = text
-        override fun write(key: String) { text = key }
+        override fun read(key: String) = text
+        override fun write(key: String, value: String) { text = value }
     }
 
     @Test
@@ -52,8 +52,8 @@ class StitchThemeTest {
     @Test
     fun compactAppearanceRemainsUsableIfThePreferenceCannotBeWritten() = runComposeUiTest {
         val state = AppearanceState(object : AppearanceStore {
-            override fun read(): String? = error("unavailable")
-            override fun write(key: String) = error("unavailable")
+            override fun read(key: String): String? = error("unavailable")
+            override fun write(key: String, value: String) = error("unavailable")
         })
         setContent {
             CompositionLocalProvider(LocalAppearance provides state, LocalShellCompact provides true) {

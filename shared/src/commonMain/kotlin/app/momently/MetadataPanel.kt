@@ -297,7 +297,7 @@ private fun Sources(
         }
         HorizontalDivider()
     }
-    SearchSources(ref.kind, title, links, service, actions) { match, clear ->
+    SearchSources(ref.kind, title, service, actions) { match, clear ->
         val previous = links.firstOrNull { it.provider == match.provider }
         val changesCover = state.cover != null && match.provider.coverSource == state.cover.source &&
             (previous == null || previous.externalId != match.externalId || previous.imageUrl != match.imageUrl)
@@ -322,7 +322,7 @@ internal fun MovieLookup(
     title: String, service: MetadataService, dismiss: () -> Unit, pick: (MetadataCandidate) -> Unit,
 ) {
     SourceDialog(Res.string.metadata_movie_lookup, title, dismiss) { actions ->
-        SearchSources(MediaKind.MOVIE, title, emptyList(), service, actions) { match, _ ->
+        SearchSources(MediaKind.MOVIE, title, service, actions) { match, _ ->
             OutlinedButton({ pick(match) }, Modifier.testTag("pickMovie-" + match.externalId), enabled = !actions.busy) {
                 Text(stringResource(Res.string.metadata_use_title))
             }
@@ -332,7 +332,7 @@ internal fun MovieLookup(
 
 @Composable
 private fun SearchSources(
-    kind: MediaKind, title: String, links: List<MetadataCandidate>, service: MetadataService, actions: Actions,
+    kind: MediaKind, title: String, service: MetadataService, actions: Actions,
     onCandidate: @Composable (MetadataCandidate, () -> Unit) -> Unit,
 ) {
     var tmdb by remember { mutableStateOf(false) }
@@ -343,11 +343,9 @@ private fun SearchSources(
         else -> listOf(ProviderId.WIKIDATA)
     }
     var provider by remember { mutableStateOf(providers.first()) }
-    var language by remember {
-        val linked = links.firstOrNull { it.provider == ProviderId.WIKIDATA }
-        val chinese = linked?.language?.startsWith("zh") ?: title.any { it in '\u4e00'..'\u9fff' }
-        mutableStateOf(if (chinese) "zh" else "en")
-    }
+    // A per-search override never changes the saved default or a linked snapshot.
+    val preferred = preferredMetadataLanguage()
+    var language by remember(preferred) { mutableStateOf(preferred) }
     var query by remember { mutableStateOf(title.take(256)) }
     var results by remember(tmdb, provider, query, language) { mutableStateOf<List<MetadataCandidate>?>(null) }
     val idle = !actions.busy
@@ -365,8 +363,10 @@ private fun SearchSources(
         if (!tmdb) Text(stringResource(Res.string.metadata_unfiltered), style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.Center) {
             Text(stringResource(Res.string.metadata_language), Modifier.align(Alignment.CenterVertically))
-            FilterChip(language == "en", { language = "en" }, { Text(stringResource(Res.string.metadata_english)) }, enabled = idle)
-            FilterChip(language == "zh", { language = "zh" }, { Text(stringResource(Res.string.metadata_chinese)) }, enabled = idle)
+            FilterChip(language == "en", { language = "en" }, { Text(stringResource(Res.string.metadata_english)) },
+                Modifier.testTag("metadataLanguage-en"), enabled = idle)
+            FilterChip(language == "zh", { language = "zh" }, { Text(stringResource(Res.string.metadata_chinese)) },
+                Modifier.testTag("metadataLanguage-zh"), enabled = idle)
         }
     }
     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth().testTag("metadataQuery"),
