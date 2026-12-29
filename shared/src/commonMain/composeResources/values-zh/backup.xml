@@ -3,7 +3,10 @@
     <string name="backup_back">返回设置</string>
     <string name="backup_title">备份与恢复</string>
     <string name="backup_export_title">备份到文件</string>
-    <string name="backup_export_info">包含四类媒体、评分、私人笔记和历史。不包含外部关联、在线资料、图片地址和封面文件，请另存原图。</string>
+    <string name="backup_export_info">包含四类媒体、标签、回收站、评分、私人笔记和历史。排除服务器账号和网络缓存。</string>
+    <string name="backup_artwork">同时备份导入的原图、公开资料与封面链接（合计上限 16 MiB）。原图可能含有私人位置信息。</string>
+    <string name="backup_summary_originals">本机原图</string>
+    <string name="backup_summary_sources">在线资料关联</string>
     <string name="backup_privacy">JSON 文件为明文，能访问文件的人都能读取内容。请保存在私密位置。</string>
     <string name="backup_export">导出 JSON</string>
     <string name="backup_restore_title">从文件恢复</string>

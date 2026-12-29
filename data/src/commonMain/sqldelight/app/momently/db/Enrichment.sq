@@ -128,3 +128,9 @@ DELETE FROM thumbnail_cache WHERE file_key = ?;
 
 clearThumbnails:
 DELETE FROM thumbnail_cache;
+
+exportCovers:
+SELECT * FROM artwork ORDER BY media_kind, media_id;
+
+exportLinks:
+SELECT * FROM metadata_link ORDER BY media_kind, media_id, provider;

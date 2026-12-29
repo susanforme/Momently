@@ -20,15 +20,16 @@ import kotlin.time.Clock
 private const val FORMAT = "Momently"
 private const val VERSION = 1
 
-internal class SqlLibraryBackup(private val database: MomentlyDatabase) : LibraryBackup {
+internal class SqlLibraryBackup(private val database: MomentlyDatabase, private val files: ArtworkFiles) : LibraryBackup {
     private val queries = database.backupQueries
 
-    override suspend fun exportJson(): String = withContext(Dispatchers.IO) {
+    override suspend fun exportJson(includeArtwork: Boolean): String = withContext(Dispatchers.IO) {
         val snapshot = database.transactionWithResult {
             with(queries) {
                 Snapshot(
                     format = FORMAT,
                     version = VERSION,
+                    artwork = if (includeArtwork) database.portableArtwork(files) else null,
                     movies = backupMovies(::MovieRow).executeAsList(),
                     movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
                     games = backupGames(::GameRow).executeAsList(),
@@ -57,10 +58,17 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase) : Librar
 
     override suspend fun restore(json: String): BackupSummary = withContext(Dispatchers.IO) {
         val snapshot = decode(json)
-        database.transaction {
-            // A successful preview never authorizes overwriting intervening changes.
-            if (!isEmpty()) throw LibraryNotEmptyException()
-            insert(snapshot)
+        val staged = mutableListOf<String>()
+        try {
+            database.transaction {
+                // A successful preview never authorizes overwriting intervening changes.
+                if (!isEmpty()) throw LibraryNotEmptyException()
+                insert(snapshot)
+                snapshot.artwork?.restore(database, files, staged)
+            }
+        } catch (failure: Throwable) {
+            staged.forEach { files.remove(true, it) }
+            throw failure
         }
         snapshot.summary(true)
     }
@@ -135,11 +143,14 @@ private data class Snapshot(
     val listens: List<ListenRow>,
     val trash: List<TrashRow> = emptyList(),
     val tags: List<TagRow> = emptyList(),
+    val artwork: PortableArtwork? = null,
 ) {
     fun summary(canRestore: Boolean) = BackupSummary(
         movies.size, games.size, series.size, songs.size,
         movieWatches.size + sessions.size + episodeWatches.size + listens.size,
         canRestore,
+        artwork?.covers?.count { it.original != null } ?: 0,
+        artwork?.links?.size ?: 0,
     )
 
     fun validate() {
@@ -222,6 +233,7 @@ private data class Snapshot(
             validateDate(it.date)
         }
         val owners = mapOf("MOVIE" to movieIds, "GAME" to gameIds, "SERIES" to seriesIds, "MUSIC" to songIds)
+        artwork?.validate(owners)
         trash.requireUnique { it.kind to it.mediaId }
         trash.forEach { require(it.mediaId in owners[it.kind].orEmpty() && it.trashedAt > 0) }
         tags.requireUnique { it }

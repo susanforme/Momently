@@ -67,7 +67,7 @@ Use a test account first. Jellyfin 12.4 was exercised with an isolated test libr
 2. On an empty installation, open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
 3. Confirm the restore, then return to the library. A nonempty library blocks restoration. Cancelling the preview leaves the database unchanged.
 
-The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. It excludes linked provider data, external IDs, cover URLs, imported images, downloaded covers, server accounts, bindings, checkpoints and credentials. Keep your original images separately. Never upload a private backup to a public repository.
+The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. The default backup includes tags, trash and removed events. Enable the artwork option to include imported originals, public metadata and cover links. Original images can retain private EXIF locations. The 16 MiB limit includes Base64 encoding overhead. A larger export fails explicitly. Keep original files separately when using the compact export. Both modes exclude downloaded covers, thumbnails, media server accounts, bindings, checkpoints and credentials. Never upload a private backup to a public repository.
 
 This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Restoring a backup currently requires an empty library.
 

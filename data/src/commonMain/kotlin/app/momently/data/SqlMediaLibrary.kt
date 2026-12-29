@@ -11,7 +11,7 @@ internal class SqlMediaLibrary(connection: SqlDriver, files: ArtworkFiles, file:
     private val database = MomentlyDatabase(driver)
     override val management = SqlLibraryManagement(database)
     override val servers = SqlServers(database)
-    override val backup = SqlLibraryBackup(database)
+    override val backup = SqlLibraryBackup(database, files)
     override val enrichment = SqlEnrichment(database, files)
     override val movies = SqlMovieLibrary(database)
     override val games = SqlGameLibrary(database)

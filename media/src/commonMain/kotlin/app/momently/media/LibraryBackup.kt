@@ -9,13 +9,15 @@ data class BackupSummary(
     val songs: Int,
     val events: Int,
     val canRestore: Boolean,
+    val originals: Int = 0,
+    val sources: Int = 0,
 )
 
 class LibraryNotEmptyException : IllegalStateException("Restore requires an empty library")
 
 /** A user-initiated snapshot. Preview is read-only and restore rechecks the target inside its transaction. */
 interface LibraryBackup {
-    suspend fun exportJson(): String
+    suspend fun exportJson(includeArtwork: Boolean = false): String
     suspend fun preview(json: String): BackupSummary
     suspend fun restore(json: String): BackupSummary
 }

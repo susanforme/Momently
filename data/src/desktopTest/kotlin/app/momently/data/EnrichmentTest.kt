@@ -177,4 +177,37 @@ class EnrichmentTest {
             assertContentEquals(file.bytes, enrichment.artwork(ref).first()?.bytes)
         }
     }
+
+    @Test
+    fun portableBackupRestoresOriginalsAndLinksWithoutNetworkOrCacheBytes() = withDatabase { path ->
+        val bytes = java.io.ByteArrayOutputStream().apply {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(20, 34, 1), "png", this)
+        }.toByteArray()
+        val (movie, game, json) = path.useLibrary {
+            val movie = MediaRef(MediaKind.MOVIE, movies.addMovie("Title", null, null, null))
+            val game = MediaRef(MediaKind.GAME, games.saveGame(null, GameDraft("Game")))
+            enrichment.setArtwork(movie, inspectArtwork(bytes))
+            enrichment.link(game, wiki)
+            enrichment.setArtwork(game, remote)
+            assertFalse(backup.exportJson().contains("Q42"))
+            Triple(movie, game, backup.exportJson(includeArtwork = true))
+        }
+        val destination = path.resolveSibling("restored.db")
+        destination.useLibrary {
+            val preview = backup.preview(json)
+            assertEquals(1, preview.originals)
+            assertEquals(1, preview.sources)
+            assertFailsWith<IllegalArgumentException> { backup.restore(json.replace("www.wikidata.org", "evil.example")) }
+            assertFailsWith<IllegalArgumentException> { backup.restore(json.replace("cover.jpg", "cover.jpg?token=secret")) }
+            assertTrue(backup.preview(json).canRestore)
+            assertFalse(Files.exists(path.resolveSibling("restored.db.originals")))
+            backup.restore(json)
+        }
+        destination.useLibrary {
+            assertContentEquals(bytes, enrichment.artwork(movie).first()?.bytes)
+            assertEquals(remote.copy(bytes = null), enrichment.artwork(game).first())
+            assertEquals(wiki, enrichment.links(game).first().single())
+            assertEquals(json, backup.exportJson(includeArtwork = true))
+        }
+    }
 }

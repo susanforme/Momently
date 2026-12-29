@@ -1,6 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -42,6 +44,7 @@ private class Preview(val summary: BackupSummary, val json: String?)
 
 @Composable
 internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () -> Unit) {
+    var includeArtwork by remember(backup) { mutableStateOf(false) }
     var preview by remember(backup) { mutableStateOf<Preview?>(null) }
     var restored by remember(backup) { mutableStateOf<BackupSummary?>(null) }
     var busy by remember { mutableStateOf<Operation?>(null) }
@@ -72,7 +75,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             try {
                 when (operation) {
                     Operation.Export -> {
-                        notice = if (files.save(backup.exportJson())) Res.string.backup_saved
+                        notice = if (files.save(backup.exportJson(includeArtwork))) Res.string.backup_saved
                         else Res.string.backup_cancelled
                     }
                     Operation.Open -> {
@@ -171,6 +174,12 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 else -> {
                     SectionTitle(Res.string.backup_export_title)
                     Text(stringResource(Res.string.backup_export_info))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backupArtwork")
+                        .toggleable(includeArtwork, enabled = idle, role = Role.Checkbox) { includeArtwork = it },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                        Checkbox(includeArtwork, onCheckedChange = null, enabled = idle)
+                        Text(stringResource(Res.string.backup_artwork), modifier = Modifier.weight(1f))
+                    }
                     Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
                         Text(stringResource(Res.string.backup_privacy), Modifier.fillMaxWidth().padding(Gutter))
                     }
@@ -208,6 +217,8 @@ private fun Summary(summary: BackupSummary, tag: String) {
             SummaryRow(Res.string.backup_summary_songs, summary.songs)
             HorizontalDivider()
             SummaryRow(Res.string.backup_summary_events, summary.events)
+            if (summary.originals > 0) SummaryRow(Res.string.backup_summary_originals, summary.originals)
+            if (summary.sources > 0) SummaryRow(Res.string.backup_summary_sources, summary.sources)
         }
     }
 }

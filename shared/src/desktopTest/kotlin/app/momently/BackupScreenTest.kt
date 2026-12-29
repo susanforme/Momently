@@ -30,7 +30,7 @@ class BackupScreenTest {
         val restored = mutableListOf<String>()
         private val summary = BackupSummary(2, 1, 3, 4, 12, canRestore = empty)
 
-        override suspend fun exportJson() = """{"version":1}"""
+        override suspend fun exportJson(includeArtwork: Boolean) = """{"version":1}"""
         override suspend fun preview(json: String) = summary
         override suspend fun restore(json: String): BackupSummary {
             restored.add(json)
