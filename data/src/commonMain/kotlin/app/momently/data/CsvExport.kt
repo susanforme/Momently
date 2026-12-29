@@ -8,9 +8,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-// Even a hand-entered title or tag can contain a pasted path or an authenticated URL.
+// Drop the entire free-text field on a match. Keep ordinary titles like AC/DC and A / B.
 private val privateValue = Regex(
-    """(?:://|(?:^|\s)(?:[a-z]:[\\/]|\\\\|~/|/[^/\s]+/)|(?:api[_-]?key|access[_-]?token|token|password)\s*[:=]|bearer\s+)""", RegexOption.IGNORE_CASE,
+    """(?:://|file:[\\/]|[a-z]:[\\/]|\\\\|(?:^|[\s=:;,|"'\x60(\[{<（【「《：])(?:~|\.\.?)?[\\/]\S""" +
+        """|(?:api[_-]?key|access[_-]?token|token|password|authorization)\s*[:=]|bearer\s+)""",
+    RegexOption.IGNORE_CASE,
 )
 
 private fun String.portableText(): String = if (privateValue.containsMatchIn(this)) "" else this

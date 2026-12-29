@@ -1,7 +1,7 @@
 <resources>
     <string name="csv_title">Spreadsheet summary</string>
-    <string name="csv_info">One row per movie, game, series or song. Includes personal ratings, favorites, tags and activity totals. Excludes trash, private notes, artwork and server details. Paths and links are omitted.</string>
-    <string name="csv_privacy">CSV is unencrypted and cannot restore a library. Save the file privately. UTF-8, 16 MiB maximum.</string>
+    <string name="csv_info">One row per movie, game, series or song. Includes ratings, favorites, tags and activity totals. Excludes trash, private notes, artwork and server details. Text fields and tags with recognized paths, links or credentials are omitted.</string>
+    <string name="csv_privacy">CSV is unencrypted and cannot restore a library. Sensitive text may remain. Save privately and review before sharing. UTF-8, 16 MiB maximum.</string>
     <string name="csv_export">Export CSV</string>
     <string name="csv_busy">Preparing CSV…</string>
     <string name="csv_saved">CSV exported.</string>

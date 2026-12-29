@@ -1,7 +1,7 @@
 <resources>
     <string name="csv_title">电子表格汇总</string>
-    <string name="csv_info">游戏、电影、剧集和歌曲各条目占一行。包含个人评分、收藏、标签和体验统计。排除回收站、私人笔记、图片和服务器资料，省略路径与链接。</string>
-    <string name="csv_privacy">CSV 文件为明文，不能用来恢复媒体库。请保存在私密位置。采用 UTF-8 编码，文件上限 16 MiB。</string>
+    <string name="csv_info">游戏、电影、剧集和歌曲各条目占一行。包含个人评分、收藏、标签和体验统计。排除回收站、私人笔记、图片和服务器资料。识别到路径、链接或凭据时，省略所在的文本字段或标签。</string>
+    <string name="csv_privacy">CSV 文件为明文，不能用来恢复媒体库。文本中仍可能有敏感信息，请私密保存，分享前先检查内容。采用 UTF-8 编码，文件上限 16 MiB。</string>
     <string name="csv_export">导出 CSV</string>
     <string name="csv_busy">正在准备 CSV…</string>
     <string name="csv_saved">已导出 CSV。</string>
