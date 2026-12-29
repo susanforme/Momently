@@ -50,9 +50,23 @@ class ManagedServers internal constructor(
     override val connected = connections.map { it.orEmpty().keys }.distinctUntilChanged()
     override val profiles = store.profiles
 
-    private val runner = SyncRunner(store, { profile -> account(profile).withLock { restore(profile) } }) { profile, id ->
-        online(profile) { api.item(session, id) }
-    }
+    private val runner = SyncRunner(
+        store,
+        connect = { profile -> account(profile).withLock { restore(profile) } },
+        fetch = { profile, id -> online(profile) { api.item(session, id) } },
+        watched = WatchedSync(
+            store,
+            movie = { profile, row -> online(profile) { verifyItem(row) } },
+            page = { profile, row, offset -> online(profile) { episodePage(row, offset) } },
+            mark = { profile, lease, row, link ->
+                online(profile) {
+                    if (link != null && link !in store.watchedLinks(row)) stale()
+                    store.verifyWatched(lease, row, nowMillis())
+                    api.markPlayed(session, link?.remoteId ?: row.remoteId)
+                }
+            },
+        ),
+    )
     override val progress = runner.progress.asStateFlow()
     override suspend fun status(profile: ServerProfile) = store.status(profile.id)
 
@@ -347,11 +361,9 @@ class ManagedServers internal constructor(
             this.review = null
             val binding = review.binding
             val pull = direction == SyncDirection.PULL
-            if (binding.ref.kind != MediaKind.MOVIE || binding.localPlayed != !pull || review.played != pull) {
-                throw ServerFailure(ServerError.UNSUPPORTED)
-            }
-            // MarkPlayed resets playback position. Never send it if the resume state is unknown or nonzero.
-            if (!pull && review.positionTicks != 0L) {
+            if (binding.ref.kind != MediaKind.MOVIE ||
+                watchedDirection(binding.localPlayed, review.played, review.positionTicks) != direction
+            ) {
                 throw ServerFailure(ServerError.UNSUPPORTED)
             }
             if (read(binding) != review) stale()
@@ -412,10 +424,9 @@ class ManagedServers internal constructor(
             when (field) {
                 PlaybackField.RATING -> unsupported()
                 PlaybackField.PLAYED -> {
-                    if (local.watched != !pull || row.played != pull) unsupported()
+                    if (watchedDirection(local.watched, row.played, row.positionTicks) != direction) unsupported()
                     if (pull) store.commitEpisode(review.binding, local, field, 0L)
                     else {
-                        if (row.positionTicks != 0L) unsupported()
                         api.markPlayed(session, remoteId)
                         if (current() != row.copy(played = true)) stale()
                     }
