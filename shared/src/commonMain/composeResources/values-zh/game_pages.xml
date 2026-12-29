@@ -1,0 +1,6 @@
+<resources>
+    <string name="game_page_hint">填写公开游戏页面或标识，打开来源核对后再关联。只保存链接，不下载资料或图片。</string>
+    <string name="game_page_slug">页面短名或 HTTPS 地址</string>
+    <string name="game_page_id">数字编号或 HTTPS 地址</string>
+    <string name="game_page_invalid">请核对 %1$s 地址，去除查询参数和片段。</string>
+</resources>

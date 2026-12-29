@@ -5,6 +5,7 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.ArtworkSource
 import app.momently.media.ArtworkRole
 import app.momently.media.MAX_BACKUP_BYTES
+import app.momently.media.GamePage
 import app.momently.media.MediaKind
 import app.momently.media.MediaRef
 import app.momently.media.OriginalUnavailableException
@@ -23,6 +24,12 @@ internal data class PortableLink(
     fun validate() {
         require(title.isNotBlank() && id.isNotBlank())
         when (ProviderId.valueOf(provider)) {
+            ProviderId.STEAM, ProviderId.IGDB, ProviderId.STEAMGRIDDB -> {
+                val page = requireNotNull(GamePage.forProvider(ProviderId.valueOf(provider)))
+                val expected = requireNotNull(page.resolve(id))
+                require(kind == "GAME" && id == expected.externalId && source == expected.sourceUrl && image == null)
+                require(title == expected.title && description.isEmpty() && language == expected.language)
+            }
             ProviderId.WIKIDATA -> {
                 require(id.matches(Regex("Q[1-9][0-9]{0,17}")) && image == null)
                 require(source == "https://www.wikidata.org/wiki/$id")

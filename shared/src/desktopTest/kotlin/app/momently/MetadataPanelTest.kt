@@ -44,6 +44,37 @@ class MetadataPanelTest {
     }
 
     @Test
+    fun linkingAStorePageDoesNotSendTheLocalGameTitle() {
+        val folder = Files.createTempDirectory("metadata-page")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val service = FixtureService()
+            val ref = MediaRef(MediaKind.GAME, runBlocking { library.games.saveGame(null, GameDraft("Private")) })
+            runComposeUiTest {
+                setContent { MomentlyTheme { MetadataPanel(ref, "Private", library.enrichment, service) { null } } }
+                fun await(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                await("metadataOpen").performClick()
+                await("metadataProvider-STEAM").performScrollTo().performClick()
+                await("gamePageReference").performTextReplacement("783?invalid")
+                onNodeWithTag("metadataLink-783").assertDoesNotExist()
+                await("gamePageReference").performTextReplacement("783")
+                await("metadataLink-783").performScrollTo().performClick()
+                await("metadataUnlink-783")
+                assertEquals(0, service.searches)
+                assertEquals(0, service.downloads)
+            }
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun searchAndCoverRequireSeparateOptInsAndCacheClearPreservesTheLink() {
         val folder = Files.createTempDirectory("momently-metadata")
         try {

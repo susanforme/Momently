@@ -115,6 +115,10 @@ internal class SqlEnrichment(
 
     override suspend fun link(ref: MediaRef, candidate: MetadataCandidate) = change(ref) { cover ->
         require(candidate.externalId.isNotBlank() && candidate.title.isNotBlank())
+        GamePage.forProvider(candidate.provider)?.let {
+            require(ref.kind == MediaKind.GAME && it.resolve(candidate.externalId) == candidate)
+            check(database.managementQueries.ownerState(ref.kind.name, ref.id).executeAsOneOrNull() == false)
+        }
         requireOwner(ref)
         if (cover?.art_source?.provider() == candidate.provider) {
             val old = linked(ref, candidate.provider)

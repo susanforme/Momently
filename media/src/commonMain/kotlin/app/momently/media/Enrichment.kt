@@ -6,7 +6,7 @@ const val MAX_ARTWORK_BYTES = 5 * 1024 * 1024
 
 data class MediaRef(val kind: MediaKind, val id: String)
 
-enum class ProviderId { WIKIDATA, TVMAZE, MUSICBRAINZ, FREETOGAME }
+enum class ProviderId { WIKIDATA, TVMAZE, MUSICBRAINZ, FREETOGAME, STEAM, IGDB, STEAMGRIDDB }
 
 data class MetadataCandidate(
     val provider: ProviderId,

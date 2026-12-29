@@ -259,13 +259,14 @@ private val ProviderId.label get() = when (this) {
     ProviderId.TVMAZE -> "TVmaze"
     ProviderId.MUSICBRAINZ -> "MusicBrainz"
     ProviderId.FREETOGAME -> "FreeToGame"
+    else -> requireNotNull(GamePage.forProvider(this)).label
 }
 
 private val ProviderId.coverSource get() = when (this) {
     ProviderId.TVMAZE -> ArtworkSource.TVMAZE
     ProviderId.FREETOGAME -> ArtworkSource.FREETOGAME
     ProviderId.MUSICBRAINZ -> ArtworkSource.COVER_ART_ARCHIVE
-    ProviderId.WIKIDATA -> null
+    ProviderId.WIKIDATA, ProviderId.STEAM, ProviderId.IGDB, ProviderId.STEAMGRIDDB -> null
 }
 
 @Composable
@@ -339,7 +340,7 @@ private fun SearchSources(
     val providers = when (kind) {
         MediaKind.SERIES -> listOf(ProviderId.TVMAZE, ProviderId.WIKIDATA)
         MediaKind.MUSIC -> listOf(ProviderId.MUSICBRAINZ, ProviderId.WIKIDATA)
-        MediaKind.GAME -> listOf(ProviderId.FREETOGAME, ProviderId.WIKIDATA)
+        MediaKind.GAME -> listOf(ProviderId.FREETOGAME, ProviderId.WIKIDATA) + GamePage.entries.map { it.provider }
         else -> listOf(ProviderId.WIKIDATA)
     }
     var provider by remember { mutableStateOf(providers.first()) }
@@ -358,6 +359,22 @@ private fun SearchSources(
         if (kind == MediaKind.MOVIE || kind == MediaKind.SERIES) {
             FilterChip(tmdb, { tmdb = true }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
         }
+    }
+    val page = GamePage.forProvider(provider)
+    if (page != null) {
+        var input by remember(page) { mutableStateOf("") }
+        val candidate = remember(page, input) { page.resolve(input) }
+        Text(stringResource(Res.string.game_page_hint), style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            input, { input = it }, Modifier.fillMaxWidth().testTag("gamePageReference"),
+            label = { Text(stringResource(if (page == GamePage.Igdb) Res.string.game_page_slug else Res.string.game_page_id)) },
+            singleLine = true, enabled = idle, isError = input.isNotBlank() && candidate == null,
+            supportingText = {
+                if (input.isNotBlank()) Text(candidate?.sourceUrl ?: stringResource(Res.string.game_page_invalid, page.label))
+            },
+        )
+        if (candidate != null) Candidate(candidate, actions) { onCandidate(candidate) { input = "" } }
+        return
     }
     if (tmdb || provider == ProviderId.WIKIDATA) {
         if (!tmdb) Text(stringResource(Res.string.metadata_unfiltered), style = MaterialTheme.typography.bodySmall)
