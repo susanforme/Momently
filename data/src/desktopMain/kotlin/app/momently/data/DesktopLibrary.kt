@@ -37,7 +37,7 @@ fun openMediaLibrary(path: Path): MediaLibrary {
             QueryResult.Value(cursor.getLong(0))
         }, 0).value
         check(version == MomentlyDatabase.Schema.version) { "Unsupported database version" }
-        return SqlMediaLibrary(driver)
+        return SqlMediaLibrary(driver, file.toRealPath().toString())
     } catch (failure: Throwable) {
         driver.close()
         throw failure

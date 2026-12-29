@@ -6,7 +6,8 @@ import app.momently.media.MediaLibrary
 
 internal const val DATABASE_NAME = "momently.db"
 
-internal class SqlMediaLibrary(private val driver: SqlDriver) : MediaLibrary {
+internal class SqlMediaLibrary(connection: SqlDriver, file: String = DATABASE_NAME) : MediaLibrary {
+    private val driver = ObservableDriver(connection, file)
     private val database = MomentlyDatabase(driver)
     override val servers = SqlServers(database)
     override val backup = SqlLibraryBackup(database)
