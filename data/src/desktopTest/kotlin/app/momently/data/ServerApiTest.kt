@@ -392,4 +392,172 @@ class ServerApiTest {
             assertEquals(ServerPage(emptyList(), null, 0), items(session, "lib", 0))
         }
     }
+
+    private val account = """{"Id":"user1","Name":"guest","ServerId":"s1"}"""
+
+    @Test
+    fun restoringStoredTokensRevalidatesUserServerAndNameOnBothServices() {
+        for (kind in ServerKind.entries) {
+            val emby = kind == ServerKind.EMBY
+            val path = if (emby) "/proxy/emby/Users/user1" else "/proxy/Users/Me"
+            var response = account
+            var reads = 0
+            fixture(kind, { request ->
+                if (request.url.encodedPath.endsWith("/AuthenticateByName")) return@fixture respond(auth, headers = json)
+                reads++
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals(path, request.url.encodedPath)
+                assertTrue(request.url.parameters.isEmpty())
+                val authorization = request.headers[HttpHeaders.Authorization].orEmpty()
+                assertTrue(authorization.contains("DeviceId=\"device1\""))
+                if (emby) {
+                    assertEquals("stored", request.headers["X-Emby-Token"])
+                    assertTrue(authorization.contains("UserId=\"user1\""))
+                } else {
+                    assertTrue(authorization.contains("Token=\"stored\""))
+                    assertNull(request.headers["X-Emby-Token"])
+                }
+                respond(response, headers = json)
+            }) {
+                val profile = login().profile
+                assertEquals(ServerError.AUTH, assertFailsWith<ServerFailure> { restore(profile, "invalid\ntoken") }.reason)
+                assertEquals(0, reads)
+                val restored = restore(profile, "stored")
+                assertTrue(restored.restored)
+                assertEquals(profile, restored.profile)
+                assertNull(restored.sessionId)
+                for (wrong in listOf(
+                    account.replace("user1", "user2"),
+                    account.replace("s1", "another"),
+                    account.replace("guest", "admin"),
+                )) {
+                    response = wrong
+                    assertEquals(ServerError.ACCOUNT, assertFailsWith<ServerFailure> { restore(profile, "stored") }.reason)
+                }
+                response = """{"Id":"user1","Name":"Guest"}"""
+                assertEquals(ServerError.RESPONSE, assertFailsWith<ServerFailure> { restore(profile, "stored") }.reason)
+                assertEquals(5, reads)
+            }
+        }
+    }
+
+    @Test
+    fun onlyExactJellyfinPersonalHalfPointsAreEligibleForReview() {
+        for (kind in ServerKind.entries) {
+            var score = "null"
+            fixture(kind, { request ->
+                if (request.url.encodedPath.endsWith("/AuthenticateByName")) return@fixture respond(auth, headers = json)
+                val data = movie.replace("\"UserData\":{", "\"CommunityRating\":7.5,\"UserData\":{\"Rating\":$score,")
+                respond(data, headers = json)
+            }) {
+                val session = login()
+                for ((input, expected) in listOf(
+                    "0" to 0, "8.5" to 17, "10" to 20, "null" to null,
+                    "8.25" to null, "-0.5" to null, "10.5" to null, "false" to null,
+                )) {
+                    score = input
+                    assertEquals(if (kind == ServerKind.JELLYFIN) expected else null, item(session, "42").rating)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun jellyfinPostsOnlyTheRequestedUserFieldAndChecksItsExactEcho() {
+        val ticks = 12_000_000_001L
+        var expected = buildJsonObject { put("PlaybackPositionTicks", ticks) }
+        var response = """{"ItemId":"42","PlaybackPositionTicks":$ticks}"""
+        var posts = 0
+        fixture(ServerKind.JELLYFIN, { request ->
+            if (request.url.encodedPath.endsWith("/AuthenticateByName")) return@fixture respond(auth, headers = json)
+            posts++
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("/proxy/UserItems/42/UserData", request.url.encodedPath)
+            assertEquals(setOf("userId"), request.url.parameters.names())
+            assertEquals("user1", request.url.parameters["userId"])
+            assertEquals(expected, Json.parseToJsonElement((request.body as TextContent).text).jsonObject)
+            respond(response, headers = json)
+        }) {
+            val session = login()
+            for ((field, invalid) in listOf(
+                PlaybackField.POSITION to -1L, PlaybackField.RATING to -1L, PlaybackField.RATING to 21L,
+            )) {
+                assertEquals(ServerError.RESPONSE, assertFailsWith<ServerFailure> {
+                    updateField(session, "42", field, invalid)
+                }.reason)
+            }
+            assertFailsWith<ServerFailure> { updateField(session, "../42", PlaybackField.POSITION, ticks) }
+            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> {
+                updateField(session, "42", PlaybackField.PLAYED, 1)
+            }.reason)
+            assertEquals(0, posts)
+            updateField(session, "42", PlaybackField.POSITION, ticks)
+            response = """{"ItemId":"42","PlaybackPositionTicks":12000000000}"""
+            assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                updateField(session, "42", PlaybackField.POSITION, ticks)
+            }.reason)
+            expected = buildJsonObject { put("Rating", 8.5) }
+            response = """{"ItemId":"42","Rating":8.5,"IsFavorite":true}"""
+            updateField(session, "42", PlaybackField.RATING, 17)
+            for (wrong in listOf(
+                """{"ItemId":"other","Rating":8.5}""", """{"Rating":8.5}""",
+                """{"ItemId":"42","Rating":8.25}""", """{"ItemId":"42","Rating":9}""",
+                """{"ItemId":"42","CommunityRating":8.5}""",
+            )) {
+                response = wrong
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                    updateField(session, "42", PlaybackField.RATING, 17)
+                }.reason)
+            }
+            assertEquals(8, posts)
+        }
+    }
+
+    @Test
+    fun restoredEmbyNeedsExactlyOneMatchingPrivateSessionBeforeEachPlayedWrite() {
+        val invalid = listOf(
+            "[]", "[$solo,$solo]", "[$solo]".replace("sid1", "../invalid"),
+            "[$solo]".replace("user1", "another"), "[$solo]".replace("s1", "another"),
+            "[$solo]".replace("device1", "another"), "[$solo]".replace("AdditionalUsers", "Unknown"),
+            "[$solo]".replace("[]", """[{"UserId":"other"}]"""),
+        )
+        var sessions = "[]"
+        var checks = 0
+        var writes = 0
+        fixture(ServerKind.EMBY, { request ->
+            when (request.url.encodedPath) {
+                "/proxy/emby/Users/AuthenticateByName" -> respond(auth, headers = json)
+                "/proxy/emby/Users/user1" -> respond(account, headers = json)
+                "/proxy/emby/Sessions" -> {
+                    checks++
+                    assertEquals(HttpMethod.Get, request.method)
+                    assertEquals(setOf("DeviceId"), request.url.parameters.names())
+                    assertEquals("device1", request.url.parameters["DeviceId"])
+                    respond(sessions, headers = json)
+                }
+                "/proxy/emby/Users/user1/PlayedItems/42" -> {
+                    writes++
+                    assertEquals(HttpMethod.Post, request.method)
+                    assertTrue(request.url.parameters.isEmpty())
+                    assertEquals("stored", request.headers["X-Emby-Token"])
+                    respond("""{"ItemId":"42","Played":true}""", headers = json)
+                }
+                else -> fail("Unexpected endpoint")
+            }
+        }) {
+            val session = restore(login().profile, "stored")
+            assertNull(session.sessionId)
+            for (rows in invalid) {
+                sessions = rows
+                assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
+            }
+            assertEquals(0, writes)
+            sessions = "[$solo]"
+            markPlayed(session, "42")
+            sessions = "[]"
+            assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { markPlayed(session, "42") }.reason)
+            assertEquals(1, writes)
+            assertEquals(invalid.size + 2, checks)
+        }
+    }
 }

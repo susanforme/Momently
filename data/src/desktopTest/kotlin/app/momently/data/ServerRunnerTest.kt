@@ -31,6 +31,8 @@ class ServerRunnerTest {
         val restores = mutableListOf<String>()
         val logouts = mutableListOf<String>()
         var beforeRead: suspend (String) -> Unit = {}
+        var beforeAccountRead: suspend (String) -> Unit = {}
+        var restoreError: ServerError? = null
         var logins = 0
 
         override suspend fun authenticate(
@@ -42,6 +44,7 @@ class ServerRunnerTest {
 
         override suspend fun restore(profile: ServerProfile, token: String): ServerSession {
             restores += token
+            restoreError?.let { throw ServerFailure(it) }
             return ServerSession(profile, token)
         }
 
@@ -51,6 +54,7 @@ class ServerRunnerTest {
 
         override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
             reads += remoteId
+            beforeAccountRead(session.profile.id)
             beforeRead(remoteId)
             return catalog.getValue(remoteId)
         }
@@ -228,5 +232,49 @@ class ServerRunnerTest {
         assertEquals(1, manager.runSync(profile).checked)
         assertEquals(listOf("a", "b", "c", "c"), api.reads)
         assertEquals(3, manager.runSync(profile).checked)
+    }
+
+    @Test
+    fun aSlowServerCannotBlockAnIndependentAccount() = withLibrary {
+        val alice = seed(periodic)
+        val bob = login("Bob")
+        library.servers.apply(bob.id, "films", listOf(ImportChoice(api.catalog.getValue("a"), null)))
+        manager.configure(bob, periodic)
+        val otherStarted = CompletableDeferred<Unit>()
+        api.beforeAccountRead = { id ->
+            if (id == alice.id) otherStarted.await() else otherStarted.complete(Unit)
+        }
+        assertTrue(manager.runDue())
+        assertEquals(3, manager.status(alice).history.single().checked)
+        assertEquals(1, manager.status(bob).history.single().checked)
+    }
+
+    @Test
+    fun invalidTokensAreDiscardedButNetworkFailuresKeepTheSavedSession() = withLibrary {
+        val profile = seed(periodic)
+        restart()
+        api.restoreError = ServerError.OFFLINE
+        assertEquals(SyncOutcome.RETRY, manager.runSync(profile).outcome)
+        assertEquals("session-1", vault.tokens[profile.id])
+        api.restoreError = ServerError.AUTH
+        assertEquals(SyncOutcome.AUTH, manager.runSync(profile).outcome)
+        assertTrue(vault.tokens.isEmpty())
+        assertEquals(SyncOutcome.AUTH, manager.runSync(profile).outcome)
+        assertEquals(2, api.restores.size)
+        manager.reconnect(profile, "replacement")
+        assertEquals("session-2", vault.tokens[profile.id])
+        assertEquals(SyncOutcome.SUCCESS, manager.runSync(profile).outcome)
+    }
+
+    @Test
+    fun lateAuthFailureCannotEraseAReplacementCredential() = withLibrary {
+        val profile = seed(periodic)
+        api.beforeRead = {
+            vault.tokens[profile.id] = "replacement"
+            throw ServerFailure(ServerError.AUTH)
+        }
+        assertEquals(SyncOutcome.AUTH, manager.runSync(profile).outcome)
+        assertEquals("replacement", vault.tokens[profile.id])
+        assertTrue(manager.connected.first().isEmpty())
     }
 }

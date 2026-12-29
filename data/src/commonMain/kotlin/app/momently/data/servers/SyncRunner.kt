@@ -3,9 +3,17 @@ package app.momently.data.servers
 import app.momently.media.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.time.Clock
 
-private fun now() = Clock.System.now().toEpochMilliseconds()
+internal fun nowMillis() = Clock.System.now().toEpochMilliseconds()
+
+// Bound simultaneous network requests even when many accounts are due after a long sleep.
+internal suspend fun List<ServerProfile>.forEachAccount(action: suspend (ServerProfile) -> Unit) = coroutineScope {
+    val permits = Semaphore(3)
+    for (profile in this@forEachAccount) launch { permits.withPermit { action(profile) } }
+}
 
 /** Shares the SQLite lease and checkpoint between the UI and independent OS workers. */
 internal class SyncRunner(
@@ -17,7 +25,7 @@ internal class SyncRunner(
 
     suspend fun run(profile: ServerProfile, manual: Boolean): SyncReport {
         val id = profile.id
-        val lease = store.claim(id, now(), manual) ?: throw ServerFailure(ServerError.BUSY)
+        val lease = store.claim(id, nowMillis(), manual) ?: throw ServerFailure(ServerError.BUSY)
         var state = SyncProgress(0, 0, 0, 0)
         fun publish() = progress.update { it + (id to state) }
         var outcome = SyncOutcome.FAILED
@@ -37,7 +45,7 @@ internal class SyncRunner(
                     if (failure.reason !in setOf(ServerError.STALE, ServerError.UNSUPPORTED)) throw failure
                     null
                 }
-                val change = store.refresh(lease, row, remote, now())
+                val change = store.refresh(lease, row, remote, nowMillis())
                 state = SyncProgress(
                     state.checked + 1, rows.size,
                     state.pulled + if (change == SyncChange.PULLED) 1 else 0,
@@ -57,7 +65,7 @@ internal class SyncRunner(
                 else -> SyncOutcome.FAILED
             }
         } finally {
-            report = SyncReport(now(), outcome, state.checked, state.pulled, state.conflicts)
+            report = SyncReport(nowMillis(), outcome, state.checked, state.pulled, state.conflicts)
             try {
                 withContext(NonCancellable) { store.finish(lease, report) }
             } finally {
@@ -68,20 +76,17 @@ internal class SyncRunner(
     }
 
     suspend fun due(): Boolean {
-        var enabled = false
-        for (profile in store.profiles.first()) {
-            val status = store.status(profile.id)
-            if (status.options.intervalMinutes == 0) continue
-            enabled = true
-            if (status.nextAt <= now()) {
+        val scheduled = store.profiles.first().map { it to store.status(it.id) }
+            .filter { it.second.options.intervalMinutes > 0 }
+        scheduled.filter { it.second.nextAt <= nowMillis() }.sortedBy { it.second.nextAt }
+            .map { it.first }.forEachAccount { profile ->
                 try {
                     run(profile, manual = false)
                 } catch (_: ServerFailure) {
                     // A second process claimed the lease, or the account changed during this pass.
                 }
             }
-        }
-        return enabled
+        return scheduled.isNotEmpty()
     }
 }
 

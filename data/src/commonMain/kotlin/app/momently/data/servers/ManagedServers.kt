@@ -9,6 +9,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.uuid.Uuid
 
+// Foreground and OS workers can rotate and reject tokens on different connections.
+private val credentialChanges = Mutex()
+
 private fun unsupported(): Nothing = throw ServerFailure(ServerError.UNSUPPORTED)
 private fun stale(): Nothing = throw ServerFailure(ServerError.STALE)
 
@@ -34,23 +37,38 @@ class ManagedServers internal constructor(
     private val vault: TokenVault? = null,
     private val schedule: (Boolean) -> Unit = {},
 ) : ServerManager {
-    private val mutex = Mutex()
+    private val logins = Mutex()
+    private val scheduling = Mutex()
+    private val locks = MutableStateFlow<Map<String, Mutex>>(emptyMap())
+
+    // Serialize consent, sign-out and requests for one account without blocking other servers.
+    private fun account(profile: ServerProfile) = locks.updateAndGet { current ->
+        if (profile.id in current) current else current + (profile.id to Mutex())
+    }.getValue(profile.id)
+
     private val connections = MutableStateFlow<Map<String, Connection>?>(emptyMap())
     override val connected = connections.map { it.orEmpty().keys }.distinctUntilChanged()
     override val profiles = store.profiles
 
-    private val runner = SyncRunner(store, { profile -> mutex.withLock { restore(profile) } }) { profile, id ->
+    private val runner = SyncRunner(store, { profile -> account(profile).withLock { restore(profile) } }) { profile, id ->
         online(profile) { api.item(session, id) }
     }
     override val progress = runner.progress.asStateFlow()
     override suspend fun status(profile: ServerProfile) = store.status(profile.id)
 
     private suspend fun <T> secure(action: suspend TokenVault.() -> T): T = try {
-        checkNotNull(vault).action()
+        credentialChanges.withLock { checkNotNull(vault).action() }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
         throw ServerFailure(ServerError.VAULT)
+    }
+
+    private suspend fun reject(profile: ServerProfile, token: String) {
+        if (status(profile).options.remember) secure {
+            // A late 401 from a worker must never remove a new interactive login.
+            if (read(profile) == token) delete(profile)
+        }
     }
 
     private suspend fun restore(profile: ServerProfile) {
@@ -62,12 +80,19 @@ class ManagedServers internal constructor(
         if (!status(profile).options.remember) throw ServerFailure(ServerError.AUTH)
         val token = secure { read(profile) } ?: throw ServerFailure(ServerError.AUTH)
         val api = adapter(profile.kind)
-        val session = api.restore(profile, token)
-        if (session.profile != profile) throw ServerFailure(ServerError.ACCOUNT)
-        if (status(profile).options.remember) attach(api, session) else stale()
+        val session = try {
+            api.restore(profile, token).also {
+                if (it.profile != profile) throw ServerFailure(ServerError.ACCOUNT)
+            }
+        } catch (failure: ServerFailure) {
+            if (failure.reason == ServerError.AUTH || failure.reason == ServerError.ACCOUNT) reject(profile, token)
+            throw failure
+        }
+        if (!status(profile).options.remember || secure { read(profile) } != token) stale()
+        attach(api, session)
     }
 
-    private suspend fun reschedule() {
+    private suspend fun reschedule() = scheduling.withLock {
         schedule(profiles.first().any { status(it).options.intervalMinutes > 0 })
     }
 
@@ -90,7 +115,7 @@ class ManagedServers internal constructor(
         reschedule()
     }
 
-    override suspend fun configure(profile: ServerProfile, options: SyncOptions) = mutex.withLock {
+    override suspend fun configure(profile: ServerProfile, options: SyncOptions) = account(profile).withLock {
         checkSaved(profile)
         saveOptions(profile, options)
     }
@@ -108,13 +133,14 @@ class ManagedServers internal constructor(
             try {
                 if (startup) {
                     reschedule()
-                    for (profile in profiles.first()) {
+                    profiles.first().forEachAccount { profile ->
                         val status = status(profile)
-                        if (!status.options.remember || status.options.intervalMinutes > 0 && status.nextAt == 0L) continue
-                        try {
-                            mutex.withLock { restore(profile) }
-                        } catch (_: ServerFailure) {
-                            // Keep the profile available for manual reauthentication when offline.
+                        if (status.options.remember && (status.options.intervalMinutes == 0 || status.nextAt > nowMillis())) {
+                            try {
+                                account(profile).withLock { restore(profile) }
+                            } catch (_: ServerFailure) {
+                                // Keep the profile available for manual reauthentication when offline.
+                            }
                         }
                     }
                     startup = false
@@ -149,7 +175,7 @@ class ManagedServers internal constructor(
 
     override suspend fun login(
         kind: ServerKind, name: String, baseUrl: String, username: String, password: String,
-    ) = mutex.withLock {
+    ) = logins.withLock {
         if (connections.value == null) stale()
         if (name.isBlank() || username.isBlank()) throw ServerFailure(ServerError.ACCOUNT)
         val url = serverBaseUrl(kind, baseUrl)
@@ -168,7 +194,7 @@ class ManagedServers internal constructor(
         }
     }
 
-    override suspend fun reconnect(profile: ServerProfile, password: String) = mutex.withLock {
+    override suspend fun reconnect(profile: ServerProfile, password: String) = account(profile).withLock {
         checkSaved(profile)
         if (connections.value?.containsKey(profile.id) != false) stale()
         val api = adapter(profile.kind)
@@ -192,20 +218,20 @@ class ManagedServers internal constructor(
         release(active.api, active.session)
     }
 
-    override suspend fun signOut(profile: ServerProfile) = mutex.withLock {
+    override suspend fun signOut(profile: ServerProfile) = account(profile).withLock {
         checkSaved(profile)
         saveOptions(profile, SyncOptions())
         detach(profile)
     }
 
-    override suspend fun remove(profile: ServerProfile) = mutex.withLock {
+    override suspend fun remove(profile: ServerProfile) = account(profile).withLock {
         checkSaved(profile)
         saveOptions(profile, SyncOptions())
         store.remove(profile.id)
         detach(profile)
     }
 
-    private suspend fun <T> online(profile: ServerProfile, action: suspend Connection.() -> T): T = mutex.withLock {
+    private suspend fun <T> online(profile: ServerProfile, action: suspend Connection.() -> T): T = account(profile).withLock {
         val active = connections.value?.get(profile.id) ?: throw ServerFailure(ServerError.AUTH)
         if (active.session.profile != profile) throw ServerFailure(ServerError.ACCOUNT)
         try {
@@ -213,6 +239,7 @@ class ManagedServers internal constructor(
         } catch (failure: ServerFailure) {
             if (failure.reason == ServerError.AUTH || failure.reason == ServerError.ACCOUNT) {
                 connections.update { it?.minus(profile.id) }
+                reject(profile, active.session.token)
             }
             throw failure
         }
@@ -264,12 +291,12 @@ class ManagedServers internal constructor(
             store.apply(profile.id, view.id, choices, pending.next).also { preview = null }
         }
 
-    override suspend fun bindings(profile: ServerProfile) = mutex.withLock {
+    override suspend fun bindings(profile: ServerProfile) = account(profile).withLock {
         checkSaved(profile)
         store.bindings(profile.id)
     }
 
-    override suspend fun unlink(profile: ServerProfile, expected: ServerBinding): Unit = mutex.withLock {
+    override suspend fun unlink(profile: ServerProfile, expected: ServerBinding): Unit = account(profile).withLock {
         checkSaved(profile)
         if (expected.profileId != profile.id) stale()
         store.unlink(expected)
