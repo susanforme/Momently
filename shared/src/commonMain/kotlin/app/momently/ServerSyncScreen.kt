@@ -66,6 +66,7 @@ private class SyncFlow(
 ) {
     var rows by mutableStateOf<List<ServerBinding>?>(null)
     var review by mutableStateOf<FavoriteReview?>(null)
+    var automaticWatched by mutableStateOf(false)
     var pending by mutableStateOf<Change?>(null)
     var progress by mutableStateOf<StringResource?>(null)
     var notice by mutableStateOf<StringResource?>(null)
@@ -113,6 +114,7 @@ private class SyncFlow(
     fun refresh() = run(Res.string.server_loading) { load() }
 
     fun compare(row: ServerBinding) = run(Res.string.sync_comparing) {
+        automaticWatched = manager.status(profile).options.syncWatched
         val fresh = manager.compare(profile, row)
         if (fresh.binding != row) throw ServerFailure(ServerError.STALE)
         review = fresh
@@ -229,7 +231,7 @@ internal fun ServerSyncScreen(
                         (!conflictsOnly || row.conflict) && (row.title.contains(term, true) || row.remoteTitle.contains(term, true))
                     }
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = Gutter),
+                LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("syncBindings"), contentPadding = PaddingValues(bottom = Gutter),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
                     item {
                         Text(stringResource(Res.string.server_sync), Modifier.semantics { heading() },
@@ -266,9 +268,12 @@ internal fun ServerSyncScreen(
                                     }
                                     BindingTitle(row)
                                     Text(stringResource(Res.string.sync_local, serverStatus(row.localPlayed, row.localFavorite, null)))
-                                    val saved = serverStatus(row.played, row.remoteFavorite, row.positionTicks)
-                                    Text(stringResource(Res.string.sync_snapshot, saved.ifBlank { stringResource(Res.string.sync_unknown) }),
-                                        style = MaterialTheme.typography.bodySmall)
+                                    val saved = serverStatus(row.played.takeUnless { row.localPlayed == true },
+                                        row.remoteFavorite, row.positionTicks)
+                                    if (saved.isNotBlank() || row.localPlayed != true) {
+                                        Text(stringResource(Res.string.sync_snapshot, saved.ifBlank { stringResource(Res.string.sync_unknown) }),
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                                         OutlinedButton({ flow.compare(row) }, Modifier.testTag("syncCompare-" + row.remoteId),
                                             enabled = online && flow.idle) { Text(stringResource(Res.string.sync_compare)) }
@@ -292,7 +297,8 @@ internal fun ServerSyncScreen(
                     ProfileLabel(profile)
                     BindingTitle(review.binding)
                     Text(stringResource(Res.string.sync_local, serverStatus(review.binding.localPlayed, review.binding.localFavorite, null)))
-                    Text(stringResource(Res.string.server_remote, serverStatus(review.played, review.remoteFavorite, null)))
+                    val remotePlayed = review.played.takeUnless { review.binding.localPlayed == true }
+                    Text(stringResource(Res.string.server_remote, serverStatus(remotePlayed, review.remoteFavorite, null)))
                     if (review.remoteFavorite == review.binding.localFavorite) {
                         Text(stringResource(Res.string.sync_equal))
                         if (review.binding.conflict) {
@@ -385,16 +391,31 @@ private fun favorite(value: Boolean) = stringResource(
 )
 
 // Marking watched is one-way per change. Never offer a reset or discard a resume point.
-internal fun FavoriteReview.playedDirection(kind: ServerKind): SyncDirection? = when {
-    binding.ref.kind != MediaKind.MOVIE -> null
-    binding.localPlayed == false && played == true -> SyncDirection.PULL
-    kind in listOf(ServerKind.JELLYFIN, ServerKind.EMBY) && binding.localPlayed == true && played == false && positionTicks == 0L -> SyncDirection.PUSH
-    else -> null
+internal fun FavoriteReview.playedDirection(kind: ServerKind): SyncDirection? {
+    if (binding.ref.kind != MediaKind.MOVIE) return null
+    return when (kind) {
+        ServerKind.EMBY, ServerKind.JELLYFIN -> watchedDirection(binding.localPlayed, played, positionTicks)
+    }
+}
+
+@Composable
+internal fun WatchedControls(automatic: Boolean, episodes: Boolean, expanded: Boolean, onToggle: () -> Unit) {
+    if (automatic) {
+        Text(stringResource(if (episodes) Res.string.settings_watched_episodes else Res.string.settings_watched_auto),
+            Modifier.testTag("syncPlayedAutomatic"), style = MaterialTheme.typography.bodySmall)
+    } else {
+        TextButton(onToggle, Modifier.testTag("syncPlayedAdvanced")) {
+            Text(stringResource(if (expanded) Res.string.settings_watched_hide else Res.string.settings_watched_manual))
+        }
+    }
 }
 
 @Composable
 private fun PlayedActions(profile: ServerProfile, review: FavoriteReview, flow: SyncFlow, online: Boolean) {
+    var expanded by remember(review) { mutableStateOf(false) }
     HorizontalDivider()
+    WatchedControls(flow.automaticWatched, episodes = false, expanded = expanded) { expanded = !expanded }
+    if (flow.automaticWatched || !expanded) return
     Text(stringResource(Res.string.sync_played), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     val direction = review.playedDirection(profile.kind)
     if (direction == null) {

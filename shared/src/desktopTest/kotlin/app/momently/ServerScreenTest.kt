@@ -36,9 +36,10 @@ class ServerScreenTest {
 
         override suspend fun runSync(profile: ServerProfile): SyncReport {
             checks += settings.options
-            progress.value = mapOf(profile.id to SyncProgress(1, 2, 0, 0))
+            val watched = if (settings.options.syncWatched) 7 else 0
+            progress.value = mapOf(profile.id to SyncProgress(1, 2, 0, 0, watched))
             fun record(outcome: SyncOutcome): SyncReport {
-                val result = SyncReport(1_800_000_000_000L + checks.size, outcome, 2, 0, 1)
+                val result = SyncReport(1_800_000_000_000L + checks.size, outcome, 2, 0, 1, watched)
                 settings = settings.copy(history = settings.history + result, unresolved = 1)
                 return result
             }
@@ -142,7 +143,7 @@ class ServerScreenTest {
         var episodeReads = 0
         val episodeChanges = mutableListOf<Pair<PlaybackField, SyncDirection>>()
         override suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview {
-            assertEquals(saved, expected)
+            assertTrue(expected == saved || expected == other)
             episodeReads++
             val page = when (offset) {
                 0 -> EpisodePage(listOf(
@@ -390,6 +391,8 @@ class ServerScreenTest {
         }
 
         click("syncCompare-film")
+        onNodeWithTag("syncPlayedPull").assertDoesNotExist()
+        click("syncPlayedAdvanced")
         click("syncPlayedPull")
         assertTrue(manager.playedChanges.isEmpty())
         onNodeWithTag("syncConfirm").performClick()
@@ -400,11 +403,15 @@ class ServerScreenTest {
             manager.ticks = 100L
         }
         click("syncCompare-film")
+        onNodeWithTag("syncPlayedReadOnly").assertDoesNotExist()
+        click("syncPlayedAdvanced")
         onNodeWithTag("syncPlayedReadOnly").assertExists()
         onNodeWithTag("syncPlayedPush").assertDoesNotExist()
         onNodeWithTag("syncBack").performClick()
         runOnIdle { manager.ticks = 0L }
         click("syncCompare-film")
+        onNodeWithTag("syncPlayedPush").assertDoesNotExist()
+        click("syncPlayedAdvanced")
         click("syncPlayedPush")
         assertEquals(false, manager.played)
         onNodeWithTag("syncConfirm").performClick()
@@ -494,6 +501,8 @@ class ServerScreenTest {
         await("episodesApply")
         onNodeWithTag("episodesApply").assertIsNotEnabled()
         scroll("episode-first").assertIsNotEnabled().assertTextContains("7", substring = true)
+        onNodeWithTag("episode-PLAYED-PULL-first").assertDoesNotExist()
+        scroll("syncPlayedAdvanced").performClick()
         scroll("episodesSelect").performClick()
         scroll("episode-PLAYED-PULL-first").assertIsNotEnabled()
         scroll("episode-regular").assertIsOn().assertTextContains("14", substring = true)
@@ -647,11 +656,26 @@ class ServerScreenTest {
         find("settingsConfirm").performClick()
         assertEquals(SyncOptions(true, 60, true), manager.settings.options)
 
+        click("settingsWatched")
+        find("settingsWatchedWarning")
+        find("settingsWatchedEmby")
+        find("settingsCancel").performClick()
+        assertFalse(manager.settings.options.syncWatched)
+        click("settingsWatched")
+        find("settingsConfirm").performClick()
+        waitForIdle()
+        assertEquals(SyncOptions(true, 60, true, true), manager.settings.options)
+        assertEquals(1, manager.checks.size)
         runOnIdle { manager.pauseForTest = true }
         click("settingsRun")
         find("settingsProgress")
+        find("settingsProgressTotals").assertTextContains("7", substring = true)
         find("settingsStop").performClick()
         find("settingsHistory-0")
+        find("settingsLatestTotals").assertTextContains("7", substring = true)
+        click("settingsWatched")
+        waitForIdle()
+        assertEquals(SyncOptions(true, 60, true, false), manager.settings.options)
         assertEquals(SyncOutcome.PAUSED, manager.settings.history.last().outcome)
         assertTrue(manager.directions.isEmpty())
         runOnIdle { manager.saved = manager.saved?.copy(conflict = true) }
@@ -740,6 +764,7 @@ class ServerScreenTest {
         onNodeWithTag("syncRatingPush").assertDoesNotExist()
         onNodeWithTag("syncPositionPush").assertDoesNotExist()
         onNodeWithTag("syncPositionPull").assertExists()
+        onNodeWithTag("syncPlayedAdvanced").performScrollTo().performClick()
         onNodeWithTag("syncPlayedPush").performScrollTo().performClick()
         onNodeWithTag("syncConfirm").assertIsNotEnabled()
         assertTrue(manager.playedChanges.isEmpty())
@@ -775,6 +800,7 @@ class ServerScreenTest {
         assertTrue(manager.episodeChanges.isEmpty())
         change("episode-POSITION-PULL-first")
         onNodeWithTag("episodeConfirm").performClick()
+        change("syncPlayedAdvanced")
         change("episode-PLAYED-PULL-first")
         assertEquals(0, manager.localEpisodes.first().progressMinutes)
         assertEquals(2, manager.episodeReads)
@@ -789,6 +815,7 @@ class ServerScreenTest {
         onNodeWithTag("episodeWarning").assertExists()
         onNodeWithTag("episode-PLAYED-PUSH-first").assertDoesNotExist()
         onNodeWithTag("episodeConfirm").performClick()
+        change("syncPlayedAdvanced")
         change("episode-PLAYED-PUSH-first")
         assertEquals(0L, manager.firstEpisode.positionTicks)
         onNodeWithTag("episodeConfirm").performClick()
@@ -839,5 +866,44 @@ class ServerScreenTest {
         assertEquals(listOf(SyncDirection.PULL), manager.directions)
         assertEquals(false, manager.saved?.conflict)
         assertEquals(false, manager.saved?.localFavorite)
+    }
+
+    @Test
+    fun automaticWatchedSyncDoesNotPromptOrWriteDuringReview() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.JELLYFIN, "Home", "https://example.org", "server", "user", "reader")
+        manager.settings = SyncStatus(SyncOptions(syncWatched = true))
+        manager.connected.value = setOf(profile.id)
+        manager.saved = manager.saved!!.copy(localPlayed = true, localPositionTicks = 600_000_000L)
+        manager.other = manager.saved!!.copy(remoteId = "show", ref = MediaRef(MediaKind.SERIES, "series"),
+            title = "Series", localPlayed = null, localPositionTicks = null)
+        manager.played = false
+        manager.ticks = 0L
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile) {} } }
+
+        fun find(tag: String): SemanticsNodeInteraction {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            return onNodeWithTag(tag)
+        }
+
+        find("syncQuery")
+        onNodeWithTag("syncBindings").performScrollToNode(hasTestTag("syncCompare-film"))
+        find("syncCompare-film").performScrollTo().performClick()
+        find("syncPlayedAutomatic")
+        onNodeWithTag("syncPlayedAdvanced").assertDoesNotExist()
+        onNodeWithTag("syncPlayedPush").assertDoesNotExist()
+        onNodeWithText("Unwatched", substring = true).assertDoesNotExist()
+        onNodeWithTag("syncPositionPush").assertExists()
+        onNodeWithTag("syncBack").performClick()
+        find("syncEpisodes-show").performScrollTo().performClick()
+        find("syncPlayedAutomatic")
+        onNodeWithTag("episodesList").performScrollToNode(hasTestTag("episode-first"))
+        onNodeWithTag("episode-PLAYED-PULL-first").assertDoesNotExist()
+        onNodeWithTag("syncPlayedAdvanced").assertDoesNotExist()
+        assertTrue(manager.episodeChanges.isEmpty())
+        assertTrue(manager.playedChanges.isEmpty())
+        assertTrue(manager.checks.isEmpty())
     }
 }

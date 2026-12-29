@@ -30,7 +30,8 @@ import org.jetbrains.compose.resources.stringResource
 
 private object EpisodeImportPage : NavigationEventInfo()
 
-private class EpisodeSelection(val review: EpisodeReview) {
+private class EpisodeSelection(val review: EpisodeReview, val automaticWatched: Boolean) {
+    var expanded by mutableStateOf(false)
     val existing = review.existing.associateBy { it.season to it.number }
     val missing = review.page.items.filter { it.season >= 0 && it.number > 0 && (it.season to it.number) !in existing }
     val regular = missing.filter { it.season > 0 }.map { it.id }
@@ -99,7 +100,7 @@ internal fun EpisodeImportScreen(
     suspend fun readPage(offset: Int) {
         val result = manager.episodes(profile, binding, offset)
         if (result.binding != binding || result.offset != offset) throw ServerFailure(ServerError.STALE)
-        selection = EpisodeSelection(result)
+        selection = EpisodeSelection(result, manager.status(profile).options.syncWatched)
     }
 
     fun load(path: List<Int>) {
@@ -246,6 +247,11 @@ private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean) {
         if (selection.selected.isNotEmpty() && selection.submitted == null && selection.existing.isNotEmpty()) {
             Text(stringResource(Res.string.episodes_pending), style = MaterialTheme.typography.bodySmall)
         }
+        if (selection.submitted == null && page.items.any { (it.season to it.number) in selection.existing }) {
+            WatchedControls(selection.automaticWatched, episodes = true, expanded = selection.expanded) {
+                selection.expanded = !selection.expanded
+            }
+        }
         val count = selection.submitted
         if (count != null) {
             Text(stringResource(Res.string.episodes_added, count),
@@ -278,7 +284,7 @@ private fun EpisodeRow(
     val selected = episode.id in selection.selected
     val heading = if (episode.season == 0) stringResource(Res.string.series_special_label, episode.number)
         else stringResource(Res.string.series_label, episode.season, episode.number)
-    val remote = serverStatus(episode.played, null, episode.positionTicks)
+    val remote = serverStatus(episode.played.takeUnless { local?.watched == true }, null, episode.positionTicks)
     val enabled = editable && local == null && episode in selection.missing
     Surface(Modifier.fillMaxWidth(), shape = PanelShape,
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
@@ -291,7 +297,9 @@ private fun EpisodeRow(
                 Column(Modifier.weight(1f)) {
                     Text(heading, style = MaterialTheme.typography.labelLarge)
                     if (episode.title.isNotBlank()) Text(episode.title, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(Res.string.server_remote, remote.ifBlank { stringResource(Res.string.sync_unknown) }))
+                    if (remote.isNotBlank() || local?.watched != true) {
+                        Text(stringResource(Res.string.server_remote, remote.ifBlank { stringResource(Res.string.sync_unknown) }))
+                    }
                     if (local != null) {
                         val status = serverStatus(local.watched, null, local.progressMinutes.toLong() * 600_000_000L)
                         Text(stringResource(Res.string.episodes_existing, status), style = MaterialTheme.typography.bodySmall)
@@ -299,7 +307,8 @@ private fun EpisodeRow(
                 }
             }
             if (local != null && selection.submitted == null) {
-                EpisodeActions(episode, local, kind, editable && selection.selected.isEmpty(), onChange)
+                EpisodeActions(episode, local, kind, editable && selection.selected.isEmpty(),
+                    selection.expanded && !selection.automaticWatched, onChange)
             }
         }
     }
@@ -321,6 +330,7 @@ private fun EpisodeActions(
     local: LocalEpisode,
     kind: ServerKind,
     enabled: Boolean,
+    manualWatched: Boolean,
     onChange: (EpisodeChange) -> Unit,
 ) {
     val serverMinutes = episode.positionTicks?.div(EpisodeMinute)
@@ -334,15 +344,14 @@ private fun EpisodeActions(
                 Text(stringResource(label))
             }
         }
-        if (episode.played == true && !local.watched) {
-            action(PlaybackField.PLAYED, SyncDirection.PULL, Res.string.sync_played_pull)
-        }
-        if (episode.played == false && local.watched) {
-            if (episode.positionTicks == 0L) {
-                action(PlaybackField.PLAYED, SyncDirection.PUSH,
+        if (manualWatched) {
+            when (watchedDirection(local.watched, episode.played, episode.positionTicks)) {
+                SyncDirection.PULL -> action(PlaybackField.PLAYED, SyncDirection.PULL, Res.string.sync_played_pull)
+                SyncDirection.PUSH -> action(PlaybackField.PLAYED, SyncDirection.PUSH,
                     if (jellyfin) Res.string.sync_played_push else Res.string.comparison_emby_push)
-            } else {
-                Text(stringResource(Res.string.comparison_blocked), style = MaterialTheme.typography.bodySmall)
+                null -> if (episode.played == false && local.watched) {
+                    Text(stringResource(Res.string.comparison_blocked), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         if (canChangePosition) {

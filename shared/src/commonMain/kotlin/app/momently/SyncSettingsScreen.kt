@@ -185,8 +185,8 @@ internal fun SyncSettingsScreen(
             }
             if (progress != null) {
                 Text(stringResource(Res.string.settings_progress, progress.checked, progress.total), Modifier.testTag("settingsProgress"))
-                Text(stringResource(Res.string.settings_remaining, progress.pulled, progress.conflicts),
-                    style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.settings_remaining, progress.pulled, progress.conflicts, progress.watched),
+                    Modifier.testTag("settingsProgressTotals"), style = MaterialTheme.typography.bodySmall)
                 if (progress.total > 0) LinearProgressIndicator(
                     progress = { (progress.checked.toFloat() / progress.total).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
@@ -230,6 +230,18 @@ internal fun SyncSettingsScreen(
                 }, Modifier.testTag("settingsFavorites"), enabled = editable) {
                     Text(stringResource(if (options.pullFavorites) Res.string.settings_disable else Res.string.settings_consent))
                 }
+                HorizontalDivider()
+                SettingsHeading(Res.string.settings_watched)
+                Text(stringResource(if (options.syncWatched) Res.string.settings_watched_on else Res.string.settings_watched_off),
+                    Modifier.testTag("settingsWatchedStatus"))
+                OutlinedButton({
+                    if (options.syncWatched) save(options, options.copy(syncWatched = false))
+                    else consent = SettingsConsent(options, options.copy(syncWatched = true),
+                        Res.string.settings_watched_prompt, Res.string.settings_watched_allow)
+                }, Modifier.testTag("settingsWatched"), enabled = editable) {
+                    Text(stringResource(if (options.syncWatched) Res.string.settings_watched_stop else Res.string.settings_watched_start))
+                }
+                HorizontalDivider()
                 Button(::start, Modifier.testTag("settingsRun"), enabled = editable && (online || options.remember)) {
                     Text(stringResource(Res.string.settings_run))
                 }
@@ -276,6 +288,13 @@ internal fun SyncSettingsScreen(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(profile)
                     Text(stringResource(pending.message))
+                    if (pending.proposed.syncWatched && !pending.current.syncWatched) {
+                        Text(stringResource(Res.string.settings_watched_warning), Modifier.testTag("settingsWatchedWarning"),
+                            color = MaterialTheme.colorScheme.error)
+                        if (profile.kind == ServerKind.EMBY) {
+                            Text(stringResource(Res.string.settings_watched_emby), Modifier.testTag("settingsWatchedEmby"))
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -320,7 +339,8 @@ private fun ReportCard(report: SyncReport, tag: String) {
         Column(Modifier.padding(Gap)) {
             Text(localTime(report.at), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(Res.string.settings_result, report.checked, report.pulled, report.conflicts))
+            Text(stringResource(Res.string.settings_result, report.checked, report.pulled, report.conflicts, report.watched),
+                Modifier.testTag(tag + "Totals"))
         }
     }
 }

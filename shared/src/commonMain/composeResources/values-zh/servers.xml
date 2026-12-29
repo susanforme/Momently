@@ -15,7 +15,7 @@
     <string name="server_name">服务器名称</string>
     <string name="server_username">用户名</string>
     <string name="server_password">密码</string>
-    <string name="server_signout_prompt">在本机退出 %1$s？此操作将移除保存的登录凭据，并关闭定时检查和自动更新收藏。本机记录会保留。</string>
+    <string name="server_signout_prompt">在本机退出 %1$s？此操作将移除保存的登录凭据，并关闭定时检查、自动更新收藏和已看同步。本机记录会保留。</string>
     <string name="server_auth_error">登录失败，请检查账号和密码。</string>
     <string name="server_network_error">无法连接，请检查地址、网络和服务器证书。</string>
     <string name="server_expired">会话已过期，请重新登录。</string>

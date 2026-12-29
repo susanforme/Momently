@@ -15,7 +15,7 @@
     <string name="server_name">Server name</string>
     <string name="server_username">Username</string>
     <string name="server_password">Password</string>
-    <string name="server_signout_prompt">Sign out of %1$s on this device? This forgets the saved sign-in and resets scheduled checks and automatic favorite changes. Local records stay intact.</string>
+    <string name="server_signout_prompt">Sign out of %1$s on this device? This forgets the saved sign-in and resets scheduled checks, favorite updates and watched sync. Local records stay intact.</string>
     <string name="server_auth_error">Sign-in failed. Check your account and password.</string>
     <string name="server_network_error">Cannot connect. Check the address, network and server certificate.</string>
     <string name="server_expired">Your session expired. Sign in again.</string>

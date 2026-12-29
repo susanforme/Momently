@@ -11,7 +11,7 @@
     <string name="settings_unavailable">Secure storage is unavailable. Continue with this session only or unlock secure storage and try again.</string>
     <string name="settings_forget_failed">Could not confirm removal of the saved sign-in. Unlock secure storage and try again.</string>
     <string name="settings_favorites">Favorites on linked media</string>
-    <string name="settings_scope">Checks only read this account. They never write changes to the server.</string>
+    <string name="settings_scope">Checks never send favorite changes to the server.</string>
     <string name="settings_consent">Apply server favorite changes</string>
     <string name="settings_consent_hint">Apply server favorites during manual and scheduled checks only when local favorites have not changed. Conflicts wait for your review.</string>
     <string name="settings_interval">Check interval</string>
@@ -30,12 +30,12 @@
     <string name="settings_privacy">Only times, outcomes and counts appear here.</string>
     <string name="settings_failed">The operation failed. Check the connection and try again.</string>
     <string name="settings_forget_prompt">Remove the saved token for this account and turn off scheduled checks? Local records stay intact.</string>
-    <string name="settings_manual">Refresh saved server status for linked movies and series. Personal records stay unchanged.</string>
+    <string name="settings_manual">Refresh saved server status and keep local favorites unchanged.</string>
     <string name="settings_manual_pull">Refresh saved server status and apply eligible favorite changes on this device.</string>
     <string name="settings_disable">Stop applying favorite changes</string>
     <string name="settings_requires_saved">Remember sign-in first to schedule checks.</string>
-    <string name="settings_result">Checked %1$d · Favorites updated %2$d · Conflicts %3$d</string>
-    <string name="settings_remaining">Updated %1$d · Conflicts %2$d</string>
+    <string name="settings_result">Checked %1$d · Favorites updated %2$d · Marked watched %4$d · Conflicts %3$d</string>
+    <string name="settings_remaining">Favorites updated %1$d · Marked watched %3$d · Conflicts %2$d</string>
     <string name="settings_next">Next planned check · %1$s</string>
     <string name="settings_status_failed">Could not read sync settings. Refresh and try again.</string>
     <string name="settings_busy">A check is already running for this account. Refresh for the latest result.</string>
@@ -53,4 +53,17 @@
     <string name="settings_confirm">Enable</string>
     <string name="settings_changed">Settings changed. Review them again before saving.</string>
     <string name="settings_disconnected">Remember sign-in is enabled. No active connection. Check the latest result or sign in again.</string>
+    <string name="settings_watched">Watched status</string>
+    <string name="settings_watched_off">Off. Checks leave watched status unchanged on both sides.</string>
+    <string name="settings_watched_on">On. Manual and scheduled checks can mark linked movies and newly linked episodes watched here or on this server.</string>
+    <string name="settings_watched_start">Set up watched sync</string>
+    <string name="settings_watched_stop">Stop watched sync</string>
+    <string name="settings_watched_prompt">Allow manual and scheduled checks to mark an item watched on either side when it is watched on the other? This applies to linked movies and episodes newly imported from this account with an episode link. Previously imported or manually added episodes are excluded. Sync never clears watched status or resume positions.</string>
+    <string name="settings_watched_warning">This can change server play counts and last played times without further confirmation. Watched marks can spread between accounts and providers through this device when sync is enabled for both. Turning sync off will not undo changes.</string>
+    <string name="settings_watched_emby">Writing to Emby is experimental. Use an account with a private session.</string>
+    <string name="settings_watched_allow">Allow two-way watched sync</string>
+    <string name="settings_watched_auto">Automatic watched sync is on for linked movies.</string>
+    <string name="settings_watched_episodes">Watched sync covers only episodes newly imported with a link to this account.</string>
+    <string name="settings_watched_manual">Advanced watched controls</string>
+    <string name="settings_watched_hide">Hide watched controls</string>
 </resources>
