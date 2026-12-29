@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import app.momently.data.openMediaLibrary
@@ -108,6 +109,108 @@ class MetadataPanelTest {
                 library.close()
             }
         } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newMovieUsesExplicitDraftSelectionAndCommitsOnlyOnSave() {
+        val folder = Files.createTempDirectory("momently-movie-lookup")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val candidate = MetadataCandidate(ProviderId.WIKIDATA, "Q1", "A Film", "Description", "en",
+                "https://www.wikidata.org/wiki/Q1")
+            val service = object : MetadataService by FixtureService() {
+                override suspend fun search(
+                    provider: ProviderId, kind: MediaKind, query: String, language: String,
+                ): List<MetadataCandidate> {
+                    assertEquals(MediaKind.MOVIE, kind)
+                    assertEquals(ProviderId.WIKIDATA, provider)
+                    assertEquals("Film", query)
+                    return listOf(candidate)
+                }
+            }
+            val files = object : BackupFiles {
+                override suspend fun save(json: String) = false
+                override suspend fun open(): String? = null
+                override suspend fun openImage(): ByteArray? = null
+            }
+            val sources = EntrySources(library.enrichment, service, files)
+            val saved = java.util.concurrent.atomic.AtomicReference<String>()
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalSources provides sources) {
+                        MomentlyTheme {
+                            MovieEditor(library.movies, emptyList(), Editor.New, null, null, {}, saved::set)
+                        }
+                    }
+                }
+                onNodeWithTag("movieLookup").performClick()
+                onNodeWithTag("metadataQuery").performTextInput("Film")
+                onNodeWithTag("metadataTMDB").performScrollTo().performClick()
+                onNodeWithTag("tmdbToken").assertExists()
+                onNodeWithTag("metadataSearch").assertIsNotEnabled()
+                onNodeWithTag("metadataProvider-WIKIDATA").performScrollTo().performClick()
+                onNodeWithTag("metadataSearch").performScrollTo().performClick()
+                onNodeWithTag("pickMovie-Q1").performScrollTo().performClick()
+                onNodeWithTag("movieTitle").assertTextContains("A Film")
+                assertTrue(runBlocking { library.movies.entries.first().isEmpty() })
+                onNodeWithTag("save").performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) { saved.get() != null }
+                val ref = MediaRef(MediaKind.MOVIE, saved.get())
+                assertEquals(candidate, runBlocking { library.enrichment.links(ref).first().single() })
+            }
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun musicNeedsReleaseSelectionAndPermissionBeforeCaching() {
+        val folder = Files.createTempDirectory("momently-music-art")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val store = library.enrichment
+            val recording = "738ce955-61a0-4202-bef5-e0d23dc2f9e6"
+            val release = ReleaseCover("76df3287-6cda-33eb-8e9a-044b5e15ffdd", "Album", "US")
+            val ref = MediaRef(MediaKind.MUSIC, runBlocking { library.music.addSong(SongDraft("Song", "Artist")) })
+            runBlocking {
+                store.link(ref, MetadataCandidate(ProviderId.MUSICBRAINZ, recording, "Title", "Artist", "und",
+                    "https://musicbrainz.org/recording/$recording"))
+            }
+            val fixture = FixtureService()
+            val service = object : MetadataService by fixture {
+                override suspend fun releaseCovers(recordingId: String): List<ReleaseCover> {
+                    assertEquals(recording, recordingId)
+                    return listOf(release)
+                }
+            }
+            runComposeUiTest {
+                setContent {
+                    MomentlyTheme { MetadataPanel(ref, "Song", store, service) { null } }
+                }
+                fun await(tag: String) {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                }
+                await("artworkOpen")
+                onNodeWithTag("artworkOpen").performClick()
+                onNodeWithTag("artworkReleases").performScrollTo().performClick()
+                assertEquals(0, fixture.downloads)
+                onNodeWithTag("artworkRelease-" + release.releaseId).performScrollTo().performClick()
+                await("artworkRights")
+                onNodeWithTag("artworkApply").assertIsNotEnabled()
+                assertNull(runBlocking { store.artwork(ref).first() })
+                onNodeWithTag("artworkRights").performScrollTo().performClick()
+                onNodeWithTag("artworkApply").performScrollTo().performClick()
+                await("artworkThumbnail")
+                assertEquals(release.imageUrl, runBlocking { store.artwork(ref).first()?.url })
+                assertEquals(1, fixture.downloads)
+            }
+        } finally {
+            library.close()
             folder.toFile().deleteRecursively()
         }
     }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -13,6 +14,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import app.momently.media.MetadataCandidate
+import app.momently.media.ProviderId
 import app.momently.media.Movie
 import app.momently.media.MovieLibrary
 import app.momently.media.WatchDraft
@@ -34,6 +37,11 @@ internal fun parseRating(value: String): Int? {
     return (value.replace(',', '.').toDouble() * 2).toInt().takeIf { it <= 20 }
 }
 
+private val wikiDraftSaver = listSaver<MetadataCandidate?, String>(
+    save = { if (it == null) emptyList() else listOf(it.externalId, it.title, it.description, it.language, it.sourceUrl) },
+    restore = { if (it.isEmpty()) null else MetadataCandidate(ProviderId.WIKIDATA, it[0], it[1], it[2], it[3], it[4]) },
+)
+
 @Composable
 internal fun MovieEditor(
     library: MovieLibrary,
@@ -53,6 +61,8 @@ internal fun MovieEditor(
     val showRating = isNew || mode == Editor.Rating
     val initialRating = if (isNew) "" else movie?.rating?.let(::ratingText).orEmpty()
     val initialDate = if (mode == Editor.Edit) original?.date else today
+    var lookup by remember { mutableStateOf(false) }
+    var source by rememberSaveable(stateSaver = wikiDraftSaver) { mutableStateOf<MetadataCandidate?>(null) }
     var title by rememberSaveable { mutableStateOf(initialTitle) }
     var year by rememberSaveable { mutableStateOf(initialYear) }
     var rating by rememberSaveable { mutableStateOf(initialRating) }
@@ -74,7 +84,7 @@ internal fun MovieEditor(
     val badYear = year.isNotBlank() && (year.length != 4 || year.toIntOrNull() !in 1000..9999)
     val badRating = showRating && rating.isNotBlank() && score == null
     val badDate = showWatch && !unknown && (date == null || !isValidEventDate(date, today))
-    val dirty = title != initialTitle || year != initialYear || rating != initialRating ||
+    val dirty = source != null || title != initialTitle || year != initialYear || rating != initialRating ||
         watched != !isNew || dateText != (initialDate ?: today).toString() ||
         unknown != (initialDate == null) || note != original?.note.orEmpty()
 
@@ -106,7 +116,7 @@ internal fun MovieEditor(
             try {
                 val draft = WatchDraft(date, note.trim())
                 val id = when (mode) {
-                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, draft.takeIf { showWatch })
+                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, draft.takeIf { showWatch }, source)
                     Editor.Metadata -> requireNotNull(movie).id.also {
                         library.editMovie(it, title.trim(), year.toIntOrNull())
                     }
@@ -125,6 +135,14 @@ internal fun MovieEditor(
         }
     }
 
+    if (lookup) {
+        MovieLookup(title, LocalSources.current.service, { lookup = false }) { match ->
+            source = match
+            title = match.title
+            lookup = false
+        }
+    }
+    if (lookup) return
     Dialog(onDismissRequest = ::dismiss) {
         Surface(
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding(),
@@ -171,6 +189,20 @@ internal fun MovieEditor(
                     }
                 }
                 HorizontalDivider()
+                if (isNew) {
+                    TextButton({ lookup = true }, Modifier.testTag("movieLookup"), enabled = !saving) {
+                        StitchIcon(Glyph.Search)
+                        Spacer(Modifier.width(Gap))
+                        Text(stringResource(Res.string.metadata_movie_lookup))
+                    }
+                    source?.let { match ->
+                        Text(stringResource(Res.string.metadata_draft_source, match.title, match.externalId),
+                            style = MaterialTheme.typography.bodySmall)
+                        TextButton({ source = null }, enabled = !saving) {
+                            Text(stringResource(Res.string.metadata_unlink))
+                        }
+                    }
+                }
                 if (showMetadata) {
                     OutlinedTextField(
                         title, { title = it }, Modifier.fillMaxWidth().testTag("movieTitle"),

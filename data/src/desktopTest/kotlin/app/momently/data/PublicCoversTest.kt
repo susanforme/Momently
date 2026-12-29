@@ -7,6 +7,8 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.first
+import java.nio.file.Files
 import kotlin.test.*
 
 class PublicCoversTest {
@@ -110,6 +112,82 @@ class PublicCoversTest {
                 assertFailsWith<IllegalArgumentException> { ProviderTransport(it).releaseCover(cover) }
                 assertEquals(1, calls)
             }
+        }
+    }
+
+    @Test
+    fun previewUsesOnlyReadHeaderAndLocalizedMovieOrTvRoutes() = runTest {
+        val token = "x".repeat(40)
+        HttpClient(MockEngine) {
+            followRedirects = false
+            engine {
+                addHandler { request ->
+                    val tv = request.url.encodedPath == "/3/search/tv"
+                    assertEquals("api.themoviedb.org", request.url.host)
+                    assertEquals(if (tv) "/3/search/tv" else "/3/search/movie", request.url.encodedPath)
+                    assertEquals(if (tv) "zh-CN" else "en-US", request.url.parameters["language"])
+                    assertEquals("Example", request.url.parameters["query"])
+                    assertEquals("false", request.url.parameters["include_adult"])
+                    assertFalse(request.url.toString().contains(token))
+                    assertEquals("Bearer $token", request.headers[HttpHeaders.Authorization])
+                    respond(
+                        """{"results":[{"id":23,"name":"剧集","title":"Film","overview":"<b>Synopsis</b>",
+                          "first_air_date":"2001","release_date":"1999"},{"id":0,"title":"bad"}]}""",
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            }
+        }.use { client ->
+            val transport = ProviderTransport(client)
+            assertFailsWith<ProviderAccessException> { tmdbResults(transport, MediaKind.MOVIE, "X", "en", "invalid") }
+            assertFailsWith<IllegalArgumentException> { tmdbResults(transport, MediaKind.GAME, "X", "en", token) }
+            assertEquals(ScreenPreview("Film", "1999", "Synopsis", "https://www.themoviedb.org/movie/23"),
+                tmdbResults(transport, MediaKind.MOVIE, "Example", "en", token).single())
+            assertEquals(ScreenPreview("剧集", "2001", "Synopsis", "https://www.themoviedb.org/tv/23"),
+                tmdbResults(transport, MediaKind.SERIES, "Example", "zh", token).single())
+        }
+    }
+
+    @Test
+    fun previewDoesNotFollowRedirectsOrRevealDeniedCredentials() = runTest {
+        var calls = 0
+        HttpClient(MockEngine) {
+            followRedirects = false
+            engine { addHandler {
+                calls++
+                if (calls == 1) respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "https://example.org/"))
+                else respond("private", HttpStatusCode.Unauthorized)
+            } }
+        }.use { client ->
+            val transport = ProviderTransport(client)
+            val token = "x".repeat(40)
+            assertFailsWith<IllegalStateException> { tmdbResults(transport, MediaKind.MOVIE, "X", "en", token) }
+            assertEquals(1, calls)
+            val failure = assertFailsWith<ProviderAccessException> {
+                tmdbResults(transport, MediaKind.MOVIE, "X", "en", token)
+            }
+            assertNull(failure.message)
+        }
+    }
+
+    @Test
+    fun movieAndChosenSourceCommitTogetherOrRollBackTogether() = runTest {
+        val folder = Files.createTempDirectory("momently-movie-match")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val source = MetadataCandidate(ProviderId.WIKIDATA, "Q42", "Title", "Summary", "en", "https://www.wikidata.org/wiki/Q42")
+            assertFailsWith<IllegalArgumentException> {
+                library.movies.addMovie("Draft", 2001, 12, WatchDraft(null), source.copy(sourceUrl = "https://example.org/"))
+            }
+            assertTrue(library.movies.entries.first().isEmpty())
+            val id = library.movies.addMovie("My title", 2001, 12, WatchDraft(null), source)
+            val saved = library.movies.entries.first().single()
+            assertEquals("My title", saved.title)
+            assertEquals(1, saved.watches.size)
+            assertEquals(source, library.enrichment.links(MediaRef(MediaKind.MOVIE, id)).first().single())
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
         }
     }
 }

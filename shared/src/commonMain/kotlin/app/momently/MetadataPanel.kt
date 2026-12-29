@@ -1,6 +1,12 @@
 package app.momently
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -118,6 +124,8 @@ private class Actions(private val scope: CoroutineScope, val close: () -> Unit) 
                 confirmation = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: ProviderAccessException) {
+                error = Res.string.metadata_token_error
             } catch (_: ProviderBusyException) {
                 error = Res.string.metadata_busy
             } catch (_: Exception) {
@@ -164,7 +172,7 @@ private fun SourceDialog(
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(actions.scroll),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium)
                     content(actions)
                 }
             }
@@ -218,22 +226,7 @@ private fun Sources(
 ) {
     val links = state.links
     val coverRemoval = " " + stringResource(Res.string.metadata_linked_cover_removal)
-    val providers = when (ref.kind) {
-        MediaKind.SERIES -> listOf(ProviderId.TVMAZE, ProviderId.WIKIDATA)
-        MediaKind.MUSIC -> listOf(ProviderId.MUSICBRAINZ, ProviderId.WIKIDATA)
-        MediaKind.GAME -> listOf(ProviderId.FREETOGAME, ProviderId.WIKIDATA)
-        else -> listOf(ProviderId.WIKIDATA)
-    }
-    var provider by remember { mutableStateOf(providers.first()) }
-    var language by remember {
-        val linked = links.firstOrNull { it.provider == ProviderId.WIKIDATA }
-        val chinese = linked?.language?.startsWith("zh") ?: title.any { it in '\u4e00'..'\u9fff' }
-        mutableStateOf(if (chinese) "zh" else "en")
-    }
-    var query by remember { mutableStateOf(title.take(256)) }
-    var results by remember(provider, query, language) { mutableStateOf<List<MetadataCandidate>?>(null) }
     val idle = !actions.busy
-
     if (links.isNotEmpty()) {
         Text(stringResource(Res.string.metadata_linked), style = MaterialTheme.typography.titleSmall)
         for (link in links) {
@@ -251,14 +244,72 @@ private fun Sources(
         }
         HorizontalDivider()
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        providers.forEach {
-            FilterChip(provider == it, { provider = it }, { Text(it.label) },
-                Modifier.testTag("metadataProvider-" + it.name), enabled = idle)
+    SearchSources(ref.kind, title, links, service, actions) { match, clear ->
+        val previous = links.firstOrNull { it.provider == match.provider }
+        val changesCover = state.cover != null && match.provider.coverSource == state.cover.source &&
+            (previous == null || previous.externalId != match.externalId || previous.imageUrl != match.imageUrl)
+        val prompt = stringResource(Res.string.metadata_replace_prompt, previous?.title.orEmpty(), match.title) +
+            if (changesCover) coverRemoval else ""
+        val link: suspend () -> Unit = {
+            store.link(ref, match)
+            clear()
+            actions.scroll.scrollTo(0)
+        }
+        OutlinedButton({
+            if (previous == null) actions.run(task = link)
+            else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace, link)
+        }, Modifier.testTag("metadataLink-" + match.externalId), enabled = idle && previous != match) {
+            Text(stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace))
         }
     }
-    if (provider == ProviderId.WIKIDATA) {
-        Text(stringResource(Res.string.metadata_unfiltered), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun MovieLookup(
+    title: String, service: MetadataService, dismiss: () -> Unit, pick: (MetadataCandidate) -> Unit,
+) {
+    SourceDialog(Res.string.metadata_movie_lookup, title, dismiss) { actions ->
+        SearchSources(MediaKind.MOVIE, title, emptyList(), service, actions) { match, _ ->
+            OutlinedButton({ pick(match) }, Modifier.testTag("pickMovie-" + match.externalId), enabled = !actions.busy) {
+                Text(stringResource(Res.string.metadata_use_title))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchSources(
+    kind: MediaKind, title: String, links: List<MetadataCandidate>, service: MetadataService, actions: Actions,
+    onCandidate: @Composable (MetadataCandidate, () -> Unit) -> Unit,
+) {
+    var tmdb by remember { mutableStateOf(false) }
+    val providers = when (kind) {
+        MediaKind.SERIES -> listOf(ProviderId.TVMAZE, ProviderId.WIKIDATA)
+        MediaKind.MUSIC -> listOf(ProviderId.MUSICBRAINZ, ProviderId.WIKIDATA)
+        MediaKind.GAME -> listOf(ProviderId.FREETOGAME, ProviderId.WIKIDATA)
+        else -> listOf(ProviderId.WIKIDATA)
+    }
+    var provider by remember { mutableStateOf(providers.first()) }
+    var language by remember {
+        val linked = links.firstOrNull { it.provider == ProviderId.WIKIDATA }
+        val chinese = linked?.language?.startsWith("zh") ?: title.any { it in '\u4e00'..'\u9fff' }
+        mutableStateOf(if (chinese) "zh" else "en")
+    }
+    var query by remember { mutableStateOf(title.take(256)) }
+    var results by remember(tmdb, provider, query, language) { mutableStateOf<List<MetadataCandidate>?>(null) }
+    val idle = !actions.busy
+
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        providers.forEach {
+            FilterChip(!tmdb && provider == it, { tmdb = false; provider = it }, { Text(it.label) },
+                Modifier.testTag("metadataProvider-" + it.name), enabled = idle)
+        }
+        if (kind == MediaKind.MOVIE || kind == MediaKind.SERIES) {
+            FilterChip(tmdb, { tmdb = true }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
+        }
+    }
+    if (tmdb || provider == ProviderId.WIKIDATA) {
+        if (!tmdb) Text(stringResource(Res.string.metadata_unfiltered), style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.Center) {
             Text(stringResource(Res.string.metadata_language), Modifier.align(Alignment.CenterVertically))
             FilterChip(language == "en", { language = "en" }, { Text(stringResource(Res.string.metadata_english)) }, enabled = idle)
@@ -267,6 +318,10 @@ private fun Sources(
     }
     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth().testTag("metadataQuery"),
         singleLine = true, enabled = idle, label = { Text(stringResource(Res.string.metadata_query)) })
+    if (tmdb) {
+        TmdbSearch(kind, query.trim(), language, service, actions)
+        return
+    }
     if (provider == ProviderId.FREETOGAME) {
         Text(stringResource(Res.string.metadata_games_info), style = MaterialTheme.typography.bodySmall)
         SourceLink("FreeToGame", "https://www.freetogame.com/", actions)
@@ -274,7 +329,7 @@ private fun Sources(
     Button({
         results = null
         actions.run(Res.string.metadata_search_failed) {
-            results = service.search(provider, ref.kind, query.trim(), language)
+            results = service.search(provider, kind, query.trim(), language)
         }
     }, Modifier.testTag("metadataSearch"), enabled = idle && query.isNotBlank()) {
         Text(stringResource(Res.string.metadata_search))
@@ -282,25 +337,54 @@ private fun Sources(
     val matches = results ?: return
     Text(stringResource(if (matches.isEmpty()) Res.string.metadata_none else Res.string.metadata_preview),
         Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall)
-    val previous = links.firstOrNull { it.provider == provider }
     for (match in matches) {
-        Candidate(match, actions) {
-            val changesCover = state.cover != null && match.provider.coverSource == state.cover.source &&
-                (previous == null || previous.externalId != match.externalId || previous.imageUrl != match.imageUrl)
-            val prompt = stringResource(Res.string.metadata_replace_prompt, previous?.title.orEmpty(), match.title) +
-                if (changesCover) coverRemoval else ""
-            val link: suspend () -> Unit = {
-                store.link(ref, match)
-                results = null
-                actions.scroll.scrollTo(0)
+        Candidate(match, actions) { onCandidate(match) { results = null } }
+    }
+}
+
+@Composable
+private fun TmdbSearch(kind: MediaKind, query: String, language: String, service: MetadataService, actions: Actions) {
+    // Never save credentials or licensed previews into restored state, the database or backups.
+    val token = remember { TextFieldState() }
+    val label = stringResource(Res.string.metadata_token)
+    val idle = !actions.busy
+    var results by remember(query, language) { mutableStateOf<List<ScreenPreview>?>(null) }
+    Text(stringResource(Res.string.metadata_tmdb_info), style = MaterialTheme.typography.bodySmall)
+    Text(label, style = MaterialTheme.typography.labelLarge)
+    BasicSecureTextField(
+        state = token,
+        textObfuscationMode = TextObfuscationMode.Hidden,
+        modifier = Modifier.fillMaxWidth().testTag("tmdbToken").semantics { contentDescription = label }
+            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small).padding(16.dp),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        enabled = idle,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        Button({
+            results = null
+            actions.run(Res.string.metadata_search_failed) {
+                results = service.previewTmdb(kind, query, language, token.text.toString().trim())
             }
-            OutlinedButton({
-                if (previous == null) actions.run(task = link)
-                else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace, link)
-            }, Modifier.testTag("metadataLink-" + match.externalId), enabled = idle && previous != match) {
-                Text(stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace))
-            }
+        }, Modifier.testTag("metadataSearch"), enabled = idle && query.isNotBlank() && token.text.isNotBlank()) {
+            Text(stringResource(Res.string.metadata_search))
         }
+        TextButton({ token.clearText(); results = null }, enabled = idle) {
+            Text(stringResource(Res.string.metadata_clear_token))
+        }
+    }
+    Text(stringResource(Res.string.metadata_tmdb_credits), style = MaterialTheme.typography.titleSmall)
+    TmdbLogo()
+    Text("This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.",
+        style = MaterialTheme.typography.bodySmall)
+    SourceLink("TMDB", "https://www.themoviedb.org/api-terms-of-use", actions)
+    val matches = results ?: return
+    if (matches.isEmpty()) Text(stringResource(Res.string.metadata_none))
+    for (match in matches) {
+        HorizontalDivider()
+        Text(listOf(match.title, match.date).filter(String::isNotBlank).joinToString(" · "),
+            style = MaterialTheme.typography.titleMedium)
+        if (match.overview.isNotBlank()) Text(match.overview)
+        SourceLink("TMDB", match.sourceUrl, actions)
     }
 }
 

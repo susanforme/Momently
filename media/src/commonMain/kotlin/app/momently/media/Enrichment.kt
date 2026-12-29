@@ -41,10 +41,16 @@ data class Artwork(
 )
 
 class ProviderBusyException : Exception()
+class ProviderAccessException : Exception()
+
+/** Session-only results are deliberately incompatible with the persisted snapshot type. */
+data class ScreenPreview(val title: String, val date: String, val overview: String, val sourceUrl: String)
 
 interface MetadataService {
     suspend fun search(provider: ProviderId, kind: MediaKind, query: String, language: String): List<MetadataCandidate>
     suspend fun releaseCovers(recordingId: String): List<ReleaseCover> = emptyList()
+    suspend fun previewTmdb(kind: MediaKind, query: String, language: String, readToken: String): List<ScreenPreview> =
+        throw ProviderAccessException()
     suspend fun download(source: ArtworkSource, url: String): Artwork
 }
 

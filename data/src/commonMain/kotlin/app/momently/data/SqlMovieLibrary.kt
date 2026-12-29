@@ -3,8 +3,11 @@ package app.momently.data
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.MomentlyDatabase
+import app.momently.media.MediaKind
+import app.momently.media.MetadataCandidate
 import app.momently.media.Movie
 import app.momently.media.MovieLibrary
+import app.momently.media.ProviderId
 import app.momently.media.Watch
 import app.momently.media.WatchDraft
 import app.momently.media.validateMovie
@@ -18,7 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
-internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
+internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLibrary {
     private val queries = database.libraryQueries
 
     override val entries: Flow<List<Movie>> = queries.library()
@@ -50,6 +53,7 @@ internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
         year: Int?,
         rating: Int?,
         firstWatch: WatchDraft?,
+        source: MetadataCandidate?,
     ): String = withContext(Dispatchers.IO) {
         validateMovie(title, year, rating)
         val id = Uuid.random().toString()
@@ -57,6 +61,15 @@ internal class SqlMovieLibrary(database: MomentlyDatabase) : MovieLibrary {
             queries.insertMovie(id, title.trim(), year?.toLong())
             queries.insertPersonal(id, rating?.toLong())
             firstWatch?.let { insertWatch(id, it) }
+            if (source != null) {
+                // A lookup is optional. Reject stale or malformed links without committing half a movie.
+                require(source.provider == ProviderId.WIKIDATA && source.externalId.matches(Regex("Q[1-9][0-9]{0,17}")))
+                require(source.sourceUrl == "https://www.wikidata.org/wiki/${source.externalId}" && source.title.isNotBlank())
+                database.enrichmentQueries.saveLink(
+                    MediaKind.MOVIE.name, id, source.provider.name, source.externalId, source.title,
+                    source.description, source.language, source.sourceUrl, null,
+                )
+            }
         }
         id
     }

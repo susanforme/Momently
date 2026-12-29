@@ -5,6 +5,7 @@ import app.momently.media.MetadataCandidate
 import app.momently.media.MetadataProvider
 import app.momently.media.ProviderId
 import app.momently.media.ReleaseCover
+import app.momently.media.ScreenPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,11 +26,14 @@ private class RequestGate(private val intervalMs: Long) {
     private val mutex = Mutex()
     private var started: TimeMark? = null
 
-    suspend fun get(http: MetadataHttp, url: String, parameters: Map<String, String>): JsonElement {
+    suspend fun get(http: MetadataHttp, url: String, parameters: Map<String, String>): JsonElement =
+        read { http.get(url, parameters) }
+
+    suspend fun read(request: suspend () -> String): JsonElement {
         val response = mutex.withLock {
             started?.let { delay(intervalMs - it.elapsedNow().inWholeMilliseconds) }
             started = TimeSource.Monotonic.markNow()
-            http.get(url, parameters)
+            request()
         }
         return Json.parseToJsonElement(response)
     }
@@ -192,4 +196,25 @@ internal fun archiveReleaseId(url: String): String {
     val id = url.removePrefix("https://coverartarchive.org/release/").removeSuffix("/front-500")
     require(mbidPattern.matches(id) && url == "https://coverartarchive.org/release/$id/front-500")
     return id
+}
+
+private val tmdbGate = RequestGate(150)
+
+internal suspend fun tmdbResults(
+    transport: ProviderTransport, kind: MediaKind, query: String, language: String, readToken: String,
+): List<ScreenPreview> {
+    require(query.length in 1..256)
+    val tv = kind == MediaKind.SERIES
+    val locale = if (language.startsWith("zh", ignoreCase = true)) "zh-CN" else "en-US"
+    val response = tmdbGate.read {
+        transport.tmdb(kind, mapOf("query" to query, "language" to locale, "include_adult" to "false"), readToken)
+    }
+    return response.results("results").mapNotNull { row ->
+        val id = row.field("id").toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+        val title = row.field(if (tv) "name" else "title").plain().ifBlank { return@mapNotNull null }
+        ScreenPreview(
+            title, row.field(if (tv) "first_air_date" else "release_date").plain(),
+            row.field("overview").plain(), "https://www.themoviedb.org/${if (tv) "tv" else "movie"}/$id",
+        )
+    }.distinctBy { it.sourceUrl }.take(RESULT_LIMIT).toList()
 }

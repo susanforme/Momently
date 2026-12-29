@@ -34,6 +34,18 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
 
     suspend fun cover(url: String) = fetch(url, emptyMap(), MAX_ARTWORK_BYTES, image = true)
 
+    suspend fun tmdb(kind: MediaKind, params: Map<String, String>, token: String): String {
+        val path = when (kind) {
+            MediaKind.MOVIE -> "movie"
+            MediaKind.SERIES -> "tv"
+            else -> throw IllegalArgumentException("Invalid catalog")
+        }
+        if (!token.matches(Regex("[a-zA-Z0-9._~-]{32,4096}"))) throw ProviderAccessException()
+        return fetch(
+            "https://api.themoviedb.org/3/search/$path", params, MAX_METADATA_BYTES, image = false, bearer = token,
+        ).decodeToString(throwOnInvalidSequence = true)
+    }
+
     // CAA delegates only the chosen release's numbered JPEG thumbnail to the Internet Archive.
     // Do not follow Location on a manual URL, on other providers or on credentialed requests.
     suspend fun releaseCover(url: String): ByteArray {
@@ -55,15 +67,17 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
     }
 
     private suspend fun fetch(
-        url: String, params: Map<String, String>, limit: Int, image: Boolean, archive: Boolean = false,
+        url: String, params: Map<String, String>, limit: Int, image: Boolean, archive: Boolean = false, bearer: String? = null,
     ): ByteArray {
         require(Url(url).protocol == URLProtocol.HTTPS)
         return client.prepareGet(url) {
             header(HttpHeaders.UserAgent, USER_AGENT)
+            if (bearer != null) header(HttpHeaders.Authorization, "Bearer $bearer")
             header(HttpHeaders.Accept, if (image) "image/jpeg, image/png" else "application/json")
             params.forEach { (key, value) -> parameter(key, value) }
         }.execute { response ->
             if (response.status.value in listOf(429, 503)) throw ProviderBusyException()
+            if (bearer != null && response.status.value in listOf(401, 403)) throw ProviderAccessException()
             if (archive && response.status.value in listOf(301, 302, 303, 307, 308)) {
                 throw ArchiveRedirect(checkNotNull(response.headers[HttpHeaders.Location]))
             }
@@ -117,6 +131,9 @@ class OnlineMetadata : MetadataService {
     override suspend fun releaseCovers(recordingId: String) = withContext(Dispatchers.Default) {
         availableReleases(transport, recordingId)
     }
+
+    override suspend fun previewTmdb(kind: MediaKind, query: String, language: String, readToken: String) =
+        withContext(Dispatchers.Default) { tmdbResults(transport, kind, query.trim(), language, readToken.trim()) }
 
     override suspend fun download(source: ArtworkSource, url: String): Artwork = withContext(Dispatchers.Default) {
         val address = checkedCoverUrl(source, url)

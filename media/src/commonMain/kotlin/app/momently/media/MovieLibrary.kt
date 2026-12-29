@@ -28,7 +28,9 @@ data class WatchDraft(val date: LocalDate?, val note: String = "") {
 /** Ratings use half points (0..20); null means unrated. */
 interface MovieLibrary {
     val entries: Flow<List<Movie>>
-    suspend fun addMovie(title: String, year: Int?, rating: Int?, firstWatch: WatchDraft?): String
+    suspend fun addMovie(
+        title: String, year: Int?, rating: Int?, firstWatch: WatchDraft?, source: MetadataCandidate? = null,
+    ): String
     suspend fun addWatch(movieId: String, watch: WatchDraft)
     suspend fun editWatch(watchId: String, watch: WatchDraft)
     suspend fun editMovie(movieId: String, title: String, year: Int?)

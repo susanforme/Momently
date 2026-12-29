@@ -29,13 +29,13 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
 
-private class EntrySources(
+internal class EntrySources(
     val store: EnrichmentStore,
     val service: MetadataService,
     val files: BackupFiles,
 )
 
-private val LocalSources = staticCompositionLocalOf<EntrySources> { error("Missing metadata context") }
+internal val LocalSources = staticCompositionLocalOf<EntrySources> { error("Missing metadata context") }
 
 @Composable
 internal fun WithMetadata(store: EnrichmentStore, files: BackupFiles, content: @Composable () -> Unit) {
