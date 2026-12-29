@@ -73,3 +73,6 @@ UPDATE tv_episode SET progress_minutes = ? WHERE id = ?;
 
 recordViewing:
 INSERT INTO tv_viewing(id, episode_id, watched_on, note) VALUES (?, ?, ?, ?);
+
+correctEpisodeWatch:
+UPDATE tv_viewing SET watched_on = ?, note = ? WHERE id = ?;

@@ -48,4 +48,48 @@ class GameStorageTest {
             directory.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun correctingOneSessionPreservesIdentityAndPriorTime() = runTest {
+        val directory = Files.createTempDirectory("momently-correction-")
+        val path = directory.resolve("library.db")
+        val initial = LocalDate(2024, 3, 1)
+        val corrected = LocalDate(2024, 2, 29)
+        val future = LocalDate(9999, 12, 31)
+        try {
+            val original = openMovieLibrary(path)
+            val before = try {
+                val library = original.games
+                val id = library.saveGame(null, GameDraft("Horizon", priorMinutes = 60))
+                library.logSession(id, initial, 45)
+                library.logSession(id, initial, 15)
+                val game = library.games.first().single()
+                val sessionId = game.sessions.first().id
+                assertFailsWith<IllegalArgumentException> { library.editSession(sessionId, initial, 0) }
+                assertFailsWith<IllegalArgumentException> { library.editSession(sessionId, future, 20) }
+                assertFailsWith<IllegalArgumentException> { library.logSession(id, future, 20) }
+                assertFailsWith<IllegalStateException> { library.editSession("missing", initial, 20) }
+                assertEquals(game, library.games.first().single())
+                library.editSession(sessionId, corrected, 30)
+                game
+            } finally {
+                original.close()
+            }
+
+            val reopened = openMovieLibrary(path)
+            try {
+                val game = reopened.games.games.first().single()
+                assertEquals(before.details, game.details)
+                assertEquals(135L, game.totalMinutes)
+                assertEquals(
+                    listOf(before.sessions.last(), before.sessions.first().copy(date = corrected, minutes = 30)),
+                    game.sessions,
+                )
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
 }

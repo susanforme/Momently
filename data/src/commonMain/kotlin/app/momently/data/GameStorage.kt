@@ -8,6 +8,7 @@ import app.momently.media.GameDraft
 import app.momently.media.GameLibrary
 import app.momently.media.GameSession
 import app.momently.media.GameStatus
+import app.momently.media.isValidSessionDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.flowOn
@@ -56,9 +57,18 @@ internal class SqlGameLibrary(db: MomentlyDatabase) : GameLibrary {
 
     override suspend fun logSession(gameId: String, date: LocalDate, minutes: Int) =
         withContext(Dispatchers.IO) {
-            require(minutes > 0)
+            require(minutes > 0 && isValidSessionDate(date))
             queries.transaction {
                 queries.insertSession(Uuid.random().toString(), gameId, date.toString(), minutes.toLong())
+            }
+        }
+
+    override suspend fun editSession(sessionId: String, date: LocalDate, minutes: Int) =
+        withContext(Dispatchers.IO) {
+            require(minutes > 0 && isValidSessionDate(date))
+            queries.transaction {
+                val count = queries.updateGameSession(date.toString(), minutes.toLong(), sessionId).value
+                check(count == 1L) { "Game session no longer exists" }
             }
         }
 }

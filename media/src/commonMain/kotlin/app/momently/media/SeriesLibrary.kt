@@ -25,5 +25,6 @@ interface SeriesLibrary {
 
     /** A completed viewing clears the current resume position, not earlier history. */
     suspend fun recordEpisode(seriesId: String, season: Int, episode: Int, watch: WatchDraft)
+    suspend fun editEpisodeWatch(watchId: String, watch: WatchDraft)
     suspend fun saveProgress(seriesId: String, season: Int, episode: Int, minutes: Int)
 }

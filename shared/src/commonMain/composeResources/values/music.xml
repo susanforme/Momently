@@ -10,6 +10,7 @@
     <string name="music_add">Add song</string>
     <string name="music_edit">Edit song</string>
     <string name="music_log">Log a listen</string>
+    <string name="music_edit_listen">Edit listen</string>
     <string name="music_date">Listening date</string>
     <string name="music_listen_note">Listening notes (optional)</string>
     <string name="music_repeat">Already logged on this date. Saving adds another listen.</string>

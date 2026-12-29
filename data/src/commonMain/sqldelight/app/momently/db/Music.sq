@@ -80,3 +80,6 @@ INSERT OR REPLACE INTO music_record(song_id, rating, favorite, note) VALUES (?, 
 
 insertListen:
 INSERT INTO music_listen(id, song_id, listened_on, note) VALUES (?, ?, ?, ?);
+
+updateListen:
+UPDATE music_listen SET listened_on = ?, note = ? WHERE id = ?;

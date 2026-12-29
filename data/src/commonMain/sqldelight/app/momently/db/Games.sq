@@ -38,3 +38,6 @@ UPDATE game_entry SET title = ?, platform = ?, edition = ?, play_status = ?, pri
 
 insertSession:
 INSERT INTO game_session(id, game_id, played_on, minutes) VALUES (?, ?, ?, ?);
+
+updateGameSession:
+UPDATE game_session SET played_on = ?, minutes = ? WHERE id = ?;

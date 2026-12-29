@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import app.momently.media.Listen
 import app.momently.media.MusicLibrary
 import app.momently.media.Song
 import app.momently.media.SongDraft
@@ -42,6 +44,7 @@ internal fun MusicShelf(library: MusicLibrary) {
 private fun MusicDetails(library: MusicLibrary, song: Song) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
+    var editingListenId by rememberSaveable { mutableStateOf<String?>(null) }
     val draft = song.details
     Text(draft.artist, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
     Text(
@@ -71,14 +74,24 @@ private fun MusicDetails(library: MusicLibrary, song: Song) {
     var limit by rememberSaveable { mutableIntStateOf(25) }
     song.listens.take(limit).forEach { listen ->
         HorizontalDivider()
-        Text(listen.date.toString(), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(listen.date.toString(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            TextButton({ editingListenId = listen.id }, Modifier.testTag("listenEdit")) {
+                Text(stringResource(Res.string.music_edit_listen))
+            }
+        }
         if (listen.note.isNotBlank()) Text(listen.note)
     }
     if (limit < song.listens.size) {
         TextButton({ limit += 25 }) { Text(stringResource(Res.string.music_more)) }
     }
     if (editing) MusicEditor(library, song) { editing = false }
-    if (logging) MusicListenDialog(library, song) { logging = false }
+    if (logging) MusicListenDialog(library, song, null) { logging = false }
+    editingListenId?.let { id ->
+        song.listens.firstOrNull { it.id == id }?.let { listen ->
+            MusicListenDialog(library, song, listen) { editingListenId = null }
+        }
+    }
 }
 
 @Composable
@@ -133,18 +146,27 @@ private fun MusicEditor(library: MusicLibrary, song: Song?, onDismiss: () -> Uni
 }
 
 @Composable
-private fun MusicListenDialog(library: MusicLibrary, song: Song, onDismiss: () -> Unit) {
+private fun MusicListenDialog(
+    library: MusicLibrary,
+    song: Song,
+    original: Listen?,
+    onDismiss: () -> Unit,
+) {
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-    var dateText by rememberSaveable { mutableStateOf(today.toString()) }
-    var note by rememberSaveable { mutableStateOf("") }
+    val initialDate = (original?.date ?: today).toString()
+    var dateText by rememberSaveable { mutableStateOf(initialDate) }
+    var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
     val date = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
     val valid = date != null && isValidListenDate(date, today)
     EntryDialog(
-        title = stringResource(Res.string.music_log),
-        dirty = note.isNotEmpty() || dateText != today.toString(),
+        title = stringResource(if (original == null) Res.string.music_log else Res.string.music_edit_listen),
+        dirty = note != original?.note.orEmpty() || dateText != initialDate,
         valid = valid,
         onDismiss = onDismiss,
-        onSave = { library.logListen(song.id, requireNotNull(date), note) },
+        onSave = {
+            if (original == null) library.logListen(song.id, requireNotNull(date), note)
+            else library.editListen(original.id, requireNotNull(date), note)
+        },
     ) {
         Text(song.details.title, style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
@@ -152,11 +174,11 @@ private fun MusicListenDialog(library: MusicLibrary, song: Song, onDismiss: () -
             label = { Text(stringResource(Res.string.music_date)) },
         )
         if (!valid) Text(stringResource(Res.string.date_error), color = MaterialTheme.colorScheme.error)
-        if (valid && song.listens.any { it.date == date }) {
+        if (original == null && valid && song.listens.any { it.date == date }) {
             Text(stringResource(Res.string.music_repeat), color = MaterialTheme.colorScheme.primary)
         }
         OutlinedTextField(
-            note, { note = it }, Modifier.fillMaxWidth(), minLines = 2,
+            note, { note = it }, Modifier.fillMaxWidth().testTag("listenNote"), minLines = 2,
             label = { Text(stringResource(Res.string.music_listen_note)) },
         )
     }

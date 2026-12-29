@@ -59,4 +59,44 @@ class MusicStoreTest {
             folder.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun correctingOneOfTwoSameDayListensPreservesIdentityAndCount() = runTest {
+        val folder = Files.createTempDirectory("momently-listens")
+        val path = folder.resolve("library.db")
+        try {
+            val day = LocalDate(2025, 7, 15)
+            val corrected = LocalDate(2025, 7, 12)
+            val draft = SongDraft("Port", "Tides", rating = 18, favorite = true)
+            val first = openMovieLibrary(path)
+            val history = try {
+                val music = first.music
+                val songId = music.addSong(draft)
+                music.logListen(songId, day, "morning")
+                music.logListen(songId, day, "evening")
+                val listens = music.songs.first().single().listens
+                val selected = listens.first()
+                music.editListen(selected.id, corrected, "earlier evening")
+                assertFailsWith<IllegalArgumentException> {
+                    music.editListen(selected.id, LocalDate(9999, 12, 31), "invalid")
+                }
+                assertFailsWith<IllegalStateException> {
+                    music.editListen("missing", day, "missing")
+                }
+                listOf(listens.last(), selected.copy(date = corrected, note = "earlier evening"))
+            } finally {
+                first.close()
+            }
+            val reopened = openMovieLibrary(path)
+            try {
+                val song = reopened.music.songs.first().single()
+                assertEquals(history, song.listens)
+                assertEquals(draft, song.details)
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
 }

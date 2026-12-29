@@ -66,6 +66,14 @@ internal class SqlMusicLibrary(db: MomentlyDatabase) : MusicLibrary {
         id
     }
 
+    override suspend fun editListen(listenId: String, date: LocalDate, note: String) = withContext(Dispatchers.IO) {
+        require(isValidListenDate(date))
+        queries.transaction {
+            val count = queries.updateListen(date.toString(), note.trim(), listenId).value
+            check(count == 1L) { "Listening event no longer exists" }
+        }
+    }
+
     override suspend fun logListen(songId: String, date: LocalDate, note: String) = withContext(Dispatchers.IO) {
         require(isValidListenDate(date))
         queries.transaction {

@@ -18,4 +18,6 @@
     <string name="series_note">剧集笔记</string>
     <string name="series_bad_number">季号至少为 0，集号至少为 1。</string>
     <string name="series_bad_minutes">请填写非负整数分钟。</string>
+    <string name="series_edit_watch">编辑单集观看记录</string>
+    <string name="series_edit_watch_action">%1$s · 编辑观看记录</string>
 </resources>

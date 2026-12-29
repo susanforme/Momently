@@ -11,7 +11,9 @@ import androidx.compose.ui.platform.testTag
 import app.momently.media.Game
 import app.momently.media.GameDraft
 import app.momently.media.GameLibrary
+import app.momently.media.GameSession
 import app.momently.media.GameStatus
+import app.momently.media.isValidSessionDate
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -60,6 +62,7 @@ internal fun GameShelf(library: GameLibrary) {
 private fun GameDetails(library: GameLibrary, game: Game) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
+    var editingSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     val details = game.details
     Text(listOf(details.platform, details.edition, details.status.label())
         .filter { it.isNotBlank() }.joinToString(" · "))
@@ -76,10 +79,26 @@ private fun GameDetails(library: GameLibrary, game: Game) {
     }
     if (game.sessions.isEmpty()) Text(stringResource(Res.string.game_no_sessions))
     game.sessions.forEach { session ->
-        Text("${session.date} · ${durationLabel(session.minutes.toLong())}")
+        key(session.id) {
+            TextButton(
+                onClick = { editingSessionId = session.id },
+                modifier = Modifier.testTag("gameSessionEdit"),
+            ) {
+                Text(stringResource(
+                    Res.string.game_edit_session_action,
+                    session.date.toString(),
+                    durationLabel(session.minutes.toLong()),
+                ))
+            }
+        }
     }
     if (editing) GameEditor(library, game) { editing = false }
-    if (logging) SessionEditor(library, game) { logging = false }
+    if (logging) SessionEditor(library, game, null) { logging = false }
+    editingSessionId?.let { id ->
+        game.sessions.firstOrNull { it.id == id }?.let { session ->
+            key(id) { SessionEditor(library, game, session) { editingSessionId = null } }
+        }
+    }
 }
 
 @Composable
@@ -152,18 +171,30 @@ private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
 }
 
 @Composable
-private fun SessionEditor(library: GameLibrary, game: Game, dismiss: () -> Unit) {
+private fun SessionEditor(
+    library: GameLibrary,
+    game: Game,
+    session: GameSession?,
+    dismiss: () -> Unit,
+) {
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-    var day by rememberSaveable { mutableStateOf(today.toString()) }
-    var duration by rememberSaveable { mutableStateOf("") }
-    val date = runCatching { LocalDate.parse(day.trim()) }.getOrNull()?.takeIf { it <= today }
+    val initialDay = (session?.date ?: today).toString()
+    val initialDuration = session?.minutes?.toString().orEmpty()
+    var day by rememberSaveable { mutableStateOf(initialDay) }
+    var duration by rememberSaveable { mutableStateOf(initialDuration) }
+    val date = runCatching { LocalDate.parse(day.trim()) }.getOrNull()?.takeIf { isValidSessionDate(it, today) }
     val minutes = duration.toIntOrNull()?.takeIf { it > 0 }
     EntryDialog(
-        title = stringResource(Res.string.game_log),
-        dirty = duration.isNotBlank() || day != today.toString(),
+        title = stringResource(if (session == null) Res.string.game_log else Res.string.game_edit_session),
+        dirty = duration != initialDuration || day != initialDay,
         valid = date != null && minutes != null,
         onDismiss = dismiss,
-        onSave = { library.logSession(game.id, checkNotNull(date), checkNotNull(minutes)) },
+        onSave = {
+            val playedOn = checkNotNull(date)
+            val amount = checkNotNull(minutes)
+            if (session == null) library.logSession(game.id, playedOn, amount)
+            else library.editSession(session.id, playedOn, amount)
+        },
     ) {
         Text(game.details.title, style = MaterialTheme.typography.titleMedium)
         Text(game.summary())
@@ -174,10 +205,10 @@ private fun SessionEditor(library: GameLibrary, game: Game, dismiss: () -> Unit)
         if (date == null) Text(stringResource(Res.string.game_date_error), color = MaterialTheme.colorScheme.error)
         OutlinedTextField(
             duration, { duration = it }, Modifier.fillMaxWidth().testTag("gameDuration"), singleLine = true,
-            isError = duration.isNotEmpty() && minutes == null,
+            isError = (session != null || duration.isNotEmpty()) && minutes == null,
             label = { Text(stringResource(Res.string.game_minutes)) },
         )
-        if (duration.isNotEmpty() && minutes == null) {
+        if ((session != null || duration.isNotEmpty()) && minutes == null) {
             Text(stringResource(Res.string.game_positive), color = MaterialTheme.colorScheme.error)
         }
     }

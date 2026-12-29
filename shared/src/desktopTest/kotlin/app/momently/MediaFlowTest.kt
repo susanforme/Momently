@@ -48,6 +48,10 @@ class MediaFlowTest {
                     onNodeWithTag("gameDuration").performTextInput("45")
                     save()
 
+                    click("gameSessionEdit")
+                    onNodeWithTag("gameDuration").performTextReplacement("55")
+                    save()
+
                     click("categorySeries")
                     click("addEntry")
                     onNodeWithTag("seriesTitle").performTextInput("Ocean Tales")
@@ -57,6 +61,10 @@ class MediaFlowTest {
                     onNodeWithTag("seriesDate").performTextReplacement(day.toString())
                     save()
 
+                    click("episodeWatchEdit")
+                    onNodeWithTag("episodeWatchNote").performTextInput("Finale")
+                    save()
+
                     click("categoryMusic")
                     click("addEntry")
                     onNodeWithTag("musicTitle").performTextInput("Ocean Air")
@@ -64,6 +72,9 @@ class MediaFlowTest {
                     save()
                     click("musicListen")
                     onNodeWithTag("listenDay").performTextReplacement(day.toString())
+                    save()
+                    click("listenEdit")
+                    onNodeWithTag("listenNote").performTextInput("Acoustic")
                     save()
                 }
             } finally {
@@ -75,17 +86,19 @@ class MediaFlowTest {
                 runBlocking {
                     val game = reopened.games.games.first().single()
                     assertEquals("Ocean Road", game.details.title)
-                    assertEquals(45L, game.totalMinutes)
+                    assertEquals(55L, game.totalMinutes)
                     assertEquals(day, game.sessions.single().date)
                     val song = reopened.music.songs.first().single()
                     assertEquals("Ocean Air", song.details.title)
                     assertEquals("Pacific", song.details.artist)
                     assertEquals(day, song.listens.single().date)
+                    assertEquals("Acoustic", song.listens.single().note)
                     val show = reopened.series.entries.first().single()
                     assertEquals("Ocean Tales", show.details.title)
                     val episode = show.seasons.single().episodes.single()
                     assertEquals(3, episode.number)
                     assertEquals(day, episode.watches.single().date)
+                    assertEquals("Finale", episode.watches.single().note)
                 }
             } finally {
                 reopened.close()

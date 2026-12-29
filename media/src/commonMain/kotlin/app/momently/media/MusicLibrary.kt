@@ -38,4 +38,5 @@ interface MusicLibrary {
     suspend fun addSong(song: SongDraft): String
     suspend fun editSong(songId: String, song: SongDraft)
     suspend fun logListen(songId: String, date: LocalDate, note: String)
+    suspend fun editListen(listenId: String, date: LocalDate, note: String)
 }

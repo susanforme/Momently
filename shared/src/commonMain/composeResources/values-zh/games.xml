@@ -14,6 +14,8 @@
     <string name="game_prior">以往时长（分钟）</string>
     <string name="game_prior_hint">请勿重复计入在此记录的游玩时间。</string>
     <string name="game_log">记录游玩</string>
+    <string name="game_edit_session">修改游玩记录</string>
+    <string name="game_edit_session_action">%1$s · %2$s · 修改记录</string>
     <string name="game_played">游玩日期（年-月-日）</string>
     <string name="game_minutes">游玩分钟数</string>
     <string name="game_date_error">请填写有效日期，不得晚于今天。</string>

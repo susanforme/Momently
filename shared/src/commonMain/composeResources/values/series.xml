@@ -18,4 +18,6 @@
     <string name="series_note">Series notes</string>
     <string name="series_bad_number">Enter season 0 or higher and episode 1 or higher.</string>
     <string name="series_bad_minutes">Enter a whole number of minutes.</string>
+    <string name="series_edit_watch">Edit episode viewing</string>
+    <string name="series_edit_watch_action">%1$s · Edit viewing</string>
 </resources>

@@ -67,6 +67,11 @@ internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
     override suspend fun recordEpisode(seriesId: String, season: Int, episode: Int, watch: WatchDraft) =
         updateEpisode(seriesId, season, episode, 0, watch)
 
+    override suspend fun editEpisodeWatch(watchId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {
+        val count = queries.correctEpisodeWatch(watch.date?.toString(), watch.note, watchId).value
+        check(count == 1L) { "Episode viewing no longer exists" }
+    }
+
     override suspend fun saveProgress(seriesId: String, season: Int, episode: Int, minutes: Int) =
         updateEpisode(seriesId, season, episode, minutes, null)
 

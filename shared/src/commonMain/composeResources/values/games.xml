@@ -14,6 +14,8 @@
     <string name="game_prior">Prior playtime (minutes)</string>
     <string name="game_prior_hint">Exclude sessions logged here.</string>
     <string name="game_log">Log session</string>
+    <string name="game_edit_session">Edit session</string>
+    <string name="game_edit_session_action">%1$s · %2$s · Edit session</string>
     <string name="game_played">Played on (YYYY-MM-DD)</string>
     <string name="game_minutes">Duration in minutes</string>
     <string name="game_date_error">Enter a valid date up to today.</string>

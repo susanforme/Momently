@@ -12,6 +12,43 @@ import kotlinx.datetime.LocalDate
 
 class SeriesPersistenceTest {
     @Test
+    fun correctingOneViewingPreservesItsIdentityAndResumePosition() = runTest {
+        val folder = Files.createTempDirectory("series-correction")
+        val path = folder.resolve("library.db")
+        try {
+            val library = openMovieLibrary(path)
+            val before = try {
+                val shows = library.series
+                val id = shows.addSeries(SeriesDraft("Replays"))
+                shows.recordEpisode(id, 2, 5, WatchDraft(null, "Unknown day"))
+                shows.recordEpisode(id, 2, 5, WatchDraft(LocalDate(2023, 3, 4), "Second"))
+                shows.saveProgress(id, 2, 5, 13)
+                val original = shows.entries.first().single().seasons.single()
+                val target = original.episodes.single().watches.last()
+                shows.editEpisodeWatch(target.id, WatchDraft(LocalDate(2023, 3, 2), "First"))
+                assertFailsWith<IllegalStateException> { shows.editEpisodeWatch("missing", WatchDraft(null)) }
+                original
+            } finally {
+                library.close()
+            }
+            val reopened = openMovieLibrary(path)
+            try {
+                val show = reopened.series.entries.first().single()
+                val episode = before.episodes.single()
+                val corrected = episode.watches.last().copy(date = LocalDate(2023, 3, 2), note = "First")
+                val expected = episode.copy(watches = listOf(episode.watches.first(), corrected))
+                assertEquals(listOf(before.copy(episodes = listOf(expected))), show.seasons)
+                assertEquals(1, show.watchedCount)
+                assertEquals(13, show.seasons.single().episodes.single().progressMinutes)
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun seasonIdentitySurvivesRewatchAndReopen() = runTest {
         val folder = Files.createTempDirectory("series")
         val path = folder.resolve("library.db")
