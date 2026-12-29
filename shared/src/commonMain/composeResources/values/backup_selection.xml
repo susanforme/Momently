@@ -1,0 +1,16 @@
+<resources>
+    <string name="selection_open">Choose entries for a smaller JSON file</string>
+    <string name="selection_cancel">Cancel selection</string>
+    <string name="selection_help">Select entries across collections. Filters keep previous selections. Entries in Trash must be selected separately and will stay in Trash. Each file can be up to 16 MiB.</string>
+    <string name="selection_review">Review selected</string>
+    <string name="selection_list">Select all results (%1$d)</string>
+    <string name="selection_clear">Clear all selections</string>
+    <string name="selection_count">Selected · %1$d, including %2$d in Trash</string>
+    <string name="selection_with_art">Includes all imported originals and public source links for the selected entries. Images from the same entry cannot be split across files.</string>
+    <string name="selection_without_art">Imported originals and optional public links are excluded.</string>
+    <string name="selection_scope">Each JSON file contains only the selected entries with their private records. A game relationship requires both games in the same file. Restore the first file, then append the others. Existing entry IDs are skipped, so later files cannot add more images to the same entry.</string>
+    <string name="selection_stale">Some entries are unavailable. Clear the selection and choose again.</string>
+    <string name="selection_export">Export selected JSON (%1$d)</string>
+    <string name="selection_failed">Cannot export these entries. Try fewer entries or omit originals to stay within 16 MiB. Check storage space, permissions and filename.</string>
+    <string name="selection_csv">The JSON selection does not limit CSV. CSV includes all active entries.</string>
+</resources>

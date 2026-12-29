@@ -236,6 +236,29 @@ class EnrichmentTest {
     }
 
     @Test
+    fun selectiveArchiveIgnoresUnavailableOriginalsOutsideTheBatch() = withDatabase { path ->
+        val bytes = java.io.ByteArrayOutputStream().apply {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(20, 34, 1), "png", this)
+        }.toByteArray()
+        val (selected, json) = path.useLibrary {
+            val other = MediaRef(MediaKind.MOVIE, movies.addMovie("Private", null, null, null))
+            enrichment.link(other, wiki)
+            enrichment.setArtwork(other, inspectArtwork(bytes))
+            assertTrue(path.resolveSibling("library.db.originals").toFile().listFiles()!!.single().delete())
+            val selected = MediaRef(MediaKind.MOVIE, movies.addMovie("Public", null, null, null))
+            enrichment.setArtwork(selected, inspectArtwork(bytes))
+            assertFailsWith<OriginalUnavailableException> { backup.exportJson(true) }
+            selected to backup.exportSelection(setOf(selected), true)
+        }
+        assertFalse("Private" in json || "Q42" in json)
+        path.resolveSibling("target.db").useLibrary {
+            assertEquals(1, backup.restore(json).originals)
+            assertContentEquals(bytes, enrichment.artwork(selected).first()?.bytes)
+            assertEquals(json, backup.exportJson(true))
+        }
+    }
+
+    @Test
     fun reportsActualBytesAndIgnoresFilesReclaimedByTheSystem() = withDatabase { path ->
         path.useLibrary {
             val ref = MediaRef(MediaKind.MOVIE, movies.addMovie("Local", null, null, null))

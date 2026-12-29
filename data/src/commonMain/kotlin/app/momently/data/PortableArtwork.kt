@@ -117,10 +117,12 @@ internal data class PortableArtwork(
     }
 }
 
-internal fun MomentlyDatabase.portableArtwork(files: ArtworkFiles): PortableArtwork {
-    val links = enrichmentQueries.exportLinks(::PortableLink).executeAsList()
+internal fun MomentlyDatabase.portableArtwork(files: ArtworkFiles, refs: Set<MediaRef>?): PortableArtwork {
+    fun include(kind: String, id: String) = refs == null || MediaRef(MediaKind.valueOf(kind), id) in refs
+    val links = enrichmentQueries.exportLinks(::PortableLink).executeAsList().filter { include(it.kind, it.owner) }
     var budget = MAX_BACKUP_BYTES
-    val covers = enrichmentQueries.exportCovers().executeAsList().map { row ->
+    val covers = enrichmentQueries.exportCovers().executeAsList().mapNotNull { row ->
+        if (!include(row.media_kind, row.media_id)) return@mapNotNull null
         val bytes = if (row.art_source == ArtworkSource.FILE.name) {
             val bytes = row.file_key?.let { readOriginal(files, it) }
                 ?: throw OriginalUnavailableException(

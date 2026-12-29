@@ -1,0 +1,16 @@
+<resources>
+    <string name="selection_open">选择作品，分批导出 JSON</string>
+    <string name="selection_cancel">取消选择</string>
+    <string name="selection_help">切换分类或筛选会保留已选作品。回收站中的作品需单独选择，恢复后仍在回收站。每个文件上限为 16 MiB。</string>
+    <string name="selection_review">核对已选</string>
+    <string name="selection_list">全选当前结果（%1$d）</string>
+    <string name="selection_clear">清空全部选择</string>
+    <string name="selection_count">已选 %1$d 项，其中 %2$d 项来自回收站</string>
+    <string name="selection_with_art">包含已选作品的全部本机原图及公开资料关联。同一作品的多张图片无法拆分到不同文件中。</string>
+    <string name="selection_without_art">不包含本机原图和可选的公开资料关联。</string>
+    <string name="selection_scope">每份 JSON 仅包含已选作品及其私人记录。游戏关系仅在双方同时入选时保留。可先恢复一份，再追加其他文件。已有相同 ID 的作品会被跳过，无法用后续文件为同一作品补图。</string>
+    <string name="selection_stale">部分作品已不可用，请清空选择后重新勾选。</string>
+    <string name="selection_export">导出所选 JSON（%1$d 项）</string>
+    <string name="selection_failed">分批导出失败。可减少作品数量或取消包含原图，使文件不超过 16 MiB，并检查可用空间、写入权限和文件名。</string>
+    <string name="selection_csv">JSON 选择不影响 CSV 范围，CSV 仍包含所有未移入回收站的作品。</string>
+</resources>

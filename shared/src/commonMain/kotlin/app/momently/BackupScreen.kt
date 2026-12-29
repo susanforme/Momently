@@ -27,6 +27,7 @@ import app.momently.media.ImportChangedException
 import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
+import app.momently.media.MediaRef
 import app.momently.media.OriginalUnavailableException
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
@@ -38,6 +39,7 @@ private object BackupPage : NavigationEventInfo()
 
 private enum class Operation(val label: StringResource, val error: StringResource) {
     Export(Res.string.backup_exporting, Res.string.backup_save_failed),
+    Selection(Res.string.backup_exporting, Res.string.selection_failed),
     Csv(Res.string.csv_busy, Res.string.csv_failed),
     Open(Res.string.backup_reading, Res.string.backup_open_failed),
     Restore(Res.string.backup_restoring, Res.string.backup_restore_failed),
@@ -47,6 +49,8 @@ private enum class Operation(val label: StringResource, val error: StringResourc
 @Composable
 internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () -> Unit) {
     var includeArtwork by remember(backup) { mutableStateOf(false) }
+    var choosing by remember(backup) { mutableStateOf(false) }
+    var selected by remember(backup, choosing) { mutableStateOf(emptySet<MediaRef>()) }
     var preview by remember(backup) { mutableStateOf<ImportReview?>(null) }
     var restored by remember(backup) { mutableStateOf<BackupSummary?>(null) }
     var busy by remember { mutableStateOf<Operation?>(null) }
@@ -56,19 +60,30 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     val backFocus = remember { FocusRequester() }
     val scroll = rememberScrollState()
 
+    fun cancelSelection() {
+        if (busy != null) return
+        choosing = false
+        includeArtwork = false
+        notice = null
+        error = null
+    }
+
     fun back() {
         if (busy != null) return
-        if (preview == null) {
-            onBack()
-        } else {
+        if (preview != null) {
             preview = null
             error = null
-        }
+        } else if (choosing && restored == null) cancelSelection()
+        else onBack()
     }
 
     fun start(operation: Operation) {
         if (busy != null) return
         val approved = preview
+        val refs = selected
+        val artwork = includeArtwork
+        if (operation == Operation.Selection && (!choosing || refs.isEmpty())) return
+        if (operation == Operation.Export && choosing) return
         if (operation == Operation.Restore && approved?.summary?.canRestore != true) return
         busy = operation
         notice = null
@@ -76,8 +91,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         scope.launch {
             try {
                 when (operation) {
-                    Operation.Export -> {
-                        notice = if (files.save(backup.exportJson(includeArtwork))) Res.string.backup_saved
+                    Operation.Export, Operation.Selection -> {
+                        val json = if (operation == Operation.Selection) backup.exportSelection(refs, artwork)
+                        else backup.exportJson(artwork)
+                        notice = if (files.save(json)) Res.string.backup_saved
                         else Res.string.backup_cancelled
                     }
                     Operation.Csv -> {
@@ -109,8 +126,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 error = Res.string.backup_blocked
             } catch (_: IllegalArgumentException) {
                 preview = null
-                error = if (operation == Operation.Export || operation == Operation.Csv) operation.error
-                else Res.string.backup_invalid
+                error = if (operation == Operation.Open || operation == Operation.Restore) Res.string.backup_invalid
+                else operation.error
             } catch (_: Exception) {
                 error = operation.error
             } finally {
@@ -143,7 +160,11 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
             TextButton(::back, Modifier.focusRequester(backFocus).testTag("backupBack"), enabled = idle) {
-                Text(stringResource(if (pending == null) Res.string.backup_back else Res.string.backup_cancel))
+                Text(stringResource(when {
+                    pending != null -> Res.string.backup_cancel
+                    choosing && result == null -> Res.string.selection_cancel
+                    else -> Res.string.backup_back
+                }))
             }
             Text(
                 stringResource(when {
@@ -189,9 +210,13 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 }
                 else -> {
                     SectionTitle(Res.string.backup_export_title)
-                    Text(stringResource(Res.string.backup_export_info))
+                    Text(stringResource(if (choosing) Res.string.selection_help else Res.string.backup_export_info))
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backupArtwork")
-                        .toggleable(includeArtwork, enabled = idle, role = Role.Checkbox) { includeArtwork = it },
+                        .toggleable(includeArtwork, enabled = idle, role = Role.Checkbox) {
+                            includeArtwork = it
+                            notice = null
+                            error = null
+                        },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
                         Checkbox(includeArtwork, onCheckedChange = null, enabled = idle)
                         Text(stringResource(Res.string.backup_artwork), modifier = Modifier.weight(1f))
@@ -199,11 +224,24 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
                         Text(stringResource(Res.string.backup_privacy), Modifier.fillMaxWidth().padding(Gutter))
                     }
-                    Button(
-                        { start(Operation.Export) },
-                        Modifier.heightIn(min = 48.dp).testTag("backupExport"),
-                        enabled = idle,
-                    ) { Text(stringResource(Res.string.backup_export)) }
+                    if (choosing) {
+                        BackupSelection(backup, idle, includeArtwork, selected, select = {
+                            selected = it
+                            notice = null
+                            error = null
+                        }, cancel = ::cancelSelection, export = { start(Operation.Selection) })
+                    } else {
+                        Button(
+                            { start(Operation.Export) },
+                            Modifier.heightIn(min = 48.dp).testTag("backupExport"),
+                            enabled = idle,
+                        ) { Text(stringResource(Res.string.backup_export)) }
+                        OutlinedButton(
+                            { choosing = true; notice = null; error = null },
+                            Modifier.heightIn(min = 48.dp).testTag("backupChoose"),
+                            enabled = idle,
+                        ) { Text(stringResource(Res.string.selection_open)) }
+                    }
                     HorizontalDivider(Modifier.padding(vertical = Gap))
                     SectionTitle(Res.string.backup_restore_title)
                     Text(stringResource(Res.string.backup_restore_info))
@@ -214,6 +252,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     ) { Text(stringResource(Res.string.backup_open)) }
                     HorizontalDivider(Modifier.padding(vertical = Gap))
                     SectionTitle(Res.string.csv_title)
+                    if (choosing) Text(stringResource(Res.string.selection_csv), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(Res.string.csv_info))
                     Text(stringResource(Res.string.csv_privacy), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)

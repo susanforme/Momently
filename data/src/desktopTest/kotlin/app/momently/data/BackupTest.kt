@@ -269,6 +269,44 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun partialArchivesIncludeOnlySelectedOwnersAndTheirDependencies() = withFolder { folder ->
+        val (refs, json) = folder.resolve("source.db").useLibrary {
+            val song = music.addSong(SongDraft("Chosen", "A", "One", collaborators = listOf("Guest")))
+            music.addRelease(song, "Various", "Extra", 1, 2)
+            val show = series.addSeries(SeriesDraft("Selected series"))
+            series.saveEpisodeDetails(show, 1, 2, "Pilot", date)
+            val first = games.saveGame(null, GameDraft("Port"))
+            val second = games.saveGame(null, GameDraft("Excluded game"))
+            games.addRelation(GameRelation(first, second, GameRelationType.OTHER_PLATFORM))
+            music.addSong(SongDraft("Excluded song", "Excluded artist", "Excluded album"))
+            val excluded = movies.addMovie("Excluded film", null, null, WatchDraft(date, "Excluded viewing"))
+            val movie = MediaRef(MediaKind.MOVIE, excluded)
+            enrichment.saveCustomField(movie, CustomField("Label", "Excluded data"))
+            enrichment.link(movie, MetadataCandidate(ProviderId.WIKIDATA, "Q1", "Excluded metadata", "", "en",
+                "https://www.wikidata.org/wiki/Q1"))
+            val game = MediaRef(MediaKind.GAME, first)
+            enrichment.link(game, assertNotNull(GamePage.Steam.resolve("123")))
+            management.trash(setOf(game))
+            val selected = setOf(game, MediaRef(MediaKind.SERIES, show), MediaRef(MediaKind.MUSIC, song))
+            assertTrue(backup.exportEntries().any { it.ref == game && it.trashed })
+            assertFailsWith<IllegalArgumentException> { backup.exportSelection(emptySet(), true) }
+            assertFailsWith<IllegalStateException> { backup.exportSelection(setOf(game.copy(id = "missing")), true) }
+            selected to backup.exportSelection(selected, true)
+        }
+        assertFalse("Excluded" in json)
+        folder.resolve("target.db").useLibrary {
+            val summary = backup.restore(json)
+            assertEquals(1, summary.sources)
+            assertEquals(refs, backup.exportEntries().map { it.ref }.toSet())
+            assertEquals("Pilot", series.entries.first().single().seasons.single().episodes.single().title)
+            assertEquals("Extra", music.songs.first().single().releases.single().album)
+            assertEquals(listOf("Guest"), music.songs.first().single().details.collaborators)
+            assertTrue(games.games.first().isEmpty())
+            assertTrue(games.relations.first().isEmpty())
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

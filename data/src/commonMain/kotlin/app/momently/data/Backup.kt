@@ -10,10 +10,13 @@ import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
 import app.momently.media.MAX_BACKUP_BYTES
+import app.momently.media.MediaKind
+import app.momently.media.MediaRef
 import app.momently.media.isValidEventDate
 import app.momently.media.validMusicDetails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -35,19 +38,29 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
     private val queries = database.backupQueries
     override suspend fun exportCsv(): String = database.exportCsvSummary()
 
-    override suspend fun exportJson(includeArtwork: Boolean): String = withContext(Dispatchers.IO) {
-        val snapshot = if (includeArtwork) artworkWrites.withLock { snapshot(true) } else snapshot(false)
+    override suspend fun exportEntries() = SqlLibraryManagement(database).entries.first()
+
+    override suspend fun exportJson(includeArtwork: Boolean) = export(includeArtwork, null)
+
+    override suspend fun exportSelection(refs: Set<MediaRef>, includeArtwork: Boolean): String {
+        require(refs.isNotEmpty())
+        return export(includeArtwork, refs.toSet())
+    }
+
+    private suspend fun export(includeArtwork: Boolean, refs: Set<MediaRef>?) = withContext(Dispatchers.IO) {
+        val all = if (includeArtwork) artworkWrites.withLock { snapshot(true, refs) } else snapshot(false, refs)
+        val snapshot = if (refs == null) all else all.selection(refs)
         snapshot.validate()
         Json.encodeToString(Snapshot.serializer(), snapshot).also { it.checkSize() }
     }
 
-    private fun snapshot(includeArtwork: Boolean): Snapshot =
+    private fun snapshot(includeArtwork: Boolean, refs: Set<MediaRef>?): Snapshot =
         database.transactionWithResult {
             with(queries) {
                 Snapshot(
                     format = FORMAT,
                     version = if (includeArtwork) ARTWORK_VERSION else JOURNAL_VERSION,
-                    artwork = if (includeArtwork) database.portableArtwork(files) else null,
+                    artwork = if (includeArtwork) database.portableArtwork(files, refs) else null,
                     movies = backupMovies(::MovieRow).executeAsList(),
                     movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
                     movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
@@ -474,29 +487,57 @@ private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
         if (track != null) addTracks += track.copy(albumId = stageAlbum(track.albumId))
         other.forEach { addReleases += it.copy(albumId = stageAlbum(it.albumId)) }
     }
-    return copy(
-        movies = movies.filter { newEntry("MOVIE", it.id) },
-        movieDetails = movieDetails.filter { newEntry("MOVIE", it.movieId) },
-        movieWatches = movieWatches.filter { newEntry("MOVIE", it.movieId) },
-        games = games.filter { newEntry("GAME", it.id) },
-        relations = relations.filter { newEntry("GAME", it.sourceId) && newEntry("GAME", it.targetId) },
-        sessions = sessions.filter { newEntry("GAME", it.gameId) },
-        series = series.filter { newEntry("SERIES", it.id) },
-        seasons = seasons.filter { newEntry("SERIES", it.seriesId) },
-        episodes = episodes.filter { newEntry("SERIES", parents.getValue(it.id)) },
-        seasonDetails = seasonDetails.filter { newEntry("SERIES", shows.getValue(it.seasonId)) },
-        episodeDetails = episodeDetails.filter { newEntry("SERIES", parents.getValue(it.episodeId)) },
-        episodeSources = episodeSources.filter { newEntry("SERIES", parents.getValue(it.episodeId)) },
-        episodeWatches = episodeWatches.filter { newEntry("SERIES", parents.getValue(it.episodeId)) },
+    return filtered(::newEntry).copy(
         songs = addSongs, tracks = addTracks, artists = addArtists.values.toList(), albums = addAlbums.values.toList(),
-        releases = addReleases, credits = addCredits, musicDetails = musicDetails.filter { newEntry("MUSIC", it.songId) },
-        listens = listens.filter { newEntry("MUSIC", it.songId) },
-        tags = tags.filter { newEntry(it.kind, it.mediaId) },
-        trash = trash.filter { newEntry(it.kind, it.mediaId) },
-        customFields = customFields.filter { newEntry(it.kind, it.mediaId) },
+        releases = addReleases, credits = addCredits,
+    )
+}
+
+// Never carry unrelated artist names, albums, inactive events or private fields into a partial file.
+private fun Snapshot.selection(refs: Set<MediaRef>): Snapshot {
+    fun selected(kind: String, id: String) = MediaRef(MediaKind.valueOf(kind), id) in refs
+    val chosen = songs.filter { selected("MUSIC", it.id) }
+    val songIds = chosen.mapTo(mutableSetOf()) { it.id }
+    val primary = tracks.filter { it.songId in songIds }
+    val other = releases.filter { it.songId in songIds }
+    val guests = credits.filter { it.songId in songIds }
+    val albumIds = primary.mapTo(mutableSetOf()) { it.albumId }
+    other.mapTo(albumIds) { it.albumId }
+    val selectedAlbums = albums.filter { it.id in albumIds }
+    val artistIds = chosen.mapTo(mutableSetOf()) { it.artistId }
+    selectedAlbums.mapTo(artistIds) { it.artistId }
+    guests.mapTo(artistIds) { it.artistId }
+    return filtered(::selected).copy(
+        songs = chosen, artists = artists.filter { it.id in artistIds }, albums = selectedAlbums,
+        tracks = primary, releases = other, credits = guests,
+    ).also { check(it.count == refs.size) }
+}
+
+private fun Snapshot.filtered(include: (String, String) -> Boolean): Snapshot {
+    val shows = seasons.associate { it.id to it.seriesId }
+    val parents = episodes.associate { it.id to shows.getValue(it.seasonId) }
+    return copy(
+        movies = movies.filter { include("MOVIE", it.id) },
+        movieDetails = movieDetails.filter { include("MOVIE", it.movieId) },
+        movieWatches = movieWatches.filter { include("MOVIE", it.movieId) },
+        games = games.filter { include("GAME", it.id) },
+        relations = relations.filter { include("GAME", it.sourceId) && include("GAME", it.targetId) },
+        sessions = sessions.filter { include("GAME", it.gameId) },
+        series = series.filter { include("SERIES", it.id) },
+        seasons = seasons.filter { include("SERIES", it.seriesId) },
+        episodes = episodes.filter { include("SERIES", parents.getValue(it.id)) },
+        seasonDetails = seasonDetails.filter { include("SERIES", shows.getValue(it.seasonId)) },
+        episodeDetails = episodeDetails.filter { include("SERIES", parents.getValue(it.episodeId)) },
+        episodeSources = episodeSources.filter { include("SERIES", parents.getValue(it.episodeId)) },
+        episodeWatches = episodeWatches.filter { include("SERIES", parents.getValue(it.episodeId)) },
+        musicDetails = musicDetails.filter { include("MUSIC", it.songId) },
+        listens = listens.filter { include("MUSIC", it.songId) },
+        tags = tags.filter { include(it.kind, it.mediaId) },
+        trash = trash.filter { include(it.kind, it.mediaId) },
+        customFields = customFields.filter { include(it.kind, it.mediaId) },
         artwork = artwork?.copy(
-            links = artwork.links.filter { newEntry(it.kind, it.owner) },
-            covers = artwork.covers.filter { newEntry(it.kind, it.owner) },
+            links = artwork.links.filter { include(it.kind, it.owner) },
+            covers = artwork.covers.filter { include(it.kind, it.owner) },
         ),
     )
 }
