@@ -30,6 +30,7 @@ private class PosterConsent(val row: ServerBinding, val artwork: Artwork) {
 
 private class Connection(val api: ServerApi, val session: ServerSession) {
     val poster = MutableStateFlow<PosterConsent?>(null)
+    val unavailable = MutableStateFlow<UnavailableLink?>(null)
     var views: List<ServerView> = emptyList()
     var preview: PendingImport? = null
     var review: FavoriteReview? = null
@@ -360,6 +361,7 @@ class ManagedServers internal constructor(
         store.unlink(expected)
         connections.value?.get(profile.id)?.let {
             it.review = null
+            it.unavailable.value = null
             it.episodes = null
             if (it.poster.value?.row == expected) it.poster.value = null
         }
@@ -437,7 +439,43 @@ class ManagedServers internal constructor(
 
     override suspend fun compare(profile: ServerProfile, expected: ServerBinding) = online(profile) {
         review = null
-        read(expected).also { review = it }
+        unavailable.value = null
+        try {
+            read(expected).also { review = it }
+        } catch (failure: ServerFailure) {
+            if (failure.reason != ServerError.ITEM_UNAVAILABLE) throw failure
+            // A not-found response alone says nothing about deletion or identity.
+            if (expected !in store.bindings(profile.id)) stale()
+            val preview = UnavailableLink(expected)
+            unavailable.value = preview
+            throw ServerFailure(failure.reason, preview)
+        }
+    }
+
+    override fun discardUnavailable(profile: ServerProfile, preview: UnavailableLink) {
+        val active = connections.value?.get(profile.id) ?: return
+        if (active.session.profile == profile) active.unavailable.compareAndSet(preview, null)
+    }
+
+    override suspend fun unlinkUnavailable(profile: ServerProfile, preview: UnavailableLink): Unit = online(profile) {
+        val row = preview.binding
+        if (row.profileId != profile.id || !unavailable.compareAndSet(preview, null)) stale()
+        checkSaved(profile)
+        if (api.restore(profile, session.token).profile != profile) throw ServerFailure(ServerError.ACCOUNT)
+        try {
+            api.item(session, row.remoteId)
+            // The ID resolves again. Even a different work must be reviewed from scratch.
+            stale()
+        } catch (failure: ServerFailure) {
+            if (failure.reason != ServerError.ITEM_UNAVAILABLE) throw failure
+        }
+        currentCoroutineContext().ensureActive()
+        if (connections.value?.get(profile.id) !== this) stale()
+        // This transaction also verifies that the original local snapshot is unchanged.
+        store.unlink(row)
+        review = null
+        episodes = null
+        if (poster.value?.row == row) poster.value = null
     }
 
     override suspend fun syncFavorite(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection) =

@@ -1,0 +1,13 @@
+<resources>
+    <string name="link_unavailable_title">暂时找不到服务器条目</string>
+    <string name="link_unavailable_reason">此账号查询不到关联条目，可能是媒体移动、访问权限变化或条目已删除。尚未移除任何内容。</string>
+    <string name="link_unavailable_batch">未找到此条目。请回到关联列表逐项在线核对。媒体可能已移动，访问权限也可能已变化。</string>
+    <string name="link_unavailable_keep">保留关联</string>
+    <string name="link_unavailable_retry">重新核对</string>
+    <string name="link_unavailable_remove">解除本机关联…</string>
+    <string name="link_unavailable_title_confirm">重新核对并解除关联？</string>
+    <string name="link_unavailable_prompt">仅当此账号仍找不到条目时，才移除本机关联、服务器状态快照、分集关联和私有海报。保留媒体、个人记录及服务器媒体库。可在服务器条目恢复后重新导入并关联。</string>
+    <string name="link_unavailable_confirm">复核并解除</string>
+    <string name="link_unavailable_checking">正在验证账号并重新查询条目…</string>
+    <string name="link_unavailable_changed">关联或服务器返回结果已变化，未解除关联。请刷新列表后重新核对。</string>
+</resources>

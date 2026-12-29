@@ -138,7 +138,7 @@ private class ServerFlow(
                     ServerError.OFFLINE -> Res.string.server_network_error
                     ServerError.RESPONSE -> Res.string.server_response
                     ServerError.ACCOUNT -> Res.string.server_mismatch
-                    ServerError.STALE -> stale
+                    ServerError.STALE, ServerError.ITEM_UNAVAILABLE -> stale
                     ServerError.DUPLICATE -> Res.string.server_duplicate
                     ServerError.UNSUPPORTED -> Res.string.server_unsupported
                 }

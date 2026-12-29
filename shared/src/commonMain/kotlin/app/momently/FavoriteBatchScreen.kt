@@ -205,6 +205,7 @@ private fun BatchStatus(batch: FavoriteBatch) {
                         ServerError.AUTH -> Res.string.server_expired
                         ServerError.FORBIDDEN -> Res.string.server_denied
                         ServerError.STALE -> Res.string.sync_stale
+                        ServerError.ITEM_UNAVAILABLE -> Res.string.link_unavailable_batch
                         ServerError.OFFLINE -> Res.string.server_network_error
                         ServerError.ACCOUNT -> Res.string.server_mismatch
                         ServerError.BUSY -> Res.string.settings_busy

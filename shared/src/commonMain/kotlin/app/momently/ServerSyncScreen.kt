@@ -71,6 +71,8 @@ private class SyncFlow(
 ) {
     var rows by mutableStateOf<List<ServerBinding>?>(null)
     var review by mutableStateOf<FavoriteReview?>(null)
+    var unavailable by mutableStateOf<UnavailableLink?>(null)
+        private set
     var pending by mutableStateOf<Change?>(null)
     var poster by mutableStateOf<PosterPreview?>(null)
     var progress by mutableStateOf<StringResource?>(null)
@@ -107,7 +109,10 @@ private class SyncFlow(
                         ServerError.OFFLINE -> Res.string.server_network_error
                         ServerError.FORBIDDEN -> Res.string.server_denied
                         ServerError.ACCOUNT -> Res.string.server_mismatch
-                        ServerError.STALE -> Res.string.sync_stale
+                        ServerError.ITEM_UNAVAILABLE -> Res.string.link_unavailable_batch
+                        ServerError.STALE -> if (label == Res.string.link_unavailable_checking) {
+                            Res.string.link_unavailable_changed
+                        } else Res.string.sync_stale
                         ServerError.UNSUPPORTED -> Res.string.server_unsupported
                         else -> when (label) {
                             Res.string.sync_comparing -> Res.string.sync_compare_failed
@@ -125,9 +130,38 @@ private class SyncFlow(
     fun refresh() = run(Res.string.server_loading) { load() }
 
     fun compare(row: ServerBinding) = run(Res.string.sync_comparing) {
-        val fresh = manager.compare(profile, row)
+        discardUnavailable()
+        val fresh = try {
+            manager.compare(profile, row)
+        } catch (failure: ServerFailure) {
+            val preview = failure.unavailable
+            if (failure.reason != ServerError.ITEM_UNAVAILABLE || preview == null ||
+                preview.binding != row || row.profileId != profile.id) throw failure
+            unavailable = preview
+            return@run
+        }
         if (fresh.binding != row) throw ServerFailure(ServerError.STALE)
         review = fresh
+    }
+
+    fun discardUnavailable() {
+        val previous = unavailable ?: return
+        unavailable = null
+        manager.discardUnavailable(profile, previous)
+    }
+
+    fun unlinkUnavailable(preview: UnavailableLink) {
+        if (!idle || unavailable !== preview) return
+        unavailable = null
+        run(Res.string.link_unavailable_checking) {
+            try {
+                manager.unlinkUnavailable(profile, preview)
+                notice = Res.string.sync_unlinked
+                load()
+            } finally {
+                manager.discardUnavailable(profile, preview)
+            }
+        }
     }
 
     fun previewPoster(row: ServerBinding) = run(Res.string.server_poster_loading) {
@@ -219,7 +253,12 @@ internal fun ServerSyncScreen(
 ) {
     val scope = rememberCoroutineScope()
     val flow = remember(manager, profile) { SyncFlow(manager, profile, scope) }
-    DisposableEffect(flow) { onDispose { flow.discardPoster() } }
+    DisposableEffect(flow) {
+        onDispose {
+            flow.discardPoster()
+            flow.discardUnavailable()
+        }
+    }
     val connected by manager.connected.collectAsState(emptySet())
     val online = profile.id in connected
     val backFocus = remember { FocusRequester() }
@@ -246,6 +285,7 @@ internal fun ServerSyncScreen(
         when {
             !flow.idle -> return
             flow.poster != null -> flow.discardPoster()
+            flow.unavailable != null -> flow.discardUnavailable()
             flow.pending != null -> flow.pending = null
             review != null -> flow.review = null
             else -> onBack()
@@ -387,6 +427,17 @@ internal fun ServerSyncScreen(
                     if (!online) Text(stringResource(Res.string.sync_offline))
                 }
             }
+        }
+    }
+    flow.unavailable?.let { preview ->
+        if (!online) {
+            LaunchedEffect(preview) { flow.discardUnavailable() }
+        } else {
+            UnavailableLinkDialog(
+                profile, preview, flow::discardUnavailable,
+                retry = { if (flow.unavailable === preview) flow.compare(preview.binding) },
+                unlink = { flow.unlinkUnavailable(preview) },
+            )
         }
     }
     flow.poster?.let { preview ->

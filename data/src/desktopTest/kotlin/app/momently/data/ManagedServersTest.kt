@@ -25,6 +25,7 @@ class ManagedServersTest {
         var expiredId: String? = null
         var offlineLogout = false
         var loseReadBack = false
+        var itemError: ServerError? = null
         var ignoreWrite = false
         var logins = 0
         val logouts = mutableListOf<String>()
@@ -98,6 +99,7 @@ class ManagedServersTest {
 
         override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
             assertEquals(remote.id, remoteId)
+            itemError?.let { throw ServerFailure(it) }
             if (loseReadBack && favoriteWrites.isNotEmpty()) throw ServerFailure(ServerError.OFFLINE)
             return remote
         }
@@ -183,6 +185,94 @@ class ManagedServersTest {
 
     private suspend fun rejected(reason: ServerError, block: suspend () -> Unit) {
         assertEquals(reason, assertFailsWith<ServerFailure> { block() }.reason)
+    }
+
+    private suspend fun Fixture.missing(profile: ServerProfile): UnavailableLink {
+        val failure = assertFailsWith<ServerFailure> { review(profile) }
+        assertEquals(ServerError.ITEM_UNAVAILABLE, failure.reason)
+        return assertNotNull(failure.unavailable)
+    }
+
+    @Test
+    fun aRoutineCheckOnlyFlagsAnUnavailableLinkAndDoesNotMistakeNetworkFailuresForMissingItems() = withLibrary {
+        val profile = link()
+        val before = binding(profile)
+        val movies = library.movies.entries.first()
+        for ((reason, outcome) in listOf(ServerError.FORBIDDEN to SyncOutcome.FAILED, ServerError.OFFLINE to SyncOutcome.RETRY)) {
+            jelly.itemError = reason
+            val report = manager.runSync(profile)
+            assertEquals(outcome, report.outcome)
+            assertEquals(0, report.conflicts)
+            assertEquals(before, binding(profile))
+        }
+        jelly.itemError = ServerError.ITEM_UNAVAILABLE
+        val report = manager.runSync(profile)
+        assertEquals(SyncOutcome.SUCCESS, report.outcome)
+        assertEquals(1, report.conflicts)
+        assertEquals(before.copy(conflict = true), binding(profile))
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, UnavailableLink(binding(profile))) }
+        assertEquals(movies, library.movies.entries.first())
+        assertTrue(jelly.favoriteWrites.isEmpty() && jelly.playedWrites.isEmpty() && jelly.fieldWrites.isEmpty())
+    }
+
+    @Test
+    fun unlinkingAnUnavailableItemRequiresFreshEvidenceAndNeverDeletesTheMovie() = withLibrary {
+        val profile = link()
+        val other = login("Bob")
+        val before = binding(profile)
+        val movies = library.movies.entries.first()
+        for (reason in listOf(ServerError.FORBIDDEN, ServerError.OFFLINE, ServerError.STALE, ServerError.RESPONSE)) {
+            jelly.itemError = reason
+            val failure = assertFailsWith<ServerFailure> { review(profile) }
+            assertEquals(reason, failure.reason)
+            assertNull(failure.unavailable)
+            jelly.itemError = ServerError.ITEM_UNAVAILABLE
+            val pending = missing(profile)
+            jelly.itemError = reason
+            rejected(reason) { manager.unlinkUnavailable(profile, pending) }
+            rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, pending) }
+            assertEquals(before, binding(profile))
+        }
+        jelly.itemError = ServerError.ITEM_UNAVAILABLE
+        val recovered = missing(profile)
+        jelly.itemError = null
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, recovered) }
+        jelly.itemError = ServerError.ITEM_UNAVAILABLE
+        val discarded = missing(profile)
+        manager.discardUnavailable(profile, discarded)
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, discarded) }
+        val obsolete = missing(profile)
+        val confirmed = missing(profile)
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, obsolete) }
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(other, confirmed) }
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, UnavailableLink(before)) }
+        assertEquals(before, binding(profile))
+        manager.unlinkUnavailable(profile, confirmed)
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, confirmed) }
+        assertTrue(manager.bindings(profile).isEmpty())
+        assertEquals(movies, library.movies.entries.first())
+        assertTrue(jelly.favoriteWrites.isEmpty() && jelly.playedWrites.isEmpty() && jelly.fieldWrites.isEmpty())
+    }
+
+    @Test
+    fun lostLoginOrChangedLocalSnapshotProtectsTheLinkWhileManualOfflineUnlinkStillWorks() = withLibrary {
+        val profile = link(emby)
+        emby.itemError = ServerError.ITEM_UNAVAILABLE
+        val first = missing(profile)
+        emby.expiredId = profile.id
+        rejected(ServerError.AUTH) { manager.unlinkUnavailable(profile, first) }
+        assertFalse(profile.id in manager.connected.first())
+        emby.expiredId = null
+        manager.reconnect(profile, "synthetic")
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, first) }
+        val pending = missing(profile)
+        library.movies.setFavorite(pending.binding.ref.id, true)
+        rejected(ServerError.STALE) { manager.unlinkUnavailable(profile, pending) }
+        assertTrue(binding(profile).localFavorite)
+        manager.signOut(profile)
+        manager.unlink(profile, binding(profile))
+        assertTrue(manager.bindings(profile).isEmpty())
+        assertTrue(library.movies.entries.first().single().favorite)
     }
 
     @Test

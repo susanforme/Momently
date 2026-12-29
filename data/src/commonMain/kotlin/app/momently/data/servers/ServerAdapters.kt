@@ -190,8 +190,9 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         session: ServerSession?,
         params: Map<String, String>,
         credentials: JsonObject? = null,
+        itemLookup: Boolean = false,
     ): JsonElement {
-        val bytes = requestBytes(profile, path, method, session, params, credentials, image = false)
+        val bytes = requestBytes(profile, path, method, session, params, credentials, image = false, itemLookup = itemLookup)
         if (path == "/Sessions/Logout") return JsonObject(emptyMap())
         return try {
             Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
@@ -218,6 +219,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         params: Map<String, String>,
         credentials: JsonObject?,
         image: Boolean,
+        itemLookup: Boolean = false,
         expires: (Long) -> Unit = {},
     ): ByteArray {
         if (profile.kind != kind || serverBaseUrl(kind, profile.baseUrl) != profile.baseUrl) fail(ServerError.ACCOUNT)
@@ -241,9 +243,11 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
                     200, 204 -> Unit
                     401 -> fail(ServerError.AUTH)
                     403 -> fail(ServerError.FORBIDDEN)
-                    404 -> fail(when {
+                    404, 410 -> fail(when {
+                        response.status.value == 410 && !itemLookup -> ServerError.RESPONSE
                         session == null -> ServerError.ADDRESS
                         image -> ServerError.UNSUPPORTED
+                        itemLookup && method == HttpMethod.Get -> ServerError.ITEM_UNAVAILABLE
                         else -> ServerError.STALE
                     })
                     408, 429, in 500..599 -> fail(ServerError.OFFLINE)
@@ -402,7 +406,8 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
     override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
         val profile = session.profile
         val path = itemsPath(profile.userId) + "/" + remoteId.checkedId()
-        val result = request(profile, path, HttpMethod.Get, session, scope(profile.userId))
+        val result = requestJson(profile, path, HttpMethod.Get, session, scope(profile.userId), itemLookup = true)
+            as? JsonObject ?: fail()
         val item = result.remoteItem(profile.serverId)
         if (item.id != remoteId) fail(ServerError.STALE)
         if (kind == ServerKind.EMBY) return item

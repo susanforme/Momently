@@ -1,0 +1,13 @@
+<resources>
+    <string name="link_unavailable_title">Server item unavailable</string>
+    <string name="link_unavailable_reason">This account cannot find the linked item. It may have moved, your access may have changed, or it may have been deleted. Nothing has been removed.</string>
+    <string name="link_unavailable_batch">This item was not found. Check it individually in Linked media. It may have moved or access may have changed.</string>
+    <string name="link_unavailable_keep">Keep link</string>
+    <string name="link_unavailable_retry">Check again</string>
+    <string name="link_unavailable_remove">Remove local link…</string>
+    <string name="link_unavailable_title_confirm">Check again and unlink?</string>
+    <string name="link_unavailable_prompt">If this account still cannot find the item, remove its local link, server status, episode links and private poster. Your media, personal records and server library stay intact. To link it again, import it from the server.</string>
+    <string name="link_unavailable_confirm">Recheck and unlink</string>
+    <string name="link_unavailable_checking">Verifying the account and checking the item…</string>
+    <string name="link_unavailable_changed">The link or server response changed. Nothing was removed. Refresh the list and compare again.</string>
+</resources>

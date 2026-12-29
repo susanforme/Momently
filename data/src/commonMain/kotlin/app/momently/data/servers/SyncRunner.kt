@@ -42,7 +42,7 @@ internal class SyncRunner(
                 val remote = try {
                     fetch(profile, row.remoteId)
                 } catch (failure: ServerFailure) {
-                    if (failure.reason !in setOf(ServerError.STALE, ServerError.UNSUPPORTED)) throw failure
+                    if (failure.reason !in setOf(ServerError.STALE, ServerError.UNSUPPORTED, ServerError.ITEM_UNAVAILABLE)) throw failure
                     null
                 }
                 // A check records source snapshots only. It cannot grant consent for an edit.

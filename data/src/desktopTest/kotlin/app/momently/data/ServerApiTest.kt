@@ -42,6 +42,35 @@ class ServerApiTest {
         authenticate("device1", " Home ", "https://MEDIA.test:8920/proxy/", "guest", "p&ss\"示例")
 
     @Test
+    fun onlyAnAuthenticatedSingleItemLookupCanReportItemUnavailable() {
+        for (kind in ServerKind.entries) {
+            var status = HttpStatusCode.OK
+            fixture(kind, { request ->
+                if (status == HttpStatusCode.OK && request.url.encodedPath.endsWith("/AuthenticateByName")) respond(auth, headers = json)
+                else respond("", status)
+            }) {
+                val session = login()
+                val errors = listOf(
+                    404 to ServerError.ITEM_UNAVAILABLE, 410 to ServerError.ITEM_UNAVAILABLE,
+                    401 to ServerError.AUTH, 403 to ServerError.FORBIDDEN, 429 to ServerError.OFFLINE,
+                    503 to ServerError.OFFLINE, 408 to ServerError.OFFLINE,
+                )
+                for ((code, reason) in errors) {
+                    status = HttpStatusCode.fromValue(code)
+                    val failure = assertFailsWith<ServerFailure> { item(session, "42") }
+                    assertEquals(reason, failure.reason)
+                    assertNull(failure.unavailable)
+                }
+                status = HttpStatusCode.NotFound
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { views(session) }.reason)
+                assertEquals(ServerError.UNSUPPORTED, assertFailsWith<ServerFailure> { poster(session, "42") }.reason)
+                assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { favorite(session, "42", true) }.reason)
+                assertEquals(ServerError.ADDRESS, assertFailsWith<ServerFailure> { login() }.reason)
+            }
+        }
+    }
+
+    @Test
     fun distinguishesScopedEndpointsAndCredentialsAcrossBothFamilies() {
         for (kind in ServerKind.entries) {
             val emby = kind == ServerKind.EMBY

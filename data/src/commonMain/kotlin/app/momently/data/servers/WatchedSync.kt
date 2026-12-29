@@ -134,5 +134,6 @@ internal class WatchedSync(
     }
 
     private fun ServerFailure.skippable() = reason == ServerError.STALE ||
+        reason == ServerError.ITEM_UNAVAILABLE ||
         reason == ServerError.UNSUPPORTED || reason == ServerError.FORBIDDEN
 }

@@ -57,8 +57,11 @@ data class EpisodeReview(
     val existing: List<LocalEpisode>,
 )
 
-enum class ServerError { VAULT, BUSY, ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED }
-class ServerFailure(val reason: ServerError) : Exception(reason.name)
+enum class ServerError { VAULT, BUSY, ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED, ITEM_UNAVAILABLE }
+/** A short-lived review of a missing item, valid only on the connection that issued it. */
+class UnavailableLink(val binding: ServerBinding)
+
+class ServerFailure(val reason: ServerError, val unavailable: UnavailableLink? = null) : Exception(reason.name)
 
 enum class MatchKind { CONFLICT, LINKED, EXTERNAL, SUGGESTED, AMBIGUOUS, NEW }
 data class LocalMatch(val id: String, val title: String, val year: Int? = null)
@@ -151,6 +154,10 @@ interface ServerManager : SyncControls, PlaybackControls {
     suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int
     suspend fun bindings(profile: ServerProfile): List<ServerBinding>
     suspend fun unlink(profile: ServerProfile, expected: ServerBinding)
+    fun discardUnavailable(profile: ServerProfile, preview: UnavailableLink) {}
+    suspend fun unlinkUnavailable(profile: ServerProfile, preview: UnavailableLink) {
+        throw ServerFailure(ServerError.UNSUPPORTED)
+    }
     suspend fun compare(profile: ServerProfile, expected: ServerBinding): FavoriteReview
     suspend fun syncPlayed(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection)
     suspend fun syncFavorite(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection)
