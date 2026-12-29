@@ -8,6 +8,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.momently.media.BackupSummary
+import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,6 +84,26 @@ class BackupScreenTest {
         onNodeWithTag("backupNotice").assertExists()
         onNodeWithTag("backupPreview").assertDoesNotExist()
         assertEquals(emptyList(), backup.restored)
+    }
+
+    @Test
+    fun appendUsesOnlyTheReviewedEntriesAndRequiresASeparateConfirmation() = runComposeUiTest {
+        val base = Snapshot(empty = false)
+        val backup = object : LibraryBackup by base {
+            override suspend fun review(json: String) = ImportReview(BackupSummary(1, 0, 0, 0, 0, true), 3) {
+                base.restore(json)
+            }
+        }
+        val files = Document().apply { contents = "reviewed" }
+        setContent { MomentlyTheme { BackupScreen(backup, files) {} } }
+        onNodeWithTag("backupOpen").performScrollTo().performClick()
+        onNodeWithTag("backupBack").performScrollTo().performClick()
+        assertEquals(emptyList(), base.restored)
+        onNodeWithTag("backupOpen").performScrollTo().performClick()
+        files.contents = "changed"
+        onNodeWithTag("backupConfirm").performScrollTo().performClick()
+        onNodeWithTag("backupResult").assertExists()
+        assertEquals(listOf("reviewed"), base.restored)
     }
 
     @Test

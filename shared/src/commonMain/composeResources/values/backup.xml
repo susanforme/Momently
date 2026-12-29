@@ -10,7 +10,12 @@
     <string name="backup_privacy">The JSON file is unencrypted. Anyone with access can read it. Choose a private location.</string>
     <string name="backup_export">Export JSON</string>
     <string name="backup_restore_title">Restore from a file</string>
-    <string name="backup_restore_info">Choose a Momently JSON backup up to 16 MiB. Review its contents before restoring to an empty library.</string>
+    <string name="backup_restore_info">Choose a Momently JSON backup up to 16 MiB. Review it before restoring an empty library or adding new entries.</string>
+    <string name="backup_append_info">Only new entries will be added, including those in the trash. Conflicting entry or event IDs skip the entire entry. Matching titles with different IDs stay separate. Artists and albums with matching names are reused. There is no batch undo.</string>
+    <string name="backup_skipped">Entries skipped</string>
+    <string name="backup_append">Add new entries</string>
+    <string name="backup_no_additions">No new entries to add. Your library is unchanged.</string>
+    <string name="backup_changed">The import selection changed. Reopen the file to review it again.</string>
     <string name="backup_open">Choose and preview</string>
     <string name="backup_preview">Backup preview</string>
     <string name="backup_summary_movies">Movies</string>

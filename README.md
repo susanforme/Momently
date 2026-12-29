@@ -89,8 +89,9 @@ Use a test account first. Jellyfin 12.4 was exercised with an isolated test libr
 ## Back up and restore
 
 1. Open **Settings → Import and export**. Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
-2. On an empty installation, open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
-3. Confirm the restore, then return to the library. A nonempty library blocks restoration. Cancelling the preview leaves the database unchanged.
+2. Open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
+3. An empty library supports full restore. In an existing library, review additions and skipped entries before confirming. Cancelling leaves the database unchanged.
+4. Append skips a whole entry if its ID or a child ID conflicts, including in the trash. Matching titles with different IDs stay separate. Exact artist names and album titles under that artist are reused. Reopen the file if the selection changes. There is no batch undo.
 
 JSON and CSV are **unencrypted** UTF-8 files limited to 16 MiB each. Save them privately.
 

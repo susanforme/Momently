@@ -23,6 +23,8 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import app.momently.media.BackupSummary
+import app.momently.media.ImportChangedException
+import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
 import app.momently.media.OriginalUnavailableException
@@ -42,12 +44,10 @@ private enum class Operation(val label: StringResource, val error: StringResourc
 }
 
 // A preview owns the exact bytes the user reviewed. Never save the payload to platform UI state.
-private class Preview(val summary: BackupSummary, val json: String?)
-
 @Composable
 internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () -> Unit) {
     var includeArtwork by remember(backup) { mutableStateOf(false) }
-    var preview by remember(backup) { mutableStateOf<Preview?>(null) }
+    var preview by remember(backup) { mutableStateOf<ImportReview?>(null) }
     var restored by remember(backup) { mutableStateOf<BackupSummary?>(null) }
     var busy by remember { mutableStateOf<Operation?>(null) }
     var notice by remember { mutableStateOf<StringResource?>(null) }
@@ -68,8 +68,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
 
     fun start(operation: Operation) {
         if (busy != null) return
-        val approved = preview?.json
-        if (operation == Operation.Restore && approved == null) return
+        val approved = preview
+        if (operation == Operation.Restore && approved?.summary?.canRestore != true) return
         busy = operation
         notice = null
         error = null
@@ -89,12 +89,11 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         if (json == null) {
                             notice = Res.string.backup_cancelled
                         } else {
-                            val summary = backup.preview(json)
-                            preview = Preview(summary, json.takeIf { summary.canRestore })
+                            preview = backup.review(json)
                         }
                     }
                     Operation.Restore -> {
-                        restored = backup.restore(checkNotNull(approved))
+                        restored = checkNotNull(approved).confirm()
                         preview = null
                     }
                 }
@@ -102,6 +101,9 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 throw cancelled
             } catch (_: OriginalUnavailableException) {
                 error = Res.string.backup_original_unavailable
+            } catch (_: ImportChangedException) {
+                preview = null
+                error = Res.string.backup_changed
             } catch (_: LibraryNotEmptyException) {
                 preview = null
                 error = Res.string.backup_blocked
@@ -164,17 +166,22 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             when {
                 result != null -> Summary(result, "backupResult")
                 pending != null -> {
+                    val append = pending.skipped != null
+                    pending.skipped?.let {
+                        Text(stringResource(Res.string.backup_append_info))
+                        SummaryRow(Res.string.backup_skipped, it)
+                    }
                     Summary(pending.summary, "backupPreview")
                     if (pending.summary.canRestore) {
-                        Text(stringResource(Res.string.backup_confirm_hint))
+                        if (!append) Text(stringResource(Res.string.backup_confirm_hint))
                         Button(
                             { start(Operation.Restore) },
                             Modifier.heightIn(min = 48.dp).testTag("backupConfirm"),
                             enabled = idle,
-                        ) { Text(stringResource(Res.string.backup_confirm)) }
+                        ) { Text(stringResource(if (append) Res.string.backup_append else Res.string.backup_confirm)) }
                     } else {
                         Text(
-                            stringResource(Res.string.backup_blocked),
+                            stringResource(if (append) Res.string.backup_no_additions else Res.string.backup_blocked),
                             Modifier.testTag("backupBlocked"),
                             color = MaterialTheme.colorScheme.error,
                         )

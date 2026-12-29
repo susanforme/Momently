@@ -19,10 +19,20 @@ class OriginalUnavailableException(val ref: MediaRef, val role: ArtworkRole) :
 
 class LibraryNotEmptyException : IllegalStateException("Restore requires an empty library")
 
+class ImportChangedException : IllegalStateException("Import selection changed")
+
+/** A non-null skipped count denotes an append plan. Its action owns the exact contents reviewed. */
+class ImportReview(
+    val summary: BackupSummary,
+    val skipped: Int? = null,
+    val confirm: suspend () -> BackupSummary,
+)
+
 /** A user-initiated snapshot. Preview is read-only and restore rechecks the target inside its transaction. */
 interface LibraryBackup {
     suspend fun exportCsv(): String
     suspend fun exportJson(includeArtwork: Boolean = false): String
     suspend fun preview(json: String): BackupSummary
+    suspend fun review(json: String): ImportReview = ImportReview(preview(json)) { restore(json) }
     suspend fun restore(json: String): BackupSummary
 }

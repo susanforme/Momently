@@ -80,6 +80,72 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun appendsWholeEntriesReusesArtistsAndDoesNotReplaceTrashedOrEditedEntries() = withFolder { folder ->
+        val (initial, updated) = folder.resolve("source.db").useLibrary {
+            val movie = movies.addMovie("Old", 1998, null, WatchDraft(date))
+            val initial = backup.exportJson()
+            movies.editMovie(movie, "Changed", 1999)
+            movies.addWatch(movie, WatchDraft(date))
+            val game = games.saveGame(null, GameDraft("New"))
+            enrichment.saveCustomField(MediaRef(MediaKind.GAME, game), CustomField("Store", "Arcade"))
+            val show = series.addSeries(SeriesDraft("Series"))
+            series.recordEpisode(show, 2, 1, WatchDraft(date))
+            val song = music.addSong(SongDraft("B", "Dawn", "Sea", 2))
+            music.logListen(song, date, "Outside")
+            initial to backup.exportJson(includeArtwork = true)
+        }
+        folder.resolve("target.db").useLibrary {
+            backup.restore(initial)
+            val movie = MediaRef(MediaKind.MOVIE, movies.entries.first().single().id)
+            management.trash(setOf(movie))
+            music.addSong(SongDraft("A", "Dawn", "Sea", 1))
+            val before = backup.exportJson()
+            val plan = backup.review(updated)
+            assertEquals(1, plan.skipped)
+            assertEquals(BackupSummary(0, 1, 1, 1, 2, true), plan.summary)
+            assertEquals(before, backup.exportJson())
+            assertEquals(plan.summary, plan.confirm())
+            assertTrue(movies.entries.first().isEmpty())
+            assertEquals("New", search("Arcade").first().single().title)
+            assertEquals(1, music.songs.first().map { it.albumId }.distinct().size)
+            assertEquals(2, music.songs.first().size)
+            val after = backup.exportJson()
+            assertFailsWith<ImportChangedException> { plan.confirm() }
+            val repeated = backup.review(updated)
+            assertEquals(4, repeated.skipped)
+            assertFalse(repeated.summary.canRestore)
+            assertFailsWith<ImportChangedException> { repeated.confirm() }
+            assertEquals(after, backup.exportJson())
+            management.restore(setOf(movie))
+            assertEquals("Old", movies.entries.first().single().title)
+            assertEquals(1, movies.entries.first().single().watches.size)
+        }
+    }
+
+    @Test
+    fun collidingChildSkipsItsEntireParentAndStalePreviewCannotAppendAnything() = withFolder { folder ->
+        val (original, changed) = folder.resolve("source.db").useLibrary {
+            val id = series.addSeries(SeriesDraft("Series"))
+            series.recordEpisode(id, 1, 1, WatchDraft(date))
+            val original = backup.exportJson()
+            movies.addMovie("New", null, null, null)
+            original to backup.exportJson().replace(id, "alternate")
+        }
+        folder.resolve("target.db").useLibrary {
+            backup.restore(original)
+            val plan = backup.review(changed)
+            assertEquals(1, plan.skipped)
+            assertEquals(0, plan.summary.series)
+            assertEquals(0, plan.summary.events)
+            backup.review(changed).confirm()
+            val after = backup.exportJson()
+            assertFailsWith<ImportChangedException> { plan.confirm() }
+            assertEquals(after, backup.exportJson())
+            assertEquals(1, series.entries.first().size)
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

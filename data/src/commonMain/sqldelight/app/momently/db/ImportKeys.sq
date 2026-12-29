@@ -1,0 +1,12 @@
+-- Never load personal notes or image bytes just to check ID collisions.
+localKeys:
+SELECT 'MOVIE' AS kind, id FROM movie
+UNION ALL SELECT 'GAME', id FROM game_entry
+UNION ALL SELECT 'SERIES', id FROM tv_series
+UNION ALL SELECT 'MUSIC', id FROM music_song
+UNION ALL SELECT 'viewing', id FROM viewing
+UNION ALL SELECT 'session', id FROM game_session
+UNION ALL SELECT 'season', id FROM tv_season
+UNION ALL SELECT 'episode', id FROM tv_episode
+UNION ALL SELECT 'watch', id FROM tv_viewing
+UNION ALL SELECT 'listen', id FROM music_listen;

@@ -10,7 +10,12 @@
     <string name="backup_privacy">JSON 文件为明文，能访问文件的人都能读取内容。请保存在私密位置。</string>
     <string name="backup_export">导出 JSON</string>
     <string name="backup_restore_title">从文件恢复</string>
-    <string name="backup_restore_info">请选择不超过 16 MiB 的 Momently JSON 备份。先预览内容，确认后才能恢复到空媒体库。</string>
+    <string name="backup_restore_info">请选择不超过 16 MiB 的 Momently JSON 备份。预览后可恢复到空库，或向已有媒体库追加新作品。</string>
+    <string name="backup_append_info">下方仅列出将要追加的作品（含回收站）。作品或活动 ID 冲突时整部跳过，同名不同 ID 的作品分别保留。同名艺人及其同名专辑会复用。追加后无法整批撤销。</string>
+    <string name="backup_skipped">跳过的作品</string>
+    <string name="backup_append">确认追加新作品</string>
+    <string name="backup_no_additions">没有可追加的新作品。现有记录保持不变。</string>
+    <string name="backup_changed">可追加的内容已变化，请重新打开文件核对。</string>
     <string name="backup_open">选择文件并预览</string>
     <string name="backup_preview">备份预览</string>
     <string name="backup_summary_movies">电影</string>

@@ -4,6 +4,8 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.BackupSummary
 import app.momently.media.CustomField
 import app.momently.media.GameStatus
+import app.momently.media.ImportChangedException
+import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
 import app.momently.media.MAX_BACKUP_BYTES
@@ -74,12 +76,35 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
         artworkWrites.withLock { restoreChecked(snapshot) }
     }
 
-    private fun restoreChecked(snapshot: Snapshot): BackupSummary {
+    override suspend fun review(json: String): ImportReview = withContext(Dispatchers.IO) {
+        val source = decode(json)
+        val delta = database.transactionWithResult { if (isEmpty()) null else source.additions(database) }
+        if (delta == null) {
+            ImportReview(source.summary(true)) { restore(json) }
+        } else {
+            ImportReview(delta.summary(delta.count > 0), source.count - delta.count) {
+                withContext(Dispatchers.IO) {
+                    artworkWrites.withLock {
+                        restoreChecked(delta) {
+                            if (delta.count == 0 || isEmpty() || source.additions(database) != delta) {
+                                throw ImportChangedException()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun restoreChecked(
+        snapshot: Snapshot,
+        revalidate: () -> Unit = { if (!isEmpty()) throw LibraryNotEmptyException() },
+    ): BackupSummary {
         val staged = mutableListOf<String>()
         try {
             database.transaction {
                 // A successful preview never authorizes overwriting intervening changes.
-                if (!isEmpty()) throw LibraryNotEmptyException()
+                revalidate()
                 insert(snapshot)
                 snapshot.artwork?.restore(database, files, staged)
             }
@@ -173,6 +198,8 @@ private data class Snapshot(
     val tags: List<TagRow> = emptyList(),
     val artwork: PortableArtwork? = null,
 ) {
+    val count: Int get() = movies.size + games.size + series.size + songs.size
+
     fun summary(canRestore: Boolean) = BackupSummary(
         movies.size, games.size, series.size, songs.size,
         movieWatches.size + sessions.size + episodeWatches.size + listens.size,
@@ -290,6 +317,77 @@ private data class Snapshot(
         tags.requireUnique { it }
         tags.forEach { require(it.mediaId in owners[it.kind].orEmpty() && checkedTag(it.tag) == it.tag) }
     }
+}
+
+// Import an entire entry or skip it, including its trash markers, metadata and child events.
+private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
+    val keys = db.importKeysQueries.localKeys { kind, id -> kind to id }.executeAsList().toHashSet()
+    val skipped = mutableSetOf<Pair<String, String>>()
+    fun newEntry(kind: String, id: String) = (kind to id) !in keys && (kind to id) !in skipped
+
+    movieWatches.forEach { if ("viewing" to it.id in keys) skipped += "MOVIE" to it.movieId }
+    sessions.forEach { if ("session" to it.id in keys) skipped += "GAME" to it.gameId }
+    listens.forEach { if ("listen" to it.id in keys) skipped += "MUSIC" to it.songId }
+    val shows = seasons.associate { it.id to it.seriesId }
+    val parents = episodes.associate { it.id to shows.getValue(it.seasonId) }
+    seasons.forEach { if ("season" to it.id in keys) skipped += "SERIES" to it.seriesId }
+    episodes.forEach { if ("episode" to it.id in keys) skipped += "SERIES" to parents.getValue(it.id) }
+    episodeWatches.forEach { if ("watch" to it.id in keys) skipped += "SERIES" to parents.getValue(it.episodeId) }
+
+    // Resolve unique names only after checking for conflicting stable IDs.
+    val localArtists = db.backupQueries.backupArtists(::ArtistRow).executeAsList()
+    val localAlbums = db.backupQueries.backupAlbums(::AlbumRow).executeAsList()
+    val artistIds = localArtists.associate { it.name to it.id }
+    val artistNames = localArtists.associate { it.id to it.name }
+    val albumIds = localAlbums.associate { (it.artistId to it.title) to it.id }
+    val albumRows = localAlbums.associateBy { it.id }
+    val artistsById = artists.associateBy { it.id }
+    val albumsById = albums.associateBy { it.id }
+    val trackBySong = tracks.associateBy { it.songId }
+    val addArtists = mutableMapOf<String, ArtistRow>()
+    val addAlbums = mutableMapOf<String, AlbumRow>()
+    val addTracks = mutableListOf<TrackRow>()
+    val addSongs = mutableListOf<SongRow>()
+    for (song in songs) {
+        if (!newEntry("MUSIC", song.id)) continue
+        val artist = artistsById.getValue(song.artistId)
+        val artistId = artistIds[artist.name] ?: artist.id
+        val track = trackBySong[song.id]
+        val album = track?.let { albumsById.getValue(it.albumId).copy(artistId = artistId) }
+        if ((artist.id in artistNames && artistNames[artist.id] != artist.name) ||
+            (album != null && album.id in albumRows && albumRows[album.id] != album)
+        ) {
+            skipped += "MUSIC" to song.id
+            continue
+        }
+        if (artistId !in artistNames) addArtists[artist.id] = artist
+        if (album != null) {
+            val albumId = albumIds[artistId to album.title] ?: album.id
+            if (albumId !in albumRows) addAlbums[album.id] = album
+            addTracks += track.copy(albumId = albumId)
+        }
+        addSongs += song.copy(artistId = artistId)
+    }
+    return copy(
+        movies = movies.filter { newEntry("MOVIE", it.id) },
+        movieDetails = movieDetails.filter { newEntry("MOVIE", it.movieId) },
+        movieWatches = movieWatches.filter { newEntry("MOVIE", it.movieId) },
+        games = games.filter { newEntry("GAME", it.id) },
+        sessions = sessions.filter { newEntry("GAME", it.gameId) },
+        series = series.filter { newEntry("SERIES", it.id) },
+        seasons = seasons.filter { newEntry("SERIES", it.seriesId) },
+        episodes = episodes.filter { newEntry("SERIES", parents.getValue(it.id)) },
+        episodeWatches = episodeWatches.filter { newEntry("SERIES", parents.getValue(it.episodeId)) },
+        songs = addSongs, tracks = addTracks, artists = addArtists.values.toList(), albums = addAlbums.values.toList(),
+        listens = listens.filter { newEntry("MUSIC", it.songId) },
+        tags = tags.filter { newEntry(it.kind, it.mediaId) },
+        trash = trash.filter { newEntry(it.kind, it.mediaId) },
+        customFields = customFields.filter { newEntry(it.kind, it.mediaId) },
+        artwork = artwork?.copy(
+            links = artwork.links.filter { newEntry(it.kind, it.owner) },
+            covers = artwork.covers.filter { newEntry(it.kind, it.owner) },
+        ),
+    )
 }
 
 private inline fun <T> List<T>.ids(key: (T) -> String): Set<String> =
