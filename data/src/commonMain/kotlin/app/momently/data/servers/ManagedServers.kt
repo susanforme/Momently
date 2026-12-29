@@ -1,0 +1,197 @@
+package app.momently.data.servers
+
+import app.momently.media.*
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.uuid.Uuid
+
+private fun stale(): Nothing = throw ServerFailure(ServerError.STALE)
+
+private class Connection(val api: ServerApi, val session: ServerSession) {
+    var views: List<ServerView> = emptyList()
+    var preview: Pair<ServerView, List<ImportMatch>>? = null
+    var review: FavoriteReview? = null
+}
+
+/** One manager per open local library. Only non-secret account details survive disposal. */
+class ManagedServers internal constructor(
+    private val store: ServerStore,
+    private val adapter: (ServerKind) -> ServerApi,
+    private val dispose: () -> Unit = {},
+) : ServerManager {
+    private val mutex = Mutex()
+    private val connections = MutableStateFlow<Map<String, Connection>?>(emptyMap())
+    override val connected = connections.map { it.orEmpty().keys }.distinctUntilChanged()
+    override val profiles = store.profiles
+
+    private suspend fun checkSaved(profile: ServerProfile) {
+        if (profile !in profiles.first()) throw ServerFailure(ServerError.ACCOUNT)
+    }
+
+    private fun attach(api: ServerApi, session: ServerSession) {
+        connections.update { current -> current?.plus(session.profile.id to Connection(api, session)) ?: stale() }
+    }
+
+    private suspend fun release(api: ServerApi, session: ServerSession) {
+        try {
+            api.logout(session)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: ServerFailure) {
+            // A disconnected server cannot prevent local sign-out or removal.
+        }
+    }
+
+    override suspend fun login(
+        kind: ServerKind, name: String, baseUrl: String, username: String, password: String,
+    ) = mutex.withLock {
+        if (connections.value == null) stale()
+        if (name.isBlank() || username.isBlank()) throw ServerFailure(ServerError.ACCOUNT)
+        val url = serverBaseUrl(kind, baseUrl)
+        if (profiles.first().any { it.kind == kind && it.baseUrl == url && it.username.equals(username.trim(), true) }) {
+            throw ServerFailure(ServerError.DUPLICATE)
+        }
+        val api = adapter(kind)
+        val session = api.authenticate(Uuid.random().toString(), name.trim(), url, username.trim(), password)
+        try {
+            store.save(session.profile)
+            attach(api, session)
+            session.profile
+        } catch (failure: Exception) {
+            release(api, session)
+            throw failure
+        }
+    }
+
+    override suspend fun reconnect(profile: ServerProfile, password: String) = mutex.withLock {
+        checkSaved(profile)
+        if (connections.value?.containsKey(profile.id) != false) stale()
+        val api = adapter(profile.kind)
+        val session = api.authenticate(profile.id, profile.name, profile.baseUrl, profile.username, password)
+        if (session.profile.copy(username = profile.username) != profile) {
+            release(api, session)
+            throw ServerFailure(ServerError.ACCOUNT)
+        }
+        attach(api, ServerSession(profile, session.token))
+    }
+
+    private suspend fun detach(profile: ServerProfile) {
+        val active = connections.value?.get(profile.id) ?: return
+        connections.update { it?.minus(profile.id) }
+        release(active.api, active.session)
+    }
+
+    override suspend fun signOut(profile: ServerProfile) = mutex.withLock {
+        checkSaved(profile)
+        detach(profile)
+    }
+
+    override suspend fun remove(profile: ServerProfile) = mutex.withLock {
+        checkSaved(profile)
+        store.remove(profile.id)
+        detach(profile)
+    }
+
+    private suspend fun <T> online(profile: ServerProfile, action: suspend Connection.() -> T): T = mutex.withLock {
+        val active = connections.value?.get(profile.id) ?: throw ServerFailure(ServerError.AUTH)
+        if (active.session.profile != profile) throw ServerFailure(ServerError.ACCOUNT)
+        try {
+            active.action()
+        } catch (failure: ServerFailure) {
+            if (failure.reason == ServerError.AUTH || failure.reason == ServerError.ACCOUNT) {
+                connections.update { it?.minus(profile.id) }
+            }
+            throw failure
+        }
+    }
+
+    override suspend fun views(profile: ServerProfile) = online(profile) {
+        preview = null
+        api.views(session).also { views = it }
+    }
+
+    override suspend fun preview(profile: ServerProfile, view: ServerView, offset: Int) = online(profile) {
+        if (view !in views) stale()
+        val page = api.items(session, view.id, offset)
+        val rows = store.preview(profile.id, page.items)
+        preview = view to rows
+        ImportPage(rows, page.nextOffset)
+    }
+
+    override suspend fun importItems(profile: ServerProfile, view: ServerView, choices: List<ImportChoice>) =
+        online(profile) {
+            val (source, rows) = preview ?: stale()
+            if (source != view || choices.isEmpty() || choices.any { it.expected?.item != it.item || it.expected !in rows }) stale()
+            store.apply(profile.id, view.id, choices).also { preview = null }
+        }
+
+    override suspend fun bindings(profile: ServerProfile) = mutex.withLock {
+        checkSaved(profile)
+        store.bindings(profile.id)
+    }
+
+    override suspend fun unlink(profile: ServerProfile, expected: ServerBinding) = mutex.withLock {
+        checkSaved(profile)
+        if (expected.profileId != profile.id) stale()
+        store.unlink(expected)
+        connections.value?.get(profile.id)?.review = null
+    }
+
+    private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {
+        if (expected.profileId != session.profile.id) stale()
+        val remote = api.item(session, expected.remoteId)
+        if (remote.kind != expected.ref.kind || remote.id != expected.remoteId || remote.title != expected.remoteTitle) stale()
+        if (expected !in store.bindings(expected.profileId)) stale()
+        val favorite = remote.favorite ?: throw ServerFailure(ServerError.UNSUPPORTED)
+        return FavoriteReview(expected, favorite, remote.played, remote.positionTicks)
+    }
+
+    override suspend fun compare(profile: ServerProfile, expected: ServerBinding) = online(profile) {
+        review = null
+        read(expected).also { review = it }
+    }
+
+    override suspend fun syncFavorite(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection) =
+        online(profile) {
+            // Consume consent before any I/O. An interrupted write must be reconciled with a new read.
+            if (this.review !== review) stale()
+            this.review = null
+            val binding = review.binding
+            if (read(binding).remoteFavorite != review.remoteFavorite) stale()
+            val pull = direction == SyncDirection.PULL
+            val target = if (pull) review.remoteFavorite else binding.localFavorite
+            if (!pull && target != review.remoteFavorite) {
+                api.favorite(session, binding.remoteId, target)
+                if (read(binding).remoteFavorite != target) stale()
+            }
+            store.commitFavorite(binding, target, pull)
+        }
+
+    fun close() {
+        connections.value = null
+        dispose()
+    }
+}
+
+fun openServers(store: ServerStore): ManagedServers {
+    val client = lazy {
+        HttpClient {
+            followRedirects = false
+            install(HttpTimeout) {
+                requestTimeoutMillis = 25_000
+                connectTimeoutMillis = 8_000
+                socketTimeoutMillis = 15_000
+            }
+        }
+    }
+    return ManagedServers(store, { kind ->
+        when (kind) {
+            ServerKind.EMBY -> EmbyApi(client.value)
+            ServerKind.JELLYFIN -> JellyfinApi(client.value)
+        }
+    }, { if (client.isInitialized()) client.value.close() })
+}

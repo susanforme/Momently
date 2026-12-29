@@ -68,7 +68,20 @@ interface ServerStore : ServerSyncStore {
     suspend fun apply(profileId: String, viewId: String, choices: List<ImportChoice>): ImportResult
 }
 
+enum class SyncDirection { PULL, PUSH }
+
+data class FavoriteReview(
+    val binding: ServerBinding,
+    val remoteFavorite: Boolean,
+    val played: Boolean?,
+    val positionTicks: Long?,
+)
+
 interface ServerManager {
+    suspend fun bindings(profile: ServerProfile): List<ServerBinding>
+    suspend fun unlink(profile: ServerProfile, expected: ServerBinding)
+    suspend fun compare(profile: ServerProfile, expected: ServerBinding): FavoriteReview
+    suspend fun syncFavorite(profile: ServerProfile, review: FavoriteReview, direction: SyncDirection)
     val profiles: Flow<List<ServerProfile>>
     val connected: Flow<Set<String>>
     suspend fun login(kind: ServerKind, name: String, baseUrl: String, username: String, password: String): ServerProfile
