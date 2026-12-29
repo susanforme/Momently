@@ -83,6 +83,10 @@ For iOS, install XcodeGen and run `cd iosApp && xcodegen generate && open Moment
 
 The [verification workflow](.github/workflows/verify.yml) defines the cross-platform checks. A green desktop test does not establish Android or iOS behavior. Test reports are in each module's `build/test-results` directory.
 
+### Optional Stitch MCP
+
+For design work, set `STITCH` in the environment that starts Codex. For a Cloud HTTP secret, allow `stitch.googleapis.com`. The [project configuration](.codex/config.toml) maps the variable to the `X-Goog-Api-Key` header. Keep the key out of Git. In a trusted checkout, start a new Codex session and run `codex mcp get stitch` from the repository root to check discovery. The app and builds work without Stitch.
+
 ## Ownership
 
 - `media` defines media identities, entries, events, validation and library interfaces.
