@@ -15,15 +15,29 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 
 Select **Search** or press Cmd/Ctrl K to search all collections by title, film year, game platform or edition, artist or album. Open a result to see its details. Press Cmd/Ctrl F in a collection list for local filtering. Wide windows show details alongside the list. Narrow windows have a bottom tab bar and a separate detail view.
 
+## Find metadata and choose a cover
+
+1. Save an entry locally and open its details. Select **Sources**, review the search text and choose **Search online**. Only that explicit search sends the query to the selected service.
+2. Check the title, description and external ID. Choose **Link** to save a separate snapshot. Each entry can have one link per provider. Changing a link does not edit your local title, notes, ratings or history.
+3. Open **Cover** to preview a local file, a public HTTPS image address or the poster of a linked TVmaze show. Apply the preview to save it on this device. Use only images you have permission to store.
+
+| Service | Scope |
+| --- | --- |
+| [Wikidata](https://www.wikidata.org/) | All collections, English or Chinese. Results may include other types of items. Check the description before linking. |
+| [TVmaze](https://www.tvmaze.com/api) | Series descriptions, premiere dates and optional poster previews. Data licensed under [CC BY-SA](https://www.tvmaze.com/api#licensing). |
+| [MusicBrainz](https://musicbrainz.org/) | Recording titles, artist credits and recording IDs. No audio downloads. |
+
+Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels. Use a direct HTTPS link without credentials, a query string, redirects or a fragment. Remote covers share a 32 MiB cache. Clearing it removes downloaded bytes across all collections and retains the links. Use the cover dialog to download again. File imports are independent copies and survive cache clearing. Unlinking TVmaze removes a cover obtained from that link.
+
 ## Back up and restore
 
 1. Select **Backup** in the navigation bar (the archive box on small screens). Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
 2. On an empty installation, open **Backup** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
 3. Confirm the restore, then return to the library. A nonempty library blocks restoration. Cancelling the preview leaves the database unchanged.
 
-The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. It contains no pictures, account credentials or cloud configuration. Never upload a private backup to a public repository.
+The file contains **unencrypted personal information**, including ratings, notes and dates. Keep it private. The current format is a whole-library UTF-8 JSON document up to 16 MiB. It preserves IDs, relationships and progress. It excludes linked provider data, external IDs, cover URLs, imported images, downloaded covers and credentials. Keep your original images separately. Never upload a private backup to a public repository.
 
-This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Merging into an existing library, third-party metadata and Emby/Jellyfin connections are planned.
+This is a development build. Use test data. Backward compatibility between development builds is not guaranteed. Merging into an existing library and Emby/Jellyfin connections are planned.
 
 ## Development
 

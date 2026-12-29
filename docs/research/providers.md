@@ -2,6 +2,18 @@
 
 [回到规划](../PLAN.md) · 2026-12-29 UTC。链接为本轮核查入口。下文区分文档能力与项目建议。没有使用真实账号、抓取用户媒体库或测量命中率。没有写明的价格、缓存权、热链权、再分发权和配额均未确认。上线前以申请时合同、地区、账户等级及实际服务版本重新核对。
 
+## 首批已接入的公开检索
+
+四类媒体均可由用户主动搜索、核对并关联来源。只保存选中的候选快照，个人标题、评分和历史保持独立。下表是 2026-12-29 UTC 的公开样例 `curl` 探测，仅验证当次 HTTP 响应及字段，未测试五端应用、长期可用性或匹配准确率。其余章节包括后续候选和设计建议。
+
+|适配器与官方依据|使用边界|本次探测|
+|---|---|---|
+|[Wikidata 条目检索](https://www.wikidata.org/w/api.php?action=help&modules=wbsearchentities) · [许可](https://www.wikidata.org/wiki/Wikidata:Licensing) · [限流](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)|条目 ID、标签、描述等结构化数据按 CC0 使用，外链图片须另核。中英文分别设置检索语言 `language` 和显示语言 `uselang`，可能回退。检索不限媒体类型，同名小说、剧集、游戏需人工区分。合规 User-Agent 的未登录机器人档为 200 次/分钟。|中文「三体」返回 200，共 12 条，首项 [Q110652727](https://www.wikidata.org/wiki/Q110652727)。|
+|[TVmaze API、缓存与授权](https://www.tvmaze.com/api) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)|仅剧集。以原条目链接署名，分享改编数据须注明修改并按相同许可共享。官方允许图片热链，建议客户端缓存，固定 URL 可无限期缓存，换图会换 URL。单图公开再分发权另核。每 IP 每 10 秒至少允许 20 次 API 请求。|[Dark](https://api.tvmaze.com/search/shows?q=Dark) 返回 200，共 10 条，含剧集 [17861](https://www.tvmaze.com/shows/17861) 及 HTTPS 海报地址。|
+|[MusicBrainz 录音检索](https://musicbrainz.org/doc/MusicBrainz_API/Search) · [数据许可](https://musicbrainz.org/doc/About/Data_License) · [限流](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting)|按录音 MBID 关联标题、艺人署名等元数据，不获取音频。核心数据为 CC0，补充数据适用 CC BY-NC-SA 3.0，商业接入另核。提供可识别的应用及联系地址，每 IP 平均最多 1 次/秒。|两次请求遇到 503。稍后按录音标题 “We Will Rock You” 检索返回 200，共 12 条，[首项](https://musicbrainz.org/recording/738ce955-61a0-4202-bef5-e0d23dc2f9e6) 含艺人署名。|
+
+**客户端策略**　同一进程按来源串行检索，按表中顺序最短请求间隔为 400、550、1100 毫秒，最多显示 12 条。共享 IP 仍可能触发限流。仅用 HTTPS，元数据与图片响应分别限制为 2 MiB 和 5 MiB。429 或 503 提示服务繁忙，稍后手动重试。超时或无效响应按失败处理，保留本地数据。
+
 ## 游戏的关键选择
 
 **建议按用途组合。** 用户可完全手工创建。先评估 IGDB 的作品和版本检索，Steam 只补拥有关系与时长，SteamGridDB 只补选图。老游戏和跨区发行查 MobyGames 或 TheGamesDB。第一版只接一种检索来源，其余按样本缺口决定。Momently 永久采用纯客户端架构。IGDB 保留为数据覆盖候选，不内置 Twitch Client Secret。只有在官方允许个人应用凭据由用户自行配置或提供适用于公开客户端的授权方式时才接入。没有合规直连路径就暂缓，绝不为此建设代理。Apple Music 等需私钥签名的接口同样受此限制。
