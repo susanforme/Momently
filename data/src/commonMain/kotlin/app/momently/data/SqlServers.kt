@@ -393,12 +393,60 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
                 series.seasonId(seriesId, episode.season.toLong()).executeAsOne()
             }
             // An episode created after preview must abort this page, even when it has no history.
+            val episodeId = Uuid.random().toString()
             val added = series.importMissingEpisode(
-                Uuid.random().toString(), seasonId, episode.number.toLong(), minutes, (episode.played == true).flag(),
+                episodeId, seasonId, episode.number.toLong(), minutes, (episode.played == true).flag(),
             )
             requireCurrent(added.value == 1L)
+            val linked = sync.bindEpisode(expected.profileId, expected.remoteId, episode.id, episode.title, episodeId)
+            requireCurrent(linked.value == 1L)
         }
         episodes.size
+    }
+
+    override suspend fun watchedLinks(expected: ServerBinding) = withContext(Dispatchers.IO) {
+        database.transactionWithResult {
+            requireSeries(expected)
+            sync.watchedEpisodes(expected.profileId, expected.remoteId, expected.ref.id) {
+                id, title, season, number, progress, watched ->
+                WatchedLink(id, title, LocalEpisode(season.toInt(), number.toInt(), watched == 1L, progress.toInt()))
+            }.executeAsList()
+        }
+    }
+
+    private fun requireWatched(lease: SyncLease, expected: ServerBinding, now: Long) {
+        requireCurrent(expected.profileId == lease.profileId)
+        val renewed = sync.renewWatched(now + LEASE_MS, lease.profileId, lease.id, now, expected.cursorKey())
+        requireCurrent(renewed.value == 1L)
+        requireBinding(expected)
+    }
+
+    override suspend fun verifyWatched(lease: SyncLease, expected: ServerBinding, now: Long) = write {
+        requireWatched(lease, expected, now)
+    }
+
+    override suspend fun adoptWatched(
+        lease: SyncLease,
+        expected: ServerBinding,
+        link: WatchedLink?,
+        now: Long,
+    ) = write {
+        requireWatched(lease, expected, now)
+        val mark = if (link == null) {
+            requireCurrent(expected.ref.kind == MediaKind.MOVIE && expected.localPlayed == false)
+            database.libraryQueries.updateSeenWithoutHistory(1, expected.ref.id)
+        } else {
+            val local = link.local
+            requireCurrent(expected.ref.kind == MediaKind.SERIES && !local.watched)
+            val episodeId = sync.linkedEpisodeId(expected.profileId, expected.remoteId, link.remoteId, link.title)
+                .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
+            val series = database.seriesQueries
+            val row = series.episodeForReview(expected.ref.id, local.season.toLong(), local.number.toLong())
+                .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
+            requireCurrent(row.id == episodeId && row.watched == 0L && row.progress_minutes == local.progressMinutes.toLong())
+            series.markEpisodeSeen(episodeId)
+        }
+        requireCurrent(mark.value == 1L)
     }
 
     private fun updateLocalFavorite(ref: MediaRef, value: Boolean) {
@@ -489,10 +537,12 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     override suspend fun status(profileId: String) = withContext(Dispatchers.IO) {
         database.transactionWithResult {
             val state = sync.syncState(profileId).executeAsOneOrNull() ?: return@transactionWithResult SyncStatus()
-            val history = sync.recentReports(profileId) { at, outcome, checked, pulled, conflicts ->
-                SyncReport(at, SyncOutcome.valueOf(outcome), checked.toInt(), pulled.toInt(), conflicts.toInt())
+            val history = sync.recentReports(profileId) { at, outcome, checked, pulled, conflicts, watched ->
+                SyncReport(at, SyncOutcome.valueOf(outcome), checked.toInt(), pulled.toInt(), conflicts.toInt(), watched.toInt())
             }.executeAsList()
-            val options = SyncOptions(state.remember == 1L, state.interval_minutes.toInt(), state.pull_favorites == 1L)
+            val options = SyncOptions(
+                state.remember == 1L, state.interval_minutes.toInt(), state.pull_favorites == 1L, state.sync_watched == 1L,
+            )
             SyncStatus(options, state.next_at, history, sync.openConflicts(profileId).executeAsOne())
         }
     }
@@ -500,7 +550,8 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
     override suspend fun configure(profileId: String, options: SyncOptions) = write {
         sync.ensureJob(profileId)
         val changed = sync.configureJob(
-            options.remember.flag(), options.intervalMinutes.toLong(), options.pullFavorites.flag(), profileId,
+            options.remember.flag(), options.intervalMinutes.toLong(), options.pullFavorites.flag(),
+            options.syncWatched.flag(), profileId,
         )
         requireCurrent(changed.value == 1L)
     }
@@ -587,7 +638,8 @@ internal class SqlServers(private val database: MomentlyDatabase) : ServerStore 
         val cursor = if (report.outcome == SyncOutcome.SUCCESS) null else state.cursor_key
         sync.scheduleJob(next, if (retry) minOf(6L, state.failures + 1) else 0L, cursor, profile)
         sync.recordReport(
-            profile, report.at, report.outcome.name, report.checked.toLong(), report.pulled.toLong(), report.conflicts.toLong(),
+            profile, report.at, report.outcome.name, report.checked.toLong(), report.pulled.toLong(),
+            report.conflicts.toLong(), report.watched.toLong(),
         )
         sync.trimReports(profile)
     }

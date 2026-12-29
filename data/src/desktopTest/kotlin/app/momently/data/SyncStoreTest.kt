@@ -222,4 +222,76 @@ class SyncStoreTest {
             assertTrue(clean.all { it.localFavorite == it.remoteFavorite })
         }
     }
+
+    @Test
+    fun watchedMovieRequiresLiveOptInAndPreservesPositionUntilTheServerSnapshotIsRefreshed() = withDatabase { path ->
+        val optedIn = options.copy(syncWatched = true)
+        path.open {
+            servers.seed(film)
+            val original = servers.bindings(home.id).single()
+            val disabled = assertNotNull(servers.claim(home.id, 100, manual = true))
+            assertFailsWith<ServerFailure> { servers.verifyWatched(disabled, original, 101) }
+            assertFailsWith<ServerFailure> { servers.adoptWatched(disabled, original, null, 101) }
+            servers.configure(home.id, optedIn)
+            assertFailsWith<ServerFailure> { servers.verifyWatched(disabled, original, 102) }
+            val lease = assertNotNull(servers.claim(home.id, 103, manual = false))
+            movies.setPosition(original.ref.id, 123)
+            assertFailsWith<ServerFailure> { servers.adoptWatched(lease, original, null, 104) }
+            val row = original.copy(localPositionTicks = 123)
+            assertFailsWith<ServerFailure> { servers.verifyWatched(lease.copy(profileId = other.id), row, 104) }
+            servers.verifyWatched(lease, row, 119_000)
+            servers.adoptWatched(lease, row, null, 130_000)
+            val marked = row.copy(localPlayed = true)
+            assertEquals(marked, servers.bindings(home.id).single())
+            assertFailsWith<ServerFailure> { servers.adoptWatched(lease, marked, null, 130_001) }
+            val refreshed = servers.refresh(lease, marked, film.copy(played = true), 130_002)
+            assertEquals(SyncChange.SAME, refreshed)
+            val completed = marked.copy(played = true)
+            assertEquals(completed, servers.bindings(home.id).single())
+            assertFailsWith<ServerFailure> { servers.verifyWatched(lease, completed, 130_003) }
+            servers.finish(lease, success.copy(at = 130_004, watched = 1))
+        }
+        path.open {
+            val status = servers.status(home.id)
+            assertEquals(optedIn, status.options)
+            assertEquals(1, status.history.single().watched)
+            val movie = movies.entries.first().single()
+            assertTrue(movie.seenWithoutHistory)
+            assertTrue(movie.watches.isEmpty())
+            assertEquals(123L, movie.positionTicks)
+        }
+    }
+
+    @Test
+    fun watchedEpisodeChecksLinkProgressHistoryAndLeaseAtCommitTime() = withDatabase { path ->
+        path.open {
+            servers.seed(show)
+            val row = servers.bindings(home.id).single()
+            val episode = RemoteEpisode("a", 0, 1, "Special", false, 600_000_000)
+            servers.addEpisodes(row, listOf(episode, episode.copy(id = "b", number = 2)))
+            val (first, second) = servers.watchedLinks(row)
+            servers.configure(home.id, options.copy(syncWatched = true))
+            val expired = assertNotNull(servers.claim(home.id, 0, manual = false))
+            assertFailsWith<ServerFailure> { servers.adoptWatched(expired, row, first, 120_000) }
+            val lease = assertNotNull(servers.claim(home.id, 120_001, manual = false))
+            for (invalid in listOf(null, first.copy(remoteId = "b"), first.copy(title = "Other"), first.copy(local = second.local))) {
+                assertFailsWith<ServerFailure> { servers.adoptWatched(lease, row, invalid, 120_002) }
+            }
+            series.saveProgress(row.ref.id, 0, 1, 9)
+            assertFailsWith<ServerFailure> { servers.adoptWatched(lease, row, first, 120_003) }
+            series.recordEpisode(row.ref.id, 0, 2, WatchDraft(null, "My note"))
+            series.saveProgress(row.ref.id, 0, 2, second.local.progressMinutes)
+            assertFailsWith<ServerFailure> { servers.adoptWatched(lease, row, second, 120_004) }
+            val updated = servers.watchedLinks(row).first()
+            servers.adoptWatched(lease, row, updated, 120_005)
+            val (special, recorded) = series.entries.first().single().seasons.single().episodes
+            assertTrue(special.seenWithoutHistory)
+            assertTrue(special.watches.isEmpty())
+            assertEquals(9, special.progressMinutes)
+            assertFalse(recorded.seenWithoutHistory)
+            assertEquals("My note", recorded.watches.single().note)
+            servers.configure(home.id, options)
+            assertFailsWith<ServerFailure> { servers.verifyWatched(lease, row, 120_006) }
+        }
+    }
 }

@@ -6,6 +6,7 @@ data class SyncOptions(
     val remember: Boolean = false,
     val intervalMinutes: Int = 0,
     val pullFavorites: Boolean = false,
+    val syncWatched: Boolean = false,
 ) {
     init {
         require(intervalMinutes in listOf(0, 15, 60, 360, 1440))
@@ -21,6 +22,7 @@ data class SyncReport(
     val checked: Int,
     val pulled: Int,
     val conflicts: Int,
+    val watched: Int = 0,
 )
 
 data class SyncStatus(
@@ -30,7 +32,7 @@ data class SyncStatus(
     val unresolved: Long = 0,
 )
 
-data class SyncProgress(val checked: Int, val total: Int, val pulled: Int, val conflicts: Int)
+data class SyncProgress(val checked: Int, val total: Int, val pulled: Int, val conflicts: Int, val watched: Int = 0)
 
 interface SyncControls {
     suspend fun status(profile: ServerProfile): SyncStatus
@@ -51,3 +53,10 @@ interface SyncStore {
 }
 
 fun ServerBinding.cursorKey() = ref.kind.name + ":" + remoteId
+
+// An explicit watched mark wins. Never reset an in-progress or unknown remote resume point.
+fun watchedDirection(local: Boolean?, remote: Boolean?, remotePositionTicks: Long?): SyncDirection? = when {
+    local == false && remote == true -> SyncDirection.PULL
+    local == true && remote == false && remotePositionTicks == 0L -> SyncDirection.PUSH
+    else -> null
+}

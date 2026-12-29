@@ -101,7 +101,12 @@ interface ServerSyncStore {
     suspend fun unlink(expected: ServerBinding)
 }
 
+data class WatchedLink(val remoteId: String, val title: String, val local: LocalEpisode)
+
 interface ServerStore : ServerSyncStore, SyncStore {
+    suspend fun watchedLinks(expected: ServerBinding): List<WatchedLink>
+    suspend fun verifyWatched(lease: SyncLease, expected: ServerBinding, now: Long)
+    suspend fun adoptWatched(lease: SyncLease, expected: ServerBinding, link: WatchedLink?, now: Long)
     suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodeStates(expected: ServerBinding): List<LocalEpisode>
     suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>): Int

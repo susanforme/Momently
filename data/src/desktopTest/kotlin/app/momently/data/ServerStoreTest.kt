@@ -724,4 +724,36 @@ class ServerStoreTest {
             assertEquals("Keep", episode.watches.single().note)
         }
     }
+
+    @Test
+    fun watchedLinksAreExplicitAccountScopedAndRemovedOnUnlink() = withDatabase { path ->
+        val imported = firstEpisode.copy(played = false)
+        val show = path.useLibrary {
+            val binding = boundShow()
+            series.saveProgress(binding.ref.id, 1, 2, 9)
+            servers.addEpisodes(binding, listOf(imported))
+            // The same remote identifier cannot silently acquire a second local target on a later page.
+            assertFailsWith<ServerFailure> {
+                servers.addEpisodes(binding, listOf(imported.copy(id = "new", number = 3), imported.copy(number = 4)))
+            }
+            assertEquals(2, servers.episodeStates(binding).size)
+            servers.save(emby)
+            servers.apply(emby.id, "shows", listOf(ImportChoice(seriesItem, binding.ref.id)))
+            binding
+        }
+        path.useLibrary {
+            val expected = WatchedLink(imported.id, imported.title, LocalEpisode(1, 1, false, 2))
+            assertEquals(listOf(expected), servers.watchedLinks(show))
+            val other = servers.bindings(emby.id).single()
+            assertTrue(servers.watchedLinks(other).isEmpty())
+            series.recordEpisode(show.ref.id, 1, 1, WatchDraft(null, "Private"))
+            assertEquals(LocalEpisode(1, 1, true, 0), servers.watchedLinks(show).single().local)
+            val before = series.entries.first()
+            servers.unlink(show)
+            assertFailsWith<ServerFailure> { servers.watchedLinks(show) }
+            servers.apply(jelly.id, "shows", listOf(ImportChoice(seriesItem, show.ref.id)))
+            assertTrue(servers.watchedLinks(servers.bindings(jelly.id).single()).isEmpty())
+            assertEquals(before, series.entries.first())
+        }
+    }
 }
