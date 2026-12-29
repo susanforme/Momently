@@ -1,45 +1,59 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.momently.media.ArtworkUsage
 import app.momently.media.EnrichmentStore
+import app.momently.media.UnavailableOriginal
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
+private enum class StorageAction { Refresh, Verify, Clear }
+
 @Composable
 internal fun ArtworkSettings(store: EnrichmentStore) {
     var usage by remember(store) { mutableStateOf<ArtworkUsage?>(null) }
     var revision by remember(store) { mutableIntStateOf(0) }
+    var action by remember(store) { mutableStateOf(StorageAction.Refresh) }
     var confirm by remember { mutableStateOf(false) }
-    var clear by remember { mutableStateOf(false) }
+    var review by remember(store) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<StringResource?>(null) }
-    LaunchedEffect(store, revision) {
+    fun request(next: StorageAction) {
+        if (busy) return
+        action = next
         busy = true
+        revision++
+    }
+    LaunchedEffect(store, revision) {
         message = null
         try {
-            if (clear) {
-                store.clearCache()
+            if (action == StorageAction.Clear) store.clearCache()
+            val report = store.artworkUsage(verifyOriginals = action == StorageAction.Verify)
+            usage = report
+            if (action == StorageAction.Verify) {
+                if (report.unavailable.isEmpty()) message = Res.string.art_verified else review = true
+            } else if (action == StorageAction.Clear) {
                 message = Res.string.metadata_cleared
             }
-            usage = store.artworkUsage()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             usage = null
             message = Res.string.art_failed
         } finally {
-            clear = false
             busy = false
         }
     }
@@ -49,6 +63,13 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
             StorageRow(Res.string.art_downloads, it.downloads)
             StorageRow(Res.string.art_thumbnails, it.thumbnails)
             if (it.cleanupPending) Text(stringResource(Res.string.art_cleanup_pending), color = MaterialTheme.colorScheme.error)
+            if (it.unavailable.isNotEmpty()) {
+                TextButton({ review = true }, enabled = !busy, modifier = Modifier.testTag("reviewOriginals")) {
+                    Text(stringResource(Res.string.art_review_originals, it.unavailable.size),
+                        color = MaterialTheme.colorScheme.error)
+                }
+                if (review) UnavailableOriginals(it.unavailable) { review = false }
+            }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let {
@@ -56,7 +77,12 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
                 color = if (it == Res.string.art_failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            TextButton({ revision++ }, enabled = !busy) { Text(stringResource(Res.string.art_refresh)) }
+            TextButton({ request(StorageAction.Refresh) }, Modifier.testTag("refreshArtwork"), enabled = !busy) {
+                Text(stringResource(Res.string.art_refresh))
+            }
+            TextButton({ request(StorageAction.Verify) }, Modifier.testTag("checkOriginals"), enabled = !busy) {
+                Text(stringResource(Res.string.art_verify))
+            }
             OutlinedButton({ confirm = true }, Modifier.testTag("settingsClearCache"),
                 enabled = !busy && usage?.let { it.cleanupPending || it.downloads + it.thumbnails > 0 } != false) {
                 Text(stringResource(Res.string.metadata_clear))
@@ -70,14 +96,43 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
         confirmButton = {
             TextButton({
                 confirm = false
-                clear = true
-                revision++
+                request(StorageAction.Clear)
             }, Modifier.testTag("settingsClearConfirm")) { Text(stringResource(Res.string.metadata_clear)) }
         },
         dismissButton = {
             TextButton({ confirm = false }, Modifier.testTag("settingsClearCancel")) {
                 Text(stringResource(Res.string.cancel_label))
             }
+        },
+    )
+}
+
+@Composable
+private fun UnavailableOriginals(rows: List<UnavailableOriginal>, dismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = {
+            Text(stringResource(Res.string.art_unavailable_count, rows.size), Modifier.semantics { heading() })
+        },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("unavailableOriginals"),
+                verticalArrangement = Arrangement.spacedBy(Gap)) {
+                item { Text(stringResource(Res.string.art_repair_steps)) }
+                if (rows.any { it.trashed }) item { Text(stringResource(Res.string.art_restore_first)) }
+                items(rows) { row ->
+                    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                        HorizontalDivider()
+                        Text(row.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
+                        Text(listOfNotNull(
+                            row.ref.kind.label(), stringResource(row.role.labelResource),
+                            if (row.trashed) stringResource(Res.string.manage_trash) else null,
+                        ).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(dismiss, Modifier.testTag("closeOriginals")) { Text(stringResource(Res.string.metadata_close)) }
         },
     )
 }

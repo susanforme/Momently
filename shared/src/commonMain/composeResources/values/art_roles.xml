@@ -12,4 +12,14 @@
     <string name="art_refresh">Refresh</string>
     <string name="art_failed">Unable to read or clear image storage. Try again.</string>
     <string name="art_cleanup_pending">Unused files remain in the image cache. Clear the cache to remove them.</string>
+    <string name="art_review_originals">Review unavailable originals (%1$d)</string>
+    <string name="art_unavailable_count">Unavailable originals · %1$d</string>
+    <string name="art_repair_steps">Open the entry, choose Cover, select the listed image role and choose the file again. Preview it before confirming the replacement. Clearing the cache cannot restore imported files.</string>
+    <string name="art_restore_first">For items in the trash, first restore them in Settings → Media and trash.</string>
+    <string name="art_original_missing">Original unavailable</string>
+    <string name="art_server_missing">Server poster unavailable offline</string>
+    <string name="art_reselect_hint">The imported copy may be missing, damaged or unreadable. Choose the original file again to replace it.</string>
+    <string name="art_reselect">Choose original again</string>
+    <string name="art_verify">Check originals</string>
+    <string name="art_verified">Originals checked. No missing files or mismatched checksums found.</string>
 </resources>

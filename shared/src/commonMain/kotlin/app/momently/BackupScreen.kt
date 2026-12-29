@@ -25,6 +25,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import app.momently.media.BackupSummary
 import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
+import app.momently.media.OriginalUnavailableException
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -99,6 +100,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: OriginalUnavailableException) {
+                error = Res.string.backup_original_unavailable
             } catch (_: LibraryNotEmptyException) {
                 preview = null
                 error = Res.string.backup_blocked
@@ -234,6 +237,9 @@ private fun Summary(summary: BackupSummary, tag: String) {
             HorizontalDivider()
             SummaryRow(Res.string.backup_summary_events, summary.events)
             if (summary.originals > 0) SummaryRow(Res.string.backup_summary_originals, summary.originals)
+            if (summary.uncheckedOriginals) {
+                Text(stringResource(Res.string.backup_no_digest), color = MaterialTheme.colorScheme.error)
+            }
             if (summary.sources > 0) SummaryRow(Res.string.backup_summary_sources, summary.sources)
         }
     }

@@ -29,11 +29,30 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private data class Extras(val links: List<MetadataCandidate>, val cover: Artwork?, val failed: Boolean = false)
+private data class RoleImage(val image: Artwork?, val failed: Boolean = false)
+
+internal val ArtworkRole.labelResource: StringResource
+    get() = when (this) {
+        ArtworkRole.COVER -> Res.string.metadata_cover
+        ArtworkRole.BACKDROP -> Res.string.art_backdrop
+        ArtworkRole.LOGO -> Res.string.art_logo
+        ArtworkRole.SCREENSHOT -> Res.string.art_screenshot
+        ArtworkRole.ARTIST -> Res.string.art_artist
+    }
+
+private val Artwork.availability: StringResource
+    get() = when {
+        bytes != null -> Res.string.metadata_offline
+        source == ArtworkSource.FILE -> Res.string.art_original_missing
+        source == ArtworkSource.SERVER -> Res.string.art_server_missing
+        else -> Res.string.metadata_missing
+    }
 
 @Composable
 internal fun MetadataPanel(
@@ -68,11 +87,7 @@ private fun PanelBody(
     if (ref.kind == MediaKind.MOVIE) {
         MovieDetailRow(stringResource(Res.string.film_sources), stringResource(Res.string.film_source_count, state.links.size),
             "metadataOpen") { dialog = Res.string.metadata_sources }
-        val status = when {
-            cover == null -> ""
-            cover.bytes == null -> stringResource(Res.string.metadata_missing)
-            else -> stringResource(Res.string.metadata_offline)
-        }
+        val status = cover?.let { stringResource(it.availability) }.orEmpty()
         MovieDetailRow(stringResource(Res.string.metadata_cover), status, "artworkOpen") { dialog = Res.string.metadata_cover }
     } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
         if (cover?.bytes != null) {
@@ -88,8 +103,8 @@ private fun PanelBody(
                 }
             }
             if (cover != null) {
-                val status = if (cover.bytes == null) Res.string.metadata_missing else Res.string.metadata_offline
-                Text(artworkLabel(cover) + " · " + stringResource(status), style = MaterialTheme.typography.bodySmall)
+                Text(artworkLabel(cover) + " · " + stringResource(cover.availability),
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -106,25 +121,32 @@ private fun PanelBody(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 for (item in roles) {
-                    val label = when (item) {
-                        ArtworkRole.COVER -> Res.string.metadata_cover
-                        ArtworkRole.BACKDROP -> Res.string.art_backdrop
-                        ArtworkRole.LOGO -> Res.string.art_logo
-                        ArtworkRole.SCREENSHOT -> Res.string.art_screenshot
-                        ArtworkRole.ARTIST -> Res.string.art_artist
-                    }
-                    FilterChip(item == role, { role = item }, { Text(stringResource(label)) },
+                    FilterChip(item == role, { role = item }, { Text(stringResource(item.labelResource)) },
                         Modifier.testTag("artRole-$item"), enabled = !actions.busy)
                 }
             }
             key(role) {
                 if (role == ArtworkRole.COVER) {
                     val linked = state.links.firstOrNull { it.provider.coverSource != null }
-                    Covers(ref, role, cover, linked, store, service, chooseImage, actions)
+                    Covers(ref, title, role, cover, linked, store, service, chooseImage, actions)
                 } else {
-                    val extra = remember { store.artwork(ref, role).catch { actions.error = Res.string.metadata_load_error } }
-                        .collectAsState(null)
-                    Covers(ref, role, extra.value, null, store, service, chooseImage, actions)
+                    // An unknown image must never count as an empty slot when replacing artwork.
+                    var attempt by remember { mutableIntStateOf(0) }
+                    key(attempt) {
+                        val extra = remember {
+                            store.artwork(ref, role).map { RoleImage(it) }.catch { emit(RoleImage(null, failed = true)) }
+                        }.collectAsState(null).value
+                        when {
+                            extra == null -> LinearProgressIndicator(Modifier.fillMaxWidth().testTag("artRoleLoading"))
+                            extra.failed -> {
+                                LaunchedEffect(Unit) { actions.confirmation = null }
+                                TextButton({ attempt++ }, Modifier.testTag("artRoleRetry")) {
+                                    Text(stringResource(Res.string.metadata_load_error))
+                                }
+                            }
+                            else -> Covers(ref, title, role, extra.image, null, store, service, chooseImage, actions)
+                        }
+                    }
                 }
             }
         }
@@ -213,7 +235,7 @@ private fun SourceDialog(
             onDismissRequest = ::back,
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(confirmation.question)
+                    Text(confirmation.question, Modifier.testTag("metadataQuestion"))
                     if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
                     actions.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 }
@@ -224,7 +246,9 @@ private fun SourceDialog(
                 }
             },
             dismissButton = {
-                TextButton(::back, enabled = idle) { Text(stringResource(Res.string.cancel_label)) }
+                TextButton(::back, Modifier.testTag("metadataCancel"), enabled = idle) {
+                    Text(stringResource(Res.string.cancel_label))
+                }
             },
         )
     }
@@ -467,6 +491,7 @@ private fun artworkLabel(cover: Artwork) = when (cover.source) {
 @Composable
 private fun Covers(
     ref: MediaRef,
+    title: String,
     role: ArtworkRole,
     cover: Artwork?,
     linked: MetadataCandidate?,
@@ -480,6 +505,8 @@ private fun Covers(
     val idle = !actions.busy
     val pending = preview
     val showing = pending ?: cover
+    val roleLabel = stringResource(role.labelResource)
+    val reselect = cover?.source == ArtworkSource.FILE && cover.bytes == null
     LaunchedEffect(pending) {
         actions.scroll.scrollTo(0)
         val expiry = pending?.expiresAtMillis ?: return@LaunchedEffect
@@ -500,10 +527,12 @@ private fun Covers(
     }
     if (showing != null) {
         if (showing.bytes != null) {
-            val label = if (pending == null) Res.string.metadata_cover else Res.string.metadata_cover_preview
-            CoverImage(showing, stringResource(label), Modifier.fillMaxWidth().height(180.dp).testTag("artworkPreview"))
+            val label = if (pending == null) roleLabel else stringResource(Res.string.metadata_cover_preview, roleLabel)
+            CoverImage(showing, label, Modifier.fillMaxWidth().height(180.dp).testTag("artworkPreview"))
         } else {
-            Text(stringResource(Res.string.metadata_missing))
+            Text(stringResource(showing.availability), Modifier.testTag("artworkUnavailable"),
+                color = if (reselect) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (reselect) Text(stringResource(Res.string.art_reselect_hint), style = MaterialTheme.typography.bodySmall)
         }
         Text(stringResource(Res.string.metadata_dimensions, artworkLabel(showing), showing.width, showing.height),
             style = MaterialTheme.typography.labelLarge)
@@ -530,22 +559,25 @@ private fun Covers(
                 Text(stringResource(Res.string.metadata_rights), Modifier.padding(start = 8.dp))
             }
         }
-        val prompt = stringResource(Res.string.metadata_replace_cover_prompt)
+        val prompt = cover?.let {
+            stringResource(Res.string.metadata_replace_cover_prompt, title, roleLabel, artworkLabel(it))
+        }
         val apply: suspend () -> Unit = {
             store.setArtwork(ref, pending, role)
             actions.close()
         }
         Button({
-            if (cover == null) actions.run(task = apply)
+            if (prompt == null) actions.run(task = apply)
             else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace_cover, apply)
         }, Modifier.testTag("artworkApply"), enabled = idle && (!restricted || allowed)) {
-            Text(stringResource(if (cover == null) Res.string.metadata_set else Res.string.metadata_replace_cover))
+            Text(if (cover == null) stringResource(Res.string.metadata_set, roleLabel)
+                else stringResource(Res.string.metadata_replace_cover))
         }
         TextButton({ preview = null }, enabled = idle) { Text(stringResource(Res.string.cancel_label)) }
         return
     }
     if (cover != null) {
-        val prompt = stringResource(Res.string.metadata_remove_prompt)
+        val prompt = stringResource(Res.string.metadata_remove_prompt, title, roleLabel, artworkLabel(cover))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             if (cover.source == ArtworkSource.SERVER) Text(stringResource(Res.string.art_server_refresh))
             if (cover.source != ArtworkSource.FILE) cover.url?.let { address ->
@@ -567,7 +599,7 @@ private fun Covers(
     Button({
         actions.run(Res.string.metadata_file_failed) { preview = chooseImage() }
     }, Modifier.testTag("artworkFile"), enabled = idle) {
-        Text(stringResource(Res.string.metadata_file))
+        Text(stringResource(if (reselect) Res.string.art_reselect else Res.string.metadata_file))
     }
     when (linked?.provider) {
         ProviderId.TVMAZE -> linked.imageUrl?.let { address ->

@@ -12,4 +12,14 @@
     <string name="art_refresh">刷新</string>
     <string name="art_failed">无法读取或清理图片存储，请重试。</string>
     <string name="art_cleanup_pending">图片缓存中仍有未使用的文件，请清除缓存以删除这些文件。</string>
+    <string name="art_review_originals">查看不可用的原图（%1$d 张）</string>
+    <string name="art_unavailable_count">不可用的原图 · %1$d 张</string>
+    <string name="art_repair_steps">打开作品详情，进入「封面」，选择下方标注的图片用途。重新选择文件，预览后再确认更换。清除缓存无法恢复本机原图。</string>
+    <string name="art_restore_first">若作品已移入回收站，请先在「设置 → 媒体管理与回收站」恢复作品。</string>
+    <string name="art_original_missing">本机原图不可用</string>
+    <string name="art_server_missing">服务器海报当前不可离线使用</string>
+    <string name="art_reselect_hint">导入的副本可能已丢失、损坏或无法读取。请重新选择原文件以更换副本。</string>
+    <string name="art_reselect">重新选择原文件</string>
+    <string name="art_verify">检查原图</string>
+    <string name="art_verified">已检查原图，未发现文件缺失或校验值不符。</string>
 </resources>

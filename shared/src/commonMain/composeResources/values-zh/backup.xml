@@ -32,4 +32,6 @@
     <string name="backup_save_failed">导出失败。请换用新文件名，检查文件是否超过 16 MiB、空间是否充足以及是否有写入权限。</string>
     <string name="backup_open_failed">无法读取文件，请检查访问权限后重试。</string>
     <string name="backup_restore_failed">恢复失败。请检查本机剩余空间后重试。</string>
+    <string name="backup_original_unavailable">本机原图缺失或损坏，未写入备份。请在设置的图片存储中检查原图并到作品详情重新选图，也可以取消勾选原图后导出。</string>
+    <string name="backup_no_digest">这份旧备份没有原图校验值，请在恢复后核对图片。</string>
 </resources>
