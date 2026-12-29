@@ -1,7 +1,7 @@
 package app.momently.data.servers
 
+import app.momently.data.privateHttpClient
 import app.momently.media.*
-import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -585,7 +585,7 @@ fun openServers(
     store: ServerStore, vault: TokenVault? = null, schedule: (Boolean) -> Unit = {},
 ): ManagedServers {
     val client = lazy {
-        HttpClient {
+        privateHttpClient {
             followRedirects = false
             install(HttpTimeout) {
                 requestTimeoutMillis = 25_000

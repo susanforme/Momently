@@ -2,6 +2,7 @@ package app.momently.data.providers
 
 import app.momently.data.DownloadedImage
 import app.momently.data.imageExpiry
+import app.momently.data.privateHttpClient
 import app.momently.media.*
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -21,7 +22,7 @@ private val gameThumbnail = Regex("https://www[.]freetogame[.]com/g/[1-9][0-9]{0
 
 private class ArchiveRedirect(val location: String) : Exception()
 
-private fun defaultClient() = HttpClient {
+private fun defaultClient() = privateHttpClient {
     followRedirects = false
     install(HttpTimeout) {
         requestTimeoutMillis = 15_000
