@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +24,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
@@ -61,6 +64,7 @@ internal fun LibrarySearch(
     open: (MediaHit) -> Unit,
 ) {
     val input = query.text.toString()
+    val history = rememberSearchHistory(library.searchHistory)
     val compact = LocalShellCompact.current
     val gutter = if (compact) 16.dp else 24.dp
     val colors = MaterialTheme.colorScheme
@@ -82,6 +86,11 @@ internal fun LibrarySearch(
                     Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }
                         .testTag("libraryQuery").semantics { contentDescription = label },
                     lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    onKeyboardAction = { performDefault ->
+                        history.confirm(input)
+                        performDefault()
+                    },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
                     cursorBrush = SolidColor(colors.primary),
                     decorator = { field ->
@@ -97,7 +106,9 @@ internal fun LibrarySearch(
                         focus.requestFocus()
                     }
                 }
+                SearchHistoryButtons(history, input) { query.setTextAndPlaceCursorAtEnd(it) }
             }
+            history.feedback?.let { SearchHistoryNotice(it) }
             LaunchedEffect(focus) { focus.requestFocus() }
             SearchFilterBar(filter, library.searchTags, onFilterChange)
         }
@@ -111,7 +122,9 @@ internal fun LibrarySearch(
             var complete by remember(library, term, allKinds) { mutableStateOf(false) }
             val criteria = if (complete) allKinds else filter
             key(library, term, criteria) {
-                SearchResults(library, term, criteria, filter.kinds, open) { complete = it }
+                SearchResults(library, term, criteria, filter.kinds, { hit ->
+                    history.confirm(term) { open(hit) }
+                }) { complete = it }
             }
         }
     }

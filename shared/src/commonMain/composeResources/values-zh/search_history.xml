@@ -1,0 +1,19 @@
+<resources>
+    <string name="search_history">搜索历史</string>
+    <string name="search_history_enable">在本机保存搜索词</string>
+    <string name="search_history_help">仅在打开搜索结果或确认搜索时，保留最近 %1$d 条搜索词。点击时钟查看本机建议。导出时不包含搜索历史，关闭后会清空。</string>
+    <string name="search_history_recent">最近搜索</string>
+    <string name="search_history_suggestions">本机搜索建议</string>
+    <string name="search_history_empty">还没有保存搜索词。</string>
+    <string name="search_history_no_matches">没有匹配的建议，清空搜索框即可查看全部历史。</string>
+    <string name="search_history_confirm">确认并保存搜索词</string>
+    <string name="search_history_saved">搜索词已保存在本机。</string>
+    <string name="search_history_skipped">未保存搜索词。过长文本、链接和疑似凭据不会保存。</string>
+    <string name="search_history_error">无法更新搜索历史，请重试。</string>
+    <string name="search_history_remove">移除「%1$s」</string>
+    <string name="search_history_clear">清空历史</string>
+    <string name="search_history_clear_prompt">清空包括未显示建议在内的所有搜索历史？清空后仍会保存新搜索词。</string>
+    <string name="search_history_disable">关闭并清空</string>
+    <string name="search_history_disable_prompt">关闭搜索历史并删除本机保存的全部搜索词？</string>
+    <string name="search_history_done">完成</string>
+</resources>

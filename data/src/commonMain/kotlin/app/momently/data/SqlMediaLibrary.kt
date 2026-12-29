@@ -19,6 +19,7 @@ internal class SqlMediaLibrary(connection: SqlDriver, files: ArtworkFiles, file:
     override val series = SqlSeriesLibrary(database)
     override val music = SqlMusicLibrary(database)
 
+    override val searchHistory = SqlSearchHistory(database)
     override val searchTags = database.availableTags()
     override fun search(term: String, filter: SearchFilter) = database.searchMedia(term, filter)
 

@@ -1,0 +1,38 @@
+CREATE TABLE search_history_setting (
+    id INTEGER NOT NULL PRIMARY KEY CHECK(id = 1)
+);
+
+CREATE TABLE search_history_entry (
+    sequence INTEGER PRIMARY KEY,
+    canonical TEXT NOT NULL UNIQUE,
+    term TEXT NOT NULL CHECK(length(term) BETWEEN 1 AND 80),
+    setting INTEGER NOT NULL DEFAULT 1 REFERENCES search_history_setting(id) ON DELETE CASCADE
+);
+
+observeHistory:
+SELECT s.id, h.term FROM search_history_setting s
+LEFT JOIN search_history_entry h ON h.setting = s.id
+ORDER BY h.sequence DESC;
+
+historyEnabled:
+SELECT id FROM search_history_setting WHERE id = 1;
+
+enableHistory:
+INSERT OR IGNORE INTO search_history_setting(id) VALUES (1);
+
+disableHistory:
+DELETE FROM search_history_setting;
+
+recordHistory:
+INSERT OR REPLACE INTO search_history_entry(canonical, term) VALUES (?, ?);
+
+trimHistory:
+DELETE FROM search_history_entry WHERE sequence NOT IN (
+    SELECT sequence FROM search_history_entry ORDER BY sequence DESC LIMIT ?
+);
+
+forgetHistory:
+DELETE FROM search_history_entry WHERE canonical = ?;
+
+clearHistory:
+DELETE FROM search_history_entry;

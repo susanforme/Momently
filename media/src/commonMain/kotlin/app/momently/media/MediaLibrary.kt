@@ -23,6 +23,7 @@ interface MediaLibrary {
     val series: SeriesLibrary
     val music: MusicLibrary
 
+    val searchHistory: SearchHistoryStore
     val searchTags: Flow<List<String>>
 
     /** Blank text browses filtered items, or returns nothing when no filters are set. */
