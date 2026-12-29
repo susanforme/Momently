@@ -1,6 +1,7 @@
 package app.momently
 
 import app.momently.media.MAX_BACKUP_BYTES
+import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
 import java.nio.file.Files
@@ -8,10 +9,19 @@ import java.nio.file.Path
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
-    private suspend fun select(mode: Int): Path? = withContext(Dispatchers.Main.immediate) {
+    private suspend fun select(mode: Int): Path? = suspendCancellableCoroutine { continuation ->
+        // Enter the modal AWT loop after Compose has released the current input dispatch.
+        EventQueue.invokeLater {
+            if (!continuation.isActive) return@invokeLater
+            continuation.resumeWith(runCatching { showDialog(mode) })
+        }
+    }
+
+    private fun showDialog(mode: Int): Path? {
         val dialog = FileDialog(owner, "Momently", mode)
         try {
             if (mode == FileDialog.SAVE) {
@@ -19,7 +29,7 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
                 dialog.file = "Momently-$stamp.json"
             }
             dialog.isVisible = true
-            dialog.files.singleOrNull()?.toPath()
+            return dialog.files.singleOrNull()?.toPath()
         } finally {
             dialog.dispose()
         }
