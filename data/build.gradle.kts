@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.multiplatform)
     alias(libs.plugins.library)
+    alias(libs.plugins.serialization)
     alias(libs.plugins.sqldelight)
 }
 
@@ -22,6 +23,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":media"))
             implementation(libs.sql.coroutines)
+            implementation(libs.serialization.json)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
