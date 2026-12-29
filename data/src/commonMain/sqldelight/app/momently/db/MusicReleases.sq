@@ -1,0 +1,46 @@
+CREATE TABLE music_release (
+    song_id TEXT NOT NULL REFERENCES music_song(id) ON DELETE CASCADE,
+    album_id TEXT NOT NULL REFERENCES music_album(id),
+    disc INTEGER CHECK(disc > 0),
+    position INTEGER CHECK(position > 0),
+    PRIMARY KEY (song_id, album_id)
+);
+
+CREATE INDEX music_release_album ON music_release(album_id, disc, position);
+
+CREATE TRIGGER music_release_secondary BEFORE INSERT ON music_release
+WHEN EXISTS (SELECT 1 FROM music_track WHERE song_id = new.song_id AND album_id = new.album_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Already the primary album');
+END;
+
+CREATE TRIGGER music_release_primary BEFORE INSERT ON music_track
+WHEN EXISTS (SELECT 1 FROM music_release WHERE song_id = new.song_id AND album_id = new.album_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Already an additional album');
+END;
+
+visibleMusicReleases:
+SELECT r.song_id, r.album_id, b.artist_id, a.name, b.title, r.disc, r.position
+FROM music_release r
+JOIN music_album b ON b.id = r.album_id
+JOIN music_artist a ON a.id = b.artist_id
+WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'MUSIC' AND t.media_id = r.song_id)
+ORDER BY r.song_id, b.title COLLATE NOCASE, a.name COLLATE NOCASE, r.album_id;
+
+musicAlbumLinked:
+SELECT EXISTS (
+    SELECT 1 FROM music_track WHERE song_id = :songId AND album_id = :albumId
+    UNION ALL
+    SELECT 1 FROM music_release WHERE song_id = :songId AND album_id = :albumId
+) AS linked;
+
+backupMusicReleases:
+SELECT song_id, album_id, disc, position FROM music_release ORDER BY song_id, album_id;
+
+insertMusicRelease:
+INSERT INTO music_release(song_id, album_id, disc, position) VALUES (?, ?, ?, ?);
+
+removeMusicRelease:
+DELETE FROM music_release WHERE song_id = ? AND album_id = ?
+    AND COALESCE(disc, 0) = ? AND COALESCE(position, 0) = ?;

@@ -244,6 +244,31 @@ class BackupTest {
         }
     }
 
+    @Test
+    fun otherReleasesShareOneRecordingAndReuseLocalCompilationIdentities() = withFolder { folder ->
+        val json = folder.resolve("source.db").useLibrary {
+            val song = music.addSong(SongDraft("First", "Band", "Live"))
+            music.addRelease(song, "Various", "Collection", 2, 4)
+            music.logListen(song, date, "")
+            backup.exportJson()
+        }
+        folder.resolve("target.db").useLibrary {
+            music.addSong(SongDraft("Other", "Various", "Collection"))
+            val localAlbum = music.songs.first().single().albumId
+            val review = backup.review(json)
+            assertEquals(1, review.summary.events)
+            review.confirm()
+            val song = music.songs.first().single { it.details.title == "First" }
+            assertEquals(localAlbum, song.releases.single().albumId)
+            assertEquals(2, song.releases.single().disc)
+            assertEquals(4, song.releases.single().track)
+            assertEquals(1, song.listens.size)
+            assertEquals(2, search("Collection").first().size)
+            assertEquals(2, search("Various").first().size)
+            assertEquals(0, backup.review(json).summary.songs)
+        }
+    }
+
     private suspend fun MediaLibrary.seed(): String {
         val movie = movies.addMovie("远岸", 1984, 0, WatchDraft(null, "未知"))
         movies.setFavorite(movie, true)

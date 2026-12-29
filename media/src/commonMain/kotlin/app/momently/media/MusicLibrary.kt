@@ -30,6 +30,19 @@ fun validMusicDetails(artist: String, album: String, genre: String, disc: Int?, 
 
 data class Listen(val id: String, val date: LocalDate, val note: String)
 
+/** A single recording can appear on multiple albums, each with its own track sequence. */
+data class MusicRelease(
+    val albumId: String,
+    val artistId: String,
+    val artist: String,
+    val album: String,
+    val disc: Int?,
+    val track: Int?,
+)
+
+fun validReleaseLabel(label: String): Boolean = label.isNotBlank() && label.length <= MAX_MUSIC_LABEL &&
+    label == label.trim() && label.none { it.isISOControl() || it == '\u2028' || it == '\u2029' }
+
 data class Song(
     val id: String,
     val details: SongDraft,
@@ -37,13 +50,25 @@ data class Song(
     val artistId: String,
     val albumId: String?,
     val collaboratorIds: List<String> = emptyList(),
+    val releases: List<MusicRelease> = emptyList(),
 ) {
+    val primaryRelease = albumId?.let {
+        MusicRelease(it, artistId, details.artist, details.album, details.disc, details.track)
+    }
+    val allReleases = listOfNotNull(primaryRelease) + releases
+
+    fun onAlbum(id: String): MusicRelease? = allReleases.firstOrNull { it.albumId == id }
+
+    fun hasAlbum(artist: String, album: String): Boolean =
+        allReleases.any { it.artist == artist.trim() && it.album == album.trim() }
+
     fun matches(query: String): Boolean {
         val term = query.trim()
         return with(details) {
             title.contains(term, true) || artist.contains(term, true) ||
                 album.contains(term, true) || note.contains(term, true) || genre.contains(term, true) ||
-                collaborators.any { it.contains(term, true) }
+                collaborators.any { it.contains(term, true) } ||
+                releases.any { it.artist.contains(term, true) || it.album.contains(term, true) }
         } || listens.any { it.note.contains(term, true) }
     }
 }
@@ -52,6 +77,8 @@ interface MusicLibrary {
     val songs: Flow<List<Song>>
     suspend fun addSong(song: SongDraft, source: MetadataCandidate? = null): String
     suspend fun editSong(songId: String, song: SongDraft)
+    suspend fun addRelease(songId: String, artist: String, album: String, disc: Int? = null, track: Int? = null)
+    suspend fun removeRelease(songId: String, release: MusicRelease)
     suspend fun logListen(songId: String, date: LocalDate, note: String)
     suspend fun editListen(listenId: String, date: LocalDate, note: String)
 }

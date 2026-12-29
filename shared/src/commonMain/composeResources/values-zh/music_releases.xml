@@ -1,0 +1,13 @@
+<resources>
+    <string name="release_title">收录专辑</string>
+    <string name="release_add">添加专辑</string>
+    <string name="release_primary">主专辑</string>
+    <string name="release_artist">专辑艺人</string>
+    <string name="release_album">专辑名称</string>
+    <string name="release_help">将同一首录音收录到其他专辑或合辑中。收听记录和评分仍归这首歌所有。</string>
+    <string name="release_conflict">这首歌已经收录在该专辑中。</string>
+    <string name="release_primary_conflict">请先解除与该专辑的额外关联，再将它设为主专辑。</string>
+    <string name="release_invalid">每个名称限一行，最多 %1$d 个字符。</string>
+    <string name="release_remove">解除专辑关联</string>
+    <string name="release_remove_prompt">将「%1$s」从 %3$s 的专辑「%2$s」中移除？歌曲、收听历史和专辑中的其他曲目都会保留。</string>
+</resources>

@@ -71,12 +71,14 @@ private fun SongShelf(library: MusicLibrary, request: OpenEntry?) {
         onAdd = { adding = true },
         addDialog = { entries -> if (adding) MusicEditor(library, null, entries) { adding = false } },
     ) { song, entries, select ->
-        MusicDetails(library, song, entries, select)
+        MusicDetails(library, song, entries, select = select)
     }
 }
 
 @Composable
-internal fun MusicDetails(library: MusicLibrary, song: Song, entries: List<Song>, select: (Song) -> Unit) {
+internal fun MusicDetails(
+    library: MusicLibrary, song: Song, entries: List<Song>, albumContext: String? = null, select: (Song) -> Unit,
+) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingListenId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -93,7 +95,9 @@ internal fun MusicDetails(library: MusicLibrary, song: Song, entries: List<Song>
             style = MaterialTheme.typography.bodyMedium)
     }
     if (draft.note.isNotBlank()) Text(draft.note)
-    if (draft.album.isNotBlank()) AlbumTracks(song, entries, select)
+    MusicReleases(library, song, albumContext) { albumId ->
+        key(albumId) { AlbumTracks(song, entries, albumId, select) }
+    }
     HorizontalDivider()
     Text(
         stringResource(Res.string.music_history) + "  ·  " + song.listens.size,
@@ -124,9 +128,9 @@ internal fun MusicDetails(library: MusicLibrary, song: Song, entries: List<Song>
 }
 
 @Composable
-private fun AlbumTracks(current: Song, entries: List<Song>, select: (Song) -> Unit) {
-    val tracks = remember(entries, current.albumId) {
-        entries.filter { it.albumId == current.albumId }.sortedWith(albumTrackOrder)
+private fun AlbumTracks(current: Song, entries: List<Song>, albumId: String, select: (Song) -> Unit) {
+    val tracks = remember(entries, albumId) {
+        entries.filter { it.onAlbum(albumId) != null }.sortedWith(trackOrder { it.onAlbum(albumId) })
     }
     var limit by rememberSaveable { mutableIntStateOf(12) }
     Text(stringResource(Res.string.shelves_tracks) + "  ·  " + tracks.size, style = MaterialTheme.typography.titleMedium)
@@ -141,9 +145,14 @@ private fun AlbumTracks(current: Song, entries: List<Song>, select: (Song) -> Un
             ) {
                 Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(track.trackLabel(), fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(checkNotNull(track.onAlbum(albumId)).trackLabel(), fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium)
-                    Text(track.details.title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f)) {
+                        Text(track.details.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (track.details.artist != current.onAlbum(albumId)?.artist) {
+                            Text(track.details.artist, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (track.details.favorite) StitchIcon(Glyph.Heart, Modifier.size(16.dp), MaterialTheme.colorScheme.tertiary)
                     StitchIcon(if (active) Glyph.Check else Glyph.ChevronRight, Modifier.size(16.dp))
                 }
@@ -176,6 +185,7 @@ private fun MusicEditor(
     val draft = SongDraft(title, artist, album, position, score, favorite, note, genre, discNumber, guests)
     val badDisc = disc.isNotBlank() && (album.isBlank() || discNumber == null || discNumber < 1)
     val badGuests = !validMusicDetails(artist, album, "", null, guests)
+    val releaseConflict = song?.releases?.any { it.artist == artist.trim() && it.album == album.trim() } == true
     val badGenre = !validMusicDetails(artist, album, genre.trim(), null, emptyList())
     val badTrack = track.isNotBlank() && (album.isBlank() || position == null || position < 1)
     val badRating = rating.isNotBlank() && score == null
@@ -183,7 +193,7 @@ private fun MusicEditor(
     EntryDialog(
         title = stringResource(if (song == null) Res.string.music_add else Res.string.music_edit),
         dirty = draft != original || badTrack || badRating || badDisc || source.value != null,
-        valid = title.isNotBlank() && artist.isNotBlank() && !badTrack && !badRating && !badDisc && !badGuests && !badGenre,
+        valid = title.isNotBlank() && artist.isNotBlank() && !badTrack && !badRating && !badDisc && !badGuests && !badGenre && !releaseConflict,
         onDismiss = onDismiss,
         findDuplicate = { duplicateSong(known, draft) },
         onSave = {

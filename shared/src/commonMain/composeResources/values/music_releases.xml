@@ -1,0 +1,13 @@
+<resources>
+    <string name="release_title">Album appearances</string>
+    <string name="release_add">Add album</string>
+    <string name="release_primary">Primary</string>
+    <string name="release_artist">Album artist</string>
+    <string name="release_album">Album title</string>
+    <string name="release_help">Add this recording to another album or compilation. Listening history and ratings stay with the song.</string>
+    <string name="release_conflict">This recording already appears on that album.</string>
+    <string name="release_primary_conflict">Unlink this additional album before making it the primary album.</string>
+    <string name="release_invalid">Use a single line of up to %1$d characters for each name.</string>
+    <string name="release_remove">Unlink album</string>
+    <string name="release_remove_prompt">Unlink “%1$s” from “%2$s” by %3$s? The recording, its history and other album tracks will stay in your library.</string>
+</resources>

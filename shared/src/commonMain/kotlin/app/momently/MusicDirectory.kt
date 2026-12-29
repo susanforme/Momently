@@ -31,6 +31,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import app.momently.media.MediaKind
 import app.momently.media.MediaRef
 import app.momently.media.MusicLibrary
+import app.momently.media.MusicRelease
 import app.momently.media.Song
 import app.momently.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -44,14 +45,16 @@ internal enum class MusicView(val label: StringResource) {
 
 private object MusicDetailPage : NavigationEventInfo()
 
-internal val albumTrackOrder = compareBy<Song> { it.details.disc ?: 1 }
-    .thenBy { it.details.track == null }
-    .thenBy { it.details.track }.thenBy { it.details.title }.thenBy { it.id }
+internal val albumTrackOrder = trackOrder { it.primaryRelease }
+
+internal fun trackOrder(release: (Song) -> MusicRelease?) = compareBy<Song> { release(it)?.disc ?: 1 }
+    .thenBy { release(it)?.track == null }
+    .thenBy { release(it)?.track }.thenBy { it.details.title }.thenBy { it.id }
 
 @Composable
-internal fun Song.trackLabel(): String {
-    val track = details.track?.toString()?.padStart(2, '0') ?: "–"
-    val disc = details.disc ?: return track
+internal fun MusicRelease.trackLabel(): String {
+    val track = this.track?.toString()?.padStart(2, '0') ?: "–"
+    val disc = this.disc ?: return track
     return stringResource(Res.string.music_disc_label, disc) + " · " + track
 }
 
@@ -82,10 +85,12 @@ private data class MusicGroup(val id: String, val title: String, val artist: Str
 
 private class MusicIndex(songs: List<Song>) {
     private val order = compareBy<MusicGroup> { it.title.lowercase() }.thenBy { it.artist }.thenBy { it.id }
-    val albums = songs.filter { it.albumId != null }.groupBy { checkNotNull(it.albumId) }.map { (id, tracks) ->
-        val first = tracks.first().details
-        MusicGroup(id, first.album, first.artist, tracks.sortedWith(albumTrackOrder))
-    }.sortedWith(order)
+    val albums = songs.flatMap { song -> song.allReleases.map { it.albumId to song } }
+        .groupBy({ it.first }, { it.second }).map { (id, tracks) ->
+            val release = checkNotNull(tracks.first().onAlbum(id))
+            val order = if (tracks.all { it.albumId == id }) albumTrackOrder else trackOrder { it.onAlbum(id) }
+            MusicGroup(id, release.album, release.artist, tracks.sortedWith(order))
+        }.sortedWith(order)
     val artists = songs.flatMap { song ->
         val guests = song.collaboratorIds.zip(song.details.collaborators)
         (listOf(song.artistId to song.details.artist) + guests).map { it to song }
@@ -158,14 +163,17 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
                         ShelfIdentity(MediaRef(MediaKind.MUSIC, song.id), info.title,
                             ShelfCaption(listOf(info.artist, info.album).filter { it.isNotBlank() }.joinToString(" · "),
                                 info.rating, info.favorite, song.listens.firstOrNull()?.date))
-                        MusicDetails(library, song, entries) { songId = it.id }
+                        MusicDetails(library, song, entries, albumId) { songId = it.id }
                         HorizontalDivider()
                         EntryMetadata(MediaKind.MUSIC, song.id, info.title)
                     }
                 }
                 group != null -> states.SaveableStateProvider(group.key) {
                     val albums = remember(index, group) {
-                        if (group.artist != null) emptyList() else index.albums.filter { it.songs.first().artistId == group.id }
+                        if (group.artist != null) emptyList() else {
+                            val ids = group.songs.flatMap { song -> song.allReleases.map { it.albumId } }.toSet()
+                            index.albums.filter { it.id in ids }
+                        }
                     }
                     GroupDetails(group, albums, { albumId = it }, { songId = it })
                 }
@@ -177,8 +185,11 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
                         groups.filter { group ->
                             group.title.contains(term, true) || group.artist?.contains(term, true) == true ||
                                 group.songs.any { song ->
-                                    song.details.album.contains(term, true) || song.details.genre.contains(term, true) ||
-                                        group.artist != null && song.details.collaborators.any { it.contains(term, true) }
+                                    song.details.genre.contains(term, true) || if (group.artist == null) {
+                                        song.allReleases.any { it.album.contains(term, true) || it.artist.contains(term, true) }
+                                    } else {
+                                        song.details.artist.contains(term, true) || song.details.collaborators.any { it.contains(term, true) }
+                                    }
                                 }
                         }
                     }
@@ -249,12 +260,12 @@ private fun GroupDetails(group: MusicGroup, albums: List<MusicGroup>, openAlbum:
                 .clickable(role = Role.Button) { openSong(song.id) }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (group.artist != null) {
-                    Text(song.trackLabel(),
+                    Text(checkNotNull(song.onAlbum(group.id)).trackLabel(),
                         fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelLarge)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(song.details.title, style = MaterialTheme.typography.titleMedium)
-                    if (song.details.collaborators.isNotEmpty()) {
+                    if (song.details.collaborators.isNotEmpty() || group.artist != null && group.artist != song.details.artist) {
                         Text((listOf(song.details.artist) + song.details.collaborators).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }

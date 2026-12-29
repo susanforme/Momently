@@ -16,10 +16,17 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary 
     private val queries = db.musicQueries
     private val details = db.musicDetailsQueries
 
-    override val songs = combine(queries.allSongs().asFlow(), details.songMusicDetails().asFlow()) { songs, extras ->
-        // Read the two projections from one snapshot, including when the main artist changes.
-        val (rows, credits) = db.transactionWithResult {
-            songs.executeAsList() to extras.executeAsList()
+    private val releases = db.musicReleasesQueries
+
+    override val songs = combine(
+        queries.allSongs().asFlow(), details.songMusicDetails().asFlow(), releases.visibleMusicReleases().asFlow(),
+    ) { songs, extras, albums ->
+        // Independent projections avoid multiplying listens by guest and album counts.
+        val (rows, credits, editions) = db.transactionWithResult {
+            Triple(songs.executeAsList(), extras.executeAsList(), albums.executeAsList())
+        }
+        val byRecording = editions.groupBy({ it.song_id }) {
+            MusicRelease(it.album_id, it.artist_id, it.name, it.title, it.disc?.toInt(), it.position?.toInt())
         }
         val bySong = credits.groupBy { it.songId }
         rows.groupBy { it.songId }.values.map { group ->
@@ -42,12 +49,41 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary 
                 artistId = row.artistId,
                 albumId = row.albumId,
                 collaboratorIds = info.mapNotNull { it.guestId },
+                releases = byRecording[row.songId].orEmpty(),
             )
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     private fun artistId(name: String): String = queries.artistByName(name).executeAsOneOrNull()
         ?: Uuid.random().toString().also { queries.insertArtist(it, name) }
+
+    private fun albumId(artist: String, album: String): String = queries.albumByName(artist, album).executeAsOneOrNull()
+        ?: Uuid.random().toString().also { queries.insertAlbum(it, artist, album) }
+
+    private fun requireActive(songId: String) {
+        check(db.managementQueries.ownerState("MUSIC", songId).executeAsOneOrNull() == false)
+    }
+
+    override suspend fun addRelease(songId: String, artist: String, album: String, disc: Int?, track: Int?) =
+        withContext(Dispatchers.IO) {
+            require(validReleaseLabel(artist.trim()) && validReleaseLabel(album.trim()))
+            require((disc == null || disc > 0) && (track == null || track > 0))
+            queries.transaction {
+                requireActive(songId)
+                val albumId = albumId(artistId(artist.trim()), album.trim())
+                check(!releases.musicAlbumLinked(songId, albumId).executeAsOne()) { "Album already linked" }
+                check(releases.insertMusicRelease(songId, albumId, disc?.toLong(), track?.toLong()).value == 1L)
+            }
+        }
+
+    override suspend fun removeRelease(songId: String, release: MusicRelease) = withContext(Dispatchers.IO) {
+        queries.transaction {
+            requireActive(songId)
+            val deleted = releases.removeMusicRelease(songId, release.albumId,
+                release.disc?.toLong() ?: 0L, release.track?.toLong() ?: 0L)
+            check(deleted.value == 1L) { "Album link changed" }
+        }
+    }
 
     override suspend fun addSong(song: SongDraft, source: MetadataCandidate?): String = save(null, song, source)
 
@@ -79,8 +115,8 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary 
                 details.deleteMusicCredits(id)
             }
             if (album.isNotEmpty()) {
-                val albumId = queries.albumByName(mainArtist, album).executeAsOneOrNull()
-                    ?: Uuid.random().toString().also { queries.insertAlbum(it, mainArtist, album) }
+                val albumId = albumId(mainArtist, album)
+                check(!releases.musicAlbumLinked(id, albumId).executeAsOne()) { "Album already linked" }
                 queries.insertTrack(id, albumId, draft.track?.toLong())
             }
             if (genre.isNotEmpty() || draft.disc != null) details.insertMusicDetails(id, genre, draft.disc?.toLong())
