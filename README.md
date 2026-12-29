@@ -10,13 +10,17 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 | --- | --- |
 | Movies | Title, original title, release year or premiere date, genres, synopsis, directors, cast, personal review, watchlist, resume position, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |
 | Games | Platform and edition, developer, publisher, genre, release date, start and completion dates, play status, prior minutes and dated sessions with individual notes. |
-| TV series | Seasons, episodes, resume minutes, viewings and rewatches. Season zero holds specials. Each watched regular episode counts once. |
-| Music | Song, primary artist, optional album and track number, repeat listens and notes. Browse **Artists** and **Albums** for track lists and listen counts, then open a song to edit it. |
+| TV series | Seasons, expected counts, episode names, air dates, resume minutes, viewings and rewatches. Season zero holds specials. Each watched regular episode counts once. |
+| Music | Song, primary artist, ordered guest artists, genre, optional album, disc and track number, repeat listens and notes. Browse **Artists** and **Albums** for track lists and listen counts, then open a song to edit it. |
 
-In a series, **Next** opens the first known unwatched regular episode. **Manage episodes** starts with nothing selected. Choose a season and mark or unmark specific episodes. To fill gaps, enter a last episode number (1–1000) and select the missing episodes to create. Changing the scope resets the selection. This only changes independent watched marks. Existing viewings and resume positions are protected.
+Link games across platforms, editions, remakes or DLC without combining playtime. Both endpoints must be new to append a relationship from a backup.
+
+In a series, **Next** uses gaps in a season with a consistent expected count. Otherwise it opens the first known unwatched regular episode. **Manage episodes** starts with nothing selected. Choose a season and mark or unmark specific episodes. To fill gaps, enter a last episode number (1–1000) and select the missing episodes to create. Changing the scope resets the selection. This only changes independent watched marks. Existing viewings and resume positions are protected.
 
 ### Find and organize entries
 
+- Optional search history is off by default. Turn it on in Search to keep up to 15 confirmed queries on this device. Turning it off clears them. History is excluded from backups.
+- Global search shows 50 matches at a time. Use **Load more results** below the list to expand the selection.
 - Open **Search** with Cmd/Ctrl+K. Type a title, tag, game platform, edition, developer, publisher, genre, artist or album, or apply filters without a keyword. Choose any combination of media types, favorites, a personal rating range, release years, activity dates, statuses and tags. A date filter requires a real, dated event in range. Selected statuses are alternatives. All selected tags must match. A rating range excludes unrated entries. Years apply only to movies and games with known release years. Search terms, filters and the selected activity period stay in memory while switching tabs. They reset when the library closes.
 - Use Cmd/Ctrl+F within a collection list or the media manager. Esc closes the current detail or backs out of the current selection. Wide windows use a sidebar and detail drawer. Narrow windows use bottom navigation and a separate detail view.
 - Choose **Select** in a collection or open **Settings → Media and trash**. Review the selected entries before changing favorites, adding or removing tags, or moving them to the trash. Restore entries with their history, tags and artwork. These actions leave server media untouched. On desktop, Shift selects a range, Cmd/Ctrl+A selects filtered entries and a right-click opens actions for the selection.
@@ -25,10 +29,13 @@ In a series, **Next** opens the first known unwatched regular episode. **Manage 
 
 ## Find metadata and choose artwork
 
+Look up a source while creating a game, series or song. Review the candidate and save the record to keep the association. An invalid source rolls back the entire addition. Linking the same Wikidata item in different languages keeps each translation. Switching the item or unlinking clears its translations.
+
 From a saved entry, open **Sources**, select a provider and start a search. Check the description and external ID before linking. Each supported link saves a separate snapshot without changing your own title, rating, notes or history. When adding a movie, **Look up a movie** lets you choose a Wikidata title and link it on save.
 
 | Service | Scope |
 | --- | --- |
+| Steam, IGDB and SteamGridDB | Link a public game page by address, Steam AppID, IGDB slug or SteamGridDB number. Open the generated URL to verify the game. The app does not scrape the page or download artwork. |
 | [Wikidata](https://www.wikidata.org/) | All collections, English or Chinese. Results may include other types of items. |
 | [TMDB](https://www.themoviedb.org/api-terms-of-use) | Movie and series previews in English or Chinese using your own application’s API read token. Personal, noncommercial use only. Switching sources or closing the dialog drops the token and results. No saved link. |
 | [TVmaze](https://www.tvmaze.com/api) | Series descriptions, premiere dates and optional poster previews. Data licensed under [CC BY-SA](https://www.tvmaze.com/api#licensing). |
@@ -48,6 +55,10 @@ Open **Cover** and pick a role before previewing and applying an image. Each ent
 Under **Settings → Image storage**, refresh to check sizes or run **Check originals** to verify file contents against saved SHA-256 checksums. Older imports may lack checksums. The report lists affected entries and image roles, including entries in the trash. Restore a trashed entry first, then open its artwork, select the affected role, preview your replacement and confirm. Clearing the cache cannot recover a missing original.
 
 An unreadable original or checksum mismatch stops an export with artwork. You can still export your journal without artwork. New backups with artwork use format v2 and check image bytes before restore. A v1 backup with images but no checksums shows a warning. A checksum can reveal accidental damage. Only restore files you trust.
+
+On desktop, drag a single local image onto the artwork panel for the selected role. Check the preview and confirm to keep it. Cancelling leaves the original file and current image unchanged.
+
+For a show linked to TVmaze, open the episode import, choose a season and select missing episodes. Confirm to add titles and air dates without marking anything watched. Imported episode credits remain available even if you later remove the show link. Episode data comes from [TVmaze](https://www.tvmaze.com/api#licensing) under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Connect Emby and Jellyfin
 
@@ -84,6 +95,10 @@ Remembered sessions use Android Keystore with encrypted app-private files, Apple
 - **Sign out**, or **Clear sign-in and posters** when disconnected, also clears this account’s private posters. Records and links remain. If secure storage is locked, unlock it and retry.
 - **Remove account** also removes the profile and its links. Local records and server media remain. Remote logout is best effort. If the server is unreachable, check and revoke the session there when it is available.
 
+In a server review, compare favorites or movie progress for the filtered list. Jellyfin movies also support a rating review. Each batch handles one field. Rows start skipped. Select a direction per row and review the total before confirming. Changes are rechecked one by one. A failed or interrupted batch can leave earlier selections applied. Open a fresh review before retrying.
+
+If an individual lookup returns 404 or 410, recheck the item or keep the local link. Missing access does not prove deletion. Confirming removal checks the same account and item again. Only the local binding and associated private poster can be removed.
+
 Use a test account first. Jellyfin 12.4 was exercised with an isolated test library. Emby coverage comes from its OpenAPI description and simulated responses. See [provider verification and limitations](docs/research/providers.md).
 
 ## Back up and restore
@@ -96,7 +111,7 @@ Use a test account first. Jellyfin 12.4 was exercised with an isolated test libr
 JSON and CSV are **unencrypted** UTF-8 files limited to 16 MiB each. Save them privately.
 
 - JSON preserves IDs, relationships, progress, ratings, notes, dates, tags, trash and removed events. The optional artwork setting includes imported originals, public metadata snapshots and image references. Originals may contain location data. Base64 encoding counts toward the size limit. Keep separate copies if you omit originals.
-- Both JSON modes exclude downloaded images, private server posters, thumbnails, accounts, bindings, checkpoints and credentials.
+- Both JSON modes preserve TVmaze episode IDs for attribution and exclude downloaded images, private server posters, thumbnails, accounts, bindings, checkpoints and credentials.
 - Choose **Export CSV** for one spreadsheet row per active title with ratings, favorites, tags and activity summaries. CSV omits trash, private notes, images and server data. The exporter escapes formula-like cells and omits text fields or tags that appear to contain paths, links or credentials. Review the file before sharing. CSV cannot restore a library.
 
 Use test data during development. Database and backup compatibility between development builds is not guaranteed.
