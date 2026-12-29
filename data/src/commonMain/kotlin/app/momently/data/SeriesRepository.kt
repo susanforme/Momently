@@ -1,0 +1,88 @@
+package app.momently.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.momently.db.MomentlyDatabase
+import app.momently.media.SeriesDraft
+import app.momently.media.SeriesEntry
+import app.momently.media.SeriesEpisode
+import app.momently.media.SeriesLibrary
+import app.momently.media.SeriesSeason
+import app.momently.media.Watch
+import app.momently.media.WatchDraft
+import app.momently.media.validateRating
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlin.uuid.Uuid
+
+internal class SqlSeriesLibrary(db: MomentlyDatabase) : SeriesLibrary {
+    private val queries = db.seriesQueries
+    override val entries: Flow<List<SeriesEntry>> = queries.seriesEntries().asFlow()
+        .mapToList(Dispatchers.IO)
+        .map { rows ->
+            rows.groupBy { it.showId }.map { (seriesId, seriesRows) ->
+                val show = seriesRows.first()
+                val seasons = seriesRows.groupBy { it.seasonId }.mapNotNull season@{ (seasonId, seasonRows) ->
+                    if (seasonId == null) return@season null
+                    val episodes = seasonRows.groupBy { it.episodeId }.mapNotNull episode@{ (episodeId, records) ->
+                        if (episodeId == null) return@episode null
+                        val first = records.first()
+                        SeriesEpisode(
+                            episodeId, checkNotNull(first.episode_number).toInt(),
+                            checkNotNull(first.progress_minutes).toInt(),
+                            records.mapNotNull { row ->
+                                row.watchId?.let { Watch(it, row.watched_on?.let { d -> LocalDate.parse(d) }, row.watchNote.orEmpty()) }
+                            },
+                        )
+                    }
+                    SeriesSeason(seasonId, checkNotNull(seasonRows.first().season_number).toInt(), episodes)
+                }
+                SeriesEntry(seriesId, SeriesDraft(show.title, show.rating?.toInt(), show.favorite == 1L, show.seriesNote), seasons)
+            }
+        }.flowOn(Dispatchers.IO)
+
+    override suspend fun addSeries(draft: SeriesDraft) = store(null, draft)
+
+    override suspend fun editSeries(id: String, draft: SeriesDraft) {
+        store(id, draft)
+    }
+
+    private suspend fun store(existing: String?, draft: SeriesDraft): String = withContext(Dispatchers.IO) {
+        require(draft.title.isNotBlank())
+        validateRating(draft.rating)
+        val id = existing ?: Uuid.random().toString()
+        queries.transaction {
+            if (existing == null) queries.insertSeries(id, draft.title.trim())
+            else check(queries.renameSeries(draft.title.trim(), id).value == 1L)
+            queries.savePersonal(id, draft.rating?.toLong(), if (draft.favorite) 1L else 0L, draft.note)
+        }
+        id
+    }
+
+    override suspend fun recordEpisode(seriesId: String, season: Int, episode: Int, watch: WatchDraft) =
+        updateEpisode(seriesId, season, episode, 0, watch)
+
+    override suspend fun saveProgress(seriesId: String, season: Int, episode: Int, minutes: Int) =
+        updateEpisode(seriesId, season, episode, minutes, null)
+
+    private suspend fun updateEpisode(
+        seriesId: String, season: Int, episode: Int, minutes: Int, watch: WatchDraft?,
+    ): Unit = withContext(Dispatchers.IO) {
+        require(season >= 0 && episode > 0 && minutes >= 0)
+        queries.transaction {
+            queries.ensureSeason(Uuid.random().toString(), seriesId, season.toLong())
+            val seasonId = queries.seasonId(seriesId, season.toLong()).executeAsOne()
+            queries.ensureEpisode(Uuid.random().toString(), seasonId, episode.toLong())
+            val episodeId = queries.episodeId(seasonId, episode.toLong()).executeAsOne()
+            queries.setEpisodePosition(minutes.toLong(), episodeId)
+            if (watch != null) {
+                queries.recordViewing(Uuid.random().toString(), episodeId, watch.date?.toString(), watch.note)
+            }
+        }
+    }
+}

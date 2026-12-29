@@ -5,7 +5,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.db.SqlDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.Movie
-import app.momently.media.MovieLibrary
+import app.momently.media.MediaLibrary
 import app.momently.media.Watch
 import app.momently.media.WatchDraft
 import app.momently.media.validateMovie
@@ -21,8 +21,12 @@ import kotlin.uuid.Uuid
 
 internal const val DATABASE_NAME = "momently.db"
 
-internal class SqlMovieLibrary(private val driver: SqlDriver) : MovieLibrary {
-    private val queries = MomentlyDatabase(driver).libraryQueries
+internal class SqlMovieLibrary(private val driver: SqlDriver) : MediaLibrary {
+    private val database = MomentlyDatabase(driver)
+    override val games = SqlGameLibrary(database)
+    override val series = SqlSeriesLibrary(database)
+    override val music = SqlMusicLibrary(database)
+    private val queries = database.libraryQueries
 
     override val movies: Flow<List<Movie>> = queries.library()
         .asFlow()

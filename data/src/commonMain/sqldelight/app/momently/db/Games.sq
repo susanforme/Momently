@@ -1,0 +1,40 @@
+CREATE TABLE game_entry (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+    platform TEXT NOT NULL,
+    edition TEXT NOT NULL,
+    play_status TEXT NOT NULL,
+    prior_minutes INTEGER NOT NULL CHECK(prior_minutes >= 0),
+    rating INTEGER CHECK(rating BETWEEN 0 AND 20),
+    favorite INTEGER NOT NULL CHECK(favorite IN (0, 1)),
+    notes TEXT NOT NULL
+);
+
+CREATE TABLE game_session (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    played_on TEXT NOT NULL,
+    minutes INTEGER NOT NULL CHECK(minutes > 0)
+);
+
+CREATE INDEX game_history ON game_session(game_id, played_on DESC, sequence DESC);
+
+gameList:
+SELECT g.id AS gameId, g.title, g.platform, g.edition, g.play_status, g.prior_minutes,
+       g.rating, g.favorite, g.notes, s.id AS sessionId, s.played_on, s.minutes
+FROM game_entry AS g
+LEFT JOIN game_session AS s ON s.game_id = g.id
+ORDER BY g.sequence DESC, s.played_on DESC, s.sequence DESC;
+
+insertGame:
+INSERT INTO game_entry(title, platform, edition, play_status, prior_minutes, rating, favorite, notes, id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+editGame:
+UPDATE game_entry SET title = ?, platform = ?, edition = ?, play_status = ?, prior_minutes = ?,
+    rating = ?, favorite = ?, notes = ? WHERE id = ?;
+
+insertSession:
+INSERT INTO game_session(id, game_id, played_on, minutes) VALUES (?, ?, ?, ?);

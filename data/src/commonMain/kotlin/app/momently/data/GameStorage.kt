@@ -1,0 +1,64 @@
+package app.momently.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.momently.db.MomentlyDatabase
+import app.momently.media.Game
+import app.momently.media.GameDraft
+import app.momently.media.GameLibrary
+import app.momently.media.GameSession
+import app.momently.media.GameStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlin.uuid.Uuid
+
+internal class SqlGameLibrary(db: MomentlyDatabase) : GameLibrary {
+    private val queries = db.gamesQueries
+
+    override val games = queries.gameList().asFlow().mapToList(Dispatchers.IO).map { rows ->
+        rows.groupBy { it.gameId }.values.map { group ->
+            val item = group.first()
+            val details = GameDraft(
+                title = item.title,
+                platform = item.platform,
+                edition = item.edition,
+                status = GameStatus.valueOf(item.play_status),
+                priorMinutes = item.prior_minutes.toInt(),
+                rating = item.rating?.toInt(),
+                favorite = item.favorite == 1L,
+                notes = item.notes,
+            )
+            Game(item.gameId, details, group.mapNotNull { row ->
+                row.sessionId?.let { id ->
+                    GameSession(id, LocalDate.parse(checkNotNull(row.played_on)), checkNotNull(row.minutes).toInt())
+                }
+            })
+        }
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun saveGame(id: String?, game: GameDraft): String = withContext(Dispatchers.IO) {
+        val key = id ?: Uuid.random().toString()
+        queries.transaction {
+            val save = if (id == null) queries::insertGame else queries::editGame
+            val count = save(
+                game.title.trim(), game.platform.trim(), game.edition.trim(), game.status.name,
+                game.priorMinutes.toLong(), game.rating?.toLong(), if (game.favorite) 1L else 0L,
+                game.notes, key,
+            ).value
+            check(count == 1L) { "Game no longer exists" }
+        }
+        key
+    }
+
+    override suspend fun logSession(gameId: String, date: LocalDate, minutes: Int) =
+        withContext(Dispatchers.IO) {
+            require(minutes > 0)
+            queries.transaction {
+                queries.insertSession(Uuid.random().toString(), gameId, date.toString(), minutes.toLong())
+            }
+        }
+}

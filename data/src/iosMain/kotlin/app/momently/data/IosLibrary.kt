@@ -2,9 +2,9 @@ package app.momently.data
 
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import app.momently.db.MomentlyDatabase
-import app.momently.media.MovieLibrary
+import app.momently.media.MediaLibrary
 
-fun openMovieLibrary(): MovieLibrary {
+fun openMovieLibrary(): MediaLibrary {
     val driver = NativeSqliteDriver(
         schema = MomentlyDatabase.Schema,
         name = DATABASE_NAME,

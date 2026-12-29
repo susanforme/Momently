@@ -1,0 +1,75 @@
+CREATE TABLE tv_series (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL CHECK(length(trim(title)) > 0)
+);
+
+CREATE TABLE personal_series (
+    series_id TEXT NOT NULL PRIMARY KEY REFERENCES tv_series(id) ON DELETE CASCADE,
+    rating INTEGER CHECK(rating BETWEEN 0 AND 20),
+    favorite INTEGER NOT NULL CHECK(favorite IN (0, 1)),
+    note TEXT NOT NULL
+);
+
+CREATE TABLE tv_season (
+    id TEXT NOT NULL PRIMARY KEY,
+    series_id TEXT NOT NULL REFERENCES tv_series(id) ON DELETE CASCADE,
+    season_number INTEGER NOT NULL CHECK(season_number >= 0),
+    UNIQUE(series_id, season_number)
+);
+
+CREATE TABLE tv_episode (
+    id TEXT NOT NULL PRIMARY KEY,
+    season_id TEXT NOT NULL REFERENCES tv_season(id) ON DELETE CASCADE,
+    episode_number INTEGER NOT NULL CHECK(episode_number > 0),
+    progress_minutes INTEGER NOT NULL DEFAULT 0 CHECK(progress_minutes >= 0),
+    UNIQUE(season_id, episode_number)
+);
+
+CREATE TABLE tv_viewing (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    episode_id TEXT NOT NULL REFERENCES tv_episode(id) ON DELETE CASCADE,
+    watched_on TEXT,
+    note TEXT NOT NULL
+);
+
+CREATE INDEX tv_viewing_history ON tv_viewing(episode_id, watched_on DESC, sequence DESC);
+
+seriesEntries:
+SELECT t.id AS showId, t.title, p.rating, p.favorite, p.note AS seriesNote,
+       s.id AS seasonId, s.season_number, e.id AS episodeId, e.episode_number, e.progress_minutes,
+       v.id AS watchId, v.watched_on, v.note AS watchNote
+FROM tv_series AS t
+JOIN personal_series AS p ON p.series_id = t.id
+LEFT JOIN tv_season AS s ON s.series_id = t.id
+LEFT JOIN tv_episode AS e ON e.season_id = s.id
+LEFT JOIN tv_viewing AS v ON v.episode_id = e.id
+ORDER BY t.sequence DESC, s.season_number, e.episode_number, v.watched_on DESC, v.sequence DESC;
+
+insertSeries:
+INSERT INTO tv_series(id, title) VALUES (?, ?);
+
+renameSeries:
+UPDATE tv_series SET title = ? WHERE id = ?;
+
+savePersonal:
+INSERT OR REPLACE INTO personal_series(series_id, rating, favorite, note) VALUES (?, ?, ?, ?);
+
+ensureSeason:
+INSERT OR IGNORE INTO tv_season(id, series_id, season_number) VALUES (?, ?, ?);
+
+seasonId:
+SELECT id FROM tv_season WHERE series_id = ? AND season_number = ?;
+
+ensureEpisode:
+INSERT OR IGNORE INTO tv_episode(id, season_id, episode_number) VALUES (?, ?, ?);
+
+episodeId:
+SELECT id FROM tv_episode WHERE season_id = ? AND episode_number = ?;
+
+setEpisodePosition:
+UPDATE tv_episode SET progress_minutes = ? WHERE id = ?;
+
+recordViewing:
+INSERT INTO tv_viewing(id, episode_id, watched_on, note) VALUES (?, ?, ?, ?);

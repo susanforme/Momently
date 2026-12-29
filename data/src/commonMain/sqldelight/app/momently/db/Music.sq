@@ -1,0 +1,82 @@
+CREATE TABLE music_artist (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0)
+);
+
+CREATE TABLE music_album (
+    id TEXT NOT NULL PRIMARY KEY,
+    artist_id TEXT NOT NULL REFERENCES music_artist(id),
+    title TEXT NOT NULL,
+    UNIQUE(artist_id, title)
+);
+
+CREATE TABLE music_song (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    artist_id TEXT NOT NULL REFERENCES music_artist(id),
+    title TEXT NOT NULL CHECK(length(trim(title)) > 0)
+);
+
+CREATE TABLE music_track (
+    song_id TEXT NOT NULL PRIMARY KEY REFERENCES music_song(id) ON DELETE CASCADE,
+    album_id TEXT NOT NULL REFERENCES music_album(id),
+    position INTEGER CHECK(position > 0)
+);
+
+CREATE TABLE music_record (
+    song_id TEXT NOT NULL PRIMARY KEY REFERENCES music_song(id) ON DELETE CASCADE,
+    rating INTEGER CHECK(rating BETWEEN 0 AND 20),
+    favorite INTEGER NOT NULL CHECK(favorite IN (0, 1)),
+    note TEXT NOT NULL
+);
+
+CREATE TABLE music_listen (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    song_id TEXT NOT NULL REFERENCES music_song(id) ON DELETE CASCADE,
+    listened_on TEXT NOT NULL,
+    note TEXT NOT NULL
+);
+
+CREATE INDEX music_history ON music_listen(song_id, listened_on DESC, sequence DESC);
+
+allSongs:
+SELECT s.id AS songId, s.title, a.name AS artist, b.title AS album, t.position,
+       r.rating, r.favorite, r.note, l.id AS listenId, l.listened_on, l.note AS listenNote
+FROM music_song AS s
+JOIN music_artist AS a ON s.artist_id = a.id
+JOIN music_record AS r ON s.id = r.song_id
+LEFT JOIN music_track AS t ON s.id = t.song_id
+LEFT JOIN music_album AS b ON t.album_id = b.id
+LEFT JOIN music_listen AS l ON s.id = l.song_id
+ORDER BY s.sequence DESC, l.listened_on DESC, l.sequence DESC;
+
+artistByName:
+SELECT id FROM music_artist WHERE name = ?;
+
+albumByName:
+SELECT id FROM music_album WHERE artist_id = ? AND title = ?;
+
+insertArtist:
+INSERT INTO music_artist(id, name) VALUES (?, ?);
+
+insertAlbum:
+INSERT INTO music_album(id, artist_id, title) VALUES (?, ?, ?);
+
+insertSong:
+INSERT INTO music_song(id, artist_id, title) VALUES (?, ?, ?);
+
+editSong:
+UPDATE music_song SET artist_id = ?, title = ? WHERE id = ?;
+
+removeTrack:
+DELETE FROM music_track WHERE song_id = ?;
+
+insertTrack:
+INSERT INTO music_track(song_id, album_id, position) VALUES (?, ?, ?);
+
+saveRecord:
+INSERT OR REPLACE INTO music_record(song_id, rating, favorite, note) VALUES (?, ?, ?, ?);
+
+insertListen:
+INSERT INTO music_listen(id, song_id, listened_on, note) VALUES (?, ?, ?, ?);

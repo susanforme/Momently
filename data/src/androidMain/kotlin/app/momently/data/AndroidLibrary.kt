@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.momently.db.MomentlyDatabase
-import app.momently.media.MovieLibrary
+import app.momently.media.MediaLibrary
 
-fun openMovieLibrary(context: Context): MovieLibrary {
+fun openMovieLibrary(context: Context): MediaLibrary {
     val schema = MomentlyDatabase.Schema
     val driver = AndroidSqliteDriver(
         schema = schema,

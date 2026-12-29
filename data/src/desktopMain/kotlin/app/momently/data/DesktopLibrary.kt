@@ -3,12 +3,12 @@ package app.momently.data
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.momently.db.MomentlyDatabase
-import app.momently.media.MovieLibrary
+import app.momently.media.MediaLibrary
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
 
-fun openMovieLibrary(): MovieLibrary {
+fun openMovieLibrary(): MediaLibrary {
     val home = Path.of(System.getProperty("user.home"))
     val os = System.getProperty("os.name")
     fun envPath(key: String) = System.getenv(key)?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
@@ -22,7 +22,7 @@ fun openMovieLibrary(): MovieLibrary {
     return openMovieLibrary(folder.resolve(DATABASE_NAME))
 }
 
-fun openMovieLibrary(path: Path): MovieLibrary {
+fun openMovieLibrary(path: Path): MediaLibrary {
     val file = path.toAbsolutePath()
     Files.createDirectories(file.parent)
     val driver = JdbcSqliteDriver(
