@@ -3,6 +3,7 @@ name: Verify Momently
 on:
   push:
     branches: [main]
+    paths-ignore: ['**/*.md']
   pull_request:
   workflow_dispatch:
 
@@ -11,7 +12,7 @@ permissions:
 
 concurrency:
   group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   desktop:
@@ -37,6 +38,13 @@ jobs:
           else
             "${cmd[@]}"
           fi
+      - name: Collect desktop packaging diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: packaging-${{ matrix.os }}
+          path: desktopApp/build/compose/logs/**/*.txt
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v6
         if: always()
         with:
