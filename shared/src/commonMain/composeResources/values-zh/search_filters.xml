@@ -1,0 +1,16 @@
+<resources>
+    <string name="query_filters">筛选</string>
+    <string name="query_rating">个人评分 · 0 至 10 分，可填半分</string>
+    <string name="query_year">电影上映年份</string>
+    <string name="query_year_hint">填写年份后，仅显示已记录上映年份的电影。</string>
+    <string name="query_min">最小值</string>
+    <string name="query_max">最大值</string>
+    <string name="query_bad_rating">请输入从低到高的评分范围，支持 0 至 10 分，间隔为 0.5 分。</string>
+    <string name="query_bad_year">请按先后顺序输入 1 至 9999 年的年份。</string>
+    <string name="query_tags">同时包含所选标签</string>
+    <string name="query_apply">应用筛选</string>
+    <string name="query_cancel">取消</string>
+    <string name="query_empty_tags">媒体库中还没有标签。</string>
+    <string name="query_start">输入关键词，或选择筛选条件浏览媒体库。</string>
+    <string name="query_load_tags_error">标签加载失败。</string>
+</resources>

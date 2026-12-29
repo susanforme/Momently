@@ -5,19 +5,34 @@ import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaHit
 import app.momently.media.MediaKind
+import app.momently.media.SearchFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-internal fun MomentlyDatabase.searchMedia(term: String): Flow<List<MediaHit>> {
-    val text = term.trim()
-    if (text.isEmpty()) return flowOf(emptyList())
+internal fun MomentlyDatabase.availableTags() =
+    searchQueries.availableTags().asFlow().mapToList(Dispatchers.IO)
 
-    // SQLite LIKE folds ASCII case; escape the escape character before both wildcards.
+internal fun MomentlyDatabase.searchMedia(term: String, filter: SearchFilter): Flow<List<MediaHit>> {
+    val text = term.trim()
+    if (text.isEmpty() && !filter.active) return flowOf(emptyList())
+
+    // Missing ratings and years participate only when that range is inactive.
+    val includeUnrated = filter.minRating == null && filter.maxRating == null
+    val includeUndated = filter.fromYear == null && filter.toYear == null
     val literal = text.replace("!", "!!").replace("%", "!%").replace("_", "!_")
-    return searchQueries.findMedia("%$literal%") { kind, id, title, detail, extra ->
-        val subtitle = listOfNotNull(detail, extra).filter { it.isNotBlank() }.joinToString(" · ")
-        MediaHit(MediaKind.valueOf(kind), id, title, subtitle)
+    return searchQueries.findMedia(
+        kinds = filter.kinds.ifEmpty { MediaKind.entries.toSet() }.map { it.name },
+        favorite = if (filter.favoritesOnly) 1L else 0L,
+        lowRating = if (includeUnrated) -1L else filter.minRating?.toLong() ?: 0L,
+        highRating = filter.maxRating?.toLong() ?: 20L,
+        lowYear = if (includeUndated) 0L else filter.fromYear?.toLong() ?: 1L,
+        highYear = filter.toYear?.toLong() ?: 9999L,
+        tagCount = filter.tags.size.toLong(), tags = filter.tags,
+        pattern = "%$literal%",
+    ) { kind, id, title, detail, extra, rating, favorite ->
+        val subtitle = listOf(detail, extra).filter { it.isNotBlank() }.joinToString(" · ")
+        MediaHit(MediaKind.valueOf(kind), id, title, subtitle, rating?.toInt(), favorite == 1L)
     }.asFlow().mapToList(Dispatchers.IO)
 }

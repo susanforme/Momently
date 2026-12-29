@@ -3,13 +3,9 @@ package app.momently
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -65,7 +61,8 @@ internal fun LibrarySearch(
     // Keep global queries in memory for the lifetime of this screen only.
     val query = remember { TextFieldState() }
     val input = query.text.toString()
-    var kinds by remember { mutableStateOf(emptySet<MediaKind>()) }
+    var filter by remember { mutableStateOf(SearchFilter()) }
+    val kinds = filter.kinds
     val compact = LocalShellCompact.current
     val gutter = if (compact) 16.dp else 24.dp
     val colors = MaterialTheme.colorScheme
@@ -104,38 +101,19 @@ internal fun LibrarySearch(
                 }
             }
             LaunchedEffect(focus) { focus.requestFocus() }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (kind in listOf(MediaKind.MOVIE, MediaKind.SERIES, MediaKind.GAME, MediaKind.MUSIC)) {
-                    val active = kind in kinds
-                    Box(
-                        Modifier.testTag("searchFilter-${kind.name}")
-                            .toggleable(active, role = Role.Checkbox) { kinds = if (it) kinds + kind else kinds - kind }
-                            .heightIn(min = 48.dp), contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            kind.label(),
-                            Modifier.background(if (active) colors.primary else colors.surfaceContainerLow, CircleShape)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (active) colors.onPrimary else colors.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (kinds.isNotEmpty()) TextButton({ kinds = emptySet() }) { Text(stringResource(Res.string.shell_reset)) }
-            }
+            SearchFilterBar(filter, library.searchTags) { filter = it }
         }
         HorizontalDivider()
         val term = input.trim()
-        if (term.isEmpty()) {
-            Text(stringResource(Res.string.library_hint), Modifier.padding(gutter), color = colors.onSurfaceVariant)
-        } else key(term) {
+        // Switching media types is instant for text results. A filter-only search stays in SQLite.
+        val criteria = if (term.isNotEmpty()) filter.copy(kinds = emptySet()) else filter
+        if (term.isEmpty() && !criteria.active) {
+            Text(stringResource(Res.string.query_start), Modifier.padding(gutter), color = colors.onSurfaceVariant)
+        } else key(term, criteria) {
             val results = remember(library) {
                 flow {
-                    delay(150)
-                    emitAll(library.search(term))
+                    if (term.isNotEmpty()) delay(150)
+                    emitAll(library.search(term, criteria))
                 }
             }
             RecordFeed(results) { hits ->
@@ -182,6 +160,15 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
                 listOf(hit.kind.label(), hit.subtitle).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (hit.favorite) {
+            val favoriteLabel = stringResource(Res.string.favorite_label)
+            StitchIcon(Glyph.Heart, Modifier.size(16.dp).semantics { contentDescription = favoriteLabel })
+        }
+        hit.rating?.let { rating ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                CollectionScore(rating)
+            }
         }
         StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp), muted)
     }

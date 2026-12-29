@@ -1,38 +1,41 @@
--- One row per entry. Keep event histories out of both the projection and the joins.
+availableTags:
+SELECT DISTINCT t.tag FROM media_tag t
+WHERE NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = t.media_kind AND d.media_id = t.media_id)
+ORDER BY t.tag COLLATE NOCASE, t.tag;
+
+-- Keep event histories out of the search projection. OR within kinds, AND across all other criteria.
 findMedia:
-SELECT 'MOVIE' AS kind, m.id AS mediaId, m.title AS mediaTitle,
-       COALESCE(CAST(m.release_year AS TEXT), '') AS detail, '' AS extra
-FROM movie AS m
-WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MOVIE' AND d.media_id = m.id)
-  AND (m.title LIKE :pattern ESCAPE '!' OR CAST(m.release_year AS TEXT) LIKE :pattern ESCAPE '!' OR EXISTS (
-    SELECT 1 FROM media_tag AS x WHERE x.media_kind = 'MOVIE' AND x.media_id = m.id AND x.tag LIKE :pattern ESCAPE '!'
+SELECT e.kind, e.mediaId, e.mediaTitle, e.detail, e.extra, e.rating, e.favorite
+FROM (
+    SELECT 'MOVIE' AS kind, m.id AS mediaId, m.title AS mediaTitle, p.rating, p.favorite,
+           m.release_year AS releaseYear, COALESCE(CAST(m.release_year AS TEXT), '') AS detail,
+           '' AS extra, '' AS notes
+    FROM movie m JOIN personal_movie p ON p.movie_id = m.id
+    UNION ALL
+    SELECT 'GAME', g.id, g.title, g.rating, g.favorite, NULL, g.platform, g.edition, g.notes
+    FROM game_entry g
+    UNION ALL
+    SELECT 'SERIES', s.id, s.title, p.rating, p.favorite, NULL, '', '', p.note
+    FROM tv_series s JOIN personal_series p ON p.series_id = s.id
+    UNION ALL
+    SELECT 'MUSIC', r.id, r.title, n.rating, n.favorite, NULL, a.name, COALESCE(b.title, ''), n.note
+    FROM music_song r
+    JOIN music_artist a ON a.id = r.artist_id
+    JOIN music_record n ON n.song_id = r.id
+    LEFT JOIN music_track t ON t.song_id = r.id
+    LEFT JOIN music_album b ON b.id = t.album_id
+) e
+WHERE e.kind IN :kinds AND e.favorite >= :favorite
+  AND COALESCE(e.rating, -1) >= :lowRating AND COALESCE(e.rating, -1) <= :highRating
+  AND COALESCE(e.releaseYear, 0) >= :lowYear AND COALESCE(e.releaseYear, 0) <= :highYear
+  AND NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = e.kind AND d.media_id = e.mediaId)
+  AND (:tagCount = 0 OR :tagCount = (
+      SELECT count(*) FROM media_tag x
+      WHERE x.media_kind = e.kind AND x.media_id = e.mediaId AND x.tag IN :tags
   ))
-UNION ALL
-SELECT 'GAME', g.id, g.title, g.platform, g.edition
-FROM game_entry AS g
-WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'GAME' AND d.media_id = g.id)
-  AND (g.title LIKE :pattern ESCAPE '!' OR g.platform LIKE :pattern ESCAPE '!'
-   OR g.edition LIKE :pattern ESCAPE '!' OR g.notes LIKE :pattern ESCAPE '!' OR EXISTS (
-    SELECT 1 FROM media_tag AS x WHERE x.media_kind = 'GAME' AND x.media_id = g.id AND x.tag LIKE :pattern ESCAPE '!'
-  ))
-UNION ALL
-SELECT 'SERIES', s.id, s.title, '', ''
-FROM tv_series AS s
-JOIN personal_series AS p ON p.series_id = s.id
-WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'SERIES' AND d.media_id = s.id)
-  AND (s.title LIKE :pattern ESCAPE '!' OR p.note LIKE :pattern ESCAPE '!' OR EXISTS (
-    SELECT 1 FROM media_tag AS x WHERE x.media_kind = 'SERIES' AND x.media_id = s.id AND x.tag LIKE :pattern ESCAPE '!'
-  ))
-UNION ALL
-SELECT 'MUSIC', r.id, r.title, a.name, COALESCE(b.title, '')
-FROM music_song AS r
-JOIN music_artist AS a ON a.id = r.artist_id
-JOIN music_record AS n ON n.song_id = r.id
-LEFT JOIN music_track AS t ON t.song_id = r.id
-LEFT JOIN music_album AS b ON b.id = t.album_id
-WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MUSIC' AND d.media_id = r.id)
-  AND (r.title LIKE :pattern ESCAPE '!' OR a.name LIKE :pattern ESCAPE '!'
-   OR b.title LIKE :pattern ESCAPE '!' OR n.note LIKE :pattern ESCAPE '!' OR EXISTS (
-    SELECT 1 FROM media_tag AS x WHERE x.media_kind = 'MUSIC' AND x.media_id = r.id AND x.tag LIKE :pattern ESCAPE '!'
-  ))
-ORDER BY mediaTitle COLLATE NOCASE, kind, mediaId;
+  AND (e.mediaTitle LIKE :pattern ESCAPE '!' OR e.detail LIKE :pattern ESCAPE '!'
+    OR e.extra LIKE :pattern ESCAPE '!' OR e.notes LIKE :pattern ESCAPE '!' OR EXISTS (
+      SELECT 1 FROM media_tag x
+      WHERE x.media_kind = e.kind AND x.media_id = e.mediaId AND x.tag LIKE :pattern ESCAPE '!'
+    ))
+ORDER BY e.mediaTitle COLLATE NOCASE, e.kind, e.mediaId;

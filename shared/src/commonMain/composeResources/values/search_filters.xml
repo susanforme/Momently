@@ -1,0 +1,16 @@
+<resources>
+    <string name="query_filters">Filters</string>
+    <string name="query_rating">Personal rating · 0–10, half points</string>
+    <string name="query_year">Movie release year</string>
+    <string name="query_year_hint">Year filters only match movies with a known release year.</string>
+    <string name="query_min">Minimum</string>
+    <string name="query_max">Maximum</string>
+    <string name="query_bad_rating">Enter a range from 0 to 10 in steps of 0.5, lowest first.</string>
+    <string name="query_bad_year">Enter years from 1 to 9999, earliest first.</string>
+    <string name="query_tags">Match all selected tags</string>
+    <string name="query_apply">Apply</string>
+    <string name="query_cancel">Cancel</string>
+    <string name="query_empty_tags">No tags in this library yet.</string>
+    <string name="query_start">Type a keyword or choose filters to explore your library.</string>
+    <string name="query_load_tags_error">Could not load tags.</string>
+</resources>

@@ -4,6 +4,8 @@ import app.momently.media.GameDraft
 import app.momently.media.MediaHit
 import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
+import app.momently.media.MediaRef
+import app.momently.media.SearchFilter
 import app.momently.media.SeriesDraft
 import app.momently.media.SongDraft
 import app.momently.media.WatchDraft
@@ -61,6 +63,36 @@ class MediaSearchTest {
             assertEquals(songId, search("山间").first().single().id)
             assertEquals(setOf(gameId, songId, seriesId), search("风景").first().map { it.id }.toSet())
             assertTrue(search("hidden event").first().isEmpty())
+        }
+    }
+
+    @Test
+    fun combinesKindRatingYearTagsAndFavoritesEvenWithoutKeywords() = runTest {
+        withLibrary {
+            val film = MediaRef(MediaKind.MOVIE, movies.addMovie("Wave", 2003, 15, null))
+            val game = MediaRef(MediaKind.GAME, games.saveGame(null, GameDraft("Wave", rating = 20)))
+            val zero = movies.addMovie("Wave", null, 0, null)
+            movies.addMovie("Wave unknown", 2003, null, null)
+            management.setFavorite(setOf(film, game), true)
+            management.addTag(setOf(film, game), "100%")
+            management.addTag(setOf(film), "Blue")
+            val criteria = SearchFilter(
+                setOf(MediaKind.MOVIE, MediaKind.GAME), favoritesOnly = true,
+                minRating = 15, maxRating = 20, tags = setOf("100%"),
+            )
+            assertEquals(setOf(film.id, game.id), search(" ", criteria).first().map { it.id }.toSet())
+            val movie = search("wav", criteria.copy(fromYear = 2003, toYear = 2003)).first().single()
+            assertTrue(movie.favorite)
+            assertEquals(15, movie.rating)
+            assertEquals(movie, search("", criteria.copy(tags = setOf("100%", "Blue"))).first().single())
+            assertTrue(search("", criteria.copy(toYear = 2002)).first().isEmpty())
+            assertEquals(game.id, search("", criteria.copy(kinds = setOf(MediaKind.GAME))).first().single().id)
+            assertEquals(zero, search("", SearchFilter(maxRating = 0)).first().single().id)
+            assertEquals(2, search("100%").first().size)
+            assertEquals(listOf("100%", "Blue"), searchTags.first())
+            management.trash(setOf(film))
+            assertEquals(listOf("100%"), searchTags.first())
+            assertTrue(search("", SearchFilter(tags = setOf("Blue"))).first().isEmpty())
         }
     }
 

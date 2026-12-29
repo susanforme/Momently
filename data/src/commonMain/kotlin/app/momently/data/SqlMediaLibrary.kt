@@ -3,6 +3,7 @@ package app.momently.data
 import app.cash.sqldelight.db.SqlDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
+import app.momently.media.SearchFilter
 
 internal const val DATABASE_NAME = "momently.db"
 
@@ -18,7 +19,8 @@ internal class SqlMediaLibrary(connection: SqlDriver, files: ArtworkFiles, file:
     override val series = SqlSeriesLibrary(database)
     override val music = SqlMusicLibrary(database)
 
-    override fun search(term: String) = database.searchMedia(term)
+    override val searchTags = database.availableTags()
+    override fun search(term: String, filter: SearchFilter) = database.searchMedia(term, filter)
 
     override fun close() = driver.close()
 }
