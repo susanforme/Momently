@@ -1,0 +1,29 @@
+<resources>
+    <string name="sync_empty">尚无关联。请先导入电影或剧集。</string>
+    <string name="sync_query">筛选本地或服务器标题</string>
+    <string name="sync_no_matches">没有匹配的标题，请更换搜索词。</string>
+    <string name="sync_snapshot">上次保存的服务器状态 · %1$s</string>
+    <string name="sync_unknown">未知</string>
+    <string name="sync_offline">请返回服务器列表登录后再核对收藏。离线时仍可解除本机关联。</string>
+    <string name="sync_local">本机 · %1$s</string>
+    <string name="sync_title">服务器标题 · %1$s</string>
+    <string name="sync_compare">在线核对</string>
+    <string name="sync_review">核对收藏</string>
+    <string name="sync_equal">两端的收藏状态一致，无需修改。</string>
+    <string name="sync_scope">仅修改收藏状态，保留评分、观看历史和播放进度。</string>
+    <string name="sync_pull">在本机采用服务器收藏状态</string>
+    <string name="sync_push">将本机收藏状态写入服务器</string>
+    <string name="sync_pull_prompt">将本机收藏状态从「%1$s」改为「%2$s」？服务器保持不变。</string>
+    <string name="sync_push_prompt">将此服务器账号的收藏状态从「%1$s」改为「%2$s」？使用同一账号的其他应用也会看到此修改。</string>
+    <string name="sync_unlink">解除关联</string>
+    <string name="sync_unlink_prompt">移除此关联和已保存的服务器状态？本地记录和服务器媒体库都会保留。</string>
+    <string name="sync_unlinked">已解除关联，两端记录均已保留。</string>
+    <string name="sync_pull_ok">已更新本机收藏状态。</string>
+    <string name="sync_push_ok">服务器收藏状态已更新并回读确认。</string>
+    <string name="sync_uncertain">未能确认服务器是否已更新。请重新在线核对后再决定是否重试。</string>
+    <string name="sync_load_failed">无法读取本机关联，请重试。</string>
+    <string name="sync_stale">关联或收藏状态已变化，请刷新列表后重新核对。</string>
+    <string name="sync_compare_failed">无法核对此收藏状态，请检查权限后重试。</string>
+    <string name="sync_comparing">正在核对收藏…</string>
+    <string name="sync_pushing">正在更新并回读服务器…</string>
+</resources>

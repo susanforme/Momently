@@ -1,0 +1,29 @@
+<resources>
+    <string name="sync_empty">No links yet. Import a movie or series first.</string>
+    <string name="sync_query">Filter by local or server title</string>
+    <string name="sync_no_matches">No matching titles. Try another search.</string>
+    <string name="sync_snapshot">Last saved server status · %1$s</string>
+    <string name="sync_unknown">Unknown</string>
+    <string name="sync_offline">Sign in from the server list to compare favorites. You can still remove local links.</string>
+    <string name="sync_local">On this device · %1$s</string>
+    <string name="sync_title">Server title · %1$s</string>
+    <string name="sync_compare">Compare online</string>
+    <string name="sync_review">Review favorite</string>
+    <string name="sync_equal">Favorites already match. No changes are needed.</string>
+    <string name="sync_scope">Only the favorite changes. Ratings, viewing history and playback progress stay unchanged.</string>
+    <string name="sync_pull">Use server favorite on this device</string>
+    <string name="sync_push">Send local favorite to server</string>
+    <string name="sync_pull_prompt">Change the favorite on this device from %1$s to %2$s? The server will stay unchanged.</string>
+    <string name="sync_push_prompt">Change the favorite on this server account from %1$s to %2$s? Other apps using this account will also see the change.</string>
+    <string name="sync_unlink">Unlink</string>
+    <string name="sync_unlink_prompt">Remove this link and its saved server status? The local record and server library stay intact.</string>
+    <string name="sync_unlinked">Link removed. Both records are intact.</string>
+    <string name="sync_pull_ok">Local favorite updated.</string>
+    <string name="sync_push_ok">Server favorite updated and verified.</string>
+    <string name="sync_uncertain">Could not confirm the server change. Compare online again before deciding whether to retry.</string>
+    <string name="sync_load_failed">Cannot load local links. Try again.</string>
+    <string name="sync_stale">This link or favorite has changed. Refresh the list and compare again.</string>
+    <string name="sync_compare_failed">Could not verify this favorite. Check access and compare again.</string>
+    <string name="sync_comparing">Comparing favorites…</string>
+    <string name="sync_pushing">Updating and verifying the server…</string>
+</resources>

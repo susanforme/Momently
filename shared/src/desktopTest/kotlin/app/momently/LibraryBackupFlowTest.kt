@@ -58,6 +58,8 @@ class LibraryBackupFlowTest {
                             }
                         }
 
+                        awaitTag("libraryMore")
+                        onNodeWithTag("libraryMore").performClick()
                         awaitTag("libraryBackup")
                         onNodeWithTag("libraryBackup").performClick()
                         onNodeWithTag("backupExport").performScrollTo().performClick()
@@ -68,6 +70,8 @@ class LibraryBackupFlowTest {
 
                         // Recreate the whole application on a distinct, empty SQLite database.
                         runOnIdle { active.value = target }
+                        awaitTag("libraryMore")
+                        onNodeWithTag("libraryMore").performClick()
                         awaitTag("libraryBackup")
                         onNodeWithTag("libraryBackup").performClick()
                         onNodeWithTag("backupOpen").performScrollTo().performClick()

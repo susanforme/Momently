@@ -1,0 +1,506 @@
+package app.momently
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.media.*
+import app.momently.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+private object ServersPage : NavigationEventInfo()
+private data class Accounts(val profiles: List<ServerProfile>, val connected: Set<String>, val failed: Boolean = false)
+private class ConfirmationRequest(val message: String, val action: StringResource, val confirm: () -> Unit)
+
+private sealed class Step(val title: StringResource) {
+    object Index : Step(Res.string.server_title)
+    class Sync(val profile: ServerProfile) : Step(Res.string.server_sync)
+    class Login(val profile: ServerProfile?) : Step(if (profile == null) Res.string.server_add else Res.string.server_signin)
+    class Browse(val profile: ServerProfile, val views: List<ServerView>) : Step(Res.string.server_libraries)
+    class Review(val source: Browse, val view: ServerView, val offset: Int, val page: ImportPage) : Step(Res.string.server_preview) {
+        val defaults = page.rows.mapNotNull { row ->
+            val target = when (row.match) {
+                MatchKind.LINKED, MatchKind.EXTERNAL -> row.candidates.firstOrNull()?.id ?: return@mapNotNull null
+                MatchKind.NEW -> null
+                MatchKind.SUGGESTED, MatchKind.AMBIGUOUS -> return@mapNotNull null
+            }
+            row.item to ImportChoice(row.item, target, row)
+        }.toMap()
+        val choices = mutableStateMapOf<RemoteItem, ImportChoice>().apply { putAll(defaults) }
+    }
+    class Receipt(val review: Review, val result: ImportResult) : Step(Res.string.server_results)
+}
+
+private class ServerFlow(
+    val manager: ServerManager,
+    private val scope: CoroutineScope,
+    private val exit: () -> Unit,
+) {
+    var step by mutableStateOf<Step>(Step.Index)
+    var busy by mutableStateOf<StringResource?>(null)
+    var error by mutableStateOf<StringResource?>(null)
+    var notice by mutableStateOf<StringResource?>(null)
+    var confirmation by mutableStateOf<ConfirmationRequest?>(null)
+    val idle get() = busy == null
+
+    fun navigate(destination: Step) {
+        error = null
+        notice = null
+        step = destination
+    }
+
+    fun back(discard: String) {
+        if (!idle) return
+        when (val current = step) {
+            is Step.Index -> exit()
+            is Step.Login, is Step.Browse, is Step.Sync -> navigate(Step.Index)
+            is Step.Receipt -> navigate(current.review.source)
+            is Step.Review -> leaveReview(current, discard) { navigate(current.source) }
+        }
+    }
+
+    fun leaveReview(review: Step.Review, message: String, proceed: () -> Unit) {
+        if (review.choices.toMap() == review.defaults) proceed()
+        else confirmation = ConfirmationRequest(message, Res.string.server_discard, proceed)
+    }
+
+    fun start(label: StringResource, task: suspend () -> Unit) {
+        if (!idle) return
+        busy = label
+        error = null
+        notice = null
+        scope.launch {
+            try {
+                task()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: ServerFailure) {
+                error = when (failure.reason) {
+                    ServerError.ADDRESS -> Res.string.server_invalid_address
+                    ServerError.AUTH -> if (step is Step.Login) Res.string.server_auth_error else {
+                        navigate(Step.Index)
+                        Res.string.server_expired
+                    }
+                    ServerError.FORBIDDEN -> Res.string.server_denied
+                    ServerError.OFFLINE -> Res.string.server_network_error
+                    ServerError.RESPONSE -> Res.string.server_response
+                    ServerError.ACCOUNT -> Res.string.server_mismatch
+                    ServerError.STALE -> Res.string.server_stale
+                    ServerError.DUPLICATE -> Res.string.server_duplicate
+                    ServerError.UNSUPPORTED -> Res.string.server_unsupported
+                }
+            } catch (_: Exception) {
+                error = Res.string.server_storage_error
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    suspend fun browse(profile: ServerProfile) {
+        busy = Res.string.server_loading
+        navigate(Step.Browse(profile, manager.views(profile)))
+    }
+
+    fun preview(source: Step.Browse, view: ServerView, offset: Int) = start(Res.string.server_loading) {
+        navigate(Step.Review(source, view, offset, manager.preview(source.profile, view, offset)))
+    }
+
+    fun applyPage(review: Step.Review) {
+        val approved = review.page.rows.mapNotNull { review.choices[it.item] }
+        if (approved.isEmpty()) return
+        start(Res.string.server_saving) {
+            val result = manager.importItems(review.source.profile, review.view, approved)
+            navigate(Step.Receipt(review, result))
+        }
+    }
+}
+
+@Composable
+internal fun ServerScreen(manager: ServerManager, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val exit by rememberUpdatedState(onBack)
+    val flow = remember(manager) { ServerFlow(manager, scope) { exit() } }
+    val discard = stringResource(Res.string.server_discard_prompt)
+    val backFocus = remember { FocusRequester() }
+    val step = flow.step
+    if (step is Step.Sync) {
+        ServerSyncScreen(manager, step.profile) { flow.navigate(Step.Index) }
+        return
+    }
+    val list = rememberLazyListState()
+    fun back() {
+        if (flow.confirmation != null) flow.confirmation = null else flow.back(discard)
+    }
+    if (LocalNavigationEventDispatcherOwner.current != null) {
+        NavigationBackHandler(state = rememberNavigationEventState(ServersPage), onBackCompleted = ::back)
+    }
+    LaunchedEffect(step, flow.error, flow.notice) {
+        list.scrollToItem(0)
+        if (flow.idle) backFocus.requestFocus()
+    }
+    Box(
+        Modifier.fillMaxSize().imePadding().onPreviewKeyEvent {
+            if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+                back()
+                true
+            } else false
+        },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = Gutter)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(::back, Modifier.focusRequester(backFocus).testTag("serverBack"), enabled = flow.idle) {
+                    Text(stringResource(if (step == Step.Index) Res.string.server_back else Res.string.server_up))
+                }
+                flow.busy?.let {
+                    Text(stringResource(it), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                }
+            }
+            if (!flow.idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().testTag("serverList"),
+                state = list,
+                contentPadding = PaddingValues(vertical = Gap),
+                verticalArrangement = Arrangement.spacedBy(Gap),
+            ) {
+                item {
+                    Text(stringResource(step.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                }
+                (flow.error ?: flow.notice)?.let { message ->
+                    item {
+                        Text(stringResource(message),
+                            Modifier.testTag("serverNotice").semantics { liveRegion = LiveRegionMode.Polite },
+                            color = if (flow.error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    }
+                }
+                when (step) {
+                    is Step.Sync -> Unit
+                    Step.Index -> item { ServerAccounts(flow) }
+                    is Step.Login -> item(key = "login") { SignIn(step.profile, flow) }
+                    is Step.Browse -> {
+                        item {
+                            ProfileLabel(step.profile)
+                            TextButton({ flow.start(Res.string.server_loading) { flow.browse(step.profile) } }, enabled = flow.idle) {
+                                Text(stringResource(Res.string.server_refresh))
+                            }
+                            if (step.views.isEmpty()) Text(stringResource(Res.string.server_no_libraries))
+                        }
+                        items(step.views) { view ->
+                            OutlinedButton({ flow.preview(step, view, 0) },
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverView-" + view.id),
+                                enabled = flow.idle) { Text(view.name) }
+                        }
+                    }
+                    is Step.Review -> {
+                        item { ReviewHeader(step, flow, discard) }
+                        items(step.page.rows) { row -> MatchCard(row, step, flow.idle) }
+                        item { ReviewFooter(step, flow, discard) }
+                    }
+                    is Step.Receipt -> item { Receipt(step, flow) }
+                }
+            }
+        }
+    }
+    flow.confirmation?.let { request ->
+        AlertDialog(
+            onDismissRequest = { flow.confirmation = null },
+            text = { Text(request.message) },
+            confirmButton = {
+                Button({ flow.confirmation = null; request.confirm() }, Modifier.testTag("serverConfirm")) {
+                    Text(stringResource(request.action))
+                }
+            },
+            dismissButton = {
+                TextButton({ flow.confirmation = null }) { Text(stringResource(Res.string.cancel_label)) }
+            },
+        )
+    }
+}
+
+private val ServerKind.label get() = if (this == ServerKind.EMBY) "Emby" else "Jellyfin"
+
+@Composable
+internal fun ProfileLabel(profile: ServerProfile) {
+    Text(profile.name, style = MaterialTheme.typography.titleMedium)
+    Text(profile.kind.label + " · " + profile.username, color = MaterialTheme.colorScheme.primary)
+    Text(profile.baseUrl, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun ServerAccounts(flow: ServerFlow) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val accounts = remember(flow, attempt) {
+        combine(flow.manager.profiles, flow.manager.connected) { profiles, connected -> Accounts(profiles, connected) }
+            .catch { emit(Accounts(emptyList(), emptySet(), failed = true)) }
+    }.collectAsState(null).value
+    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+        if (accounts == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            return@Column
+        }
+        if (accounts.failed) {
+            Text(stringResource(Res.string.server_load_failed), color = MaterialTheme.colorScheme.error)
+            OutlinedButton({ attempt++ }) { Text(stringResource(Res.string.server_retry)) }
+            return@Column
+        }
+        if (accounts.profiles.isEmpty()) Text(stringResource(Res.string.server_empty))
+        Button({ flow.navigate(Step.Login(null)) }, Modifier.testTag("serverAdd"), enabled = flow.idle) {
+            Text(stringResource(Res.string.server_add))
+        }
+        for (profile in accounts.profiles) {
+            val active = profile.id in accounts.connected
+            val prompt = stringResource(Res.string.server_remove_prompt, profile.name + " · " + profile.username)
+            Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                    ProfileLabel(profile)
+                    Text(stringResource(if (active) Res.string.server_active else Res.string.server_inactive),
+                        style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                        if (active) {
+                            Button({ flow.start(Res.string.server_loading) { flow.browse(profile) } },
+                                Modifier.testTag("serverBrowse-" + profile.id), enabled = flow.idle) {
+                                Text(stringResource(Res.string.server_browse))
+                            }
+                            OutlinedButton({
+                                flow.start(Res.string.server_signing_out) {
+                                    flow.manager.signOut(profile)
+                                    flow.notice = Res.string.server_signout_notice
+                                }
+                            }, Modifier.testTag("serverSignOut-" + profile.id), enabled = flow.idle) {
+                                Text(stringResource(Res.string.server_signout))
+                            }
+                        } else {
+                            Button({ flow.navigate(Step.Login(profile)) }, Modifier.testTag("serverLogin-" + profile.id),
+                                enabled = flow.idle) { Text(stringResource(Res.string.server_signin)) }
+                        }
+                        OutlinedButton({ flow.navigate(Step.Sync(profile)) },
+                            Modifier.testTag("serverSync-" + profile.id), enabled = flow.idle) {
+                            Text(stringResource(Res.string.server_sync))
+                        }
+                        TextButton({
+                            flow.confirmation = ConfirmationRequest(prompt, Res.string.server_remove) {
+                                flow.start(Res.string.server_saving) {
+                                    flow.manager.remove(profile)
+                                    flow.notice = Res.string.server_removed_notice
+                                }
+                            }
+                        }, Modifier.testTag("serverRemove-" + profile.id), enabled = flow.idle) {
+                            Text(stringResource(Res.string.server_remove), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SignIn(profile: ServerProfile?, flow: ServerFlow) {
+    var kind by remember { mutableStateOf(ServerKind.EMBY) }
+    var name by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    // Never save credentials into the screen state or retain them when leaving the form.
+    var password by remember { mutableStateOf("") }
+    DisposableEffect(Unit) { onDispose { password = "" } }
+    val valid = profile != null || (name.isNotBlank() && address.isNotBlank() && username.isNotBlank())
+    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+        if (profile != null) {
+            ProfileLabel(profile)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                ServerKind.entries.forEach {
+                    FilterChip(kind == it, { kind = it }, { Text(it.label) },
+                        Modifier.testTag("serverKind-" + it.name), enabled = flow.idle)
+                }
+            }
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("serverName"),
+                label = { Text(stringResource(Res.string.server_name)) }, singleLine = true, enabled = flow.idle)
+            OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth().testTag("serverAddress"),
+                label = { Text(stringResource(Res.string.server_address)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), singleLine = true, enabled = flow.idle)
+            Text(stringResource(Res.string.server_address_hint), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth().testTag("serverUsername"),
+                label = { Text(stringResource(Res.string.server_username)) }, singleLine = true, enabled = flow.idle)
+        }
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("serverPassword"),
+            label = { Text(stringResource(Res.string.server_password)) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), singleLine = true, enabled = flow.idle)
+        Text(stringResource(Res.string.server_security), style = MaterialTheme.typography.bodySmall)
+        Button({
+            val submitted = password
+            password = ""
+            flow.start(Res.string.server_connecting) {
+                val signedIn = if (profile == null) {
+                    flow.manager.login(kind, name.trim(), address.trim(), username.trim(), submitted)
+                } else {
+                    flow.manager.reconnect(profile, submitted)
+                    profile
+                }
+                // A failed library listing must not send the user back through authentication.
+                flow.navigate(Step.Index)
+                flow.browse(signedIn)
+            }
+        }, Modifier.testTag("serverSubmit"), enabled = flow.idle && valid) {
+            Text(stringResource(Res.string.server_signin))
+        }
+    }
+}
+
+@Composable
+private fun ReviewHeader(review: Step.Review, flow: ServerFlow, discard: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+        ProfileLabel(review.source.profile)
+        Text(stringResource(Res.string.server_page, review.view.name, review.offset + 1),
+            style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(Res.string.server_preview_hint))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            TextButton({
+                flow.leaveReview(review, discard) { flow.preview(review.source, review.view, review.offset) }
+            }, Modifier.testTag("serverRefresh"), enabled = flow.idle) { Text(stringResource(Res.string.server_refresh)) }
+            TextButton({ review.choices.clear() }, Modifier.testTag("serverSkipAll"),
+                enabled = flow.idle && review.choices.isNotEmpty()) { Text(stringResource(Res.string.server_skip_all)) }
+            TextButton({
+                review.choices.clear()
+                review.choices.putAll(review.defaults)
+            }, enabled = flow.idle && review.choices.toMap() != review.defaults) {
+                Text(stringResource(Res.string.server_select_default))
+            }
+        }
+        if (review.page.rows.isEmpty()) Text(stringResource(Res.string.server_empty_page))
+    }
+}
+
+@Composable
+private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean) {
+    val item = row.item
+    val selected = review.choices[item]
+    val matchLabel = when (row.match) {
+        MatchKind.LINKED -> Res.string.server_linked
+        MatchKind.EXTERNAL -> Res.string.server_external
+        MatchKind.SUGGESTED -> Res.string.server_suggested
+        MatchKind.AMBIGUOUS -> Res.string.server_ambiguous
+        MatchKind.NEW -> Res.string.server_unmatched
+    }
+    val heading = stringResource(if (item.kind == MediaKind.MOVIE) Res.string.server_movie else Res.string.server_series)
+    Surface(Modifier.fillMaxWidth().testTag("serverRow-" + item.id), shape = PanelShape,
+        color = if (selected == null) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+            Text(listOfNotNull(heading, item.year, stringResource(matchLabel)).joinToString(" · "),
+                style = MaterialTheme.typography.labelLarge)
+            Text(item.title, style = MaterialTheme.typography.titleMedium)
+            val status = serverStatus(item.played, item.favorite, item.positionTicks)
+            if (status.isNotEmpty()) Text(stringResource(Res.string.server_remote, status),
+                style = MaterialTheme.typography.bodySmall)
+            if (item.externalIds.isNotEmpty()) Text(item.externalIds.entries.joinToString(" · ") { it.key + " " + it.value },
+                style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                val fixed = row.match == MatchKind.LINKED || row.match == MatchKind.EXTERNAL
+                for (candidate in if (fixed) row.candidates.take(1) else row.candidates) {
+                    val suffix = candidate.id.takeLast(8).takeIf { row.candidates.size > 1 }
+                    val label = listOfNotNull(candidate.title, candidate.year, suffix).joinToString(" · ")
+                    val target = if (row.match == MatchKind.LINKED) Res.string.server_refresh_target else Res.string.server_target
+                    FilterChip(selected?.localId == candidate.id,
+                        { review.choices[item] = ImportChoice(item, candidate.id, row) },
+                        { Text(stringResource(target, label)) },
+                        Modifier.testTag("serverMatch-" + item.id + "-" + candidate.id), enabled = enabled)
+                }
+                if (row.match != MatchKind.LINKED) {
+                    FilterChip(selected != null && selected.localId == null,
+                        { review.choices[item] = ImportChoice(item, null, row) },
+                        { Text(stringResource(Res.string.server_new)) },
+                        Modifier.testTag("serverCreate-" + item.id), enabled = enabled)
+                }
+                FilterChip(selected == null, { review.choices.remove(item) },
+                    { Text(stringResource(Res.string.server_skip)) },
+                    Modifier.testTag("serverSkip-" + item.id), enabled = enabled)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportCounts(created: Int, linked: Int, refreshed: Int, skipped: Int) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        Text(stringResource(Res.string.server_new_count, created))
+        Text(stringResource(Res.string.server_linked_count, linked))
+        Text(stringResource(Res.string.server_refreshed_count, refreshed))
+        Text(stringResource(Res.string.server_skip_count, skipped))
+    }
+}
+
+@Composable
+private fun ReviewFooter(review: Step.Review, flow: ServerFlow, discard: String) {
+    val selected = review.choices.values
+    val create = selected.count { it.localId == null }
+    val refresh = review.page.rows.count { it.match == MatchKind.LINKED && it.item in review.choices }
+    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+        ImportCounts(create, selected.size - create - refresh, refresh, review.page.rows.size - selected.size)
+        Button({ flow.applyPage(review) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverApply"),
+            enabled = flow.idle && selected.isNotEmpty()) {
+            Text(stringResource(Res.string.server_apply, selected.size))
+        }
+        review.page.nextOffset?.let { offset ->
+            TextButton({
+                flow.leaveReview(review, discard) { flow.preview(review.source, review.view, offset) }
+            }, Modifier.testTag("serverSkipPage"), enabled = flow.idle) {
+                Text(stringResource(Res.string.server_skip_page))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Receipt(receipt: Step.Receipt, flow: ServerFlow) {
+    val review = receipt.review
+    val result = receipt.result
+    Column(Modifier.testTag("serverReceipt"), verticalArrangement = Arrangement.spacedBy(Gap)) {
+        ProfileLabel(review.source.profile)
+        Text(stringResource(Res.string.server_page, review.view.name, review.offset + 1))
+        ImportCounts(result.created, result.linked, result.refreshed, review.page.rows.size - review.choices.size)
+        review.page.nextOffset?.let { offset ->
+            Button({ flow.preview(review.source, review.view, offset) }, Modifier.testTag("serverNext"), enabled = flow.idle) {
+                Text(stringResource(Res.string.server_next))
+            }
+        }
+        OutlinedButton({ flow.navigate(Step.Index) }, Modifier.testTag("serverDone"), enabled = flow.idle) {
+            Text(stringResource(Res.string.server_finish))
+        }
+    }
+}
+
+@Composable
+internal fun serverStatus(played: Boolean?, favorite: Boolean?, ticks: Long?): String =
+    listOfNotNull(
+        played?.let { stringResource(if (it) Res.string.server_status_played else Res.string.server_status_unplayed) },
+        favorite?.let { stringResource(if (it) Res.string.server_status_favorite else Res.string.server_status_not_favorite) },
+        ticks?.takeIf { it > 0L }?.let { stringResource(Res.string.server_status_position, (it / 600_000_000L).toString()) },
+    ).joinToString(" · ")

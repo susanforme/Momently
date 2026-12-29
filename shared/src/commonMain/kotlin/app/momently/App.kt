@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.*
@@ -32,6 +31,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.data.servers.openServers
 import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
 import app.momently.media.Movie
@@ -53,6 +53,9 @@ private val MediaKind.tabTag: String
 
 @Composable
 fun App(library: MediaLibrary, files: BackupFiles) {
+    val servers = remember(library) { openServers(library.servers) }
+    DisposableEffect(servers) { onDispose { servers.close() } }
+    var serversOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(MediaKind.MOVIE) }
     val pages = rememberSaveableStateHolder()
@@ -61,13 +64,24 @@ fun App(library: MediaLibrary, files: BackupFiles) {
     val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
     val initialTab = remember { FocusRequester() }
     val tabs = @Composable { compact: Boolean ->
-        CollectionTabs(page, initialTab, compact, search = { searching = true }, backup = { backupOpen = true }) {
+        CollectionTabs(
+            page, initialTab, compact,
+            search = { searching = true },
+            backup = { backupOpen = true },
+            servers = { serversOpen = true },
+        ) {
             pendingId = null
             page = it
         }
     }
     WithMetadata(library.enrichment, files) {
         Surface(Modifier.fillMaxSize()) {
+            if (serversOpen) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    ServerScreen(servers) { serversOpen = false }
+                }
+                return@Surface
+            }
             if (backupOpen) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     BackupScreen(library.backup, files) { backupOpen = false }
@@ -115,6 +129,7 @@ private fun CollectionTabs(
     compact: Boolean,
     search: () -> Unit,
     backup: () -> Unit,
+    servers: () -> Unit,
     select: (MediaKind) -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -137,6 +152,7 @@ private fun CollectionTabs(
                 }
             }
             val searchLabel = stringResource(Res.string.search_action)
+            val serversLabel = stringResource(Res.string.server_action)
             val backupLabel = stringResource(Res.string.backup_action)
             val action = Modifier.align(Alignment.CenterVertically).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             if (compact) {
@@ -148,18 +164,23 @@ private fun CollectionTabs(
                         drawLine(ink, Offset(15 * unit, 15 * unit), Offset(21 * unit, 21 * unit), 2 * unit, StrokeCap.Round)
                     }
                 }
-                IconButton(backup, action.testTag("libraryBackup").semantics { contentDescription = backupLabel }) {
-                    val ink = LocalContentColor.current
-                    Canvas(Modifier.size(24.dp)) {
-                        val unit = size.width / 24f
-                        val stroke = Stroke(2 * unit)
-                        drawRect(ink, Offset(3 * unit, 4 * unit), Size(18 * unit, 4 * unit), style = stroke)
-                        drawRect(ink, Offset(4 * unit, 8 * unit), Size(16 * unit, 12 * unit), style = stroke)
-                        drawLine(ink, Offset(10 * unit, 12 * unit), Offset(14 * unit, 12 * unit), 2 * unit, StrokeCap.Round)
+                var expanded by remember { mutableStateOf(false) }
+                val moreLabel = stringResource(Res.string.library_more)
+                Box(action) {
+                    IconButton({ expanded = true }, Modifier.testTag("libraryMore").semantics { contentDescription = moreLabel }) {
+                        val ink = LocalContentColor.current
+                        Canvas(Modifier.size(24.dp)) {
+                            for (x in 1..3) drawCircle(ink, size.width / 12f, Offset(size.width * x / 4f, center.y))
+                        }
+                    }
+                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                        DropdownMenuItem({ Text(serversLabel) }, { expanded = false; servers() }, Modifier.testTag("libraryServers"))
+                        DropdownMenuItem({ Text(backupLabel) }, { expanded = false; backup() }, Modifier.testTag("libraryBackup"))
                     }
                 }
             } else {
                 TextButton(search, action.testTag("librarySearch")) { Text(searchLabel) }
+                TextButton(servers, action.testTag("libraryServers")) { Text(serversLabel) }
                 TextButton(backup, action.testTag("libraryBackup")) { Text(backupLabel) }
             }
         }
