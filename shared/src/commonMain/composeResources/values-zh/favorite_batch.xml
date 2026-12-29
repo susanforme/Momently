@@ -1,0 +1,16 @@
+<resources>
+    <string name="batch_favorite_check">核对列表中 %1$d 项收藏状态</string>
+    <string name="batch_favorite_title">批量核对收藏</string>
+    <string name="batch_favorite_scanning">已核对 %1$d / %2$d 项，尚未修改。</string>
+    <string name="batch_favorite_equal">%1$d 项收藏状态全部一致，未做修改。</string>
+    <string name="batch_favorite_differences">已核对 %1$d 项。请逐项选择如何处理以下 %2$d 处差异，默认全部跳过。</string>
+    <string name="batch_favorite_review">复核所选变更（%1$d）</string>
+    <string name="batch_favorite_summary">更新本机 · %1$d 项\n更新此服务器账号 · %2$d 项\n跳过 · %3$d 项</string>
+    <string name="batch_favorite_consent">使用此账号的其他应用也会看到服务器上的变更。保存每项前都会再次核对。核对或保存失败即停止，保留已完成的修改。</string>
+    <string name="batch_favorite_apply">确认修改 %1$d 项</string>
+    <string name="batch_favorite_writing">已确认完成 %1$d / %2$d 项修改。</string>
+    <string name="batch_favorite_stop">本项后停止</string>
+    <string name="batch_favorite_stopping">正在停止，不再开始下一项…</string>
+    <string name="batch_favorite_done">已确认修改 %1$d 项，跳过 %2$d 处差异。</string>
+    <string name="batch_favorite_stopped">已停止，确认完成 %1$d 项修改。请返回关联列表重新核对收藏后再试。</string>
+</resources>

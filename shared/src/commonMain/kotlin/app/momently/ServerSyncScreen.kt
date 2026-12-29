@@ -226,6 +226,16 @@ internal fun ServerSyncScreen(
     var query by remember(flow) { mutableStateOf("") }
     var conflictsOnly by remember(flow, conflictsInitially) { mutableStateOf(conflictsInitially) }
     var episodes by remember(flow) { mutableStateOf<ServerBinding?>(null) }
+    var favorites by remember(flow) { mutableStateOf<FavoriteBatch?>(null) }
+    val activeFavorites = favorites
+    if (activeFavorites != null) {
+        FavoriteBatchScreen(activeFavorites, online) {
+            favorites = null
+            // Returning reinstates the initial local load. Do not expose stale rows in between.
+            flow.rows = null
+        }
+        return
+    }
     val activeSeries = episodes
     if (activeSeries != null) {
         EpisodeImportScreen(manager, profile, activeSeries) { episodes = null }
@@ -303,6 +313,19 @@ internal fun ServerSyncScreen(
                         item {
                             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("syncQuery"),
                                 singleLine = true, label = { Text(stringResource(Res.string.sync_query)) })
+                        }
+                        if (filtered.isNotEmpty()) item {
+                            TextButton(
+                                onClick = {
+                                    if (online && flow.idle && favorites == null) {
+                                        favorites = FavoriteBatch(profile, filtered, manager::compare, manager::syncFavorite)
+                                    }
+                                },
+                                enabled = online && flow.idle,
+                                modifier = Modifier.testTag("batchFavorites"),
+                            ) {
+                                Text(stringResource(Res.string.batch_favorite_check, filtered.size))
+                            }
                         }
                         if (filtered.isEmpty()) item { Text(stringResource(Res.string.sync_no_matches)) }
                         items(filtered) { row ->
@@ -463,7 +486,7 @@ internal fun ServerSyncScreen(
 }
 
 @Composable
-private fun BindingTitle(row: ServerBinding) {
+internal fun BindingTitle(row: ServerBinding) {
     val kind = stringResource(if (row.ref.kind == MediaKind.MOVIE) Res.string.server_movie else Res.string.server_series)
     Text(kind + " · " + row.title, style = MaterialTheme.typography.titleMedium)
     Text(stringResource(Res.string.sync_title, row.remoteTitle) + " · " + row.remoteId,

@@ -1,0 +1,16 @@
+<resources>
+    <string name="batch_favorite_check">Check favorites for %1$d listed titles</string>
+    <string name="batch_favorite_title">Review favorites</string>
+    <string name="batch_favorite_scanning">Checked %1$d of %2$d. No changes yet.</string>
+    <string name="batch_favorite_equal">Favorites match for all %1$d titles. Nothing changed.</string>
+    <string name="batch_favorite_differences">Checked %1$d titles. Choose how to resolve each of the %2$d differences. All are skipped by default.</string>
+    <string name="batch_favorite_review">Review selections (%1$d)</string>
+    <string name="batch_favorite_summary">Update on this device · %1$d\nUpdate on this server account · %2$d\nSkip · %3$d</string>
+    <string name="batch_favorite_consent">Other apps using this account will see server changes. Each title is checked again before saving. If a check or change fails, remaining changes stop. Completed changes are kept.</string>
+    <string name="batch_favorite_apply">Confirm %1$d changes</string>
+    <string name="batch_favorite_writing">Verified %1$d of %2$d changes.</string>
+    <string name="batch_favorite_stop">Stop after this title</string>
+    <string name="batch_favorite_stopping">Stopping before the next title…</string>
+    <string name="batch_favorite_done">Verified %1$d changes. Skipped %2$d differences.</string>
+    <string name="batch_favorite_stopped">Stopped with %1$d changes verified. Return to linked media and check favorites again before retrying.</string>
+</resources>
