@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -135,14 +136,25 @@ internal suspend fun Artwork.thumbnail(): ImageBitmap? {
     }
 }
 
+internal suspend fun EnrichmentStore.decodeShelfThumbnail(ref: MediaRef, preview: Artwork?): ImageBitmap? =
+    try {
+        preview?.thumbnail()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Valid dimensions do not guarantee an intact payload. Retry once from the current
+        // source. A missing or replaced source is checked again before the cache write.
+        thumbnail(ref, refresh = true, render = Artwork::previewBytes).first()?.thumbnail()
+    }
+
 @Composable
 internal fun MediaArtwork(ref: MediaRef, title: String, modifier: Modifier) = key(ref) {
     val store = LocalSources.current.store
     val bitmap by produceState<ImageBitmap?>(null, store, ref) {
         try {
-            store.thumbnail(ref, Artwork::previewBytes).collectLatest { art ->
+            store.thumbnail(ref, render = Artwork::previewBytes).collectLatest { art ->
                 value = try {
-                    art?.thumbnail()
+                    store.decodeShelfThumbnail(ref, art)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

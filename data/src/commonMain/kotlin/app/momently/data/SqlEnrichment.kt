@@ -152,12 +152,12 @@ internal class SqlEnrichment(
 
     override fun artwork(ref: MediaRef, role: ArtworkRole) = observe(ref, role).map { it?.load() }.flowOn(Dispatchers.IO)
 
-    override fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray) =
+    override fun thumbnail(ref: MediaRef, refresh: Boolean, render: suspend (Artwork) -> ByteArray) =
         observe(ref).map { row ->
             val key = row?.file_key ?: return@map null
             artworkWrites.withLock {
                 if (!row.fresh(key) || selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
-                val cached = files.read(row.local, key, preview = true)?.let {
+                val cached = if (refresh) null else files.read(row.local, key, preview = true)?.let {
                     try { inspectArtwork(it) } catch (_: IllegalArgumentException) { null }
                 }
                 if (cached != null && maxOf(cached.width, cached.height) <= 480) {

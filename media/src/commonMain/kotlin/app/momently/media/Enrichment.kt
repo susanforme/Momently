@@ -79,7 +79,8 @@ interface EnrichmentStore {
     suspend fun link(ref: MediaRef, candidate: MetadataCandidate)
     suspend fun unlink(ref: MediaRef, provider: ProviderId)
     fun artwork(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER): Flow<Artwork?>
-    fun thumbnail(ref: MediaRef, render: suspend (Artwork) -> ByteArray): Flow<Artwork?>
+    /** Refresh bypasses just the cached preview. It never downloads or replaces the source. */
+    fun thumbnail(ref: MediaRef, refresh: Boolean = false, render: suspend (Artwork) -> ByteArray): Flow<Artwork?>
     suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole = ArtworkRole.COVER)
     suspend fun removeArtwork(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER)
     suspend fun artworkUsage(verifyOriginals: Boolean = false): ArtworkUsage
