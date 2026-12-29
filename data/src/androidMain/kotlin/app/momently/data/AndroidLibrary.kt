@@ -1,0 +1,22 @@
+package app.momently.data
+
+import android.content.Context
+import androidx.sqlite.db.SupportSQLiteDatabase
+import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import app.momently.db.MomentlyDatabase
+import app.momently.media.MovieLibrary
+
+fun openMovieLibrary(context: Context): MovieLibrary {
+    val schema = MomentlyDatabase.Schema
+    val driver = AndroidSqliteDriver(
+        schema = schema,
+        context = context.applicationContext,
+        name = DATABASE_NAME,
+        callback = object : AndroidSqliteDriver.Callback(schema) {
+            override fun onConfigure(db: SupportSQLiteDatabase) {
+                db.setForeignKeyConstraintsEnabled(true)
+            }
+        },
+    )
+    return SqlMovieLibrary(driver)
+}

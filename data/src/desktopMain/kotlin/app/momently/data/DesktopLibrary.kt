@@ -1,0 +1,45 @@
+package app.momently.data
+
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.momently.db.MomentlyDatabase
+import app.momently.media.MovieLibrary
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.Properties
+
+fun openMovieLibrary(): MovieLibrary {
+    val home = Path.of(System.getProperty("user.home"))
+    val os = System.getProperty("os.name")
+    fun envPath(key: String) = System.getenv(key)?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
+    val folder = when {
+        os.startsWith("Mac") -> home.resolve("Library/Application Support/Momently")
+        os.startsWith("Windows") ->
+            (envPath("LOCALAPPDATA") ?: home.resolve("AppData/Local")).resolve("Momently")
+        else -> (envPath("XDG_DATA_HOME")?.takeIf { it.isAbsolute } ?: home.resolve(".local/share"))
+            .resolve("momently")
+    }
+    return openMovieLibrary(folder.resolve(DATABASE_NAME))
+}
+
+fun openMovieLibrary(path: Path): MovieLibrary {
+    val file = path.toAbsolutePath()
+    Files.createDirectories(file.parent)
+    val driver = JdbcSqliteDriver(
+        url = "jdbc:sqlite:${file.toUri().toASCIIString()}",
+        properties = Properties().apply { setProperty("foreign_keys", "true") },
+        schema = MomentlyDatabase.Schema,
+    )
+    try {
+        // The JDBC schema helper upgrades old databases but silently accepts newer ones.
+        val version = driver.executeQuery(null, "PRAGMA user_version", { cursor ->
+            check(cursor.next().value)
+            QueryResult.Value(cursor.getLong(0))
+        }, 0).value
+        check(version == MomentlyDatabase.Schema.version) { "Unsupported database version" }
+        return SqlMovieLibrary(driver)
+    } catch (failure: Throwable) {
+        driver.close()
+        throw failure
+    }
+}

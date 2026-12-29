@@ -1,0 +1,45 @@
+-- UUIDs identify records across exports. Integer keys retain deterministic local insertion order.
+CREATE TABLE movie (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+    release_year INTEGER CHECK(release_year BETWEEN 1 AND 9999)
+);
+
+CREATE TABLE personal_movie (
+    movie_id TEXT NOT NULL PRIMARY KEY REFERENCES movie(id) ON DELETE CASCADE,
+    rating INTEGER CHECK(rating BETWEEN 0 AND 20)
+);
+
+CREATE TABLE viewing (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    movie_id TEXT NOT NULL REFERENCES movie(id) ON DELETE CASCADE,
+    watched_on TEXT,
+    note TEXT NOT NULL
+);
+
+CREATE INDEX viewing_history ON viewing(movie_id, watched_on DESC, sequence DESC);
+
+library:
+SELECT m.id AS movieId, m.title, m.release_year, p.rating,
+       v.id AS watchId, v.watched_on, v.note
+FROM movie AS m
+JOIN personal_movie AS p ON p.movie_id = m.id
+LEFT JOIN viewing AS v ON v.movie_id = m.id
+ORDER BY m.sequence DESC, v.watched_on DESC, v.sequence DESC;
+
+insertMovie:
+INSERT INTO movie(id, title, release_year) VALUES (?, ?, ?);
+
+insertPersonal:
+INSERT INTO personal_movie(movie_id, rating) VALUES (?, ?);
+
+insertWatch:
+INSERT INTO viewing(id, movie_id, watched_on, note) VALUES (?, ?, ?, ?);
+
+updateWatch:
+UPDATE viewing SET watched_on = ?, note = ? WHERE id = ?;
+
+updateRating:
+UPDATE personal_movie SET rating = ? WHERE movie_id = ?;

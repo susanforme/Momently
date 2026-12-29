@@ -1,0 +1,88 @@
+package app.momently.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.db.SqlDriver
+import app.momently.db.MomentlyDatabase
+import app.momently.media.Movie
+import app.momently.media.MovieLibrary
+import app.momently.media.Watch
+import app.momently.media.WatchDraft
+import app.momently.media.validateMovie
+import app.momently.media.validateRating
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import kotlin.uuid.Uuid
+
+internal const val DATABASE_NAME = "momently.db"
+
+internal class SqlMovieLibrary(private val driver: SqlDriver) : MovieLibrary {
+    private val queries = MomentlyDatabase(driver).libraryQueries
+
+    override val movies: Flow<List<Movie>> = queries.library()
+        .asFlow()
+        .mapToList(Dispatchers.IO)
+        .map { rows ->
+            rows.groupBy { it.movieId }.values.map { history ->
+                val movie = history.first()
+                Movie(
+                    id = movie.movieId,
+                    title = movie.title,
+                    year = movie.release_year?.toInt(),
+                    rating = movie.rating?.toInt(),
+                    watches = history.mapNotNull { row ->
+                        row.watchId?.let { id ->
+                            Watch(id, row.watched_on?.let { LocalDate.parse(it) }, row.note.orEmpty())
+                        }
+                    },
+                )
+            }
+        }
+        .flowOn(Dispatchers.IO)
+
+    override suspend fun addMovie(
+        title: String,
+        year: Int?,
+        rating: Int?,
+        firstWatch: WatchDraft?,
+    ): String = withContext(Dispatchers.IO) {
+        validateMovie(title, year, rating)
+        val id = Uuid.random().toString()
+        queries.transaction {
+            queries.insertMovie(id, title.trim(), year?.toLong())
+            queries.insertPersonal(id, rating?.toLong())
+            firstWatch?.let { insertWatch(id, it) }
+        }
+        id
+    }
+
+    override suspend fun addWatch(movieId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {
+        queries.transaction { insertWatch(movieId, watch) }
+    }
+
+    override suspend fun editWatch(watchId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {
+        queries.transaction {
+            val count = queries.updateWatch(watch.date?.toString(), watch.note, watchId).value
+            check(count == 1L) { "Viewing no longer exists" }
+        }
+    }
+
+    override suspend fun setRating(movieId: String, rating: Int?) = withContext(Dispatchers.IO) {
+        validateRating(rating)
+        queries.transaction {
+            val count = queries.updateRating(rating?.toLong(), movieId).value
+            check(count == 1L) { "Movie no longer exists" }
+        }
+    }
+
+    private fun insertWatch(movieId: String, watch: WatchDraft) {
+        queries.insertWatch(Uuid.random().toString(), movieId, watch.date?.toString(), watch.note)
+    }
+
+    override fun close() = driver.close()
+}
