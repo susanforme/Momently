@@ -58,6 +58,9 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     var error by remember { mutableStateOf<StringResource?>(null) }
     val scope = rememberCoroutineScope()
     val backFocus = remember { FocusRequester() }
+    val selectionFocus = remember { FocusRequester() }
+    val desktop = LocalDesktopWindow.current != null
+    var previousSelection by remember(backup) { mutableStateOf(false) }
     val scroll = rememberScrollState()
 
     fun cancelSelection() {
@@ -143,8 +146,16 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     val pending = preview
     val result = restored
     val idle = busy == null
-    LaunchedEffect(pending, result, idle) {
-        if (idle) backFocus.requestFocus()
+    LaunchedEffect(pending, result, idle, choosing) {
+        if (idle) {
+            // The selection entry and cancel button share a requester, but never coexist.
+            if (choosing != previousSelection && pending == null && result == null) {
+                if (desktop) selectionFocus.requestFocus()
+            } else {
+                backFocus.requestFocus()
+            }
+            previousSelection = choosing
+        }
     }
     Column(
         Modifier.fillMaxSize().onPreviewKeyEvent {
@@ -229,7 +240,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                             selected = it
                             notice = null
                             error = null
-                        }, cancel = ::cancelSelection, export = { start(Operation.Selection) })
+                        }, cancelFocus = selectionFocus, cancel = ::cancelSelection, export = { start(Operation.Selection) })
                     } else {
                         Button(
                             { start(Operation.Export) },
@@ -238,7 +249,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         ) { Text(stringResource(Res.string.backup_export)) }
                         OutlinedButton(
                             { choosing = true; notice = null; error = null },
-                            Modifier.heightIn(min = 48.dp).testTag("backupChoose"),
+                            Modifier.heightIn(min = 48.dp).focusRequester(selectionFocus).testTag("backupChoose"),
                             enabled = idle,
                         ) { Text(stringResource(Res.string.selection_open)) }
                     }

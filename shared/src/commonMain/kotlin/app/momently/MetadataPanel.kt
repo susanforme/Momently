@@ -290,12 +290,13 @@ private fun Sources(
                 val prompt = stringResource(Res.string.metadata_unlink_prompt, link.title) +
                     (if (variants.getValue(link.provider) > 1) stringResource(Res.string.metadata_all_languages) else "") +
                     if (state.cover != null && link.provider.coverSource == state.cover.source) coverRemoval else ""
+                val unlink = stringResource(Res.string.metadata_unlink)
                 TextButton({
                     actions.confirmation = Confirmation(prompt, Res.string.metadata_unlink) {
                         store.unlink(ref, link.provider)
                     }
-                }, Modifier.testTag("metadataUnlink-" + link.externalId), enabled = idle) {
-                    Text(stringResource(Res.string.metadata_unlink))
+                }, Modifier.testTag("metadataUnlink-" + link.externalId).forCandidate(unlink, link), enabled = idle) {
+                    Text(unlink)
                 }
             }
         }
@@ -327,15 +328,17 @@ private fun Sources(
                     val warning = if (previous == null) "" else "\n" + stringResource(
                         Res.string.metadata_replace_prompt, previous.title, candidate.title,
                     )
+                    val label = if (previous == null) Res.string.metadata_link else Res.string.metadata_replace
+                    val action = stringResource(label)
                     TextButton({
-                        val label = if (previous == null) Res.string.metadata_link else Res.string.metadata_replace
                         actions.confirmation = Confirmation(confirm + warning, label) {
                             store.linkGamePage(ref, gameWiki.externalId, previous, candidate)
                             choices = null
                             actions.scroll.scrollTo(0)
                         }
-                    }, Modifier.testTag("wikiPage-" + candidate.externalId), enabled = idle && previous != candidate) {
-                        Text(stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace))
+                    }, Modifier.testTag("wikiPage-" + candidate.externalId).forCandidate(action, candidate),
+                        enabled = idle && previous != candidate) {
+                        Text(action)
                     }
                 }
             }
@@ -357,11 +360,12 @@ private fun Sources(
             clear()
             actions.scroll.scrollTo(0)
         }
+        val action = stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace)
         OutlinedButton({
             if (previous == null) actions.run(task = link)
             else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace, link)
-        }, Modifier.testTag("metadataLink-" + match.externalId), enabled = idle && previous != match) {
-            Text(stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace))
+        }, Modifier.testTag("metadataLink-" + match.externalId).forCandidate(action, match), enabled = idle && previous != match) {
+            Text(action)
         }
     }
 }
@@ -372,8 +376,10 @@ internal fun MovieLookup(
 ) {
     SourceDialog(Res.string.metadata_movie_lookup, title, dismiss) { actions ->
         SearchSources(MediaKind.MOVIE, title, service, actions) { match, _ ->
-            OutlinedButton({ pick(match) }, Modifier.testTag("pickMovie-" + match.externalId), enabled = !actions.busy) {
-                Text(stringResource(if (title.isBlank()) Res.string.metadata_use_title else Res.string.lookup_pick))
+            val action = stringResource(if (title.isBlank()) Res.string.metadata_use_title else Res.string.lookup_pick)
+            OutlinedButton({ pick(match) }, Modifier.testTag("pickMovie-" + match.externalId).forCandidate(action, match),
+                enabled = !actions.busy) {
+                Text(action)
             }
         }
     }
@@ -387,8 +393,10 @@ internal fun DraftLookup(
         Text(stringResource(Res.string.lookup_hint), style = MaterialTheme.typography.bodySmall)
         SearchSources(kind, title, service, actions, allowTmdb = false) { match, _ ->
             val fillsTitle = title.isBlank() && GamePage.forProvider(match.provider) == null
-            OutlinedButton({ pick(match) }, Modifier.testTag("pickSource-" + match.externalId), enabled = !actions.busy) {
-                Text(stringResource(if (fillsTitle) Res.string.lookup_fill else Res.string.lookup_pick))
+            val action = stringResource(if (fillsTitle) Res.string.lookup_fill else Res.string.lookup_pick)
+            OutlinedButton({ pick(match) }, Modifier.testTag("pickSource-" + match.externalId).forCandidate(action, match),
+                enabled = !actions.busy) {
+                Text(action)
             }
         }
     }
@@ -522,6 +530,14 @@ private fun TmdbSearch(kind: MediaKind, query: String, language: String, service
     }
 }
 
+// Button navigation skips the adjacent title. Include the target without repeating a page's generated label.
+private fun Modifier.forCandidate(action: String, item: MetadataCandidate): Modifier = semantics {
+    val identity = if (GamePage.forProvider(item.provider) != null) item.title
+    else listOf(item.title, item.provider.label, item.externalId, item.language)
+        .filter { it.isNotBlank() && it != "und" }.joinToString(" · ")
+    contentDescription = "$action · $identity"
+}
+
 @Composable
 private fun Candidate(item: MetadataCandidate, actions: Actions, button: @Composable () -> Unit) {
     val handler = LocalUriHandler.current
@@ -541,13 +557,14 @@ private fun Candidate(item: MetadataCandidate, actions: Actions, button: @Compos
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 button()
+                val open = stringResource(Res.string.metadata_source, item.provider.label)
                 TextButton({
                     actions.run(Res.string.metadata_browse_failed) {
                         require(item.sourceUrl.startsWith("https://"))
                         handler.openUri(item.sourceUrl)
                     }
-                }, enabled = !actions.busy) {
-                    Text(stringResource(Res.string.metadata_source, item.provider.label))
+                }, Modifier.forCandidate(open, item), enabled = !actions.busy) {
+                    Text(open)
                 }
                 if (item.provider == ProviderId.TVMAZE) {
                     TextButton({

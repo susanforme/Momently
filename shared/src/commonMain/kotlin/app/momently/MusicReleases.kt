@@ -1,12 +1,19 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.momently.media.MAX_MUSIC_LABEL
 import app.momently.media.MusicLibrary
@@ -19,6 +26,23 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
+private fun ReleaseRow(content: @Composable () -> Unit, action: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 240.dp * LocalDensity.current.fontScale) {
+            Column(Modifier.fillMaxWidth()) {
+                content()
+                action()
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { content() }
+                action()
+            }
+        }
+    }
+}
+
+@Composable
 internal fun MusicReleases(
     library: MusicLibrary, song: Song, albumContext: String?, tracks: @Composable (String) -> Unit,
 ) {
@@ -26,8 +50,9 @@ internal fun MusicReleases(
     var adding by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<MusicRelease?>(null) }
     val active = selected?.let(song::onAlbum) ?: song.allReleases.firstOrNull()
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(Res.string.release_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+    ReleaseRow({
+        Text(stringResource(Res.string.release_title), style = MaterialTheme.typography.titleMedium)
+    }) {
         TextButton({ adding = true }, Modifier.testTag("musicReleaseAdd")) {
             StitchIcon(Glyph.Plus)
             Text(stringResource(Res.string.release_add))
@@ -39,10 +64,10 @@ internal fun MusicReleases(
                 if (index > 0) HorizontalDivider()
                 val primary = release.albumId == song.albumId
                 val current = release == active
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ReleaseRow({
                     Surface(
                         selected = current, onClick = { selected = release.albumId },
-                        modifier = Modifier.weight(1f).testTag("musicRelease-" + release.albumId),
+                        modifier = Modifier.fillMaxWidth().testTag("musicRelease-" + release.albumId),
                         color = if (current) MaterialTheme.colorScheme.surfaceContainerLow
                             else MaterialTheme.colorScheme.surfaceContainerLowest,
                     ) {
@@ -59,8 +84,13 @@ internal fun MusicReleases(
                             StitchIcon(if (current) Glyph.Check else Glyph.ChevronRight, Modifier.size(18.dp))
                         }
                     }
-                    if (!primary) TextButton({ removing = release }, Modifier.testTag("releaseUnlink-" + release.albumId)) {
-                        Text(stringResource(Res.string.metadata_unlink))
+                }) {
+                    if (!primary) {
+                        val unlink = stringResource(Res.string.release_unlink_target, release.album, release.artist)
+                        TextButton({ removing = release }, Modifier.testTag("releaseUnlink-" + release.albumId)
+                            .semantics { contentDescription = unlink }) {
+                            Text(stringResource(Res.string.metadata_unlink))
+                        }
                     }
                 }
             }
@@ -120,9 +150,10 @@ private fun ConfirmReleaseRemoval(library: MusicLibrary, song: Song, release: Mu
         onDismissRequest = { if (!saving) dismiss() },
         title = { Text(stringResource(Res.string.release_remove)) },
         text = {
-            Column {
+            Column(Modifier.testTag("releasePrompt").verticalScroll(rememberScrollState())) {
                 Text(stringResource(Res.string.release_remove_prompt, song.details.title, release.album, release.artist))
-                if (failed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
+                if (failed) Text(stringResource(Res.string.save_error),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {

@@ -11,6 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -163,6 +165,14 @@ private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confir
     }
     var selected by remember(season, available) { mutableStateOf(emptySet<String>()) }
     var confirming by remember(season, available) { mutableStateOf(false) }
+    val desktop = LocalDesktopWindow.current != null
+    val reviewFocus = remember { FocusRequester() }
+    var wasConfirming by remember(season, available) { mutableStateOf(false) }
+    LaunchedEffect(confirming) {
+        // Focus the reversible action, never the button that writes to the library.
+        if (desktop && confirming != wasConfirming && selected.isNotEmpty()) reviewFocus.requestFocus()
+        wasConfirming = confirming
+    }
     Text(stringResource(Res.string.maze_readonly), style = MaterialTheme.typography.bodySmall)
     if (!confirming) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,7 +191,9 @@ private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confir
             }
         }
     }
-    Text(stringResource(Res.string.maze_count, selected.size, available.size, rows.size - available.size),
+    val summary = stringResource(Res.string.maze_count, selected.size, available.size, rows.size - available.size)
+    Text(if (confirming) stringResource(Res.string.maze_review) + " · " + summary else summary,
+        Modifier.testTag("mazeCount").semantics { liveRegion = LiveRegionMode.Polite },
         style = MaterialTheme.typography.labelLarge)
     val visible = if (confirming) rows.filter { it.externalId in selected } else rows
     key(season, confirming) {
@@ -212,9 +224,11 @@ private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confir
         Button({ confirm(season, selected) }, Modifier.testTag("mazeConfirm")) {
             Text(stringResource(Res.string.maze_commit, selected.size))
         }
-        TextButton({ confirming = false }, Modifier.testTag("mazeBack")) { Text(stringResource(Res.string.maze_back)) }
+        TextButton({ confirming = false }, Modifier.focusRequester(reviewFocus).testTag("mazeBack")) {
+            Text(stringResource(Res.string.maze_back))
+        }
     } else {
-        Button({ confirming = true }, Modifier.testTag("mazeReview"), enabled = selected.isNotEmpty()) {
+        Button({ confirming = true }, Modifier.focusRequester(reviewFocus).testTag("mazeReview"), enabled = selected.isNotEmpty()) {
             Text(stringResource(Res.string.maze_review))
         }
     }

@@ -62,6 +62,7 @@ internal fun CollectionBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val scale = LocalDensity.current.fontScale
+    val controlSize = if (scale > 1f) 48.dp else if (compact) 36.dp else 32.dp
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -75,13 +76,14 @@ internal fun CollectionBar(
         ) {
             if (onHistory != null) {
                 val label = stringResource(Res.string.shelf_history)
-                IconButton(onHistory, Modifier.size(if (compact) 36.dp else 32.dp).testTag("timeline").semantics { contentDescription = label }) {
+                IconButton(onHistory, Modifier.size(controlSize).testTag("timeline").semantics { contentDescription = label }) {
                     StitchIcon(Glyph.Clock)
                 }
             }
             if (!empty) {
                 LocalOrganize.current?.let { open ->
-                    TextButton({ open(false) }, Modifier.height(if (compact) 36.dp else 32.dp).testTag("libraryManage"),
+                    val manageSize = if (scale > 1f) Modifier.heightIn(min = controlSize) else Modifier.height(controlSize)
+                    TextButton({ open(false) }, manageSize.testTag("libraryManage"),
                         contentPadding = PaddingValues(horizontal = 8.dp)) {
                         Text(stringResource(Res.string.manage_select), style = MaterialTheme.typography.labelMedium)
                     }
@@ -92,9 +94,11 @@ internal fun CollectionBar(
                         val label = stringResource(if (tile) Res.string.shelves_grid else Res.string.shelves_list)
                         val tag = if (onHistory != null) "movie" else "entry"
                         val iconsOnly = compact || scale > 1.2f
+                        val tileSize = if (scale > 1f) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            else Modifier.height(if (compact) 36.dp else 24.dp)
                         Surface(
                             selected = selected, onClick = { onGrid(tile) },
-                            modifier = Modifier.height(if (compact) 36.dp else 24.dp)
+                            modifier = tileSize
                                 .testTag(tag + if (tile) "Grid" else "List")
                                 .semantics { if (iconsOnly) contentDescription = label },
                             shape = RoundedCornerShape(8.dp),

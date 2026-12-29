@@ -9,5 +9,6 @@
     <string name="release_primary_conflict">Unlink this additional album before making it the primary album.</string>
     <string name="release_invalid">Use a single line of up to %1$d characters for each name.</string>
     <string name="release_remove">Unlink album</string>
+    <string name="release_unlink_target">Unlink from “%1$s” by %2$s</string>
     <string name="release_remove_prompt">Unlink “%1$s” from “%2$s” by %3$s? The recording, its history and other album tracks will stay in your library.</string>
 </resources>
