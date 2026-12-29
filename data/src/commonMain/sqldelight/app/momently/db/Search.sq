@@ -93,4 +93,5 @@ WHERE e.kind IN :kinds AND e.favorite >= :favorite
         OR EXISTS (SELECT 1 FROM music_credit mc JOIN music_artist guest ON guest.id = mc.artist_id
                    WHERE mc.song_id = e.mediaId AND guest.name LIKE :pattern ESCAPE '!')
     )))
-ORDER BY e.mediaTitle COLLATE NOCASE, e.kind, e.mediaId;
+ORDER BY e.mediaTitle COLLATE NOCASE, e.kind, e.mediaId
+LIMIT :rowLimit;

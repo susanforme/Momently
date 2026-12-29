@@ -22,5 +22,8 @@ internal class SqlMediaLibrary(connection: SqlDriver, files: ArtworkFiles, file:
     override val searchTags = database.availableTags()
     override fun search(term: String, filter: SearchFilter) = database.searchMedia(term, filter)
 
+    override fun searchPage(term: String, filter: SearchFilter, limit: Int) =
+        database.searchMediaPage(term, filter, limit)
+
     override fun close() = driver.close()
 }

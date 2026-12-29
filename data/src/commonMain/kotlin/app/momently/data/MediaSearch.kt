@@ -6,16 +6,28 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaHit
 import app.momently.media.MediaKind
 import app.momently.media.SearchFilter
+import app.momently.media.SearchPage
 import app.momently.media.SearchStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 internal fun MomentlyDatabase.availableTags() =
     searchQueries.availableTags().asFlow().mapToList(Dispatchers.IO)
 
-internal fun MomentlyDatabase.searchMedia(term: String, filter: SearchFilter): Flow<List<MediaHit>> {
+internal fun MomentlyDatabase.searchMediaPage(term: String, filter: SearchFilter, limit: Int): Flow<SearchPage> {
+    require(limit > 0)
+    // Fetch one sentinel. A new prefix avoids shifted offsets when a live result changes between requests.
+    return searchMedia(term, filter, limit.toLong() + 1).map { rows ->
+        if (rows.size > limit) SearchPage(rows.take(limit), true) else SearchPage(rows, false)
+    }
+}
+
+internal fun MomentlyDatabase.searchMedia(
+    term: String, filter: SearchFilter, rowLimit: Long = -1L,
+): Flow<List<MediaHit>> {
     val text = term.trim()
     if (text.isEmpty() && !filter.active) return flowOf(emptyList())
 
@@ -40,6 +52,7 @@ internal fun MomentlyDatabase.searchMedia(term: String, filter: SearchFilter): F
         firstDate = filter.activityFrom?.toString() ?: "0001-01-01",
         lastDate = filter.activityTo?.toString() ?: "9999-12-31",
         pattern = "%$literal%",
+        rowLimit = rowLimit,
     ) { kind, id, title, detail, extra, rating, favorite ->
         val subtitle = listOf(detail, extra).filter { it.isNotBlank() }.joinToString(" · ")
         MediaHit(MediaKind.valueOf(kind), id, title, subtitle, rating?.toInt(), favorite == 1L)

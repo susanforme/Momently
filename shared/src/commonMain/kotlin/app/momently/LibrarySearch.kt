@@ -26,9 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import org.jetbrains.compose.resources.stringResource
 
 internal class OpenEntry(val id: String, val consumed: () -> Unit)
@@ -62,7 +61,6 @@ internal fun LibrarySearch(
     open: (MediaHit) -> Unit,
 ) {
     val input = query.text.toString()
-    val kinds = filter.kinds
     val compact = LocalShellCompact.current
     val gutter = if (compact) 16.dp else 24.dp
     val colors = MaterialTheme.colorScheme
@@ -105,37 +103,89 @@ internal fun LibrarySearch(
         }
         HorizontalDivider()
         val term = input.trim()
-        // Switching media types is instant for text results. A filter-only search stays in SQLite.
-        val criteria = if (term.isNotEmpty()) filter.copy(kinds = emptySet()) else filter
-        if (term.isEmpty() && !criteria.active) {
+        if (term.isEmpty() && !filter.active) {
             Text(stringResource(Res.string.query_start), Modifier.padding(gutter), color = colors.onSurfaceVariant)
-        } else key(term, criteria) {
-            val results = remember(library) {
-                flow {
-                    if (term.isNotEmpty()) delay(150)
-                    emitAll(library.search(term, criteria))
-                }
+        } else {
+            // Quick type switches can reuse a complete first page. Never filter a truncated page in memory.
+            val allKinds = filter.copy(kinds = emptySet())
+            var complete by remember(library, term, allKinds) { mutableStateOf(false) }
+            val criteria = if (complete) allKinds else filter
+            key(library, term, criteria) {
+                SearchResults(library, term, criteria, filter.kinds, open) { complete = it }
             }
-            RecordFeed(results) { hits ->
-                val visible = remember(hits, kinds) { if (kinds.isEmpty()) hits else hits.filter { it.kind in kinds } }
-                Column(Modifier.fillMaxSize().padding(horizontal = gutter)) {
-                    Text(
-                        stringResource(Res.string.shell_results, visible.size),
-                        Modifier.padding(vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
-                        color = colors.onSurfaceVariant,
-                    )
-                    if (visible.isEmpty()) Text(stringResource(Res.string.shelf_no_results))
-                    else key(kinds) {
-                        LazyColumn(
-                            Modifier.fillMaxWidth().weight(1f, fill = false).clip(MaterialTheme.shapes.small)
-                                .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small),
-                        ) {
-                            items(visible, key = { "${it.kind}-${it.id}" }) { hit ->
-                                MediaResult(hit, "hit-${hit.id}", open)
-                            }
-                        }
-                    }
+        }
+    }
+}
+
+private const val SEARCH_BATCH = 50
+
+@Composable
+private fun SearchResults(
+    library: MediaLibrary,
+    term: String,
+    criteria: SearchFilter,
+    kinds: Set<MediaKind>,
+    open: (MediaHit) -> Unit,
+    onCompleteFirstPage: (Boolean) -> Unit,
+) {
+    var limit by remember { mutableIntStateOf(SEARCH_BATCH) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var page by remember { mutableStateOf<SearchPage?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(limit, attempt) {
+        failed = false
+        loading = true
+        try {
+            if (term.isNotEmpty() && page == null && attempt == 0) delay(150)
+            library.searchPage(term, criteria, limit).collect { value ->
+                if (criteria.kinds.isEmpty()) onCompleteFirstPage(limit == SEARCH_BATCH && !value.hasMore)
+                page = value
+                loading = false
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+            loading = false
+        }
+    }
+
+    val gutter = if (LocalShellCompact.current) 16.dp else 24.dp
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().padding(horizontal = gutter)) {
+        if (failed) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.search_page_error), Modifier.weight(1f), color = colors.error)
+                TextButton({ attempt++ }, Modifier.testTag("searchRetry")) { Text(stringResource(Res.string.load_again)) }
+            }
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val current = page ?: return@Column
+        val visible = remember(current, kinds) {
+            if (kinds.isEmpty() || criteria.kinds.isNotEmpty()) current.hits else current.hits.filter { it.kind in kinds }
+        }
+        Text(
+            stringResource(if (current.hasMore) Res.string.search_showing else Res.string.shell_results, visible.size),
+            Modifier.padding(vertical = 10.dp).testTag("searchCount").semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        if (visible.isEmpty()) Text(stringResource(Res.string.shelf_no_results))
+        else key(kinds) {
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f, fill = false).clip(MaterialTheme.shapes.small)
+                    .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small).testTag("searchResults"),
+            ) {
+                items(visible, key = { "${it.kind}-${it.id}" }) { hit ->
+                    MediaResult(hit, "hit-${hit.id}", open)
+                }
+                if (current.hasMore) item(key = "searchLoadMore") {
+                    TextButton(
+                        { limit = (limit.toLong() + SEARCH_BATCH).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() },
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("searchLoadMore"),
+                        enabled = !loading && !failed,
+                    ) { Text(stringResource(Res.string.search_more)) }
                 }
             }
         }

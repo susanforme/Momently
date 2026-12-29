@@ -1,0 +1,5 @@
+<resources>
+    <string name="search_showing">Showing the first %1$d matches</string>
+    <string name="search_more">Load more results</string>
+    <string name="search_page_error">Could not load results. Try again.</string>
+</resources>

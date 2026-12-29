@@ -1,0 +1,5 @@
+<resources>
+    <string name="search_showing">已显示前 %1$d 项匹配</string>
+    <string name="search_more">加载更多结果</string>
+    <string name="search_page_error">无法加载搜索结果，请重试。</string>
+</resources>

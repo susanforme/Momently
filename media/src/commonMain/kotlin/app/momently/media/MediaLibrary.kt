@@ -9,6 +9,9 @@ data class MediaHit(
     val rating: Int? = null, val favorite: Boolean = false,
 )
 
+/** A consistent prefix of the sorted matches. No separate count query is needed. */
+data class SearchPage(val hits: List<MediaHit>, val hasMore: Boolean)
+
 /** All collections share the same local database and connection lifetime. */
 interface MediaLibrary {
     val management: LibraryManagement
@@ -24,5 +27,8 @@ interface MediaLibrary {
 
     /** Blank text browses filtered items, or returns nothing when no filters are set. */
     fun search(term: String, filter: SearchFilter = SearchFilter()): Flow<List<MediaHit>>
+
+    /** Observe at most [limit] matching items. Increase the limit to reveal more. */
+    fun searchPage(term: String, filter: SearchFilter, limit: Int): Flow<SearchPage>
     fun close()
 }
