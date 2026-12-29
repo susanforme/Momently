@@ -139,6 +139,11 @@ data class FavoriteReview(
 interface ServerManager : SyncControls, PlaybackControls {
     suspend fun previewPoster(profile: ServerProfile, expected: ServerBinding): Artwork =
         throw ServerFailure(ServerError.UNSUPPORTED)
+    fun posterActive(profile: ServerProfile, artwork: Artwork): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
+    fun discardPoster(profile: ServerProfile, artwork: Artwork) {}
+    suspend fun confirmPoster(profile: ServerProfile, expected: ServerBinding, artwork: Artwork, store: EnrichmentStore) {
+        throw ServerFailure(ServerError.UNSUPPORTED)
+    }
     suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview
     suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int

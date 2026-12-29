@@ -159,9 +159,19 @@ class ServerScreenTest {
             localFavorite = false, remoteFavorite = true, played = false, positionTicks = null,
         )
         var posterReads = 0
+        val posterValid = MutableStateFlow(true)
+        override fun posterActive(profile: ServerProfile, artwork: Artwork) = posterValid
+        override fun discardPoster(profile: ServerProfile, artwork: Artwork) { posterValid.value = false }
+        override suspend fun confirmPoster(
+            profile: ServerProfile, expected: ServerBinding, artwork: Artwork, store: EnrichmentStore,
+        ) {
+            check(posterValid.value)
+            store.setArtwork(expected.ref, artwork)
+        }
         override suspend fun previewPoster(profile: ServerProfile, expected: ServerBinding): Artwork {
             assertEquals(saved, expected)
             posterReads++
+            posterValid.value = true
             val out = java.io.ByteArrayOutputStream()
             javax.imageio.ImageIO.write(java.awt.image.BufferedImage(8, 12, 1), "png", out)
             return inspectArtwork(out.toByteArray(), ArtworkSource.SERVER).copy(linkedId = profile.id + ":" + expected.remoteId)
@@ -1024,6 +1034,13 @@ class ServerScreenTest {
                 waitFor("syncPosterPreview")
                 onNodeWithTag("syncPosterApply").assertIsNotEnabled()
                 onNodeWithTag("syncPosterCancel").performClick()
+                assertFalse(manager.posterValid.value)
+                onNodeWithTag("syncPoster-film").performScrollTo().performClick()
+                waitFor("syncPosterPreview")
+                runOnIdle { manager.posterValid.value = false }
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodes(hasTestTag("syncPosterPreview")).fetchSemanticsNodes().isEmpty()
+                }
                 assertTrue(writes.isEmpty())
                 onNodeWithTag("syncPoster-film").performScrollTo().performClick()
                 waitFor("syncPosterConsent")
@@ -1031,7 +1048,7 @@ class ServerScreenTest {
                 assertTrue(writes.isEmpty())
                 onNodeWithTag("syncPosterApply").performClick()
                 waitFor("syncPoster-film")
-                assertEquals(2, manager.posterReads)
+                assertEquals(3, manager.posterReads)
                 assertEquals("p:film", writes.single().linkedId)
                 assertEquals(null, writes.single().url)
             }
@@ -1056,15 +1073,18 @@ class ServerScreenTest {
         }
         click("serverBrowse-p")
         click("serverDiscover-library")
-        click("discoveryClose")
+        // The close action stays in the fixed dialog header, outside the scrolling results.
+        onNodeWithTag("discoveryClose").assertIsDisplayed().performClick()
+        onNodeWithTag("discoveryClose").assertDoesNotExist()
         assertTrue(manager.imports.isEmpty())
         assertTrue(manager.offsets.isEmpty())
         manager.discoveries.clear()
         click("serverDiscover-library")
         click("discoveryReview-1")
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverSkip-show"))
+        onNodeWithTag("serverSkip-show").assertIsSelected()
         assertEquals(listOf(0, 1), manager.discoveries)
         assertEquals(listOf(1), manager.offsets)
-        onNodeWithTag("serverSkip-show").assertIsSelected()
         onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverApply"))
         onNodeWithTag("serverApply").assertIsNotEnabled()
         assertTrue(manager.imports.isEmpty())
@@ -1072,6 +1092,7 @@ class ServerScreenTest {
         click("serverCreate-show")
         onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverApply"))
         click("serverApply")
+        onNodeWithTag("serverReceipt").assertExists()
         assertEquals("show", manager.imports.single().item.id)
     }
 }

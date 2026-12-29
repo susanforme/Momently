@@ -10,6 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 class ManagedServersTest {
@@ -64,6 +65,11 @@ class ManagedServersTest {
         ): ServerSession {
             logins++
             return ServerSession(ServerProfile(id, kind, name, baseUrl, serverId, username, username), "token-$id")
+        }
+
+        override suspend fun restore(profile: ServerProfile, token: String): ServerSession {
+            if (expiredId == profile.id) throw ServerFailure(ServerError.AUTH)
+            return ServerSession(profile.copy(serverId = serverId), token)
         }
 
         override suspend fun logout(session: ServerSession) {
@@ -550,19 +556,75 @@ class ManagedServersTest {
         assertEquals(profile.id + ":" + row.remoteId, artwork.linkedId)
         assertEquals(12, artwork.width)
         assertNull(library.enrichment.artwork(row.ref).first())
-        library.enrichment.setArtwork(row.ref, artwork)
+        manager.confirmPoster(profile, row, artwork, library.enrichment)
+        rejected(ServerError.STALE) { manager.confirmPoster(profile, row, artwork, library.enrichment) }
         val saved = assertNotNull(library.enrichment.artwork(row.ref).first())
         assertNull(saved.url)
         assertContentEquals(artwork.bytes, saved.bytes)
         library.enrichment.clearCache()
         assertNull(library.enrichment.artwork(row.ref).first()?.bytes)
-        library.enrichment.setArtwork(row.ref, manager.previewPoster(profile, row))
+        manager.confirmPoster(profile, row, manager.previewPoster(profile, row), library.enrichment)
         assertEquals(2, jelly.posterReads)
         manager.signOut(other)
         assertNotNull(library.enrichment.artwork(row.ref).first()?.bytes)
         manager.signOut(profile)
         assertNull(library.enrichment.artwork(row.ref).first()?.bytes)
         rejected(ServerError.AUTH) { manager.previewPoster(profile, row) }
+    }
+
+    @Test
+    fun posterConsentCannotCrossLoginsAccountsOrPreviews() = withLibrary {
+        val profile = link()
+        val other = login("Bob")
+        val row = binding(profile)
+        val first = manager.previewPoster(profile, row)
+        val next = manager.previewPoster(profile, row)
+        manager.discardPoster(profile, first)
+        assertFalse(manager.posterActive(profile, first).first())
+        assertTrue(manager.posterActive(profile, next).first())
+        rejected(ServerError.STALE) { manager.confirmPoster(profile, row, first, library.enrichment) }
+        rejected(ServerError.STALE) { manager.confirmPoster(other, row, next, library.enrichment) }
+        manager.discardPoster(profile, next)
+        rejected(ServerError.STALE) { manager.confirmPoster(profile, row, next, library.enrichment) }
+        val old = manager.previewPoster(profile, row)
+        manager.signOut(profile)
+        manager.reconnect(profile, "synthetic")
+        rejected(ServerError.STALE) { manager.confirmPoster(profile, row, old, library.enrichment) }
+        val changed = manager.previewPoster(profile, row)
+        checkNotNull(changed.bytes)[0] = 0
+        rejected(ServerError.STALE) { manager.confirmPoster(profile, row, changed, library.enrichment) }
+        val expired = manager.previewPoster(profile, row)
+        jelly.expiredId = profile.id
+        rejected(ServerError.AUTH) { manager.confirmPoster(profile, row, expired, library.enrichment) }
+        assertFalse(manager.posterActive(profile, expired).first())
+        assertNull(library.enrichment.artwork(row.ref).first())
+    }
+
+    @Test
+    fun signOutWaitsForAnInFlightPosterCommitAndRemovesItsCache() = withLibrary {
+        val profile = link()
+        val row = binding(profile)
+        val image = manager.previewPoster(profile, row)
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val delayed = object : EnrichmentStore by library.enrichment {
+            override suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole) {
+                entered.complete(Unit)
+                release.await()
+                library.enrichment.setArtwork(ref, artwork, role)
+            }
+        }
+        kotlinx.coroutines.withTimeout(10_000) {
+            val saving = launch { manager.confirmPoster(profile, row, image, delayed) }
+            entered.await()
+            val exit = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { manager.signOut(profile) }
+            assertFalse(exit.isCompleted)
+            release.complete(Unit)
+            saving.join()
+            exit.join()
+        }
+        assertNull(library.enrichment.artwork(row.ref).first())
+        assertFalse(profile.id in manager.connected.first())
     }
 
     @Test

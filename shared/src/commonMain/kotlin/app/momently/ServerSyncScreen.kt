@@ -30,6 +30,7 @@ import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -131,15 +132,36 @@ private class SyncFlow(
 
     fun previewPoster(row: ServerBinding) = run(Res.string.server_poster_loading) {
         val cover = manager.previewPoster(profile, row)
-        poster = PosterPreview(row, cover, CoverDecoder().decode(cover))
+        try {
+            val bitmap = CoverDecoder().decode(cover)
+            if (!manager.posterActive(profile, cover).first()) throw ServerFailure(ServerError.STALE)
+            poster = PosterPreview(row, cover, bitmap)
+        } finally {
+            if (poster?.artwork !== cover) manager.discardPoster(profile, cover)
+        }
+    }
+
+    fun discardPoster() {
+        val previous = poster ?: return
+        poster = null
+        manager.discardPoster(profile, previous.artwork)
+    }
+
+    suspend fun watchPoster(preview: PosterPreview) {
+        manager.posterActive(profile, preview.artwork).first { !it }
+        if (poster === preview) discardPoster()
     }
 
     fun applyPoster(preview: PosterPreview, store: EnrichmentStore) {
         if (!idle || poster !== preview) return
         poster = null
         run(Res.string.server_saving) {
-            store.setArtwork(preview.binding.ref, preview.artwork)
-            notice = Res.string.server_poster_applied
+            try {
+                manager.confirmPoster(profile, preview.binding, preview.artwork, store)
+                notice = Res.string.server_poster_applied
+            } finally {
+                manager.discardPoster(profile, preview.artwork)
+            }
         }
     }
 
@@ -197,6 +219,7 @@ internal fun ServerSyncScreen(
 ) {
     val scope = rememberCoroutineScope()
     val flow = remember(manager, profile) { SyncFlow(manager, profile, scope) }
+    DisposableEffect(flow) { onDispose { flow.discardPoster() } }
     val connected by manager.connected.collectAsState(emptySet())
     val online = profile.id in connected
     val backFocus = remember { FocusRequester() }
@@ -212,7 +235,7 @@ internal fun ServerSyncScreen(
     fun back() {
         when {
             !flow.idle -> return
-            flow.poster != null -> flow.poster = null
+            flow.poster != null -> flow.discardPoster()
             flow.pending != null -> flow.pending = null
             review != null -> flow.review = null
             else -> onBack()
@@ -351,11 +374,12 @@ internal fun ServerSyncScreen(
     }
     flow.poster?.let { preview ->
         if (!online) {
-            LaunchedEffect(preview) { flow.poster = null }
+            LaunchedEffect(preview) { flow.discardPoster() }
         } else {
             val store = LocalSources.current.store
             var accepted by remember(preview) { mutableStateOf(false) }
-            fun cancel() { flow.poster = null }
+            LaunchedEffect(preview) { flow.watchPoster(preview) }
+            fun cancel() { flow.discardPoster() }
             AlertDialog(
                 onDismissRequest = ::cancel,
                 text = {

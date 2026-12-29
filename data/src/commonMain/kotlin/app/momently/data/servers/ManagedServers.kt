@@ -23,7 +23,13 @@ private class PendingImport(
     val discovery: Boolean,
 )
 
+// Keep the confirmation bound to an exact login and an immutable copy of the previewed bytes.
+private class PosterConsent(val row: ServerBinding, val artwork: Artwork) {
+    val original = checkNotNull(artwork.bytes).copyOf()
+}
+
 private class Connection(val api: ServerApi, val session: ServerSession) {
+    val poster = MutableStateFlow<PosterConsent?>(null)
     var views: List<ServerView> = emptyList()
     var preview: PendingImport? = null
     var review: FavoriteReview? = null
@@ -355,6 +361,7 @@ class ManagedServers internal constructor(
         connections.value?.get(profile.id)?.let {
             it.review = null
             it.episodes = null
+            if (it.poster.value?.row == expected) it.poster.value = null
         }
     }
 
@@ -368,14 +375,47 @@ class ManagedServers internal constructor(
 
     override suspend fun previewPoster(profile: ServerProfile, expected: ServerBinding): Artwork = online(profile) {
         if (expected.ref.kind != MediaKind.MOVIE && expected.ref.kind != MediaKind.SERIES) unsupported()
+        poster.value = null
         // Image endpoints can serve public data. First prove this user can read the bound item.
         verifyItem(expected)
         val bytes = api.poster(session, expected.remoteId)
         try {
             inspectArtwork(bytes, ArtworkSource.SERVER).copy(linkedId = profile.id + ":" + expected.remoteId)
+                .also { poster.value = PosterConsent(expected, it) }
         } catch (_: IllegalArgumentException) {
             throw ServerFailure(ServerError.RESPONSE)
         }
+    }
+
+    override fun posterActive(profile: ServerProfile, artwork: Artwork): Flow<Boolean> {
+        val owner = connections.value?.get(profile.id) ?: return flowOf(false)
+        if (owner.session.profile != profile) return flowOf(false)
+        return combine(connections, owner.poster) { current, pending ->
+            current?.get(profile.id) === owner && pending?.artwork === artwork
+        }.distinctUntilChanged()
+    }
+
+    override fun discardPoster(profile: ServerProfile, artwork: Artwork) {
+        val owner = connections.value?.get(profile.id) ?: return
+        if (owner.session.profile == profile) {
+            owner.poster.update { if (it?.artwork === artwork) null else it }
+        }
+    }
+
+    override suspend fun confirmPoster(
+        profile: ServerProfile, expected: ServerBinding, artwork: Artwork, store: EnrichmentStore,
+    ) = online(profile) {
+        val consent = poster.value ?: stale()
+        if (consent.artwork !== artwork || consent.row != expected || expected.profileId != profile.id) stale()
+        // Consume before any suspension. A failed save requires a fresh preview.
+        if (!poster.compareAndSet(consent, null) || !consent.original.contentEquals(artwork.bytes)) stale()
+        checkSaved(profile)
+        if (api.restore(profile, session.token).profile != profile) throw ServerFailure(ServerError.ACCOUNT)
+        verifyItem(expected)
+        if (connections.value?.get(profile.id) !== this) stale()
+        // The account mutex is held until storage finishes. A concurrent sign-out will clean up
+        // this write, or it will have already invalidated the session before confirmation starts.
+        store.setArtwork(expected.ref, artwork.copy(bytes = consent.original))
     }
 
     private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {
