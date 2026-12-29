@@ -1,4 +1,4 @@
-CREATE TABLE movie_details (
+CREATE TABLE IF NOT EXISTS movie_details (
     movie_id TEXT NOT NULL PRIMARY KEY REFERENCES movie(id) ON DELETE CASCADE,
     original_title TEXT NOT NULL,
     premiere_date TEXT,
