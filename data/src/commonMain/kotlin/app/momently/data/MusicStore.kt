@@ -44,7 +44,7 @@ internal class SqlMusicLibrary(db: MomentlyDatabase) : MusicLibrary {
         val artist = draft.artist.trim()
         val album = draft.album.trim()
         require(title.isNotEmpty() && artist.isNotEmpty())
-        require(draft.track == null || (album.isNotEmpty() && requireNotNull(draft.track) > 0))
+        draft.track?.let { require(album.isNotEmpty() && it > 0) }
         validateRating(draft.rating)
         val id = existing ?: Uuid.random().toString()
         queries.transaction {
@@ -67,6 +67,7 @@ internal class SqlMusicLibrary(db: MomentlyDatabase) : MusicLibrary {
     }
 
     override suspend fun logListen(songId: String, date: LocalDate, note: String) = withContext(Dispatchers.IO) {
+        require(isValidListenDate(date))
         queries.transaction {
             queries.insertListen(Uuid.random().toString(), songId, date.toString(), note.trim())
         }
