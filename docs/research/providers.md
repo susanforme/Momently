@@ -78,7 +78,7 @@
 ### 定时任务与安全边界
 
 - 每个账户独立选择手动或定时检查。扫描已绑定电影和剧集，每条读取一次最新状态。没有使用服务端增量令牌，不会自动导入新片或枚举分集。只有额外授权的收藏能自动写入本机，需有双方曾经一致的基线。手动改动和另一来源的拉取会使旧基线失效。
-- SQLite 事务同时保存单条结果、冲突和游标。账户租约在每次提交后续期，异常退出后两分钟过期。取消保留断点，网络失败按 1、2、4 分钟递增，最多 60 分钟。实际重试受系统唤醒限制。每账户保留最近 20 次时间、类别和计数。明细按当前绑定展示。实际验证了独立任务使用临时内存凭据恢复 Jellyfin 会话和完成检查。密钥环另行隔离测试。
+- SQLite 事务同时保存单条结果、冲突和游标。账户租约在每次提交后续期，异常退出后两分钟过期。取消保留断点，网络失败按 1、2、4 分钟递增，最多 60 分钟。实际重试受系统唤醒限制。每账户保留最近 20 次时间、类别和计数。明细按当前绑定展示。在独立 D-Bus 和临时 GNOME 密钥环中保存测试令牌后，新建凭据存储实例和后台任务，成功恢复 Jellyfin 12.4 会话并完成两个测试库的到期检查。该测试直接调用共享任务入口，未模拟移动系统唤醒。
 - [Android WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) 以唯一周期任务检查到期账户。[iOS BGAppRefreshTask](https://developer.apple.com/documentation/backgroundtasks/bgapprefreshtask) 由系统调度，过期时取消协程。两者都无法保证准点执行。桌面需要进程存活，托盘保留需用户选择。前台与工作任务共享租约，同一进程内 SQLDelight 提交会通知打开的列表。
 - 令牌与服务类型、地址、实例、账户和本机配置标识绑定。Android 使用 Keystore 保护 AES-GCM 密钥，密文保存在 noBackupFilesDir。iOS Keychain 采用首次解锁后仅本机可用策略。桌面通过 JNA 调用 macOS Keychain、Windows Credential Manager 或 Linux libsecret。Linux 隔离密钥环实测了读写、覆盖、地址隔离、删除和服务不可用。没有明文回退。密码、令牌均不进入数据库、同步历史、工作参数或 JSON。
 - 设备解锁后拥有同一用户权限的程序仍可能访问凭据。登录恢复需验证服务 ID、用户 ID 和名称。保留证书与主机名校验，拒绝重定向。服务拒绝登录后清除对应旧令牌，网络失败时保留，避免迟到的失败响应清掉新登录。
