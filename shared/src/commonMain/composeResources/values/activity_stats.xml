@@ -1,0 +1,14 @@
+<resources>
+    <string name="stats_title">Overview</string>
+    <string name="stats_years">All years</string>
+    <string name="stats_months">All months</string>
+    <string name="stats_month">Month %1$d</string>
+    <string name="stats_total">Records · %1$d</string>
+    <string name="stats_game_time">Play time · %1$s min</string>
+    <string name="stats_trend">Monthly activity · %1$d</string>
+    <string name="stats_month_count">Month %1$d · %2$d records</string>
+    <string name="stats_top">Most frequent</string>
+    <string name="stats_scope">Only logged sessions contribute to play time. Undated records are excluded from monthly totals.</string>
+    <string name="stats_missing">Undated · %1$d</string>
+    <string name="stats_none">No activity in this period</string>
+</resources>

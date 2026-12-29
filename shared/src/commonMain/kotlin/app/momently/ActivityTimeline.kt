@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
 
-private data class Event(val id: String, val date: LocalDate?, val hit: MediaHit, val minutes: Int? = null) {
+internal data class ActivityEntry(val id: String, val date: LocalDate?, val hit: MediaHit, val minutes: Int? = null) {
     val ref get() = MediaRef(hit.kind, hit.id)
     val key get() = when (hit.kind) {
         MediaKind.MOVIE -> "film-$id"
@@ -38,23 +38,24 @@ private fun MediaLibrary.eventDays() = combine(
     buildList {
         for (film in films) for (watch in film.watches) {
             val hit = MediaHit(MediaKind.MOVIE, film.id, film.title, watch.note)
-            add(Event(watch.id, watch.date, hit))
+            add(ActivityEntry(watch.id, watch.date, hit))
         }
         for (game in games) for (session in game.sessions) {
-            val hit = MediaHit(MediaKind.GAME, game.id, game.details.title, game.details.platform)
-            add(Event(session.id, session.date, hit, session.minutes))
+            val detail = game.details.platform
+            val hit = MediaHit(MediaKind.GAME, game.id, game.details.title, detail)
+            add(ActivityEntry(session.id, session.date, hit, session.minutes))
         }
         for (show in shows) for (season in show.seasons) for (episode in season.episodes) {
             for (watch in episode.watches) {
                 val detail = listOf("S${season.number}E${episode.number}", watch.note).filter { it.isNotBlank() }
                 val hit = MediaHit(MediaKind.SERIES, show.id, show.details.title, detail.joinToString(" · "))
-                add(Event(watch.id, watch.date, hit))
+                add(ActivityEntry(watch.id, watch.date, hit))
             }
         }
         for (song in songs) for (listen in song.listens) {
             val detail = listOf(song.details.artist, listen.note).filter { it.isNotBlank() }.joinToString(" · ")
             val hit = MediaHit(MediaKind.MUSIC, song.id, song.details.title, detail)
-            add(Event(listen.id, listen.date, hit))
+            add(ActivityEntry(listen.id, listen.date, hit))
         }
     }.groupBy { it.date }.entries.sortedByDescending { it.key }
 }.flowOn(Dispatchers.Default)
@@ -66,12 +67,13 @@ internal fun ActivityTimeline(library: MediaLibrary, back: () -> Unit, open: (Me
     val manager = library.management
     val scope = rememberCoroutineScope()
     var removed by rememberSaveable { mutableStateOf(false) }
-    var confirm by remember { mutableStateOf<Event?>(null) }
-    var undo by remember { mutableStateOf<Event?>(null) }
+    var period by remember { mutableStateOf(ActivityPeriod()) }
+    var confirm by remember { mutableStateOf<ActivityEntry?>(null) }
+    var undo by remember { mutableStateOf<ActivityEntry?>(null) }
     var restored by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    fun change(ref: MediaRef, id: String, removing: Event? = null) {
+    fun change(ref: MediaRef, id: String, removing: ActivityEntry? = null) {
         if (busy) return
         busy = true
         failed = false
@@ -152,26 +154,34 @@ internal fun ActivityTimeline(library: MediaLibrary, back: () -> Unit, open: (Me
             if (groups.isEmpty()) {
                 Text(stringResource(Res.string.shell_no_events), Modifier.padding(gutter),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = gutter)) {
-                groups.forEach { (date, events) ->
-                    item(key = "day-$date", contentType = "date") {
-                        Text(date?.toString() ?: stringResource(Res.string.unknown_date),
-                            Modifier.padding(top = 18.dp, bottom = 8.dp).semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium)
-                        HorizontalDivider()
+            } else {
+                val summary = remember(groups, period) { activitySummary(groups, period) }
+                LazyColumn(Modifier.fillMaxSize().testTag("activityRows"), contentPadding = PaddingValues(horizontal = gutter)) {
+                    item(key = "overview") { ActivityOverview(summary, period) { period = it } }
+                    if (summary.days.isEmpty()) item {
+                        Text(stringResource(Res.string.stats_none), Modifier.padding(vertical = gutter),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(events, key = { it.key }, contentType = { "event" }) { event ->
-                        val hit = if (event.minutes == null) event.hit else {
-                            val duration = stringResource(Res.string.shell_play_time, event.minutes)
-                            event.hit.copy(subtitle = listOf(event.hit.subtitle, duration)
-                                .filter { it.isNotBlank() }.joinToString(" · "))
+                    summary.days.forEach { (date, events) ->
+                        item(key = "day-$date", contentType = "date") {
+                            Text(date?.toString() ?: stringResource(Res.string.unknown_date),
+                                Modifier.padding(top = 18.dp, bottom = 8.dp).semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium)
+                            HorizontalDivider()
                         }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { MediaResult(hit, "activity-${event.key}", open) }
-                            val label = stringResource(Res.string.manage_event_remove) + " · " + hit.title
-                            IconButton({ failed = false; confirm = event.copy(hit = hit) },
-                                Modifier.testTag("removeActivity-" + event.id).semantics { contentDescription = label },
-                                enabled = !busy) { StitchIcon(Glyph.Trash, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        items(events, key = { it.key }, contentType = { "event" }) { event ->
+                            val hit = if (event.minutes == null) event.hit else {
+                                val duration = stringResource(Res.string.shell_play_time, event.minutes)
+                                event.hit.copy(subtitle = listOf(event.hit.subtitle, duration)
+                                    .filter { it.isNotBlank() }.joinToString(" · "))
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { MediaResult(hit, "activity-${event.key}", open) }
+                                val label = stringResource(Res.string.manage_event_remove) + " · " + hit.title
+                                IconButton({ failed = false; confirm = event.copy(hit = hit) },
+                                    Modifier.testTag("removeActivity-" + event.id).semantics { contentDescription = label },
+                                    enabled = !busy) { StitchIcon(Glyph.Trash, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
                         }
                     }
                 }

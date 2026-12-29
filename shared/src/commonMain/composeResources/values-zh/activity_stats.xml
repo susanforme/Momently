@@ -1,0 +1,14 @@
+<resources>
+    <string name="stats_title">统计概览</string>
+    <string name="stats_years">全部年份</string>
+    <string name="stats_months">全部月份</string>
+    <string name="stats_month">%1$d 月</string>
+    <string name="stats_total">记录 · %1$d 次</string>
+    <string name="stats_game_time">游玩 · %1$s 分钟</string>
+    <string name="stats_trend">每月记录 · %1$d 年</string>
+    <string name="stats_month_count">%1$d 月，%2$d 次记录</string>
+    <string name="stats_top">记录最多的作品</string>
+    <string name="stats_scope">游玩时长只统计实际场次。日期未知的记录不计入各月统计。</string>
+    <string name="stats_missing">日期未知 · %1$d 次</string>
+    <string name="stats_none">此时间段暂无记录</string>
+</resources>
