@@ -8,7 +8,13 @@ CREATE TABLE game_entry (
     prior_minutes INTEGER NOT NULL CHECK(prior_minutes >= 0),
     rating INTEGER CHECK(rating BETWEEN 0 AND 20),
     favorite INTEGER NOT NULL CHECK(favorite IN (0, 1)),
-    notes TEXT NOT NULL
+    notes TEXT NOT NULL,
+    developer TEXT NOT NULL DEFAULT '',
+    publisher TEXT NOT NULL DEFAULT '',
+    genre TEXT NOT NULL DEFAULT '',
+    release_date TEXT,
+    started_on TEXT,
+    completed_on TEXT CHECK(started_on IS NULL OR completed_on IS NULL OR completed_on >= started_on)
 );
 
 CREATE TABLE game_session (
@@ -17,7 +23,8 @@ CREATE TABLE game_session (
     game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
     played_on TEXT NOT NULL,
     minutes INTEGER NOT NULL CHECK(minutes > 0),
-    trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0)
+    trashed_at INTEGER CHECK(trashed_at IS NULL OR trashed_at > 0),
+    note TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX game_session_trash ON game_session(trashed_at) WHERE trashed_at IS NOT NULL;
@@ -26,22 +33,28 @@ CREATE INDEX game_history ON game_session(game_id, played_on DESC, sequence DESC
 
 gameList:
 SELECT g.id AS gameId, g.title, g.platform, g.edition, g.play_status, g.prior_minutes,
-       g.rating, g.favorite, g.notes, s.id AS sessionId, s.played_on, s.minutes
+       g.rating, g.favorite, g.notes, g.developer, g.publisher, g.genre, g.release_date, g.started_on, g.completed_on,
+       s.id AS sessionId, s.played_on, s.minutes, s.note AS sessionNote
 FROM game_entry AS g
 LEFT JOIN game_session AS s ON s.game_id = g.id AND s.trashed_at IS NULL
 WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'GAME' AND d.media_id = g.id)
 ORDER BY g.sequence DESC, s.played_on DESC, s.sequence DESC;
 
 insertGame:
-INSERT INTO game_entry(title, platform, edition, play_status, prior_minutes, rating, favorite, notes, id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO game_entry(title, platform, edition, play_status, prior_minutes, rating, favorite, notes,
+    developer, publisher, genre, release_date, started_on, completed_on, id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 editGame:
 UPDATE game_entry SET title = ?, platform = ?, edition = ?, play_status = ?, prior_minutes = ?,
-    rating = ?, favorite = ?, notes = ? WHERE id = ?;
+    rating = ?, favorite = ?, notes = ?, developer = ?, publisher = ?, genre = ?, release_date = ?,
+    started_on = ?, completed_on = ? WHERE id = ?;
 
 insertSession:
-INSERT INTO game_session(id, game_id, played_on, minutes) VALUES (?, ?, ?, ?);
+INSERT INTO game_session(id, game_id, played_on, minutes, note) VALUES (?, ?, ?, ?, ?);
 
 updateGameSession:
 UPDATE game_session SET played_on = ?, minutes = ? WHERE id = ? AND trashed_at IS NULL;
+
+updateGameSessionNote:
+UPDATE game_session SET note = ? WHERE id = ? AND trashed_at IS NULL;

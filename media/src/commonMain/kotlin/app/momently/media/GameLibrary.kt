@@ -15,27 +15,36 @@ data class GameDraft(
     val rating: Int? = null,
     val favorite: Boolean = false,
     val notes: String = "",
+    val developer: String = "",
+    val publisher: String = "",
+    val genre: String = "",
+    val releaseDate: LocalDate? = null,
+    val startedOn: LocalDate? = null,
+    val completedOn: LocalDate? = null,
 ) {
     init {
         require(title.isNotBlank())
         require(priorMinutes >= 0)
         validateRating(rating)
+        require(listOfNotNull(releaseDate, startedOn, completedOn).all { it.year in 1..9999 })
+        require(startedOn == null || completedOn == null || startedOn <= completedOn)
     }
 }
 
-data class GameSession(val id: String, val date: LocalDate, val minutes: Int)
+data class GameSession(val id: String, val date: LocalDate, val minutes: Int, val note: String = "")
 
 data class Game(val id: String, val details: GameDraft, val sessions: List<GameSession>) {
     val totalMinutes: Long = details.priorMinutes + sessions.sumOf { it.minutes.toLong() }
 
     fun matches(query: String): Boolean = with(details) {
-        listOf(title, platform, edition, notes).any { it.contains(query.trim(), ignoreCase = true) }
+        listOf(title, platform, edition, developer, publisher, genre, notes).any { it.contains(query.trim(), ignoreCase = true) }
     }
 }
 
 interface GameLibrary {
     val games: Flow<List<Game>>
     suspend fun saveGame(id: String?, game: GameDraft): String
-    suspend fun logSession(gameId: String, date: LocalDate, minutes: Int)
-    suspend fun editSession(sessionId: String, date: LocalDate, minutes: Int)
+    suspend fun logSession(gameId: String, date: LocalDate, minutes: Int, note: String = "")
+    /** Keep the existing note when omitted. An explicit empty string clears it. */
+    suspend fun editSession(sessionId: String, date: LocalDate, minutes: Int, note: String? = null)
 }

@@ -12,7 +12,8 @@ FROM (
            '' AS extra, '' AS notes
     FROM movie m JOIN personal_movie p ON p.movie_id = m.id
     UNION ALL
-    SELECT 'GAME', g.id, g.title, g.rating, g.favorite, NULL, g.platform, g.edition, g.notes
+    SELECT 'GAME', g.id, g.title, g.rating, g.favorite, CAST(substr(g.release_date, 1, 4) AS INTEGER),
+           g.platform, g.edition, g.notes || char(10) || g.developer || char(10) || g.publisher || char(10) || g.genre
     FROM game_entry g
     UNION ALL
     SELECT 'SERIES', s.id, s.title, p.rating, p.favorite, NULL, '', '', p.note

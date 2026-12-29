@@ -1,0 +1,7 @@
+ALTER TABLE game_entry ADD COLUMN developer TEXT NOT NULL DEFAULT '';
+ALTER TABLE game_entry ADD COLUMN publisher TEXT NOT NULL DEFAULT '';
+ALTER TABLE game_entry ADD COLUMN genre TEXT NOT NULL DEFAULT '';
+ALTER TABLE game_entry ADD COLUMN release_date TEXT;
+ALTER TABLE game_entry ADD COLUMN started_on TEXT;
+ALTER TABLE game_entry ADD COLUMN completed_on TEXT CHECK(started_on IS NULL OR completed_on IS NULL OR completed_on >= started_on);
+ALTER TABLE game_session ADD COLUMN note TEXT NOT NULL DEFAULT '';

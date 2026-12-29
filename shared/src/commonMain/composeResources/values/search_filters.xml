@@ -1,8 +1,8 @@
 <resources>
     <string name="query_filters">Filters</string>
     <string name="query_rating">Personal rating · 0–10, half points</string>
-    <string name="query_year">Movie release year</string>
-    <string name="query_year_hint">Year filters only match movies with a known release year.</string>
+    <string name="query_year">Release year</string>
+    <string name="query_year_hint">Year filters match movies and games with a known release year.</string>
     <string name="query_min">Minimum</string>
     <string name="query_max">Maximum</string>
     <string name="query_bad_rating">Enter a range from 0 to 10 in steps of 0.5, lowest first.</string>

@@ -1,6 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
@@ -83,6 +85,24 @@ private fun GameDetails(library: GameLibrary, game: Game) {
     Text(durationLabel(game.totalMinutes), style = MaterialTheme.typography.headlineSmall)
     ShelfActions(stringResource(Res.string.game_log), "gameLog", { logging = true },
         stringResource(Res.string.game_edit), { editing = true })
+    val facts = listOf(
+        Res.string.game_developer to details.developer,
+        Res.string.game_publisher to details.publisher,
+        Res.string.game_genre to details.genre,
+        Res.string.game_release to details.releaseDate?.toString().orEmpty(),
+        Res.string.game_started to details.startedOn?.toString().orEmpty(),
+        Res.string.game_finished to details.completedOn?.toString().orEmpty(),
+    ).filter { it.second.isNotBlank() }
+    if (facts.isNotEmpty()) {
+        Text(stringResource(Res.string.game_info), style = MaterialTheme.typography.titleMedium)
+        facts.forEach { (label, value) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(label), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+                Text(value, Modifier.weight(2f), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
     if (details.notes.isNotBlank()) Text(details.notes)
     HorizontalDivider()
     Text(stringResource(Res.string.game_history) + "  ·  " + game.sessions.size,
@@ -103,6 +123,7 @@ private fun GameDetails(library: GameLibrary, game: Game) {
                     durationLabel(session.minutes.toLong()),
                 ))
             }
+            if (session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodyMedium)
         }
     }
     if (editing) GameEditor(library, game) { editing = false }
@@ -127,22 +148,49 @@ private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
     var rating by rememberSaveable { mutableStateOf(initialRating) }
     var notes by rememberSaveable { mutableStateOf(initial?.notes.orEmpty()) }
     var favorite by rememberSaveable { mutableStateOf(initial?.favorite == true) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var developer by rememberSaveable { mutableStateOf(initial?.developer.orEmpty()) }
+    var publisher by rememberSaveable { mutableStateOf(initial?.publisher.orEmpty()) }
+    var genre by rememberSaveable { mutableStateOf(initial?.genre.orEmpty()) }
+    val initialRelease = initial?.releaseDate?.toString().orEmpty()
+    val initialStart = initial?.startedOn?.toString().orEmpty()
+    val initialFinish = initial?.completedOn?.toString().orEmpty()
+    var release by rememberSaveable { mutableStateOf(initialRelease) }
+    var started by rememberSaveable { mutableStateOf(initialStart) }
+    var finished by rememberSaveable { mutableStateOf(initialFinish) }
+    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    fun date(text: String) = if (text.isBlank()) null else runCatching { LocalDate.parse(text.trim()) }.getOrNull()
+        ?.takeIf { it.year in 1..9999 }
+    val releaseDate = date(release)
+    val startedOn = date(started)?.takeIf { isValidEventDate(it, today) }
+    val completedOn = date(finished)?.takeIf { isValidEventDate(it, today) }
+    val badRelease = release.isNotBlank() && releaseDate == null
+    val badStart = started.isNotBlank() && startedOn == null
+    val badFinish = finished.isNotBlank() && completedOn == null
+    val outOfOrder = startedOn != null && completedOn != null && completedOn < startedOn
+    val datesValid = !badRelease && !badStart && !badFinish && !outOfOrder
     val minutes = if (prior.isBlank()) 0 else prior.toIntOrNull()?.takeIf { it >= 0 }
     val score = parseRating(rating.trim())
     val dirty = title != initial?.title.orEmpty() || platform != initial?.platform.orEmpty() ||
         edition != initial?.edition.orEmpty() || status != (initial?.status ?: GameStatus.BACKLOG).name ||
         prior != initialPrior || rating != initialRating || notes != initial?.notes.orEmpty() ||
-        favorite != (initial?.favorite == true)
+        favorite != (initial?.favorite == true) || developer != initial?.developer.orEmpty() ||
+        publisher != initial?.publisher.orEmpty() || genre != initial?.genre.orEmpty() ||
+        release != initialRelease || started != initialStart || finished != initialFinish
 
     EntryDialog(
         title = stringResource(if (game == null) Res.string.game_add else Res.string.game_edit),
         dirty = dirty,
-        valid = title.isNotBlank() && minutes != null && (rating.isBlank() || score != null),
+        valid = title.isNotBlank() && datesValid && minutes != null && (rating.isBlank() || score != null),
         onDismiss = dismiss,
         onSave = {
             library.saveGame(
                 game?.id,
-                GameDraft(title, platform, edition, GameStatus.valueOf(status), checkNotNull(minutes), score, favorite, notes),
+                GameDraft(
+                    title, platform, edition, GameStatus.valueOf(status), checkNotNull(minutes), score, favorite, notes,
+                    developer = developer, publisher = publisher, genre = genre, releaseDate = releaseDate,
+                    startedOn = startedOn, completedOn = completedOn,
+                ),
             )
         },
     ) {
@@ -160,6 +208,30 @@ private fun GameEditor(library: GameLibrary, game: Game?, dismiss: () -> Unit) {
             edition, { edition = it }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(Res.string.game_edition)) },
         )
+        TextButton({ expanded = !expanded }, Modifier.testTag("gameInfo")) {
+            Text(stringResource(Res.string.game_info))
+            StitchIcon(if (expanded) Glyph.Close else Glyph.ChevronRight)
+        }
+        if (expanded) {
+            OutlinedTextField(developer, { developer = it }, Modifier.fillMaxWidth().testTag("gameDeveloper"),
+                label = { Text(stringResource(Res.string.game_developer)) }, singleLine = true)
+            OutlinedTextField(publisher, { publisher = it }, Modifier.fillMaxWidth().testTag("gamePublisher"),
+                label = { Text(stringResource(Res.string.game_publisher)) }, singleLine = true)
+            OutlinedTextField(genre, { genre = it }, Modifier.fillMaxWidth().testTag("gameGenre"),
+                label = { Text(stringResource(Res.string.game_genre)) }, singleLine = true)
+            Text(stringResource(Res.string.game_date_format), style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(release, { release = it }, Modifier.fillMaxWidth().testTag("gameRelease"),
+                label = { Text(stringResource(Res.string.game_release)) }, singleLine = true, isError = badRelease)
+            OutlinedTextField(started, { started = it }, Modifier.fillMaxWidth().testTag("gameStarted"),
+                label = { Text(stringResource(Res.string.game_started)) }, singleLine = true, isError = badStart)
+            OutlinedTextField(finished, { finished = it }, Modifier.fillMaxWidth().testTag("gameCompleted"),
+                label = { Text(stringResource(Res.string.game_finished)) }, singleLine = true, isError = badFinish || outOfOrder)
+        }
+        if (!datesValid) Text(stringResource(when {
+            badRelease -> Res.string.game_release_error
+            outOfOrder -> Res.string.game_order_error
+            else -> Res.string.game_date_error
+        }), color = MaterialTheme.colorScheme.error)
         Text(stringResource(Res.string.game_status))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             GameStatus.entries.forEach { option ->
@@ -193,20 +265,21 @@ private fun SessionEditor(
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val initialDay = (session?.date ?: today).toString()
     val initialDuration = session?.minutes?.toString().orEmpty()
+    var note by rememberSaveable { mutableStateOf(session?.note.orEmpty()) }
     var day by rememberSaveable { mutableStateOf(initialDay) }
     var duration by rememberSaveable { mutableStateOf(initialDuration) }
     val date = runCatching { LocalDate.parse(day.trim()) }.getOrNull()?.takeIf { isValidEventDate(it, today) }
     val minutes = duration.toIntOrNull()?.takeIf { it > 0 }
     EntryDialog(
         title = stringResource(if (session == null) Res.string.game_log else Res.string.game_edit_session),
-        dirty = duration != initialDuration || day != initialDay,
+        dirty = duration != initialDuration || day != initialDay || note != session?.note.orEmpty(),
         valid = date != null && minutes != null,
         onDismiss = dismiss,
         onSave = {
             val playedOn = checkNotNull(date)
             val amount = checkNotNull(minutes)
-            if (session == null) library.logSession(game.id, playedOn, amount)
-            else library.editSession(session.id, playedOn, amount)
+            if (session == null) library.logSession(game.id, playedOn, amount, note)
+            else library.editSession(session.id, playedOn, amount, note)
         },
     ) {
         Text(game.details.title, style = MaterialTheme.typography.titleMedium)
@@ -224,5 +297,7 @@ private fun SessionEditor(
         if ((session != null || duration.isNotEmpty()) && minutes == null) {
             Text(stringResource(Res.string.game_positive), color = MaterialTheme.colorScheme.error)
         }
+        OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().testTag("gameSessionNote"),
+            label = { Text(stringResource(Res.string.game_session_note)) }, minLines = 2, maxLines = 5)
     }
 }

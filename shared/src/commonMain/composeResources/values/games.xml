@@ -27,4 +27,15 @@
     <string name="game_no_sessions">No sessions logged yet.</string>
     <string name="game_required">Enter a title.</string>
     <string name="game_rating">Rating · %1$s / 10</string>
+    <string name="game_info">Game information and dates</string>
+    <string name="game_developer">Developer</string>
+    <string name="game_publisher">Publisher</string>
+    <string name="game_genre">Genre</string>
+    <string name="game_release">Release date</string>
+    <string name="game_started">Started</string>
+    <string name="game_finished">Completed</string>
+    <string name="game_date_format">Optional dates · YYYY-MM-DD</string>
+    <string name="game_release_error">Enter a valid release date.</string>
+    <string name="game_order_error">Completion cannot precede the start date.</string>
+    <string name="game_session_note">Session note</string>
 </resources>

@@ -1,8 +1,8 @@
 <resources>
     <string name="query_filters">筛选</string>
     <string name="query_rating">个人评分 · 0 至 10 分，可填半分</string>
-    <string name="query_year">电影上映年份</string>
-    <string name="query_year_hint">填写年份后，仅显示已记录上映年份的电影。</string>
+    <string name="query_year">上映或发售年份</string>
+    <string name="query_year_hint">填写年份后，仅显示已记录上映年份的电影或已填写发售日期的游戏。</string>
     <string name="query_min">最小值</string>
     <string name="query_max">最大值</string>
     <string name="query_bad_rating">请输入从低到高的评分范围，支持 0 至 10 分，间隔为 0.5 分。</string>

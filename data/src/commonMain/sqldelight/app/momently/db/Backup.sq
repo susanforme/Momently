@@ -19,11 +19,12 @@ backupMovieWatches:
 SELECT id, movie_id, watched_on, note, trashed_at FROM viewing ORDER BY sequence;
 
 backupGames:
-SELECT id, title, platform, edition, play_status, prior_minutes, rating, favorite, notes
+SELECT id, title, platform, edition, play_status, prior_minutes, rating, favorite, notes,
+       developer, publisher, genre, release_date, started_on, completed_on
 FROM game_entry ORDER BY sequence;
 
 backupSessions:
-SELECT id, game_id, played_on, minutes, trashed_at FROM game_session ORDER BY sequence;
+SELECT id, game_id, played_on, minutes, trashed_at, note FROM game_session ORDER BY sequence;
 
 backupSeries:
 SELECT s.id, s.title, p.rating, p.favorite, p.note
@@ -74,7 +75,7 @@ restoreMovieWatch:
 INSERT INTO viewing(id, movie_id, watched_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);
 
 restoreSession:
-INSERT INTO game_session(id, game_id, played_on, minutes, trashed_at) VALUES (?, ?, ?, ?, ?);
+INSERT INTO game_session(id, game_id, played_on, minutes, trashed_at, note) VALUES (?, ?, ?, ?, ?, ?);
 
 restoreEpisodeWatch:
 INSERT INTO tv_viewing(id, episode_id, watched_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);

@@ -41,7 +41,7 @@ private fun MediaLibrary.eventDays() = combine(
             add(ActivityEntry(watch.id, watch.date, hit))
         }
         for (game in games) for (session in game.sessions) {
-            val detail = game.details.platform
+            val detail = listOf(game.details.platform, session.note).filter { it.isNotBlank() }.joinToString(" · ")
             val hit = MediaHit(MediaKind.GAME, game.id, game.details.title, detail)
             add(ActivityEntry(session.id, session.date, hit, session.minutes))
         }

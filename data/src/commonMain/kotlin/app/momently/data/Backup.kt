@@ -94,11 +94,12 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
         }
         snapshot.games.forEach {
             gamesQueries.insertGame(
-                it.title, it.platform, it.edition, it.status, it.priorMinutes, it.rating, it.favorite, it.notes, it.id,
+                it.title, it.platform, it.edition, it.status, it.priorMinutes, it.rating, it.favorite, it.notes,
+                it.developer, it.publisher, it.genre, it.releaseDate, it.startedOn, it.completedOn, it.id,
             )
         }
         snapshot.sessions.forEach {
-            backupQueries.restoreSession(it.id, it.gameId, it.date, it.minutes, it.trashedAt)
+            backupQueries.restoreSession(it.id, it.gameId, it.date, it.minutes, it.trashedAt, it.note)
         }
         snapshot.series.forEach {
             seriesQueries.insertSeries(it.id, it.title)
@@ -179,6 +180,13 @@ private data class Snapshot(
         val gameIds = games.ids { it.id }
         games.forEach {
             validateRecord(it.title, it.rating, it.favorite)
+            it.releaseDate?.let { text ->
+                val release = LocalDate.parse(text)
+                require(release.year in 1..9999 && release.toString() == text)
+            }
+            it.startedOn?.let(::validateDate)
+            it.completedOn?.let(::validateDate)
+            require(it.startedOn == null || it.completedOn == null || it.startedOn <= it.completedOn)
             require(it.priorMinutes in 0L..Int.MAX_VALUE && GameStatus.entries.any { status -> status.name == it.status })
         }
         sessions.ids { it.id }
@@ -261,10 +269,15 @@ private data class MovieWatchRow(val id: String, val movieId: String, val date: 
 private data class GameRow(
     val id: String, val title: String, val platform: String, val edition: String, val status: String,
     val priorMinutes: Long, val rating: Long?, val favorite: Long, val notes: String,
+    val developer: String = "", val publisher: String = "", val genre: String = "",
+    val releaseDate: String? = null, val startedOn: String? = null, val completedOn: String? = null,
 )
 
 @Serializable
-private data class SessionRow(val id: String, val gameId: String, val date: String, val minutes: Long, val trashedAt: Long? = null)
+private data class SessionRow(
+    val id: String, val gameId: String, val date: String, val minutes: Long,
+    val trashedAt: Long? = null, val note: String = "",
+)
 
 @Serializable
 private data class SeriesRow(val id: String, val title: String, val rating: Long?, val favorite: Long, val note: String)
