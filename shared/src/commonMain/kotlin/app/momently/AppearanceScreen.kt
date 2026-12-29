@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -59,6 +60,20 @@ internal fun AppearanceScreen(
                     }
                 }
                 if (state.temporary) Text(stringResource(Res.string.appearance_failed),
+                    Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                Row(
+                    Modifier.fillMaxWidth().testTag("reduceMotion")
+                        .toggleable(state.reducedMotion, role = Role.Switch, onValueChange = state::changeMotion)
+                        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Gap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(Res.string.reduce_motion), Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge)
+                    Switch(checked = state.reducedMotion, onCheckedChange = null)
+                }
+                if (state.motionTemporary) Text(stringResource(Res.string.motion_temporary),
                     Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
             }
             SettingsGroup(Res.string.appearance_local) {

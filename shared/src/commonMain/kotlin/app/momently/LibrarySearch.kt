@@ -173,7 +173,7 @@ private fun SearchResults(
                 TextButton({ attempt++ }, Modifier.testTag("searchRetry")) { Text(stringResource(Res.string.load_again)) }
             }
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading) BusyBar(Modifier.fillMaxWidth())
         val current = page ?: return@Column
         val visible = remember(current, kinds) {
             if (kinds.isEmpty() || criteria.kinds.isNotEmpty()) current.hits else current.hits.filter { it.kind in kinds }

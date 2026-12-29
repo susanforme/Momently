@@ -143,7 +143,7 @@ private fun SearchHistoryDialog(
                         SearchHistoryNotice(Res.string.search_history_error)
                         TextButton({ actions.retry++ }) { Text(stringResource(Res.string.load_again)) }
                     }
-                    state == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    state == null -> BusyBar(Modifier.fillMaxWidth())
                     pending != null -> Text(stringResource(
                         if (pending == Purge.DISABLE) Res.string.search_history_disable_prompt
                         else Res.string.search_history_clear_prompt))

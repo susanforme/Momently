@@ -107,7 +107,7 @@ internal fun ActivityTimeline(
                 modifier = Modifier.testTag("removedActivity"), enabled = !busy)
         }
         HorizontalDivider()
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) BusyBar(Modifier.fillMaxWidth())
         if (failed && confirm == null) Text(stringResource(Res.string.manage_failed),
             Modifier.padding(gutter).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
         val last = undo

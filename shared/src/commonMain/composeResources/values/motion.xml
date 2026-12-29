@@ -1,0 +1,5 @@
+<resources>
+    <string name="reduce_motion">Reduce motion</string>
+    <string name="motion_temporary">Motion preference applies only until you close the app.</string>
+    <string name="working_static">Working…</string>
+</resources>

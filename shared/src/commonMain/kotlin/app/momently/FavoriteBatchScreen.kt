@@ -178,7 +178,7 @@ private fun BatchStatus(batch: FavoriteBatch) {
         verticalArrangement = Arrangement.spacedBy(Gap)) {
         when (batch.stage) {
             FavoriteStage.Ready, FavoriteStage.Reading -> {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                BusyBar(Modifier.fillMaxWidth())
                 Text(stringResource(Res.string.batch_favorite_scanning, batch.checked, batch.total))
             }
             FavoriteStage.Review -> {
@@ -191,7 +191,7 @@ private fun BatchStatus(batch: FavoriteBatch) {
                 } else Text(stringResource(Res.string.batch_playback_none))
             }
             FavoriteStage.Writing -> {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                BusyBar(Modifier.fillMaxWidth())
                 Text(stringResource(Res.string.batch_favorite_writing, batch.applied, batch.count))
                 if (batch.stopRequested) Text(stringResource(Res.string.batch_favorite_stopping))
             }

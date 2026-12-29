@@ -71,7 +71,7 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
                 if (review) UnavailableOriginals(it.unavailable) { review = false }
             }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) BusyBar(Modifier.fillMaxWidth())
         message?.let {
             Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = if (it == Res.string.art_failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)

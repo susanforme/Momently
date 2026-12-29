@@ -52,7 +52,7 @@ internal fun BackupSelection(
     }
     val status = loaded
     if (status == null) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        BusyBar(Modifier.fillMaxWidth())
         return
     }
     val entries = status.getOrNull()

@@ -318,7 +318,7 @@ internal fun ServerSyncScreen(
                 Text(stringResource(message), Modifier.testTag("syncNotice").semantics { liveRegion = LiveRegionMode.Polite },
                     color = if (flow.error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
-            if (!flow.idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!flow.idle) BusyBar(Modifier.fillMaxWidth())
             if (review == null) {
                 val rows = flow.rows
                 val count = remember(rows) { rows.orEmpty().count { it.conflict } }

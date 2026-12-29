@@ -122,7 +122,7 @@ private fun TvMazePreview(
                                 Text(stringResource(Res.string.load_again))
                             }
                         }
-                        result == null || saving -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        result == null || saving -> BusyBar(Modifier.fillMaxWidth())
                         else -> EpisodeSelection(entry, result) { season, ids ->
                             if (!saving) {
                                 saving = true

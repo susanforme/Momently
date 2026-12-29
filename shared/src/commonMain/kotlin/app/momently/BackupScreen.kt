@@ -194,7 +194,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
             }
-            if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!idle) BusyBar(Modifier.fillMaxWidth())
             when {
                 result != null -> Summary(result, "backupResult")
                 pending != null -> {

@@ -62,7 +62,7 @@ internal fun <T> RecordFeed(records: Flow<List<T>>, content: @Composable (List<T
         val current = data
         if (current != null) content(current)
         else if (!failed) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            BusySpinner()
         }
     }
 }
@@ -329,7 +329,7 @@ internal fun EntryDialog(
                     Text(title, style = MaterialTheme.typography.titleLarge)
                     content()
                     if (failed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
-                    if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (saving) BusyBar(Modifier.fillMaxWidth())
                     Button(
                         onClick = { save() },
                         enabled = valid && !saving,

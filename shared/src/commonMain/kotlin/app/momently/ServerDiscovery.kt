@@ -104,7 +104,7 @@ internal fun ServerDiscovery(
                         Text(stringResource(if (report.busy) Res.string.cancel_label else Res.string.metadata_close))
                     }
                 }
-                if (report.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (report.busy) BusyBar(Modifier.fillMaxWidth())
                 LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     item {
                         ProfileLabel(profile)

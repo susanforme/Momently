@@ -83,7 +83,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                 Text(stringResource(Res.string.server_up))
             }
             if (current == null && message == null && finished == null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                BusyBar(Modifier.fillMaxWidth())
                 Text(stringResource(if (saving) Res.string.settings_watched_saving else Res.string.sync_comparing),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }

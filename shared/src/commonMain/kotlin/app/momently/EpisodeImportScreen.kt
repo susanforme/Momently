@@ -145,7 +145,7 @@ internal fun EpisodeImportScreen(
                     Text(stringResource(Res.string.server_refresh))
                 }
             }
-            if (busy != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy != null) BusyBar(Modifier.fillMaxWidth())
             val notice = busy ?: failure ?: success
             if (notice != null) {
                 Text(stringResource(notice), Modifier.testTag("episodesNotice").semantics { liveRegion = LiveRegionMode.Polite },

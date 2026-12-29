@@ -319,7 +319,7 @@ internal fun MovieEditor(
                     )
                 }
                 if (failed) ErrorLabel(stringResource(Res.string.save_error))
-                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (saving) BusyBar(Modifier.fillMaxWidth())
                 Button(::save, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save"), shape = MovieCorner,
                     enabled = !saving && !badPremiere && !yearConflict) {
                     Text(stringResource(Res.string.save_local))

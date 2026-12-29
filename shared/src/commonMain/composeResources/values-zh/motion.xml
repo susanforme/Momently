@@ -1,0 +1,5 @@
+<resources>
+    <string name="reduce_motion">减少动态效果</string>
+    <string name="motion_temporary">本次设置仅在应用关闭前有效。</string>
+    <string name="working_static">正在处理…</string>
+</resources>

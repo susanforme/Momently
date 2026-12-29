@@ -198,8 +198,8 @@ internal fun SyncSettingsScreen(
                 if (progress.total > 0) LinearProgressIndicator(
                     progress = { (progress.checked.toFloat() / progress.total).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
-                ) else LinearProgressIndicator(Modifier.fillMaxWidth())
-            } else if (localBusy || status == null && !loadFailed) LinearProgressIndicator(Modifier.fillMaxWidth())
+                ) else BusyBar(Modifier.fillMaxWidth())
+            } else if (localBusy || status == null && !loadFailed) BusyBar(Modifier.fillMaxWidth())
             Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = Gap),
                 verticalArrangement = Arrangement.spacedBy(Gap)) body@{
                 Text(stringResource(Res.string.settings_action), Modifier.semantics { heading() },

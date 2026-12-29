@@ -238,7 +238,7 @@ internal fun ServerScreen(
                     Text(stringResource(it), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
                 }
             }
-            if (!flow.idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!flow.idle) BusyBar(Modifier.fillMaxWidth())
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().testTag("serverList"),
                 state = list,
@@ -336,7 +336,7 @@ private fun ServerAccounts(flow: ServerFlow) {
     }.collectAsState(null).value
     Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
         if (accounts == null) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            BusyBar(Modifier.fillMaxWidth())
             return@Column
         }
         if (accounts.failed) {

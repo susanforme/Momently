@@ -200,7 +200,7 @@ private fun FilterEditor(
                             style = MaterialTheme.typography.titleSmall)
                         when {
                             failed -> Text(stringResource(Res.string.query_load_tags_error), color = MaterialTheme.colorScheme.error)
-                            labels == null -> LinearProgressIndicator()
+                            labels == null -> BusyBar()
                             labels.isNullOrEmpty() -> Text(stringResource(Res.string.query_empty_tags))
                         }
                     }

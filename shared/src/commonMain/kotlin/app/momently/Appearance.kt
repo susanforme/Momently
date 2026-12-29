@@ -9,6 +9,7 @@ internal enum class AppearanceMode(val key: String, val icon: Glyph) {
     }
 }
 
+private const val ReducedMotionKey = "accessibility.reduceMotion"
 private const val AppearanceKey = "appearance.mode"
 internal const val UiLanguageKey = "language.ui"
 private const val MetadataLanguageKey = "language.metadata"
@@ -39,6 +40,16 @@ internal class AppearanceState(private val store: AppearanceStore) {
         private set
     var temporary by mutableStateOf(false)
         private set
+
+    var reducedMotion by mutableStateOf(saved(ReducedMotionKey) == "true")
+        private set
+    var motionTemporary by mutableStateOf(false)
+        private set
+
+    fun changeMotion(reduced: Boolean) {
+        reducedMotion = reduced
+        motionTemporary = runCatching { store.write(ReducedMotionKey, reduced.toString()) }.isFailure
+    }
 
     var uiLanguage by mutableStateOf(LanguageChoice.parse(saved(UiLanguageKey)))
         private set

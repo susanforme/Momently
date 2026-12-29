@@ -137,7 +137,7 @@ private fun PanelBody(
                             store.artwork(ref, role).map { RoleImage(it) }.catch { emit(RoleImage(null, failed = true)) }
                         }.collectAsState(null).value
                         when {
-                            extra == null -> LinearProgressIndicator(Modifier.fillMaxWidth().testTag("artRoleLoading"))
+                            extra == null -> BusyBar(Modifier.fillMaxWidth().testTag("artRoleLoading"))
                             extra.failed -> {
                                 LaunchedEffect(Unit) { actions.confirmation = null }
                                 TextButton({ attempt++ }, Modifier.testTag("artRoleRetry")) {
@@ -216,7 +216,7 @@ private fun SourceDialog(
                         Text(stringResource(if (confirmation == null) Res.string.metadata_close else Res.string.cancel_label))
                     }
                 }
-                if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (!idle) BusyBar(Modifier.fillMaxWidth())
                 (actions.error ?: actions.notice)?.let {
                     Text(stringResource(it), Modifier.testTag("metadataNotice").semantics { liveRegion = LiveRegionMode.Polite },
                         color = if (actions.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
@@ -236,7 +236,7 @@ private fun SourceDialog(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(confirmation.question, Modifier.testTag("metadataQuestion"))
-                    if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (!idle) BusyBar(Modifier.fillMaxWidth())
                     actions.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 }
             },

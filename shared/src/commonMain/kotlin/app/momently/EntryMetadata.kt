@@ -3,7 +3,6 @@ package app.momently
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -107,7 +106,7 @@ internal fun CoverImage(artwork: Artwork, description: String, modifier: Modifie
     Box(modifier, contentAlignment = Alignment.Center) {
         val bitmap = image?.getOrNull()
         when {
-            image == null -> CircularProgressIndicator(Modifier.size(24.dp))
+            image == null -> BusySpinner(Modifier.size(24.dp))
             bitmap != null -> Image(bitmap, contentDescription = description, contentScale = ContentScale.Fit)
             else -> Text(stringResource(Res.string.metadata_file_failed))
         }

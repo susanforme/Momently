@@ -132,7 +132,7 @@ private fun WikiReview(
                                 Text(stringResource(Res.string.load_again))
                             }
                         }
-                        result == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        result == null -> BusyBar(Modifier.fillMaxWidth())
                         options.values.all { it.isEmpty() } -> Text(stringResource(Res.string.wiki_empty))
                         else -> for (target in targets) {
                             val field = target.field

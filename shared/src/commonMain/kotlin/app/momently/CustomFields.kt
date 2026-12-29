@@ -31,7 +31,7 @@ internal fun CustomFields(ref: MediaRef, store: EnrichmentStore) = key(ref, stor
     val rows = fields
     when {
         failed -> TextButton({ attempt++ }) { Text(stringResource(Res.string.custom_retry)) }
-        rows == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        rows == null -> BusyBar(Modifier.fillMaxWidth())
         else -> Column(Modifier.fillMaxWidth()) {
             MovieDetailRow(stringResource(Res.string.custom_title), rows.size.toString(),
                 "customFields", expanded) { expanded = !expanded }

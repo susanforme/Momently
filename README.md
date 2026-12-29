@@ -4,7 +4,7 @@ A local-first personal media journal for Android, iOS, macOS, Windows and Linux.
 
 ## What works offline
 
-Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. Under **Settings → Language**, choose Chinese, English or the system default. Set a separate metadata language or follow the interface. Individual searches can override that preference. Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. This preference stays on the device and is independent of library backups.
+Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. Under **Settings → Language**, choose Chinese, English or the system default. Set a separate metadata language or follow the interface. Individual searches can override that preference. Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. Turn on **Reduce motion** for instant Material transitions and static loading feedback. A zero animation duration scale reported by Compose also enables the reduced setting. Display preferences stay on the device and are independent of library backups.
 
 | Collection | What you can record |
 | --- | --- |

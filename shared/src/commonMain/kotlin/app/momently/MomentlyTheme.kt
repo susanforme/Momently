@@ -4,6 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -106,9 +107,17 @@ private fun stitchTypography(): Typography {
 internal fun MomentlyTheme(style: MomentlyStyle = StitchStyle, content: @Composable () -> Unit) {
     val appearance = LocalAppearance.current ?: rememberAppearance()
     val colors = style.colors(appearance.mode, isSystemInDarkTheme())
-    CompositionLocalProvider(LocalAppearance provides appearance) {
+    val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    val reduced = appearance.reducedMotion || scale?.scaleFactor == 0f
+    CompositionLocalProvider(LocalAppearance provides appearance, LocalReducedMotion provides reduced) {
         ProvideAppLanguage(appearance.uiLanguage.overrideTag) {
-            MaterialTheme(colorScheme = colors, shapes = style.shapes, typography = style.typography(), content = content)
+            MaterialTheme(
+                colorScheme = colors,
+                motionScheme = if (reduced) StillMotion else MotionScheme.standard(),
+                shapes = style.shapes,
+                typography = style.typography(),
+                content = content,
+            )
         }
     }
 }

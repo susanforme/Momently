@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,34 @@ class StitchThemeTest {
         assertSame(StitchStyle.light, StitchStyle.colors(AppearanceState(store).mode, true))
         state.select(AppearanceMode.System)
         assertEquals(AppearanceMode.System, AppearanceState(store).mode)
+    }
+
+    @Test
+    fun reducedMotionIsIndependentFromThemeAndKeepsBusyFeedback() = runComposeUiTest {
+        val values = mutableMapOf<String, String>()
+        val store = object : AppearanceStore {
+            override fun read(key: String) = values[key]
+            override fun write(key: String, value: String) { values[key] = value }
+        }
+        val state = AppearanceState(store)
+        state.select(AppearanceMode.Dark)
+        setContent {
+            CompositionLocalProvider(LocalAppearance provides state) {
+                MomentlyTheme {
+                    androidx.compose.foundation.layout.Column {
+                        if (LocalReducedMotion.current) BusyBar(Modifier.testTag("staticFeedback"))
+                        Box(Modifier.width(320.dp)) { AppearanceScreen({}, {}, {}) }
+                    }
+                }
+            }
+        }
+        onNodeWithTag("reduceMotion").assertIsOff().performClick().assertIsOn()
+        onNodeWithTag("staticFeedback").assertIsDisplayed()
+        assertTrue(AppearanceState(store).reducedMotion)
+        assertEquals(AppearanceMode.Dark, AppearanceState(store).mode)
+        onNodeWithTag("reduceMotion").performClick().assertIsOff()
+        onNodeWithTag("staticFeedback").assertDoesNotExist()
+        assertFalse(AppearanceState(store).reducedMotion)
     }
 
     @Test
