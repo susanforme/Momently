@@ -29,12 +29,35 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
+      - name: Install Linux Secret Service
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnome-keyring libsecret-1-0 libglib2.0-bin dbus-daemon
       - name: Run desktop tests and build the application
         shell: bash
         run: |
           cmd=(./gradlew :media:desktopTest :data:desktopTest :shared:desktopTest :desktopApp:createDistributable)
           if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a "${cmd[@]}"
+            export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+            umask 077
+            private_home="$(mktemp -d "$RUNNER_TEMP/momently-keyring.XXXXXXXX")"
+            trap 'rm -rf -- "$private_home"' EXIT
+            export HOME="$private_home"
+            export XDG_DATA_HOME="$HOME/data" XDG_RUNTIME_DIR="$HOME/run"
+            export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
+            mkdir -p "$HOME"/{data,run,config,cache,control}
+            unset GNOME_KEYRING_CONTROL DBUS_STARTER_ADDRESS SSH_AUTH_SOCK
+            dbus-run-session -- bash -euo pipefail -s -- "${cmd[@]}" <<'KEYRING'
+          openssl rand -hex 32 | gnome-keyring-daemon --foreground --components=secrets --unlock \
+            --control-directory="$HOME/control" >"$HOME/daemon.log" 2>&1 &
+          daemon=$!
+          trap 'kill "$daemon" 2>/dev/null || true' EXIT
+          gdbus wait --session --timeout=15 org.freedesktop.secrets
+          kill -0 "$daemon"
+          export MOMENTLY_TEST_KEYRING="$DBUS_SESSION_BUS_ADDRESS"
+          xvfb-run -a "$@" --no-daemon --no-build-cache
+          KEYRING
           else
             "${cmd[@]}"
           fi
