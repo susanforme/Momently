@@ -29,6 +29,25 @@ class ManagedServersTest {
         val logouts = mutableListOf<String>()
         val favoriteWrites = mutableListOf<Pair<String, Boolean>>()
         val playedWrites = mutableListOf<String>()
+        val fieldWrites = mutableListOf<Pair<PlaybackField, Long>>()
+
+        override suspend fun updateField(session: ServerSession, id: String, field: PlaybackField, value: Long) {
+            assertEquals(ServerKind.JELLYFIN, kind)
+            fieldWrites += field to value
+            if (ignoreWrite) return
+            if (id != remote.id) {
+                assertEquals(PlaybackField.POSITION, field)
+                episodePage = episodePage.copy(items = episodePage.items.map {
+                    if (it.id == id) it.copy(positionTicks = value) else it
+                })
+                return
+            }
+            remote = when (field) {
+                PlaybackField.POSITION -> remote.copy(positionTicks = value)
+                PlaybackField.RATING -> remote.copy(rating = value.toInt())
+                PlaybackField.PLAYED -> error("Use the dedicated endpoint")
+            }
+        }
 
         override suspend fun authenticate(
             id: String, name: String, baseUrl: String, username: String, password: String,
@@ -453,5 +472,57 @@ class ManagedServersTest {
         val episodes = before.single().seasons.single().episodes
         assertEquals("Private", episodes.first().watches.single().note)
         assertEquals(listOf(24, 15), episodes.map { it.progressMinutes })
+    }
+
+    @Test
+    fun playbackConsentExpiresWhenEitherSideChangesOrReadBackFails() = withLibrary {
+        val profile = link()
+        val id = binding(profile).ref.id
+        val position = PlaybackField.POSITION
+        val rating = PlaybackField.RATING
+        library.movies.setPosition(id, 500L)
+        val before = review(profile)
+        jelly.remote = jelly.remote.copy(rating = 15)
+        rejected(ServerError.STALE) { manager.syncField(profile, before, position, PUSH) }
+        val pending = review(profile)
+        library.movies.setRating(id, 16)
+        rejected(ServerError.STALE) { manager.syncField(profile, pending, rating, PULL) }
+        assertTrue(jelly.fieldWrites.isEmpty())
+        jelly.ignoreWrite = true
+        val ignored = review(profile)
+        rejected(ServerError.STALE) { manager.syncField(profile, ignored, position, PUSH) }
+        rejected(ServerError.STALE) { manager.syncField(profile, ignored, position, PUSH) }
+        assertEquals(0L, binding(profile).positionTicks)
+        jelly.ignoreWrite = false
+        manager.syncField(profile, review(profile), position, PUSH)
+        manager.syncField(profile, review(profile), rating, PULL)
+        assertEquals(500L, binding(profile).positionTicks)
+        assertEquals(15, binding(profile).localRating)
+        assertEquals(listOf(position to 500L, position to 500L), jelly.fieldWrites)
+    }
+
+    @Test
+    fun episodePositionChecksBothSidesAndPreservesLocalViewingHistory() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
+        jelly.episodePage = EpisodePage(listOf(pilot), null)
+        val profile = link()
+        val show = binding(profile)
+        val position = PlaybackField.POSITION
+        library.series.recordEpisode(show.ref.id, 1, 1, WatchDraft(null, "Keep"))
+        suspend fun fresh() = manager.episodes(profile, show, 0)
+        val pending = fresh()
+        library.series.saveProgress(show.ref.id, 1, 1, 5)
+        rejected(ServerError.STALE) { manager.syncEpisode(profile, pending, pilot.id, position, PUSH) }
+        val old = fresh()
+        jelly.episodePage = EpisodePage(listOf(pilot.copy(positionTicks = 0)), null)
+        rejected(ServerError.STALE) { manager.syncEpisode(profile, old, pilot.id, position, PUSH) }
+        assertTrue(jelly.fieldWrites.isEmpty())
+        manager.syncEpisode(profile, fresh(), pilot.id, position, PUSH)
+        assertEquals(3_000_000_000L, jelly.episodePage.items.single().positionTicks)
+        jelly.episodePage = EpisodePage(listOf(pilot), null)
+        manager.syncEpisode(profile, fresh(), pilot.id, position, PULL)
+        val episode = library.series.entries.first().single().seasons.single().episodes.single()
+        assertEquals(2, episode.progressMinutes)
+        assertEquals("Keep", episode.watches.single().note)
     }
 }
