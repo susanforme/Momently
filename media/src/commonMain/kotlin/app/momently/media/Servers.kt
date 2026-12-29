@@ -94,7 +94,7 @@ interface ServerSyncStore {
     suspend fun unlink(expected: ServerBinding)
 }
 
-interface ServerStore : ServerSyncStore {
+interface ServerStore : ServerSyncStore, SyncStore {
     suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodeStates(expected: ServerBinding): List<LocalEpisode>
     suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>): Int
