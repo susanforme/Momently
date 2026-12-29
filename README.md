@@ -42,6 +42,12 @@ Open **Cover** and pick a role before previewing and applying an image. Each ent
 - Provider images are cover options after linking. For a private server poster, use **Servers → Linked media**. Review and confirm it in the same signed-in session. A changed session or failed confirmation requires a fresh preview.
 - **Settings → Image storage** shows imported originals, downloads and thumbnails separately. Refresh the storage totals or confirm clearing the cache for all collections. Imported files and links survive. Remote images expire after at most seven days. The app declines images that forbid storage, require revalidation or disallow transformations. Download public images again from the entry and preview private posters again through their server account. See [artwork storage and limits](docs/research/artwork-storage.md).
 
+### Repair an imported image
+
+Under **Settings → Image storage**, refresh to check sizes or run **Check originals** to verify file contents against saved SHA-256 checksums. Older imports may lack checksums. The report lists affected entries and image roles, including entries in the trash. Restore a trashed entry first, then open its artwork, select the affected role, preview your replacement and confirm. Clearing the cache cannot recover a missing original.
+
+An unreadable original or checksum mismatch stops an export with artwork. You can still export your journal without artwork. New backups with artwork use format v2 and check image bytes before restore. A v1 backup with images but no checksums shows a warning. A checksum can reveal accidental damage. Only restore files you trust.
+
 ## Connect Emby and Jellyfin
 
 1. Open **Settings → Servers**. Choose **Add server**, select the service and enter the HTTPS base address, including any proxy path. Use a trusted certificate. For Emby the app appends `/emby` if needed. Redirects, embedded credentials and HTTP URLs are rejected.
