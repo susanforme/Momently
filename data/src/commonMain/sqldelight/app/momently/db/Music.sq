@@ -45,6 +45,7 @@ CREATE INDEX music_history ON music_listen(song_id, listened_on DESC, sequence D
 
 allSongs:
 SELECT s.id AS songId, s.title, a.name AS artist, b.title AS album, t.position,
+       a.id AS artistId, b.id AS albumId,
        r.rating, r.favorite, r.note, l.id AS listenId, l.listened_on, l.note AS listenNote
 FROM music_song AS s
 JOIN music_artist AS a ON s.artist_id = a.id

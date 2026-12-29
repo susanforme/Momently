@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,25 @@ import kotlin.time.Clock
 
 @Composable
 internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
+    var view by rememberSaveable { mutableStateOf(MusicView.Songs) }
+    val active = if (request == null) view else MusicView.Songs
+    val states = rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize()) {
+        MusicTabs(active) { view = it }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            states.SaveableStateProvider(active.name) {
+                if (active == MusicView.Songs) {
+                    SongShelf(library, request?.let { target ->
+                        OpenEntry(target.id) { view = MusicView.Songs; target.consumed() }
+                    })
+                } else MusicDirectory(library, active)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongShelf(library: MusicLibrary, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     RecordShelf(
         kind = MediaKind.MUSIC,
@@ -53,7 +73,7 @@ internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
 }
 
 @Composable
-private fun MusicDetails(library: MusicLibrary, song: Song, entries: List<Song>, select: (Song) -> Unit) {
+internal fun MusicDetails(library: MusicLibrary, song: Song, entries: List<Song>, select: (Song) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingListenId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -93,11 +113,8 @@ private fun MusicDetails(library: MusicLibrary, song: Song, entries: List<Song>,
 
 @Composable
 private fun AlbumTracks(current: Song, entries: List<Song>, select: (Song) -> Unit) {
-    val album = current.details.album
-    val artist = current.details.artist
-    val tracks = remember(entries, artist, album) {
-        entries.filter { it.details.album == album && it.details.artist == artist }
-            .sortedWith(compareBy<Song> { it.details.track ?: Int.MAX_VALUE }.thenBy { it.details.title })
+    val tracks = remember(entries, current.albumId) {
+        entries.filter { it.albumId == current.albumId }.sortedWith(albumTrackOrder)
     }
     var limit by rememberSaveable { mutableIntStateOf(12) }
     Text(stringResource(Res.string.shelves_tracks) + "  ·  " + tracks.size, style = MaterialTheme.typography.titleMedium)

@@ -29,6 +29,8 @@ internal class SqlMusicLibrary(db: MomentlyDatabase) : MusicLibrary {
                         Listen(it, LocalDate.parse(requireNotNull(event.listened_on)), event.listenNote.orEmpty())
                     }
                 },
+                artistId = row.artistId,
+                albumId = row.albumId,
             )
         }
     }.flowOn(Dispatchers.IO)

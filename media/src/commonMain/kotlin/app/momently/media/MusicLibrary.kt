@@ -15,7 +15,13 @@ data class SongDraft(
 
 data class Listen(val id: String, val date: LocalDate, val note: String)
 
-data class Song(val id: String, val details: SongDraft, val listens: List<Listen>) {
+data class Song(
+    val id: String,
+    val details: SongDraft,
+    val listens: List<Listen>,
+    val artistId: String,
+    val albumId: String?,
+) {
     fun matches(query: String): Boolean {
         val term = query.trim()
         return with(details) {

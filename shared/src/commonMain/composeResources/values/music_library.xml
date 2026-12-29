@@ -1,0 +1,11 @@
+<resources>
+    <string name="music_songs">Songs</string>
+    <string name="music_artists">Artists</string>
+    <string name="music_albums">Albums</string>
+    <string name="music_collection_counts">Songs · %1$d    Listens · %2$d</string>
+    <string name="music_listens_count">Listens · %1$d</string>
+    <string name="music_no_albums">Add an album to a song to see it here.</string>
+    <string name="music_no_artists">Artists appear here when you add a song.</string>
+    <string name="music_directory_search">Search artists or albums</string>
+    <string name="music_no_matches">No matches in this collection</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="music_songs">歌曲</string>
+    <string name="music_artists">艺人</string>
+    <string name="music_albums">专辑</string>
+    <string name="music_collection_counts">%1$d 首歌 · 收听 %2$d 次</string>
+    <string name="music_listens_count">收听 %1$d 次</string>
+    <string name="music_no_albums">为歌曲填写专辑后，可在这里按专辑浏览。</string>
+    <string name="music_no_artists">添加歌曲后，对应艺人会出现在这里。</string>
+    <string name="music_directory_search">搜索艺人或专辑</string>
+    <string name="music_no_matches">未找到匹配的内容</string>
+</resources>
