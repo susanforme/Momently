@@ -22,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 @OptIn(ExperimentalTestApi::class)
 class LibraryBackupFlowTest {
     private class Document : BackupFiles {
+        override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
         var json: String? = null
         override suspend fun save(json: String): Boolean {
             this.json = json

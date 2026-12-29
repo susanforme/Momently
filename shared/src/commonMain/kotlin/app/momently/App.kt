@@ -66,7 +66,7 @@ fun App(library: MediaLibrary, files: BackupFiles) {
             page = it
         }
     }
-    MomentlyTheme {
+    WithMetadata(library.enrichment, files) {
         Surface(Modifier.fillMaxSize()) {
             if (backupOpen) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -457,6 +457,7 @@ private fun MovieDetails(
                         },
                     )
                 }
+                EntryMetadata(MediaKind.MOVIE, movie.id, movie.title)
                 if (favoriteFailed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
                 Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().padding(Gap), verticalAlignment = Alignment.CenterVertically) {

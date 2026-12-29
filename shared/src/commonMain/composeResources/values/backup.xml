@@ -3,7 +3,7 @@
     <string name="backup_back">Back to library</string>
     <string name="backup_title">Backup and restore</string>
     <string name="backup_export_title">Save a copy</string>
-    <string name="backup_export_info">Include movies, games, series and songs, along with ratings, personal notes and activity history.</string>
+    <string name="backup_export_info">Includes all four collections, ratings, private notes and history. External links, provider data and all cover images are excluded. Keep your original files.</string>
     <string name="backup_privacy">The JSON file is unencrypted. Anyone with access can read it. Choose a private location.</string>
     <string name="backup_export">Export JSON</string>
     <string name="backup_restore_title">Restore from a file</string>

@@ -1,5 +1,6 @@
 package app.momently
 
+import app.momently.media.MAX_ARTWORK_BYTES
 import app.momently.media.MAX_BACKUP_BYTES
 import java.awt.EventQueue
 import java.awt.FileDialog
@@ -35,6 +36,11 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
         }
     }
 
+    override suspend fun openImage(): ByteArray? {
+        val path = select(FileDialog.LOAD) ?: return null
+        return withContext(Dispatchers.IO) { readDocument(path, MAX_ARTWORK_BYTES) }
+    }
+
     override suspend fun open(): String? {
         val path = select(FileDialog.LOAD) ?: return null
         return withContext(Dispatchers.IO) { readBackup(path) }
@@ -47,11 +53,14 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
     }
 }
 
-internal fun readBackup(path: Path): String {
-    require(Files.isRegularFile(path) && Files.size(path) in 1L..MAX_BACKUP_BYTES.toLong())
-    val bytes = Files.newInputStream(path).use { it.readNBytes(MAX_BACKUP_BYTES + 1) }
-    require(bytes.size in 1..MAX_BACKUP_BYTES)
-    return bytes.decodeToString(throwOnInvalidSequence = true)
+internal fun readBackup(path: Path): String =
+    readDocument(path, MAX_BACKUP_BYTES).decodeToString(throwOnInvalidSequence = true)
+
+private fun readDocument(path: Path, maxBytes: Int): ByteArray {
+    require(Files.isRegularFile(path) && Files.size(path) in 1L..maxBytes.toLong())
+    val bytes = Files.newInputStream(path).use { it.readNBytes(maxBytes + 1) }
+    require(bytes.size in 1..maxBytes)
+    return bytes
 }
 
 internal fun writeBackup(path: Path, json: String) {

@@ -3,7 +3,9 @@ package app.momently
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import app.momently.media.MAX_ARTWORK_BYTES
 import app.momently.media.MAX_BACKUP_BYTES
+import app.momently.media.inspectArtwork
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -46,8 +48,19 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
         return true
     }
 
-    override suspend fun open(): String? {
-        val uri = pick { choose.launch(arrayOf("application/json", "text/plain")) } ?: return null
+    override suspend fun open(): String? =
+        read(arrayOf("application/json", "text/plain"), MAX_BACKUP_BYTES) {
+            it.decodeToString(throwOnInvalidSequence = true)
+        }
+
+    override suspend fun openImage(): ByteArray? =
+        read(arrayOf("image/png", "image/jpeg"), MAX_ARTWORK_BYTES) { bytes ->
+            inspectArtwork(bytes)
+            bytes
+        }
+
+    private suspend fun <T> read(types: Array<String>, limit: Int, decode: (ByteArray) -> T): T? {
+        val uri = pick { choose.launch(types) } ?: return null
         return withContext(Dispatchers.IO) {
             val stream = resolver.openInputStream(uri) ?: throw IOException("Cannot open input")
             stream.use {
@@ -57,10 +70,11 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
                 while (true) {
                     val count = it.read(buffer)
                     if (count == -1) break
-                    require(output.size() + count <= MAX_BACKUP_BYTES)
+                    require(count > 0 && output.size() + count <= limit)
                     output.write(buffer, 0, count)
                 }
-                output.toByteArray().decodeToString(throwOnInvalidSequence = true)
+                require(output.size() > 0)
+                decode(output.toByteArray())
             }
         }
     }

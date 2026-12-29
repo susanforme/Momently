@@ -12,6 +12,7 @@ import app.momently.media.MusicLibrary
 import app.momently.media.Song
 import app.momently.media.SongDraft
 import app.momently.media.isValidEventDate
+import app.momently.media.MediaKind
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -43,6 +44,7 @@ internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
 
 @Composable
 private fun MusicDetails(library: MusicLibrary, song: Song) {
+    EntryMetadata(MediaKind.MUSIC, song.id, song.details.title)
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingListenId by rememberSaveable { mutableStateOf<String?>(null) }

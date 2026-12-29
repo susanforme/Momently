@@ -2,7 +2,9 @@
 
 package app.momently
 
+import app.momently.media.MAX_ARTWORK_BYTES
 import app.momently.media.MAX_BACKUP_BYTES
+import app.momently.media.inspectArtwork
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CompletableDeferred
@@ -17,7 +19,9 @@ import platform.Foundation.NSUUID
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
+import platform.UniformTypeIdentifiers.UTTypeJPEG
 import platform.UniformTypeIdentifiers.UTTypeJSON
+import platform.UniformTypeIdentifiers.UTTypePNG
 import platform.darwin.NSObject
 import platform.posix.SEEK_END
 import platform.posix.SEEK_SET
@@ -78,11 +82,23 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
         }
     }
 
-    override suspend fun open(): String? {
-        // Import a sandbox copy. Never read or remove the user's original in place.
-        val copy = pick {
+    override suspend fun open(): String? =
+        read(MAX_BACKUP_BYTES, { it.decodeToString(throwOnInvalidSequence = true) }) {
             UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeJSON), asCopy = true)
-        } ?: return null
+        }
+
+    override suspend fun openImage(): ByteArray? =
+        read(MAX_ARTWORK_BYTES, { bytes -> inspectArtwork(bytes); bytes }) {
+            UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypePNG, UTTypeJPEG), asCopy = true)
+        }
+
+    private suspend fun <T> read(
+        limit: Int,
+        decode: (ByteArray) -> T,
+        create: () -> UIDocumentPickerViewController,
+    ): T? {
+        // Import a sandbox copy. Never read or remove the user's original in place.
+        val copy = pick(create) ?: return null
         val path = checkNotNull(copy.path)
         try {
             return withContext(Dispatchers.IO) {
@@ -90,13 +106,13 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
                 try {
                     check(fseek(file, 0L, SEEK_END) == 0)
                     val size = ftell(file)
-                    require(size in 1L..MAX_BACKUP_BYTES.toLong())
+                    require(size in 1L..limit.toLong())
                     check(fseek(file, 0L, SEEK_SET) == 0)
                     val bytes = ByteArray(size.toInt())
                     bytes.usePinned {
                         check(fread(it.addressOf(0), 1uL, size.toULong(), file) == size.toULong())
                     }
-                    bytes.decodeToString(throwOnInvalidSequence = true)
+                    decode(bytes)
                 } finally {
                     fclose(file)
                 }

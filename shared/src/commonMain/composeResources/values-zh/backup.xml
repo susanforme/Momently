@@ -3,7 +3,7 @@
     <string name="backup_back">返回媒体库</string>
     <string name="backup_title">备份与恢复</string>
     <string name="backup_export_title">备份到文件</string>
-    <string name="backup_export_info">包含电影、游戏、剧集和歌曲，以及评分、私人笔记和体验历史。</string>
+    <string name="backup_export_info">包含四类媒体、评分、私人笔记和历史。不包含外部关联、在线资料、图片地址和封面文件，请另存原图。</string>
     <string name="backup_privacy">JSON 文件为明文，能访问文件的人都能读取内容。请保存在私密位置。</string>
     <string name="backup_export">导出 JSON</string>
     <string name="backup_restore_title">从文件恢复</string>

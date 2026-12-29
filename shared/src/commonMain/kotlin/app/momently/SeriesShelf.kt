@@ -12,6 +12,7 @@ import app.momently.media.SeriesLibrary
 import app.momently.media.Watch
 import app.momently.media.WatchDraft
 import app.momently.media.isValidEventDate
+import app.momently.media.MediaKind
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -42,6 +43,7 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
 
 @Composable
 private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
+    EntryMetadata(MediaKind.SERIES, entry.id, entry.details.title)
     var editing by rememberSaveable { mutableStateOf(false) }
     var correctingId by rememberSaveable { mutableStateOf<String?>(null) }
     var recording by rememberSaveable { mutableStateOf(false) }

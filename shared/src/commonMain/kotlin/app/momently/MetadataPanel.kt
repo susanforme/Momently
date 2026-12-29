@@ -1,0 +1,422 @@
+package app.momently
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import app.momently.media.*
+import app.momently.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+private data class Extras(val links: List<MetadataCandidate>, val cover: Artwork?, val failed: Boolean = false)
+
+@Composable
+internal fun MetadataPanel(
+    ref: MediaRef,
+    title: String,
+    store: EnrichmentStore,
+    service: MetadataService,
+    chooseImage: suspend () -> Artwork?,
+) {
+    key(ref, store) { PanelBody(ref, title, store, service, chooseImage) }
+}
+
+@Composable
+private fun PanelBody(
+    ref: MediaRef,
+    title: String,
+    store: EnrichmentStore,
+    service: MetadataService,
+    chooseImage: suspend () -> Artwork?,
+) {
+    var reload by remember { mutableIntStateOf(0) }
+    val state = remember(reload) {
+        combine(store.links(ref), store.artwork(ref)) { links, cover -> Extras(links, cover) }
+            .catch { emit(Extras(emptyList(), null, failed = true)) }
+    }.collectAsState(null).value ?: return
+    if (state.failed) {
+        TextButton({ reload++ }) { Text(stringResource(Res.string.metadata_load_error)) }
+        return
+    }
+    var dialog by remember { mutableStateOf<StringResource?>(null) }
+    val cover = state.cover
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        if (cover?.bytes != null) {
+            CoverImage(cover, title, Modifier.size(68.dp, 92.dp).testTag("artworkThumbnail"))
+        }
+        Column {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                OutlinedButton({ dialog = Res.string.metadata_sources }, Modifier.testTag("metadataOpen")) {
+                    Text(stringResource(Res.string.metadata_count, state.links.size))
+                }
+                OutlinedButton({ dialog = Res.string.metadata_cover }, Modifier.testTag("artworkOpen")) {
+                    Text(stringResource(Res.string.metadata_cover))
+                }
+            }
+            if (cover != null) {
+                val status = if (cover.bytes == null) Res.string.metadata_missing else Res.string.metadata_offline
+                Text(artworkLabel(cover) + " · " + stringResource(status), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    val page = dialog ?: return
+    SourceDialog(page, title, { dialog = null }) { actions ->
+        if (page == Res.string.metadata_sources) {
+            Sources(ref, title, state, store, service, actions)
+        } else {
+            val tv = state.links.firstOrNull { it.provider == ProviderId.TVMAZE }
+            Covers(ref, cover, tv, store, service, chooseImage, actions)
+        }
+    }
+}
+
+private class Confirmation(val question: String, val label: StringResource, val execute: suspend () -> Unit)
+
+private class Actions(private val scope: CoroutineScope, val close: () -> Unit) {
+    val scroll = ScrollState(0)
+    var confirmation by mutableStateOf<Confirmation?>(null)
+    var busy by mutableStateOf(false)
+    var error by mutableStateOf<StringResource?>(null)
+    var notice by mutableStateOf<StringResource?>(null)
+
+    fun run(failure: StringResource = Res.string.metadata_link_error, task: suspend () -> Unit) {
+        if (busy) return
+        error = null
+        notice = null
+        busy = true
+        scope.launch {
+            try {
+                task()
+                confirmation = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: ProviderBusyException) {
+                error = Res.string.metadata_busy
+            } catch (_: Exception) {
+                error = failure
+            } finally {
+                busy = false
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceDialog(
+    page: StringResource,
+    title: String,
+    close: () -> Unit,
+    content: @Composable (Actions) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val actions = remember { Actions(scope, close) }
+    val confirmation = actions.confirmation
+    val idle = !actions.busy
+    fun back() {
+        if (!idle) return
+        if (confirmation == null) close() else {
+            actions.error = null
+            actions.confirmation = null
+        }
+    }
+    Dialog(onDismissRequest = ::back) {
+        Surface(Modifier.widthIn(max = 520.dp).imePadding(), shape = PanelShape) {
+            Column(Modifier.fillMaxWidth().padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(page), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge)
+                    TextButton(::back, Modifier.testTag("metadataClose"), enabled = idle) {
+                        Text(stringResource(if (confirmation == null) Res.string.metadata_close else Res.string.cancel_label))
+                    }
+                }
+                if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+                (actions.error ?: actions.notice)?.let {
+                    Text(stringResource(it), Modifier.testTag("metadataNotice").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (actions.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(actions.scroll),
+                    verticalArrangement = Arrangement.spacedBy(Gap)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    content(actions)
+                }
+            }
+        }
+    }
+    // Keep the underlying preview mounted while confirming so cancel preserves input and bytes.
+    if (confirmation != null) {
+        AlertDialog(
+            onDismissRequest = ::back,
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(confirmation.question)
+                    if (!idle) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    actions.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button({ actions.run(task = confirmation.execute) }, Modifier.testTag("metadataConfirm"), enabled = idle) {
+                    Text(stringResource(confirmation.label))
+                }
+            },
+            dismissButton = {
+                TextButton(::back, enabled = idle) { Text(stringResource(Res.string.cancel_label)) }
+            },
+        )
+    }
+}
+
+private val ProviderId.label get() = when (this) {
+    ProviderId.WIKIDATA -> "Wikidata"
+    ProviderId.TVMAZE -> "TVmaze"
+    ProviderId.MUSICBRAINZ -> "MusicBrainz"
+}
+
+@Composable
+private fun Sources(
+    ref: MediaRef,
+    title: String,
+    state: Extras,
+    store: EnrichmentStore,
+    service: MetadataService,
+    actions: Actions,
+) {
+    val links = state.links
+    val tvRemoval = if (state.cover?.source == ArtworkSource.TVMAZE)
+        " " + stringResource(Res.string.metadata_tv_removal) else ""
+    val providers = when (ref.kind) {
+        MediaKind.SERIES -> listOf(ProviderId.TVMAZE, ProviderId.WIKIDATA)
+        MediaKind.MUSIC -> listOf(ProviderId.MUSICBRAINZ, ProviderId.WIKIDATA)
+        else -> listOf(ProviderId.WIKIDATA)
+    }
+    var provider by remember { mutableStateOf(providers.first()) }
+    var language by remember { mutableStateOf("en") }
+    var query by remember { mutableStateOf(title.take(256)) }
+    var results by remember(provider, query, language) { mutableStateOf<List<MetadataCandidate>?>(null) }
+    val idle = !actions.busy
+
+    if (links.isNotEmpty()) {
+        Text(stringResource(Res.string.metadata_linked), style = MaterialTheme.typography.titleSmall)
+        for (link in links) {
+            Candidate(link, actions) {
+                val prompt = stringResource(Res.string.metadata_unlink_prompt, link.title) +
+                    if (link.provider == ProviderId.TVMAZE) tvRemoval else ""
+                TextButton({
+                    actions.confirmation = Confirmation(prompt, Res.string.metadata_unlink) {
+                        store.unlink(ref, link.provider)
+                    }
+                }, Modifier.testTag("metadataUnlink-" + link.externalId), enabled = idle) {
+                    Text(stringResource(Res.string.metadata_unlink))
+                }
+            }
+        }
+        HorizontalDivider()
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        providers.forEach {
+            FilterChip(provider == it, { provider = it }, { Text(it.label) },
+                Modifier.testTag("metadataProvider-" + it.name), enabled = idle)
+        }
+    }
+    if (provider == ProviderId.WIKIDATA) {
+        Text(stringResource(Res.string.metadata_unfiltered), style = MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.Center) {
+            Text(stringResource(Res.string.metadata_language), Modifier.align(Alignment.CenterVertically))
+            FilterChip(language == "en", { language = "en" }, { Text(stringResource(Res.string.metadata_english)) }, enabled = idle)
+            FilterChip(language == "zh", { language = "zh" }, { Text(stringResource(Res.string.metadata_chinese)) }, enabled = idle)
+        }
+    }
+    OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth().testTag("metadataQuery"),
+        singleLine = true, enabled = idle, label = { Text(stringResource(Res.string.metadata_query)) })
+    Text(stringResource(Res.string.metadata_send, provider.label), style = MaterialTheme.typography.bodySmall)
+    Button({
+        results = null
+        actions.run(Res.string.metadata_search_failed) {
+            results = service.search(provider, ref.kind, query.trim(), language)
+        }
+    }, Modifier.testTag("metadataSearch"), enabled = idle && query.isNotBlank()) {
+        Text(stringResource(Res.string.metadata_search))
+    }
+    val matches = results ?: return
+    Text(stringResource(if (matches.isEmpty()) Res.string.metadata_none else Res.string.metadata_preview),
+        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall)
+    val previous = links.firstOrNull { it.provider == provider }
+    for (match in matches) {
+        Candidate(match, actions) {
+            val changesCover = match.provider == ProviderId.TVMAZE &&
+                (previous == null || previous.externalId != match.externalId || previous.imageUrl != match.imageUrl)
+            val prompt = stringResource(Res.string.metadata_replace_prompt, previous?.title.orEmpty(), match.title) +
+                if (changesCover) tvRemoval else ""
+            val link: suspend () -> Unit = {
+                store.link(ref, match)
+                results = null
+                actions.scroll.scrollTo(0)
+            }
+            OutlinedButton({
+                if (previous == null) actions.run(task = link)
+                else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace, link)
+            }, Modifier.testTag("metadataLink-" + match.externalId), enabled = idle && previous != match) {
+                Text(stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Candidate(item: MetadataCandidate, actions: Actions, button: @Composable () -> Unit) {
+    val handler = LocalUriHandler.current
+    Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
+            Text(item.title, style = MaterialTheme.typography.titleMedium)
+            if (item.description.isNotBlank()) Text(item.description)
+            Text(listOf(item.provider.label, item.language, item.externalId).filter { it.isNotBlank() && it != "und" }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall)
+            if (item.imageUrl != null) Text(stringResource(Res.string.metadata_tv_hint), style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                button()
+                TextButton({
+                    actions.run(Res.string.metadata_browse_failed) {
+                        require(item.sourceUrl.startsWith("https://"))
+                        handler.openUri(item.sourceUrl)
+                    }
+                }, enabled = !actions.busy) {
+                    Text(stringResource(Res.string.metadata_source, item.provider.label))
+                }
+                if (item.provider == ProviderId.TVMAZE) {
+                    TextButton({
+                        actions.run(Res.string.metadata_browse_failed) { handler.openUri("https://www.tvmaze.com/api#licensing") }
+                    }, enabled = !actions.busy) { Text(stringResource(Res.string.metadata_tv_license)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun artworkLabel(cover: Artwork) = when (cover.source) {
+    ArtworkSource.FILE -> stringResource(Res.string.metadata_label_file)
+    ArtworkSource.TVMAZE -> ProviderId.TVMAZE.label
+    ArtworkSource.URL -> stringResource(Res.string.metadata_label_url)
+}
+
+@Composable
+private fun Covers(
+    ref: MediaRef,
+    cover: Artwork?,
+    tv: MetadataCandidate?,
+    store: EnrichmentStore,
+    service: MetadataService,
+    chooseImage: suspend () -> Artwork?,
+    actions: Actions,
+) {
+    var url by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<Artwork?>(null) }
+    val idle = !actions.busy
+    val pending = preview
+    val showing = pending ?: cover
+    LaunchedEffect(pending) { actions.scroll.scrollTo(0) }
+    fun download(source: ArtworkSource, address: String) {
+        actions.run(Res.string.metadata_download_failed) { preview = service.download(source, address) }
+    }
+    if (showing != null) {
+        if (showing.bytes != null) {
+            val label = if (pending == null) Res.string.metadata_cover else Res.string.metadata_cover_preview
+            CoverImage(showing, stringResource(label), Modifier.fillMaxWidth().height(180.dp).testTag("artworkPreview"))
+        } else {
+            Text(stringResource(Res.string.metadata_missing))
+        }
+        Text(stringResource(Res.string.metadata_dimensions, artworkLabel(showing), showing.width, showing.height),
+            style = MaterialTheme.typography.labelLarge)
+        showing.url?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (showing.source == ArtworkSource.TVMAZE) {
+            val handler = LocalUriHandler.current
+            val source = if (tv != null && tv.imageUrl == showing.url) tv.sourceUrl else "https://www.tvmaze.com/"
+            TextButton({
+                actions.run(Res.string.metadata_browse_failed) {
+                    require(source.startsWith("https://www.tvmaze.com/"))
+                    handler.openUri(source)
+                }
+            }, enabled = idle) { Text(stringResource(Res.string.metadata_source, ProviderId.TVMAZE.label)) }
+        }
+    }
+    Text(stringResource(Res.string.metadata_image_info), style = MaterialTheme.typography.bodySmall)
+    if (pending != null) {
+        val prompt = stringResource(Res.string.metadata_replace_cover_prompt)
+        val apply: suspend () -> Unit = {
+            store.setArtwork(ref, pending)
+            actions.close()
+        }
+        Button({
+            if (cover == null) actions.run(task = apply)
+            else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace_cover, apply)
+        }, Modifier.testTag("artworkApply"), enabled = idle) {
+            Text(stringResource(if (cover == null) Res.string.metadata_set else Res.string.metadata_replace_cover))
+        }
+        TextButton({ preview = null }, enabled = idle) { Text(stringResource(Res.string.cancel_label)) }
+        return
+    }
+    if (cover != null) {
+        val prompt = stringResource(Res.string.metadata_remove_prompt)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            if (cover.source != ArtworkSource.FILE) cover.url?.let { address ->
+                OutlinedButton({ download(cover.source, address) }, Modifier.testTag("artworkRetry"), enabled = idle) {
+                    Text(stringResource(Res.string.metadata_retry))
+                }
+            }
+            TextButton({
+                actions.confirmation = Confirmation(prompt, Res.string.metadata_remove) {
+                    store.removeArtwork(ref)
+                    actions.close()
+                }
+            }, Modifier.testTag("artworkRemove"), enabled = idle) {
+                Text(stringResource(Res.string.metadata_remove), color = MaterialTheme.colorScheme.error)
+            }
+        }
+        HorizontalDivider()
+    }
+    Button({
+        actions.run(Res.string.metadata_file_failed) { preview = chooseImage() }
+    }, Modifier.testTag("artworkFile"), enabled = idle) {
+        Text(stringResource(Res.string.metadata_file))
+    }
+    tv?.imageUrl?.let { address ->
+        OutlinedButton({ download(ArtworkSource.TVMAZE, address) }, Modifier.testTag("artworkTVmaze"), enabled = idle) {
+            Text(stringResource(Res.string.metadata_tv_download))
+        }
+    }
+    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth().testTag("artworkURL"),
+        singleLine = true, enabled = idle, label = { Text(stringResource(Res.string.metadata_manual)) })
+    Text(stringResource(Res.string.metadata_hint), style = MaterialTheme.typography.bodySmall)
+    val address = url.trim()
+    OutlinedButton({ download(ArtworkSource.URL, address) }, Modifier.testTag("artworkDownload"),
+        enabled = idle && address.startsWith("https://") && address.length > 8 && address.none { it in "?#@" }) {
+        Text(stringResource(Res.string.metadata_download))
+    }
+    HorizontalDivider()
+    val prompt = stringResource(Res.string.metadata_clear_prompt)
+    TextButton({
+        actions.confirmation = Confirmation(prompt, Res.string.metadata_clear) {
+            store.clearCache()
+            actions.notice = Res.string.metadata_cleared
+        }
+    }, Modifier.testTag("artworkClear"), enabled = idle) {
+        Text(stringResource(Res.string.metadata_clear))
+    }
+}

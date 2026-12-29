@@ -14,6 +14,7 @@ import app.momently.media.GameLibrary
 import app.momently.media.GameSession
 import app.momently.media.GameStatus
 import app.momently.media.isValidEventDate
+import app.momently.media.MediaKind
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -61,6 +62,7 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
 
 @Composable
 private fun GameDetails(library: GameLibrary, game: Game) {
+    EntryMetadata(MediaKind.GAME, game.id, game.details.title)
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingSessionId by rememberSaveable { mutableStateOf<String?>(null) }

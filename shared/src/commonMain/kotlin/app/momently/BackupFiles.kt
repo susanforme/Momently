@@ -4,4 +4,5 @@ package app.momently
 interface BackupFiles {
     suspend fun save(json: String): Boolean
     suspend fun open(): String?
+    suspend fun openImage(): ByteArray?
 }
