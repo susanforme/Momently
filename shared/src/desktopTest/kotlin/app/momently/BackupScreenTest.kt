@@ -1,0 +1,77 @@
+package app.momently
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import app.momently.media.BackupSummary
+import app.momently.media.LibraryBackup
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class BackupScreenTest {
+    private class Document : BackupFiles {
+        var contents: String? = null
+
+        override suspend fun save(json: String): Boolean {
+            contents = json
+            return true
+        }
+
+        override suspend fun open() = contents
+    }
+
+    private class Snapshot(val empty: Boolean) : LibraryBackup {
+        val restored = mutableListOf<String>()
+        private val summary = BackupSummary(2, 1, 3, 4, 12, canRestore = empty)
+
+        override suspend fun exportJson() = """{"version":1}"""
+        override suspend fun preview(json: String) = summary
+        override suspend fun restore(json: String): BackupSummary {
+            restored.add(json)
+            return summary
+        }
+    }
+
+    @Test
+    fun restoreRequiresConfirmationAndUsesReviewedContents() = runComposeUiTest {
+        val backup = Snapshot(empty = true)
+        val files = Document()
+        setContent {
+            MomentlyTheme {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.width(340.dp)) { BackupScreen(backup, files) {} }
+                }
+            }
+        }
+        onNodeWithTag("backupExport").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(backup.exportJson(), files.contents)
+        onNodeWithTag("backupOpen").performScrollTo().performClick()
+        onNodeWithTag("backupPreview").assertExists()
+        onNodeWithTag("backupBack").performScrollTo().performClick()
+        onNodeWithTag("backupOpen").performScrollTo().performClick()
+        onNodeWithTag("backupPreview").assertExists()
+        assertEquals(emptyList(), backup.restored)
+        files.contents = """{"version":2}"""
+        onNodeWithTag("backupConfirm").performScrollTo().performClick()
+        onNodeWithTag("backupResult").assertExists()
+        assertEquals(listOf(backup.exportJson()), backup.restored)
+    }
+
+    @Test
+    fun populatedLibraryAllowsPreviewOnly() = runComposeUiTest {
+        val backup = Snapshot(empty = false)
+        val files = Document().apply { contents = "{}" }
+        setContent { MomentlyTheme { BackupScreen(backup, files) {} } }
+        onNodeWithTag("backupOpen").performScrollTo().performClick()
+        onNodeWithTag("backupPreview").assertExists()
+        onNodeWithTag("backupBlocked").assertExists()
+        onNodeWithTag("backupConfirm").assertDoesNotExist()
+        assertEquals(emptyList(), backup.restored)
+    }
+}

@@ -20,7 +20,7 @@ class MovieFlowTest {
             val library = openMediaLibrary(db)
             try {
                 runComposeUiTest {
-                    setContent { App(library) }
+                    setContent { App(library, NoDocuments) }
 
                     fun awaitNode(matcher: SemanticsMatcher) {
                         waitUntil(timeoutMillis = 10_000) {

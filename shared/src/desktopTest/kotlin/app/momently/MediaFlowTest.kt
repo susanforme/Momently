@@ -21,7 +21,7 @@ class MediaFlowTest {
             val library = openMediaLibrary(path)
             try {
                 runComposeUiTest {
-                    setContent { App(library) }
+                    setContent { App(library, NoDocuments) }
 
                     fun awaitTag(tag: String, present: Boolean = true) {
                         waitUntil(conditionDescription = "$tag present = $present", timeoutMillis = 10_000) {

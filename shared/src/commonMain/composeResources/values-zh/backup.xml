@@ -1,0 +1,32 @@
+<resources>
+    <string name="backup_action">备份</string>
+    <string name="backup_back">返回媒体库</string>
+    <string name="backup_title">备份与恢复</string>
+    <string name="backup_export_title">备份到文件</string>
+    <string name="backup_export_info">包含电影、游戏、剧集和歌曲，以及评分、私人笔记和体验历史。</string>
+    <string name="backup_privacy">JSON 文件为明文，能访问文件的人都能读取内容。请保存在私密位置。</string>
+    <string name="backup_export">导出 JSON</string>
+    <string name="backup_restore_title">从文件恢复</string>
+    <string name="backup_restore_info">请选择不超过 16 MiB 的 Momently JSON 备份。先预览内容，确认后才能恢复到空媒体库。</string>
+    <string name="backup_open">选择文件并预览</string>
+    <string name="backup_preview">备份预览</string>
+    <string name="backup_summary_movies">电影</string>
+    <string name="backup_summary_games">游戏</string>
+    <string name="backup_summary_series">剧集</string>
+    <string name="backup_summary_songs">歌曲</string>
+    <string name="backup_summary_events">体验记录</string>
+    <string name="backup_confirm_hint">将以上全部记录恢复到本机？恢复后无法在 Momently 内撤销。</string>
+    <string name="backup_confirm">恢复到空媒体库</string>
+    <string name="backup_blocked">本机已有数据，只能恢复到空媒体库。现有数据未被覆盖。</string>
+    <string name="backup_cancel">关闭预览</string>
+    <string name="backup_exporting">正在准备备份…</string>
+    <string name="backup_reading">正在读取备份…</string>
+    <string name="backup_restoring">正在恢复记录…</string>
+    <string name="backup_cancelled">已取消，本机记录未更改。</string>
+    <string name="backup_saved">备份已保存。</string>
+    <string name="backup_restored">已恢复到本机</string>
+    <string name="backup_invalid">文件不可用。请选择格式正确且不超过 16 MiB 的 Momently JSON 备份。</string>
+    <string name="backup_save_failed">导出失败。请换用新文件名，检查文件是否超过 16 MiB、空间是否充足以及是否有写入权限。</string>
+    <string name="backup_open_failed">无法读取文件，请检查访问权限后重试。</string>
+    <string name="backup_restore_failed">恢复失败。请检查本机剩余空间后重试。</string>
+</resources>

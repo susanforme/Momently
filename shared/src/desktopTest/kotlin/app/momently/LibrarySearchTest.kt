@@ -30,7 +30,7 @@ class LibrarySearchTest {
                 runComposeUiTest {
                     setContent {
                         Box(Modifier.fillMaxSize()) {
-                            Box(Modifier.width(390.dp)) { App(library) }
+                            Box(Modifier.width(390.dp)) { App(library, NoDocuments) }
                         }
                     }
 

@@ -12,6 +12,6 @@ fun main() = application {
         onCloseRequest = ::exitApplication,
         state = rememberWindowState(width = 1160.dp, height = 760.dp),
     ) {
-        LibraryHost { openMediaLibrary() }
+        LibraryHost(files = DesktopBackupFiles(window)) { openMediaLibrary() }
     }
 }

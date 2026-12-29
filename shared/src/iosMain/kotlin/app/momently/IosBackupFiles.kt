@@ -1,0 +1,128 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package app.momently
+
+import app.momently.media.MAX_BACKUP_BYTES
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import platform.Foundation.NSHomeDirectory
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSURL
+import platform.Foundation.NSUUID
+import platform.UIKit.UIDocumentPickerDelegateProtocol
+import platform.UIKit.UIDocumentPickerViewController
+import platform.UIKit.UIViewController
+import platform.UniformTypeIdentifiers.UTTypeJSON
+import platform.darwin.NSObject
+import platform.posix.SEEK_END
+import platform.posix.SEEK_SET
+import platform.posix.fclose
+import platform.posix.fopen
+import platform.posix.fread
+import platform.posix.fseek
+import platform.posix.ftell
+import platform.posix.fwrite
+import platform.posix.remove
+
+internal class IosBackupFiles(private val presenter: UIViewController) : BackupFiles {
+    // UIKit stores its document picker delegate weakly.
+    private var activeDelegate: PickerDelegate? = null
+
+    private suspend fun pick(create: () -> UIDocumentPickerViewController): NSURL? =
+        withContext(Dispatchers.Main.immediate) {
+            check(activeDelegate == null && presenter.presentedViewController == null && presenter.view?.window != null)
+            val picker = create()
+            val delegate = PickerDelegate()
+            activeDelegate = delegate
+            picker.delegate = delegate
+            try {
+                presenter.presentViewController(picker, animated = true, completion = null)
+                delegate.result.await()
+            } finally {
+                picker.delegate = null
+                activeDelegate = null
+                if (!delegate.result.isCompleted) {
+                    picker.dismissViewControllerAnimated(false, completion = null)
+                }
+            }
+        }
+
+    override suspend fun save(json: String): Boolean {
+        val path = NSTemporaryDirectory().trimEnd('/') + "/Momently-${NSUUID().UUIDString}.json"
+        try {
+            withContext(Dispatchers.IO) {
+                val bytes = json.encodeToByteArray()
+                require(bytes.size in 1..MAX_BACKUP_BYTES)
+                val file = checkNotNull(fopen(path, "wb"))
+                try {
+                    bytes.usePinned {
+                        check(fwrite(it.addressOf(0), 1uL, bytes.size.toULong(), file) == bytes.size.toULong())
+                    }
+                } finally {
+                    check(fclose(file) == 0)
+                }
+            }
+            return pick {
+                UIDocumentPickerViewController(
+                    forExportingURLs = listOf(NSURL.fileURLWithPath(path)),
+                    asCopy = true,
+                )
+            } != null
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { remove(path) }
+        }
+    }
+
+    override suspend fun open(): String? {
+        // Import a sandbox copy. Never read or remove the user's original in place.
+        val copy = pick {
+            UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeJSON), asCopy = true)
+        } ?: return null
+        val path = checkNotNull(copy.path)
+        try {
+            return withContext(Dispatchers.IO) {
+                val file = checkNotNull(fopen(path, "rb"))
+                try {
+                    check(fseek(file, 0L, SEEK_END) == 0)
+                    val size = ftell(file)
+                    require(size in 1L..MAX_BACKUP_BYTES.toLong())
+                    check(fseek(file, 0L, SEEK_SET) == 0)
+                    val bytes = ByteArray(size.toInt())
+                    bytes.usePinned {
+                        check(fread(it.addressOf(0), 1uL, size.toULong(), file) == size.toULong())
+                    }
+                    bytes.decodeToString(throwOnInvalidSequence = true)
+                } finally {
+                    fclose(file)
+                }
+            }
+        } finally {
+            // Only clean up known app-owned import locations.
+            val local = path.removePrefix("/private")
+            val temp = NSTemporaryDirectory().removePrefix("/private").trimEnd('/') + "/"
+            val inbox = NSHomeDirectory().removePrefix("/private") + "/Documents/Inbox/"
+            if (local.startsWith(temp) || local.startsWith(inbox)) {
+                withContext(NonCancellable + Dispatchers.IO) { remove(path) }
+            }
+        }
+    }
+}
+
+private class PickerDelegate : NSObject(), UIDocumentPickerDelegateProtocol {
+    val result = CompletableDeferred<NSURL?>()
+
+    override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
+        val url = didPickDocumentsAtURLs.singleOrNull() as? NSURL
+        if (url != null) result.complete(url)
+        else result.completeExceptionally(IllegalStateException("Invalid document selection"))
+    }
+
+    override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
+        result.complete(null)
+    }
+}

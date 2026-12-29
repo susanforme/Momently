@@ -32,7 +32,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The platform root owns one database connection for the lifetime of its composition. */
 @Composable
-fun LibraryHost(open: () -> MediaLibrary) {
+fun LibraryHost(files: BackupFiles, open: () -> MediaLibrary) {
     var attempt by remember { mutableIntStateOf(0) }
     var library by remember(attempt) { mutableStateOf<MediaLibrary?>(null) }
     var failed by remember(attempt) { mutableStateOf(false) }
@@ -55,7 +55,7 @@ fun LibraryHost(open: () -> MediaLibrary) {
 
     val active = library
     if (active != null) {
-        App(active)
+        App(active, files)
         return
     }
 

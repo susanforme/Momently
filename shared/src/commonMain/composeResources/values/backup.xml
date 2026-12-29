@@ -1,0 +1,32 @@
+<resources>
+    <string name="backup_action">Backup</string>
+    <string name="backup_back">Back to library</string>
+    <string name="backup_title">Backup and restore</string>
+    <string name="backup_export_title">Save a copy</string>
+    <string name="backup_export_info">Include movies, games, series and songs, along with ratings, personal notes and activity history.</string>
+    <string name="backup_privacy">The JSON file is unencrypted. Anyone with access can read it. Choose a private location.</string>
+    <string name="backup_export">Export JSON</string>
+    <string name="backup_restore_title">Restore from a file</string>
+    <string name="backup_restore_info">Choose a Momently JSON backup up to 16 MiB. Review its contents before restoring to an empty library.</string>
+    <string name="backup_open">Choose and preview</string>
+    <string name="backup_preview">Backup preview</string>
+    <string name="backup_summary_movies">Movies</string>
+    <string name="backup_summary_games">Games</string>
+    <string name="backup_summary_series">Series</string>
+    <string name="backup_summary_songs">Songs</string>
+    <string name="backup_summary_events">Activity records</string>
+    <string name="backup_confirm_hint">Restore all listed records to this device? This cannot be undone in Momently.</string>
+    <string name="backup_confirm">Restore to empty library</string>
+    <string name="backup_blocked">Your library already contains data. Restoration requires an empty library. Nothing was replaced.</string>
+    <string name="backup_cancel">Close preview</string>
+    <string name="backup_exporting">Preparing the backup…</string>
+    <string name="backup_reading">Reading the backup…</string>
+    <string name="backup_restoring">Restoring records…</string>
+    <string name="backup_cancelled">Cancelled. No records changed.</string>
+    <string name="backup_saved">Backup saved.</string>
+    <string name="backup_restored">Restored to this device</string>
+    <string name="backup_invalid">Cannot use this file. Choose a valid Momently JSON backup up to 16 MiB.</string>
+    <string name="backup_save_failed">Export failed. Choose a new filename and check the 16 MiB limit, available space and write permission.</string>
+    <string name="backup_open_failed">Cannot read the file. Check access and try again.</string>
+    <string name="backup_restore_failed">Restore failed. Check storage space and try again.</string>
+</resources>

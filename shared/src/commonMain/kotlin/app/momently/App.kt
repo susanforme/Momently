@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,8 +15,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,21 +52,28 @@ private val MediaKind.tabTag: String
     }
 
 @Composable
-fun App(library: MediaLibrary) {
+fun App(library: MediaLibrary, files: BackupFiles) {
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(MediaKind.MOVIE) }
     val pages = rememberSaveableStateHolder()
     var searching by remember { mutableStateOf(false) }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
     val initialTab = remember { FocusRequester() }
-    val tabs = @Composable {
-        CollectionTabs(page, initialTab, search = { searching = true }) {
+    val tabs = @Composable { compact: Boolean ->
+        CollectionTabs(page, initialTab, compact, search = { searching = true }, backup = { backupOpen = true }) {
             pendingId = null
             page = it
         }
     }
     MomentlyTheme {
         Surface(Modifier.fillMaxSize()) {
+            if (backupOpen) {
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    BackupScreen(library.backup, files) { backupOpen = false }
+                }
+                return@Surface
+            }
             if (searching) LibrarySearch(library, dismiss = { searching = false }) {
                 page = it.kind
                 pendingId = it.id
@@ -76,7 +90,7 @@ fun App(library: MediaLibrary) {
                     if (!compact) initialTab.requestFocus()
                 }
                 Column {
-                    if (!compact) tabs()
+                    if (!compact) tabs(compact)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         pages.SaveableStateProvider(page.name) {
                             when (page) {
@@ -87,7 +101,7 @@ fun App(library: MediaLibrary) {
                             }
                         }
                     }
-                    if (compact) tabs()
+                    if (compact) tabs(compact)
                 }
             }
         }
@@ -98,7 +112,9 @@ fun App(library: MediaLibrary) {
 private fun CollectionTabs(
     current: MediaKind,
     initialTab: FocusRequester,
+    compact: Boolean,
     search: () -> Unit,
+    backup: () -> Unit,
     select: (MediaKind) -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -120,10 +136,32 @@ private fun CollectionTabs(
                     if (page == current) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.primary)
                 }
             }
-            TextButton(
-                search,
-                Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp).testTag("librarySearch"),
-            ) { Text(stringResource(Res.string.search_action)) }
+            val searchLabel = stringResource(Res.string.search_action)
+            val backupLabel = stringResource(Res.string.backup_action)
+            val action = Modifier.align(Alignment.CenterVertically).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            if (compact) {
+                IconButton(search, action.testTag("librarySearch").semantics { contentDescription = searchLabel }) {
+                    val ink = LocalContentColor.current
+                    Canvas(Modifier.size(24.dp)) {
+                        val unit = size.width / 24f
+                        drawCircle(ink, 7 * unit, Offset(10 * unit, 10 * unit), style = Stroke(2 * unit))
+                        drawLine(ink, Offset(15 * unit, 15 * unit), Offset(21 * unit, 21 * unit), 2 * unit, StrokeCap.Round)
+                    }
+                }
+                IconButton(backup, action.testTag("libraryBackup").semantics { contentDescription = backupLabel }) {
+                    val ink = LocalContentColor.current
+                    Canvas(Modifier.size(24.dp)) {
+                        val unit = size.width / 24f
+                        val stroke = Stroke(2 * unit)
+                        drawRect(ink, Offset(3 * unit, 4 * unit), Size(18 * unit, 4 * unit), style = stroke)
+                        drawRect(ink, Offset(4 * unit, 8 * unit), Size(16 * unit, 12 * unit), style = stroke)
+                        drawLine(ink, Offset(10 * unit, 12 * unit), Offset(14 * unit, 12 * unit), 2 * unit, StrokeCap.Round)
+                    }
+                }
+            } else {
+                TextButton(search, action.testTag("librarySearch")) { Text(searchLabel) }
+                TextButton(backup, action.testTag("libraryBackup")) { Text(backupLabel) }
+            }
         }
     }
 }
