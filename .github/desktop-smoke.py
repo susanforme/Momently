@@ -103,6 +103,21 @@ def launch(home):
                 process.wait(timeout=5)
 
 
+def cleanup(directory):
+    # A Direct3D shader cache can stay open briefly after the Windows launcher exits.
+    for attempt in range(21):
+        try:
+            directory.cleanup()
+            return
+        except PermissionError as error:
+            if sys.platform != "win32" or getattr(error, "winerror", None) != 32 or attempt == 20:
+                raise
+            time.sleep(0.5)
+
+
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="momently-smoke-") as folder:
-        launch(Path(folder).resolve())
+    directory = tempfile.TemporaryDirectory(prefix="momently-smoke-")
+    try:
+        launch(Path(directory.name).resolve())
+    finally:
+        cleanup(directory)
