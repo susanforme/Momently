@@ -10,12 +10,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: verify-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+# Queue each target separately so a waiting Apple runner cannot delay other platforms.
 jobs:
   desktop:
+    concurrency:
+      group: verify-${{ github.ref }}-desktop-${{ matrix.os }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +76,9 @@ jobs:
           if-no-files-found: error
 
   android:
+    concurrency:
+      group: verify-${{ github.ref }}-android
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -116,6 +119,9 @@ jobs:
           if-no-files-found: ignore
 
   ios:
+    concurrency:
+      group: verify-${{ github.ref }}-ios
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: macos-15
     timeout-minutes: 55
     steps:
