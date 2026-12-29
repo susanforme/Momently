@@ -17,10 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -52,6 +55,10 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
     var kind by rememberSaveable { mutableStateOf(initial) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember(trash, kind, query) { mutableStateOf(emptySet<MediaRef>()) }
+    var anchor by remember(trash, kind, query) { mutableStateOf<MediaRef?>(null) }
+    var selectFiltered by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var editingQuery by remember { mutableStateOf(false) }
+    val desktop = LocalDesktopWindow.current
     var preview by remember { mutableStateOf<PreviewBatch?>(null) }
     var updated by remember(trash, kind, query) { mutableIntStateOf(0) }
     val compact = LocalShellCompact.current
@@ -62,8 +69,13 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
     val records = remember(management) { management.entries }
     val colors = MaterialTheme.colorScheme
 
+    fun clearSelection() {
+        selected = emptySet()
+        anchor = null
+    }
+
     fun back() {
-        if (selected.isNotEmpty()) selected = emptySet() else onBack()
+        if (selected.isNotEmpty()) clearSelection() else onBack()
     }
 
     if (LocalNavigationEventDispatcherOwner.current != null) {
@@ -77,6 +89,8 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
         when {
             it.key == Key.Escape -> back()
             it.key == Key.F && (it.isCtrlPressed || it.isMetaPressed) -> searchFocus.requestFocus()
+            desktop != null && !editingQuery && it.key == Key.A && (it.isCtrlPressed || it.isMetaPressed) &&
+                !it.isAltPressed && !it.isShiftPressed -> selectFiltered?.invoke()
             else -> return@onPreviewKeyEvent false
         }
         true
@@ -102,6 +116,19 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                 }
                 val chosen = remember(rows, selected) { rows.filter { it.ref in selected } }
                 val all = rows.isNotEmpty() && rows.size == chosen.size
+                fun selectAll() {
+                    if (rows.isEmpty()) return
+                    updated = 0
+                    anchor = null
+                    selected = rows.mapTo(mutableSetOf()) { it.ref }
+                }
+                if (desktop != null) {
+                    // The header remains keyboard-accessible even while the list loads.
+                    DisposableEffect(rows, trash, kind, query) {
+                        selectFiltered = ::selectAll
+                        onDispose { selectFiltered = null }
+                    }
+                }
                 Column(Modifier.fillMaxWidth().padding(horizontal = margin, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -131,16 +158,21 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                         }
                     }
                     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(searchFocus)
-                        .testTag("manageQuery"), singleLine = true, shape = PanelShape,
+                        .onFocusChanged { editingQuery = it.isFocused }.testTag("manageQuery"),
+                        singleLine = true, shape = PanelShape,
                         leadingIcon = { StitchIcon(Glyph.Search) }, label = { Text(stringResource(Res.string.manage_query)) })
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = margin), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.manage_count, chosen.size, rows.size), Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                    TextButton({
-                        updated = 0
-                        selected = if (all) emptySet() else rows.mapTo(mutableSetOf()) { it.ref }
-                    }, Modifier.testTag("manageAll"), enabled = rows.isNotEmpty()) {
+                    if (!compact && desktop != null && rows.isNotEmpty()) {
+                        Text(stringResource(Res.string.manage_shortcuts,
+                            if (desktop.platform == DesktopPlatform.Mac) "⌘A" else "Ctrl+A"),
+                            Modifier.padding(end = 12.dp).widthIn(max = 380.dp),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    TextButton({ if (all) clearSelection() else selectAll() },
+                        Modifier.testTag("manageAll"), enabled = rows.isNotEmpty()) {
                         Text(stringResource(if (all) Res.string.manage_clear else Res.string.manage_all))
                     }
                 }
@@ -154,10 +186,19 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                         }), color = colors.onSurfaceVariant, modifier = Modifier.testTag("manageEmpty"))
                     } else LazyColumn(Modifier.fillMaxSize().testTag("manageRows"), state = list) {
                         items(rows, key = { it.ref.kind.name + ":" + it.ref.id }) { row ->
-                            ManagedRow(row, row.ref in selected) { checked ->
+                            ManagedRow(row, row.ref in selected, chosen, { preview = it }) { checked, extend ->
                                 updated = 0
-                                selected = if (checked) selected + row.ref else selected - row.ref
+                                val start = if (extend && anchor != null) rows.indexOfFirst { it.ref == anchor } else -1
+                                if (start >= 0) {
+                                    val end = rows.indexOfFirst { it.ref == row.ref }
+                                    val range = rows.subList(minOf(start, end), maxOf(start, end) + 1)
+                                    selected = selected + range.map { it.ref }
+                                } else {
+                                    selected = if (checked) selected + row.ref else selected - row.ref
+                                    anchor = row.ref.takeIf { checked }
+                                }
                             }
+                            HorizontalDivider()
                         }
                     }
                 }
@@ -171,7 +212,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                 }
                 preview?.let { batch ->
                     BatchConfirmation(batch, entries, management, { preview = null }) {
-                        selected = emptySet()
+                        if (batch.entries.any { it.ref in selected }) clearSelection()
                         updated = batch.entries.size
                         preview = null
                     }
@@ -182,9 +223,84 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
 }
 
 @Composable
-private fun ManagedRow(row: ManagedEntry, checked: Boolean, select: (Boolean) -> Unit) {
+private fun ManagedRow(
+    row: ManagedEntry, checked: Boolean, chosen: List<ManagedEntry>,
+    preview: (PreviewBatch) -> Unit, select: (Boolean, Boolean) -> Unit,
+) {
+    if (LocalDesktopWindow.current == null) {
+        ManagedRowContent(row, checked, Modifier) { select(it, false) }
+        return
+    }
+    val focus = remember { FocusRequester() }
+    var shiftClick by remember { mutableStateOf(false) }
+    var offset by remember { mutableStateOf(DpOffset.Zero) }
+    var targets by remember { mutableStateOf<List<ManagedEntry>?>(null) }
+    // A context action on an unchecked row must never affect a different selection.
+    val scope by rememberUpdatedState(if (checked) chosen else listOf(row))
+    val input = Modifier.focusRequester(focus).onPreviewKeyEvent {
+        if (!it.isShiftPressed) return@onPreviewKeyEvent false
+        when (it.key) {
+            Key.Spacebar -> if (it.type == KeyEventType.KeyDown) select(true, true)
+            Key.F10 -> if (it.type == KeyEventType.KeyDown) {
+                offset = DpOffset.Zero
+                targets = scope
+            }
+            else -> return@onPreviewKeyEvent false
+        }
+        true
+    }.pointerInput(row.ref) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type != PointerEventType.Press) continue
+                val point = event.changes.first()
+                shiftClick = false
+                if (event.buttons.isSecondaryPressed) {
+                    event.changes.forEach { it.consume() }
+                    focus.requestFocus()
+                    offset = DpOffset(point.position.x.toDp(), (point.position.y - size.height).toDp())
+                    targets = scope
+                } else if (event.buttons.isPrimaryPressed) {
+                    focus.requestFocus()
+                    shiftClick = event.keyboardModifiers.isShiftPressed
+                }
+            }
+        }
+    }
+    Box {
+        ManagedRowContent(row, checked, input) {
+            select(it, shiftClick)
+            shiftClick = false
+        }
+        targets?.let { items ->
+            DropdownMenu(true, { targets = null }, offset = offset) {
+                Text(if (items.size == 1) stringResource(Res.string.manage_single_target, items.single().title)
+                    else stringResource(Res.string.manage_context_count, items.size),
+                    Modifier.widthIn(max = 256.dp).padding(horizontal = 16.dp, vertical = 8.dp)
+                        .testTag("manageContextScope"),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                HorizontalDivider()
+                val actions = if (row.trashed) listOf(ManagementChange.Restore)
+                    else libraryActions(items) + ManagementChange.Trash
+                for (action in actions) {
+                    DropdownMenuItem(text = {
+                        Text(stringResource(action.label),
+                            color = if (action == ManagementChange.Trash) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurface)
+                    }, onClick = {
+                        targets = null
+                        preview(PreviewBatch(action, items))
+                    }, modifier = Modifier.testTag("manageContext" + action.name))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManagedRowContent(row: ManagedEntry, checked: Boolean, input: Modifier, select: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().testTag("manage-" + row.ref.id)
+    Row(input.fillMaxWidth().testTag("manage-" + row.ref.id)
         .background(if (checked) colors.surfaceContainerLow else colors.surfaceContainerLowest)
         .toggleable(checked, role = Role.Checkbox, onValueChange = select)
         .padding(horizontal = if (LocalShellCompact.current) 16.dp else 24.dp, vertical = 12.dp),
@@ -202,7 +318,13 @@ private fun ManagedRow(row: ManagedEntry, checked: Boolean, select: (Boolean) ->
             StitchIcon(Glyph.Heart, Modifier.semantics { contentDescription = favorite }, colors.error)
         }
     }
-    HorizontalDivider()
+}
+
+private fun libraryActions(chosen: List<ManagedEntry>) = buildList {
+    if (chosen.any { !it.favorite }) add(ManagementChange.Favorite)
+    if (chosen.any { it.favorite }) add(ManagementChange.Unfavorite)
+    add(ManagementChange.Tag)
+    if (chosen.any { it.tags.isNotEmpty() }) add(ManagementChange.Untag)
 }
 
 @Composable
@@ -215,13 +337,7 @@ private fun BatchActions(chosen: List<ManagedEntry>, trash: Boolean, choose: (Ma
                 Text(stringResource(Res.string.manage_actions))
             }
             DropdownMenu(menu, { menu = false }) {
-                val actions = buildList {
-                    if (chosen.any { !it.favorite }) add(ManagementChange.Favorite)
-                    if (chosen.any { it.favorite }) add(ManagementChange.Unfavorite)
-                    add(ManagementChange.Tag)
-                    if (chosen.any { it.tags.isNotEmpty() }) add(ManagementChange.Untag)
-                }
-                for (action in actions) {
+                for (action in libraryActions(chosen)) {
                     DropdownMenuItem(text = { Text(stringResource(action.label)) },
                         onClick = { menu = false; choose(action) }, modifier = Modifier.testTag("manage" + action.name))
                 }

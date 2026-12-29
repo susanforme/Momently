@@ -1,0 +1,5 @@
+<resources>
+    <string name="manage_shortcuts">Shift+单击 连选 · %1$s 全选 · Esc 清选</string>
+    <string name="manage_single_target">仅此条目 · %1$s</string>
+    <string name="manage_context_count">应用于选中的 %1$d 项</string>
+</resources>

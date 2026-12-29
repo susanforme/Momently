@@ -1,0 +1,5 @@
+<resources>
+    <string name="manage_shortcuts">Shift+click for range · %1$s select all · Esc clear</string>
+    <string name="manage_single_target">Only this item · %1$s</string>
+    <string name="manage_context_count">Apply to selection · %1$d items</string>
+</resources>
