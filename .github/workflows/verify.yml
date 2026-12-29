@@ -81,10 +81,13 @@ jobs:
           script: |
             adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
             adb shell am start -W -n app.momently/.MainActivity
-            sleep 6
-            adb shell pidof app.momently || { adb logcat -b crash -d; exit 1; }
-            adb shell uiautomator dump /sdcard/window.xml
-            adb exec-out cat /sdcard/window.xml | grep -F 'Add your first movie'
+            python3 .github/android-smoke.py
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: android-smoke
+          path: android-failure.png
+          if-no-files-found: ignore
 
   ios:
     runs-on: macos-15
