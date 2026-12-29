@@ -35,7 +35,7 @@ Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels. 
 2. Sign in with a server account. Each account has its own library access, links and import position. The device saves the server address, name, username and identifiers. Passwords are never saved. **Sync settings → Remember sign-in** opts into secure device storage for the session token. Without that setting, sign in again after restarting. Sign out explicitly to request remote logout. If the server is offline, sign-out is local only.
 3. Choose a library and review up to 40 movies and series per page. Check editions and years. For translated titles you can find a local entry manually. Ambiguous matches are skipped until you choose. Confirm each page to save it. Resume after signing in again, or restart from the beginning if the catalog order changed.
 4. Open **Linked media** on the server account to check saved status offline, compare online or remove a link. For a series, choose missing episodes to import. Selecting all regular episodes excludes specials. Existing local episodes, notes and history are protected.
-5. Compare a single linked entry before pulling or sending a favorite. A separate confirmation applies one change to one account. If a write cannot be verified, compare again before retrying. There is no automatic forwarding between servers.
+5. Compare a single linked entry before pulling or sending a favorite. A separate confirmation applies one change to one account. If a write cannot be verified, compare again before retrying.
 
 | Per-item review | Emby | Jellyfin |
 | --- | --- | --- |
@@ -49,9 +49,11 @@ Marking watched never creates a local viewing. Sending it requires a verified pr
 ### Schedule a check
 
 1. On an account, open **Sync settings**. Use **Check now** for a one-time refresh. Enable **Remember sign-in** and pick 15 minutes, one hour, six hours or daily for periodic checks. Both options start off.
-2. Checks refresh linked movie and series snapshots. New titles and episode lists still require import. To also follow favorite changes, enable **Apply server favorite changes**. This requires a previous agreement and no intervening local edit. Background checks never write to the server.
-3. Use **Review conflicts** to inspect differences and missing or changed identities. A missing entry does not delete a record. Recheck the link before choosing a direction. Interrupted runs resume after the last committed entry.
-4. Android uses WorkManager with a network constraint. iOS grants time opportunistically with Background App Refresh. Desktop checks run while the app is open. With a supported system tray, enable the keep-running option in the tray menu for this session to keep checking after the window closes. Quitting stops the process.
+2. Checks refresh linked movie and series snapshots. New titles and missing episodes still require explicit import. To also follow favorite changes, enable **Apply server favorite changes**. This requires a previous agreement and no intervening local edit.
+3. To apply watched marks automatically, open **Sync settings → Set up watched sync → Allow two-way watched sync** for each account. This is off by default. Use **Check now** or let a scheduled check run. Watched wins in either direction without a review prompt. Only linked movies and episodes newly imported with an exact account link qualify. A server with unknown or nonzero progress or an unverified private session keeps its current state. A local watched mark always survives.
+4. Enabling this on multiple accounts can carry watched marks between services through this device. The server may update play counts and timestamps. Turning sync off leaves previous changes in place. Emby writes are experimental.
+5. Use **Review conflicts** to inspect differences and missing or changed identities. A missing entry does not delete a record. Recheck the link before choosing a direction. Interrupted runs resume after the last committed entry.
+6. Android uses WorkManager with a network constraint. iOS grants time opportunistically with Background App Refresh. Desktop checks run while the app is open. With a supported system tray, enable the keep-running option in the tray menu for this session to keep checking after the window closes. Quitting stops the process.
 
 Remembered sessions use Android Keystore with encrypted app-private files, Apple Keychain, Windows Credential Manager or Linux Secret Service. Linux needs libsecret and an unlocked keyring. If secure storage is unavailable, use a session-only login. Forgetting a sign-in removes the saved token and disables periodic checks. Signing out also disconnects the current session. Server credentials and job data are excluded from JSON backups.
 

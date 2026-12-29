@@ -63,21 +63,23 @@
 
 ### 客户端已接入范围和证据
 
-2026-12-29 UTC。写回仅由用户逐项确认。没有使用私人服务器或个人凭据。Emby 根据[认证说明](https://dev.emby.media/doc/restapi/User-Authentication.html)和静态规范做了 Ktor 模拟响应测试，尚未接入真实实例。Jellyfin 使用仅监听回环地址的 12.4 测试实例、自签测试证书、隔离的信任库和临时用户。通过 Linux 桌面版的 Ktor 和 SQLDelight 实现访问，未关闭 TLS 验证。样片为本地生成的无声视频。
+2026-12-29 UTC。已看可按账号一次授权，其他写回仍需逐项确认。没有使用私人服务器或个人凭据。Emby 根据[认证说明](https://dev.emby.media/doc/restapi/User-Authentication.html)和静态规范做了 Ktor 模拟响应测试，尚未接入真实实例。Jellyfin 使用仅监听回环地址的 12.4 测试实例、自签测试证书、隔离的信任库和临时用户。通过 Linux 桌面版的 Ktor 和 SQLDelight 实现访问，未关闭 TLS 验证。样片为本地生成的无声视频。
 
 |操作|客户端策略|证据及局限|
 |---|---|---|
 |添加和移除账户|HTTPS 地址可含反向代理前缀。拒绝明文、内嵌凭据、查询参数和跳转。Emby 补齐 /emby。用户名和实例地址保存在设备上，令牌默认只在内存中，可单独开启记住登录。移除只清除对应配置、绑定和断点|Jellyfin 已验证登录、退出、重连和移除。离线退出无法让服务器撤销旧令牌。必要时从服务器管理页面撤销设备|
 |电影、剧集和分集|按用户和库每次取最多 40 条。确认后写入本机，重新扫描不因远端缺失而删除。未编号、合并集及同页重复集号跳过。特别篇单独勾选|Jellyfin 实测一个电影库和一个剧集库。S01E01 已看，S01E02 未看、续播 2 分钟。已确认两种状态落库。未测试真实大库吞吐|
 |收藏|电影与剧集可逐项选择方向。推送前重新读取，按目标值 POST 或 DELETE，再 GET 核对。Emby 推送明确标记实验性|Jellyfin 电影已验证设为收藏、拉取、取消收藏及回读。剧集收藏和 Emby 尚无真实实例写回证据|
-|电影或单集已看|两端都允许采纳已看，既有历史不变。两者可向服务器补标已看。Emby 需额外确认实验性写入。只在远端明确未看、零进度且能确定单用户会话时发送。客户端不发送取消已看请求|Jellyfin 电影实际验证推送、回读、本机清除独立标记再拉取。服务器可能更新播放次数、时间，且会重置位置。参见 [PlaystateController](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/PlaystateController.cs) 与 [BaseItem](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Controller/Entities/BaseItem.cs)|
+|电影或单集已看|两端都允许采纳已看，既有历史不变。两者可向服务器补标已看。Emby 授权时提示实验性写入。只在远端明确未看、零进度且能确定单用户会话时发送。客户端不发送取消已看请求|Jellyfin 电影实际验证推送、回读、本机清除独立标记再拉取。服务器可能更新播放次数、时间，且会重置位置。参见 [PlaystateController](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/PlaystateController.cs) 与 [BaseItem](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Controller/Entities/BaseItem.cs)|
 |续播位置|两端可采纳服务器位置。电影保留原始 ticks，本机编辑精确到秒。单集向下取整到分钟，比较时不覆盖同一分钟的更细进度。Jellyfin 可单独发送 PlaybackPositionTicks|通过客户端向 Jellyfin 12.4 写入电影 42 秒、单集 3 分钟，分别拉取再恢复为 0 秒、2 分钟。Emby 未确认独立写入口，不模拟播放|
 |个人评分|仅 Jellyfin。电影和剧集比较 0 至 10 分的半分值，评分不使用社区分数。单独发送 Rating，不能用空值清除|Jellyfin 电影实测 7.5 与 8.5 分双向核对，写分会影响 Likes。参见 [UserItemData](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Controller/Entities/UserItemData.cs)。剧集评分仅有协议覆盖。Emby 的 Likes 参数无法表示半分评分|
 |历史|只保存本机明确录入的观看场次。已看与进度独立于观看历史|不能从服务返回的最近时间或次数还原完整历史。不会上传私人笔记|
 
 ### 定时任务与安全边界
 
-- 每个账户独立选择手动或定时检查。扫描已绑定电影和剧集，每条读取一次最新状态。没有使用服务端增量令牌，不会自动导入新片或枚举分集。只有额外授权的收藏能自动写入本机，需有双方曾经一致的基线。手动改动和另一来源的拉取会使旧基线失效。
+- 每个账户独立选择手动或定时检查。扫描已绑定电影和剧集，检查读取最新状态，写回前复核、写后回读。没有使用服务端增量令牌，不自动导入新片。自动拉取收藏需单独授权，需有双方曾经一致的基线。手动改动和另一来源的拉取会使旧基线失效。
+- 已看差异本身不形成冲突。每个账号默认关闭已看同步。授权后手动与定时任务向未看方补标，未知状态跳过。剧集只检查有绑定的分集，分页读取后按账号、剧集、远端分集 ID、标题及季集号复核，不按集序猜测旧记录。整剧不补标。两端都已看时不重发。
+- Jellyfin 12.4 隔离测试中，到期检查为电影补标一次，无冲突。再次检查没有重复写入，清除本机标记后可反向补标。S01E01 从服务器补标到本机，S01E02 本机已看且服务器有两分钟续播进度，双方状态和续播进度均保留。
 - SQLite 事务同时保存单条结果、冲突和游标。账户租约在每次提交后续期，异常退出后两分钟过期。取消保留断点，网络失败按 1、2、4 分钟递增，最多 60 分钟。实际重试受系统唤醒限制。每账户保留最近 20 次时间、类别和计数。明细按当前绑定展示。在独立 D-Bus 和临时 GNOME 密钥环中保存测试令牌后，新建凭据存储实例和后台任务，成功恢复 Jellyfin 12.4 会话并完成两个测试库的到期检查。该测试直接调用共享任务入口，未模拟移动系统唤醒。
 - [Android WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) 以唯一周期任务检查到期账户。[iOS BGAppRefreshTask](https://developer.apple.com/documentation/backgroundtasks/bgapprefreshtask) 由系统调度，过期时取消协程。两者都无法保证准点执行。桌面需要进程存活，托盘保留需用户选择。前台与工作任务共享租约，同一进程内 SQLDelight 提交会通知打开的列表。
 - 令牌与服务类型、地址、实例、账户和本机配置标识绑定。Android 使用 Keystore 保护 AES-GCM 密钥，密文保存在 noBackupFilesDir。iOS Keychain 采用首次解锁后仅本机可用策略。桌面通过 JNA 调用 macOS Keychain、Windows Credential Manager 或 Linux libsecret。Linux 隔离密钥环实测了读写、覆盖、地址隔离、删除和服务不可用。没有明文回退。密码、令牌均不进入数据库、同步历史、工作参数或 JSON。
@@ -96,7 +98,7 @@
 例如 Emby 报告某片已看，Jellyfin 报告未看，本地有独立评分。若同一可靠外部 ID、类型和版本均一致，可在一个本地详情页显示两份来源快照。加长版和院线版分别绑定，剧集另核集序。用户可查看和解除每条绑定。
 
 - 首次导入显示两端差异，用户选择采纳某端或保留本地。未知、未看、无权限分别处理。不得相加两端播放次数，或把快照直接还原为多次观看事件。
-- 记录变更来源。导入、恢复、设备间合并都不默认产生外部写回。用户主动编辑后，仅对已开启且验证过的目标分别预览、提交和回读。防止 Emby → 本地 → Jellyfin → 本地循环。
+- 记录变更来源。导入、恢复、设备间合并都不默认产生外部写回。若两个账号均开启已看同步，已看可通过本机传递。只有明确未看的一侧接受补标，下一轮状态一致即停止。其他远端写入仍分别预览、提交和回读。
 - 两端互不等待。一端成功、另一端离线时分别显示结果，只重试失败目标。退出账户清理其令牌与私有缓存，保留个人记录。按服务实例和用户隔离游标，按库和字段分别保存同步基线。
 
 ### 便携存储与 GitHub 候选
