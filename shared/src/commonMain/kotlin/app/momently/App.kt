@@ -42,6 +42,7 @@ fun App(
     val scheduler by rememberUpdatedState(schedule)
     val servers = remember(library, vault) { openServers(library.servers, vault) { scheduler(it) } }
     LaunchedEffect(servers) { servers.maintain() }
+    library.backup.vault?.let { VaultTimer(it) }
     DisposableEffect(servers) { onDispose { servers.close() } }
 
     var utility by rememberSaveable { mutableStateOf<Utility?>(null) }

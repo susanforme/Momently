@@ -11,6 +11,7 @@ import app.momently.media.ImportConflict
 import app.momently.media.ImportEntry
 import app.momently.media.MediaRef
 import app.momently.media.MediaKind
+import app.momently.media.BackupProtection
 import app.momently.media.BackupSummary
 import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
@@ -72,6 +73,34 @@ class BackupScreenTest {
         onNodeWithTag("backupConfirm").performScrollTo().performClick()
         onNodeWithTag("backupResult").assertExists()
         assertEquals(listOf(backup.exportJson()), backup.restored)
+    }
+
+    @Test
+    fun plainTextOptOutIsExplicitAndNeverCarriesOverToTheNextExport() = runComposeUiTest {
+        val base = Snapshot(empty = true)
+        val backup = object : LibraryBackup by base {
+            override val protection = object : BackupProtection {
+                override fun encrypted(text: String) = false
+                override suspend fun encrypt(text: String, password: String) = error("Unexpected encryption")
+                override suspend fun decrypt(text: String, password: String) = error("Unexpected decryption")
+            }
+        }
+        val files = Document()
+        setContent { MomentlyTheme { BackupScreen(backup, files) {} } }
+        fun click(tag: String) = onNodeWithTag(tag).performScrollTo().performClick()
+        click("backupExport")
+        onNodeWithTag("backupEncrypt").assertIsOn()
+        click("backupEncrypt")
+        onNodeWithTag("backupPlainWarning").assertExists()
+        assertEquals(null, files.contents)
+        click("backupProceed")
+        waitForIdle()
+        assertEquals(backup.exportJson(), files.contents)
+        click("backupExport")
+        onNodeWithTag("backupEncrypt").assertIsOn()
+        onNodeWithTag("backupProceed").assertIsNotEnabled()
+        click("backupDismiss")
+        onNodeWithTag("backupExport").assertIsEnabled()
     }
 
     @Test

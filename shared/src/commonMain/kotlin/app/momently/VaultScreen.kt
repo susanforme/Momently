@@ -1,0 +1,282 @@
+package app.momently
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.media.*
+import app.momently.resources.*
+import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+private object VaultPage : NavigationEventInfo()
+
+// One foreground timer per open library. The vault owns the due date and secure credentials.
+@Composable
+internal fun VaultTimer(vault: BackupVault) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val notify by rememberUpdatedState(LocalVaultSchedule.current)
+    LaunchedEffect(vault) {
+        try {
+            notify(vault.status())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // An inaccessible schedule is not evidence of consent to enable or disable a worker.
+        }
+    }
+    LaunchedEffect(vault, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                try {
+                    vault.runIfDue()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A storage or provider outage must not close the library. Status is read in settings.
+                }
+                delay(60_000)
+            }
+        }
+    }
+}
+
+internal fun vaultDate(millis: Long): String {
+    val date = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault())
+    return date.date.toString() + " " + date.time.toString().take(8)
+}
+
+internal enum class VaultAction { Snapshot, Schedule, Disable, Merge }
+
+internal class VaultPrompt(
+    val action: VaultAction, val description: String, val confirm: () -> Unit,
+)
+
+@Composable
+internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportReview) -> Unit) {
+    var target by remember { mutableStateOf(VaultTarget.LOCAL) }
+    var versions by remember { mutableStateOf<List<VaultVersion>?>(null) }
+    var review by remember { mutableStateOf<VaultReview?>(null) }
+    var prompt by remember { mutableStateOf<VaultPrompt?>(null) }
+    var schedule by remember { mutableStateOf<VaultSchedule?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var statusFailed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<StringResource?>(null) }
+    var notice by remember { mutableStateOf<StringResource?>(null) }
+    var created by remember { mutableStateOf<VaultVersion?>(null) }
+    val notify by rememberUpdatedState(LocalVaultSchedule.current)
+    val scope = rememberCoroutineScope()
+    val focus = remember { FocusRequester() }
+    val scroll = rememberScrollState()
+    val idle = !busy && prompt == null
+    fun clear() {
+        failure = null
+        notice = null
+        created = null
+    }
+    fun up() {
+        if (busy) return
+        when {
+            prompt != null -> prompt = null
+            review != null -> { review = null; clear() }
+            versions != null -> { versions = null; clear() }
+            else -> back()
+        }
+    }
+    fun launchVault(action: suspend () -> Unit) {
+        if (busy) return
+        clear()
+        busy = true
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: VaultChanged) {
+                failure = Res.string.vault_changed
+                versions = null
+            } catch (_: VaultLocked) {
+                failure = Res.string.vault_locked
+            } catch (_: VaultUnavailable) {
+                failure = Res.string.vault_secure_error
+            } catch (_: OriginalUnavailableException) {
+                failure = Res.string.backup_original_unavailable
+            } catch (_: Exception) {
+                failure = Res.string.vault_error
+            } finally {
+                busy = false
+                scroll.scrollTo(0)
+            }
+        }
+    }
+    LaunchedEffect(vault, refresh) {
+        while (isActive) {
+            try {
+                schedule = vault.status()
+                statusFailed = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                statusFailed = true
+            }
+            delay(60_000)
+        }
+    }
+    LaunchedEffect(review, versions) {
+        scroll.scrollTo(0)
+        focus.requestFocus()
+    }
+    if (LocalNavigationEventDispatcherOwner.current != null) {
+        NavigationBackHandler(state = rememberNavigationEventState(VaultPage), onBackCompleted = ::up)
+    }
+    val comparison = review
+    val history = versions
+    val mode = when {
+        comparison != null -> Res.string.vault_review
+        history != null -> Res.string.vault_history
+        else -> Res.string.vault_open
+    }
+    Column(Modifier.fillMaxSize().onPreviewKeyEvent {
+        if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
+            up()
+            true
+        } else false
+    }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().verticalScroll(scroll).padding(Gutter),
+            verticalArrangement = Arrangement.spacedBy(Gap)) {
+            TextButton(::up, Modifier.focusRequester(focus).testTag("vaultBack"), enabled = idle) {
+                Text(stringResource(when {
+                    comparison != null -> Res.string.vault_skip
+                    history != null -> Res.string.vault_return
+                    else -> Res.string.vault_back
+                }))
+            }
+            Text(stringResource(mode), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            if (busy) BusyBar(Modifier.fillMaxWidth().testTag("vaultBusy"))
+            (failure ?: notice)?.let {
+                Text(stringResource(it), Modifier.testTag("vaultNotice").semantics { liveRegion = LiveRegionMode.Polite },
+                    color = if (failure == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            }
+            created?.let { VersionLabel(it) }
+            // Keep the form mounted but hidden while browsing. Credentials live only in the screen.
+            key(target) {
+                val form = rememberVaultForm(target)
+                when {
+                    comparison != null -> key(comparison) {
+                        val destination = stringResource(Res.string.vault_sync_location) + " · " +
+                            stringResource(target.label) + " · " +
+                            form.location.text.toString().trim().ifBlank { stringResource(Res.string.vault_default) }
+                        Text(destination, style = MaterialTheme.typography.titleSmall)
+                        val disclosure = stringResource(if (form.encrypted) Res.string.vault_encrypted else Res.string.vault_plain)
+                        VaultChanges(comparison, idle, ::up) { description, remote ->
+                            prompt = VaultPrompt(VaultAction.Merge, "$destination\n$disclosure\n$description") {
+                                review = null
+                                launchVault {
+                                    comparison.confirm(remote)
+                                    notice = Res.string.vault_synced
+                                }
+                            }
+                        }
+                    }
+                    history != null -> {
+                        Text(stringResource(Res.string.vault_history_hint))
+                        if (history.isEmpty()) Text(stringResource(Res.string.vault_empty), Modifier.testTag("vaultEmpty"))
+                        for (version in history) {
+                            HorizontalDivider()
+                            VersionLabel(version)
+                            OutlinedButton({
+                                launchVault { restore(vault.restore(form.settings(), version)) }
+                            }, Modifier.testTag("vaultVersion-" + version.id), enabled = idle) {
+                                Text(stringResource(Res.string.vault_preview, vaultDate(version.millis)))
+                            }
+                        }
+                    }
+                    else -> VaultFormContent(
+                        form = form, absolute = vault.absoluteDirectories, idle = idle,
+                        schedule = schedule, statusFailed = statusFailed,
+                        retry = { refresh++ },
+                        changeTarget = { clear(); target = it },
+                        history = { launchVault { versions = vault.history(form.settings()) } },
+                        sync = { launchVault { review = vault.sync(form.settings()) } },
+                        approve = { action, label, hours ->
+                            prompt = VaultPrompt(action, label) {
+                                launchVault {
+                                    if (action == VaultAction.Snapshot) {
+                                        created = vault.backup(form.settings())
+                                        notice = Res.string.vault_saved
+                                    } else {
+                                        vault.schedule(if (hours == 0) VaultSettings() else form.settings(), hours)
+                                        refresh++
+                                        val saved = vault.status()
+                                        schedule = saved
+                                        notify(saved)
+                                        notice = if (hours == 0) Res.string.vault_disabled else Res.string.vault_scheduled
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+    prompt?.let { request ->
+        Dialog(onDismissRequest = { prompt = null }) {
+            Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = PanelShape) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter),
+                    verticalArrangement = Arrangement.spacedBy(Gap)) {
+                    val title = when (request.action) {
+                        VaultAction.Snapshot -> Res.string.vault_snapshot
+                        VaultAction.Schedule -> Res.string.vault_enable
+                        VaultAction.Disable -> Res.string.vault_disable
+                        VaultAction.Merge -> Res.string.vault_sync_apply
+                    }
+                    Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Text(request.description, Modifier.testTag("vaultQuestion"))
+                    Button({
+                        if (prompt === request) {
+                            prompt = null
+                            request.confirm()
+                        }
+                    }, Modifier.fillMaxWidth().testTag("vaultConfirm")) { Text(stringResource(title)) }
+                    TextButton({ prompt = null }, Modifier.fillMaxWidth().testTag("vaultCancel")) {
+                        Text(stringResource(Res.string.cancel_label))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VersionLabel(version: VaultVersion) {
+    Text(vaultDate(version.millis), style = MaterialTheme.typography.titleMedium)
+    val art = stringResource(if (version.artwork) Res.string.vault_art else Res.string.vault_no_art)
+    Text(stringResource(Res.string.vault_version, version.changedBlocks, art, version.id.take(10)),
+        style = MaterialTheme.typography.bodyMedium)
+}

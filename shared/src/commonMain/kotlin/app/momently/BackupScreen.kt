@@ -42,6 +42,7 @@ private enum class Operation(val label: StringResource, val error: StringResourc
     Selection(Res.string.backup_exporting, Res.string.selection_failed),
     Csv(Res.string.csv_busy, Res.string.csv_failed),
     Open(Res.string.backup_reading, Res.string.backup_open_failed),
+    Unlock(Res.string.protection_opening, Res.string.protection_failed),
     Choose(Res.string.import_checking, Res.string.backup_open_failed),
     Restore(Res.string.backup_restoring, Res.string.backup_restore_failed),
 }
@@ -49,6 +50,9 @@ private enum class Operation(val label: StringResource, val error: StringResourc
 // A preview owns the exact bytes the user reviewed. Never save the payload to platform UI state.
 @Composable
 internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () -> Unit) {
+    var vaultOpen by remember(backup) { mutableStateOf(false) }
+    var exporting by remember(backup) { mutableStateOf<Operation?>(null) }
+    var sealedFile by remember(backup) { mutableStateOf<String?>(null) }
     var includeArtwork by remember(backup) { mutableStateOf(false) }
     var choosing by remember(backup) { mutableStateOf(false) }
     var selected by remember(backup, choosing) { mutableStateOf(emptySet<MediaRef>()) }
@@ -76,7 +80,11 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
 
     fun back() {
         if (busy != null) return
-        if (reviewing) {
+        if (exporting != null || sealedFile != null) {
+            exporting = null
+            sealedFile = null
+            error = null
+        } else if (reviewing) {
             reviewing = false
             error = null
         } else if (preview != null) {
@@ -87,8 +95,9 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         else onBack()
     }
 
-    fun start(operation: Operation, subset: Set<MediaRef> = emptySet()) {
+    fun start(operation: Operation, subset: Set<MediaRef> = emptySet(), password: String? = null) {
         if (busy != null) return
+        val envelope = sealedFile
         val approved = preview
         val refs = selected
         val artwork = includeArtwork
@@ -105,7 +114,9 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     Operation.Export, Operation.Selection -> {
                         val json = if (operation == Operation.Selection) backup.exportSelection(refs, artwork)
                         else backup.exportJson(artwork)
-                        notice = if (files.save(json)) Res.string.backup_saved
+                        val payload = if (password != null) checkNotNull(backup.protection).encrypt(json, password)
+                            else json
+                        notice = if (files.save(payload)) Res.string.backup_saved
                         else Res.string.backup_cancelled
                     }
                     Operation.Csv -> {
@@ -116,9 +127,16 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         val json = files.open()
                         if (json == null) {
                             notice = Res.string.backup_cancelled
+                        } else if (backup.protection?.encrypted(json) == true) {
+                            sealedFile = json
                         } else {
                             preview = backup.review(json)
                         }
+                    }
+                    Operation.Unlock -> {
+                        val json = checkNotNull(backup.protection).decrypt(checkNotNull(envelope), checkNotNull(password))
+                        sealedFile = null
+                        preview = backup.review(json)
                     }
                     Operation.Choose -> {
                         val original = checkNotNull(fullPreview ?: approved)
@@ -144,10 +162,14 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 error = Res.string.backup_blocked
             } catch (_: IllegalArgumentException) {
                 preview = null
-                error = if (operation == Operation.Open || operation == Operation.Restore) Res.string.backup_invalid
-                else operation.error
+                error = when (operation) {
+                    Operation.Open, Operation.Restore -> Res.string.backup_invalid
+                    Operation.Unlock -> if (sealedFile != null) operation.error else Res.string.backup_invalid
+                    else -> operation.error
+                }
             } catch (_: Exception) {
-                error = operation.error
+                error = if (operation == Operation.Unlock && sealedFile == null) Res.string.backup_invalid
+                    else operation.error
             } finally {
                 if (preview == null) {
                     reviewing = false
@@ -159,12 +181,36 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         }
     }
 
+    fun export(operation: Operation) {
+        if (busy != null) return
+        if (backup.protection == null) start(operation) else {
+            notice = null
+            error = null
+            exporting = operation
+        }
+    }
+    val vault = backup.vault
+    if (vault != null && vaultOpen) {
+        VaultScreen(vault, back = { vaultOpen = false }) { review ->
+            preview = review
+            vaultOpen = false
+        }
+        return
+    }
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(BackupPage), onBackCompleted = ::back)
     }
     val pending = preview
     val result = restored
-    val idle = busy == null
+    val idle = busy == null && sealedFile == null && exporting == null
+    if (sealedFile != null || exporting != null) {
+        BackupPasswordDialog(unlock = sealedFile != null, busy = busy != null,
+            failed = error == Res.string.protection_failed, dismiss = ::back) { password ->
+            val operation = exporting ?: Operation.Unlock
+            exporting = null
+            start(operation, password = password)
+        }
+    }
     LaunchedEffect(pending, result, idle, choosing, reviewing) {
         if (idle) {
             // The selection entry and cancel button share a requester, but never coexist.
@@ -251,6 +297,16 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     }
                 }
                 else -> {
+                    if (vault != null && !choosing) {
+                        OutlinedButton({
+                            notice = null
+                            error = null
+                            vaultOpen = true
+                        }, Modifier.testTag("backupVault").heightIn(min = 48.dp), enabled = idle) {
+                            Text(stringResource(Res.string.vault_open))
+                        }
+                        HorizontalDivider()
+                    }
                     SectionTitle(Res.string.backup_export_title)
                     Text(stringResource(if (choosing) Res.string.selection_help else Res.string.backup_export_info))
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backupArtwork")
@@ -264,17 +320,18 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         Text(stringResource(Res.string.backup_artwork), modifier = Modifier.weight(1f))
                     }
                     Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
-                        Text(stringResource(Res.string.backup_privacy), Modifier.fillMaxWidth().padding(Gutter))
+                        Text(stringResource(if (backup.protection != null) Res.string.protection_default
+                            else Res.string.backup_privacy), Modifier.fillMaxWidth().padding(Gutter))
                     }
                     if (choosing) {
                         BackupSelection(backup, idle, includeArtwork, selected, select = {
                             selected = it
                             notice = null
                             error = null
-                        }, cancelFocus = selectionFocus, cancel = ::cancelSelection, export = { start(Operation.Selection) })
+                        }, cancelFocus = selectionFocus, cancel = ::cancelSelection, export = { export(Operation.Selection) })
                     } else {
                         Button(
-                            { start(Operation.Export) },
+                            { export(Operation.Export) },
                             Modifier.heightIn(min = 48.dp).testTag("backupExport"),
                             enabled = idle,
                         ) { Text(stringResource(Res.string.backup_export)) }

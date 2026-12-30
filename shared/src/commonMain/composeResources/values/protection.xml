@@ -1,0 +1,17 @@
+<resources>
+    <string name="protection_default">JSON backups use a password by default. You can choose an unencrypted file for a single export.</string>
+    <string name="protection_title">Protect this backup</string>
+    <string name="protection_unlock">Encrypted backup</string>
+    <string name="protection_encrypt">Encrypt with a password</string>
+    <string name="protection_hint">Use 10–256 characters. Spaces count. Keep the password somewhere safe. If you lose it, this backup cannot be recovered. The encrypted file must fit within 16 MiB.</string>
+    <string name="protection_unlock_hint">Enter the password used for this file. Unlocking only opens a preview.</string>
+    <string name="protection_password">Backup password</string>
+    <string name="protection_repeat">Repeat the password</string>
+    <string name="protection_mismatch">Passwords do not match.</string>
+    <string name="protection_size">Enter 10–256 characters without null characters.</string>
+    <string name="protection_save">Export encrypted JSON</string>
+    <string name="protection_plain">Export unencrypted JSON</string>
+    <string name="protection_open">Unlock and preview</string>
+    <string name="protection_opening">Unlocking backup…</string>
+    <string name="protection_failed">Cannot unlock this backup. Check the password and file, then try again.</string>
+</resources>

@@ -1,0 +1,171 @@
+package app.momently
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import app.momently.media.*
+import kotlin.test.*
+
+@OptIn(ExperimentalTestApi::class)
+class VaultScreenTest {
+    private class Store : BackupVault, LibraryBackup {
+        override val vault: BackupVault get() = this
+        override val absoluteDirectories = true
+        var snapshot: VaultSettings? = null
+        var restored = false
+        var applied: Set<String>? = null
+        var stale = false
+        var interval = 0
+        val callbacks = mutableListOf<Int>()
+        var syncCalls = 0
+        private val version = VaultVersion("one", 1700000000000, 7, true)
+        private val summary = BackupSummary(1, 2, 3, 4, 5, true)
+        override suspend fun backup(settings: VaultSettings): VaultVersion {
+            snapshot = settings
+            return version
+        }
+        override suspend fun history(settings: VaultSettings) = listOf(version)
+        override suspend fun restore(settings: VaultSettings, version: VaultVersion): ImportReview {
+            assertEquals(this.version, version)
+            return ImportReview(summary) { restored = true; summary }
+        }
+        override suspend fun sync(settings: VaultSettings): VaultReview {
+            syncCalls++
+            return VaultReview(1, 1,
+                listOf(VaultConflict("a", "Sun", "note", "One", "Two"),
+                    VaultConflict("b", "Moon", "favorite", "1", "0")),
+                listOf(VaultChange("Water", "title", "Old", "New", true),
+                    VaultChange("Fire", "rating", "7.5", "6", false)),
+            ) {
+                if (stale) throw VaultChanged()
+                applied = it
+            }
+        }
+        override suspend fun schedule(settings: VaultSettings, hours: Int) { interval = hours }
+        override suspend fun status() = VaultSchedule(interval)
+        override suspend fun runIfDue() = Unit
+        override suspend fun exportJson(includeArtwork: Boolean): String = error("Unexpected JSON")
+        override suspend fun exportCsv(): String = error("Unexpected CSV")
+        override suspend fun preview(json: String): BackupSummary = error("Unexpected JSON")
+        override suspend fun restore(json: String): BackupSummary = error("Unexpected JSON")
+    }
+
+    private fun ComposeUiTest.await(tag: String): SemanticsNodeInteraction {
+        waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+            onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        return onNodeWithTag(tag)
+    }
+    private fun ComposeUiTest.click(tag: String) = await(tag).performScrollTo().performClick()
+    private fun ComposeUiTest.input(tag: String, text: String) = await(tag).performScrollTo().performTextInput(text)
+    private fun ComposeUiTest.open(store: Store) {
+        setContent {
+            CompositionLocalProvider(LocalVaultSchedule provides { store.callbacks.add(it.hours) }) {
+                MomentlyTheme { Box(Modifier.width(320.dp)) { BackupScreen(store, NoDocuments) {} } }
+            }
+        }
+        click("backupVault")
+    }
+
+    @Test
+    fun snapshotAndRestoreAreSeparateConsentsAndSwitchingTargetsDropsInputs() = runComposeUiTest {
+        val store = Store()
+        open(store)
+        click("vaultTarget-GITHUB")
+        input("vaultLocation", "person/private")
+        input("vaultToken", "one-time-test")
+        input("vaultPassword", "  exact spaces  ")
+        await("vaultSnapshot").assertIsNotEnabled()
+        input("vaultRepeat", "  exact spaces  ")
+        click("vaultArtwork")
+        click("vaultSnapshot")
+        await("vaultQuestion").assertTextContains("person/private", substring = true)
+        assertNull(store.snapshot)
+        click("vaultConfirm")
+        await("vaultNotice")
+        with(assertNotNull(store.snapshot)) {
+            assertEquals(VaultTarget.GITHUB, target)
+            assertEquals("person/private", location)
+            assertEquals("  exact spaces  ", password)
+            assertTrue(artwork && encrypted)
+        }
+        click("vaultTarget-WEBDAV")
+        input("vaultLocation", "https://dav.example/library/")
+        input("vaultUsername", "test")
+        click("vaultEncrypt")
+        await("vaultHistory").assertIsNotEnabled()
+        input("vaultToken", "test-only")
+        click("vaultHistory")
+        click("vaultVersion-one")
+        await("backupPreview")
+        assertFalse(store.restored)
+        click("backupConfirm")
+        await("backupResult")
+        assertTrue(store.restored)
+    }
+
+    @Test
+    fun reviewShowsBothDirectionsAndRequiresEveryChoiceAgainAfterAStaleConfirmation() = runComposeUiTest {
+        val store = Store()
+        open(store)
+        click("vaultEncrypt")
+        click("vaultSync")
+        await("vaultIncoming")
+        await("vaultOutgoing")
+        await("vaultApply").assertIsNotEnabled()
+        click("vaultRemote-0")
+        click("vaultSkip")
+        assertNull(store.applied)
+        click("vaultSync")
+        click("vaultRemote-0")
+        await("vaultApply").assertIsNotEnabled()
+        click("vaultLocal-1")
+        click("vaultApply")
+        click("vaultCancel")
+        assertNull(store.applied)
+        store.stale = true
+        click("vaultApply")
+        click("vaultConfirm")
+        await("vaultNotice")
+        assertNull(store.applied)
+        onNodeWithTag("vaultApply").assertDoesNotExist()
+        store.stale = false
+        click("vaultSync")
+        await("vaultApply").assertIsNotEnabled()
+        click("vaultLocal-0")
+        click("vaultRemote-1")
+        click("vaultApply")
+        click("vaultConfirm")
+        await("vaultNotice")
+        assertEquals(setOf("b"), store.applied)
+        assertEquals(3, store.syncCalls)
+    }
+
+    @Test
+    fun changingAnIntervalDoesNotEnableOrStopAnythingWithoutConsent() = runComposeUiTest {
+        val store = Store()
+        open(store)
+        click("vaultEncrypt")
+        click("vaultHours-6")
+        click("vaultEnable")
+        click("vaultCancel")
+        assertEquals(0, store.interval)
+        click("vaultEnable")
+        click("vaultConfirm")
+        await("vaultDisable")
+        assertEquals(6, store.interval)
+        assertEquals(listOf(6), store.callbacks)
+        click("vaultTarget-GITHUB")
+        click("vaultDisable")
+        click("vaultConfirm")
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("vaultDisable").fetchSemanticsNodes().isEmpty() }
+        assertEquals(0, store.interval)
+        assertNull(store.snapshot)
+        assertEquals(0, store.syncCalls)
+        assertEquals(listOf(6, 0), store.callbacks)
+    }
+}

@@ -66,17 +66,39 @@ class LibraryBackupFlowTest {
                             onNodeWithTag("appearanceBackup").performScrollTo().performClick()
                         }
 
+                        val password = "  Winter test phrase  "
+                        fun enter(tag: String, value: String) {
+                            awaitTag(tag)
+                            onNodeWithTag(tag).performScrollTo().performTextInput(value)
+                        }
                         openBackup()
                         onNodeWithTag("backupExport").performScrollTo().performClick()
-                        waitUntil(timeoutMillis = 10_000) {
+                        awaitTag("backupEncrypt")
+                        onNodeWithTag("backupEncrypt").assertIsOn()
+                        enter("backupPassword", password)
+                        onNodeWithTag("backupProceed").assertIsNotEnabled()
+                        enter("backupRepeat", password)
+                        onNodeWithTag("backupProceed").performScrollTo().performClick()
+                        waitUntil(timeoutMillis = 30_000) {
                             onAllNodes(hasTestTag("backupExport") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
                         }
                         assertFalse(files.json.isNullOrBlank())
+                        val envelope = checkNotNull(files.json)
+                        assertTrue(checkNotNull(source.backup.protection).encrypted(envelope))
+                        assertFalse(title in envelope || password in envelope)
 
                         // Recreate the whole application on a distinct, empty SQLite database.
                         runOnIdle { active.value = target }
                         openBackup()
                         onNodeWithTag("backupOpen").performScrollTo().performClick()
+                        enter("backupPassword", "different phrase")
+                        onNodeWithTag("backupProceed").performScrollTo().performClick()
+                        awaitTag("backupUnlockFailed")
+                        onNodeWithTag("backupPreview").assertDoesNotExist()
+                        onNodeWithTag("backupProceed").assertIsNotEnabled()
+                        files.json = null // Retry uses the original, in-memory envelope.
+                        enter("backupPassword", password)
+                        onNodeWithTag("backupProceed").performScrollTo().performClick()
                         awaitTag("backupPreview")
                         assertTrue(runBlocking { target.games.games.first().isEmpty() })
                         onNodeWithTag("backupConfirm").performScrollTo().performClick()
