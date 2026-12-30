@@ -116,6 +116,9 @@ class TmdbFlowTest {
                     if (movie) {
                         catalog.creator = "Updated"
                         node("tmdbRefresh").performScrollTo().performClick()
+                        node("tmdbApply").performScrollTo()
+                        assertEquals("Director", runBlocking { library.enrichment.links(ref).first().single().screen?.creators })
+                        node("tmdbApply").performClick()
                         waitUntil(timeoutMillis = 10000) {
                             runBlocking { library.enrichment.links(ref).first().single().screen?.creators == "Updated" }
                         }
@@ -129,6 +132,17 @@ class TmdbFlowTest {
                 assertNull(movie.rating)
                 assertNull(runBlocking { library.series.entries.first().single().details.rating })
                 runOnIdle { category = MediaKind.MOVIE }
+                node("addMovie").performClick()
+                node("addQuery").performTextInput("Interstellar")
+                node("addSearchNow").performScrollTo().performClick()
+                node("linkedEdition-42").performScrollTo().performClick()
+                node("editionName").performTextInput("Cinema")
+                node("saveEdition").performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10000) {
+                    runBlocking { library.movies.entries.first().single().editions.size == 1 }
+                }
+                assertNotEquals("42", runBlocking { library.movies.entries.first().single().editions.single().id })
+                node("movieBack").performClick()
                 node("addMovie").performClick()
                 node("addSettings").performClick()
                 node("tmdbDisconnect").performScrollTo().performClick()

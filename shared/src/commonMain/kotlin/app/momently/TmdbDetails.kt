@@ -58,22 +58,29 @@ private fun TmdbRecordContent(ref: MediaRef) {
     val store = sources.store
     val links by remember(store, ref) { store.links(ref).catch { emit(emptyList()) } }.collectAsState(emptyList())
     val item = links.firstOrNull { it.provider == ProviderId.TMDB } ?: return
-    val enabled = LocalAppearance.current?.data?.get(ref.kind) == ProviderId.TMDB
+    val enabled = !LocalSearchPreview.current && LocalAppearance.current?.data?.get(ref.kind) == ProviderId.TMDB
     val language = preferredMetadataLanguage()
     val scope = rememberCoroutineScope()
     var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
 
-    suspend fun load(refresh: Boolean) {
+    var pending by remember(item) { mutableStateOf<MetadataCandidate?>(null) }
+
+    suspend fun load(refresh: Boolean, accepted: MetadataCandidate? = null) {
         if (busy) return
         busy = true
         failed = false
         try {
             val current = if (refresh || item.screen?.complete != true) {
                 val locale = if (language.startsWith("zh", true)) "zh-CN" else "en-US"
-                val fresh = sources.service.tmdbDetails(ref.kind, item.copy(language = locale))
-                if (item !in store.links(ref).first()) return
+                val fresh = accepted ?: sources.service.tmdbDetails(ref.kind, item.copy(language = locale))
+                check(item in store.links(ref).first())
+                check(fresh.provider == item.provider && fresh.externalId == item.externalId)
+                if (refresh && accepted == null) {
+                    pending = fresh
+                    return
+                }
                 store.link(ref, fresh)
                 fresh
             } else item
@@ -82,12 +89,30 @@ private fun TmdbRecordContent(ref: MediaRef) {
             if (cover != null && (cover.source != ArtworkSource.TMDB || cover.bytes != null)) return
             val art = sources.service.download(ArtworkSource.TMDB, url)
             CoverDecoder().decode(art)
-            store.setArtwork(ref, art)
+            if (store.artwork(ref).first() == cover && current in store.links(ref).first()) store.setArtwork(ref, art)
         } catch (c: CancellationException) { throw c }
         catch (_: Exception) { failed = true }
         finally { busy = false }
     }
 
+    pending?.let { fresh ->
+        EntryDialog(stringResource(Res.string.tmdb_preview_update), dirty = false, valid = !busy,
+            onDismiss = { pending = null },
+            onSave = {
+                load(true, accepted = fresh)
+                check(!failed)
+                pending = null
+            }, saveTag = "tmdbApply") {
+            Text(stringResource(Res.string.tmdb_keep_local), style = MaterialTheme.typography.bodySmall)
+            for ((label, record) in listOf(Res.string.tmdb_previous to item, Res.string.tmdb_candidate to fresh)) {
+                Text(stringResource(label), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                Text(record.title.ifBlank { record.screen?.original.orEmpty() })
+                ScreenSummary(record)
+                if (record.description.isNotBlank()) Text(record.description, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
     // Only a previously confirmed identity can trigger an automatic request.
     LaunchedEffect(item.externalId, enabled) { if (enabled) load(false) }
     Column(Modifier.fillMaxWidth().testTag("tmdbRecord").padding(vertical = 8.dp),
@@ -103,7 +128,7 @@ private fun TmdbRecordContent(ref: MediaRef) {
         if (failed) Text(stringResource(Res.string.tmdb_retry), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (busy) BusyBar(Modifier.fillMaxWidth())
-        TextButton({ scope.launch { load(true) } }, Modifier.testTag("tmdbRefresh"), enabled = !busy) {
+        if (!LocalSearchPreview.current) TextButton({ scope.launch { load(true) } }, Modifier.testTag("tmdbRefresh"), enabled = !busy) {
             Text(stringResource(Res.string.tmdb_refresh))
         }
     }

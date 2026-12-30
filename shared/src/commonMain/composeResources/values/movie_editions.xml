@@ -1,0 +1,16 @@
+<resources>
+    <string name="film_editions">Editions</string>
+    <string name="edition_add">Add edition</string>
+    <string name="edition_name">Edition name</string>
+    <string name="edition_length">Runtime in minutes (optional)</string>
+    <string name="edition_file">Local file reference (optional)</string>
+    <string name="edition_none">Unspecified edition</string>
+    <string name="edition_server">Linked server item</string>
+    <string name="edition_invalid">Check the name, runtime and local reference. Use a unique name and omit URLs.</string>
+    <string name="edition_unbind">No server binding</string>
+    <string name="edition_shared">Ratings and reviews stay with the film.</string>
+    <string name="tmdb_preview_update">Review TMDB changes</string>
+    <string name="tmdb_keep_local">Updates the source details only. Your edits, ratings and artwork are kept.</string>
+    <string name="tmdb_previous">Saved</string>
+    <string name="tmdb_candidate">New details</string>
+</resources>

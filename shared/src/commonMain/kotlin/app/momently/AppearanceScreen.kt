@@ -50,6 +50,7 @@ internal fun AppearanceScreen(
         Column(Modifier.widthIn(max = 768.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(start = inset, end = inset, top = inset, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            LocalDeviceSettings.current?.UpdateNotice()
             SettingsSection(Res.string.stitch_settings_display) {
                 LanguageSettings(state)
                 HorizontalDivider()
@@ -120,6 +121,7 @@ internal fun AppearanceScreen(
                     stringResource(Res.string.appearance_servers_detail), Glyph.Server) { openSources(null) }
             }
             if (artwork != null) SettingsSection(Res.string.stitch_settings_storage) { ArtworkSettings(artwork) }
+            LocalDeviceSettings.current?.DirectorySettings()
         }
     }
 }

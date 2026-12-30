@@ -102,11 +102,12 @@ class LibrarySearchTest {
                     onNodeWithTag("entrySearch").assertDoesNotExist()
                     onNodeWithTag("entryBack").performClick()
 
-                    awaitTag("entrySearch")
-                    onNodeWithTag("musicSongs").assertIsSelected()
+                    awaitTag("categoryMovies")
+                    onNodeWithTag("categoryMovies").assertIsSelected()
                     onNodeWithTag("musicListen").assertDoesNotExist()
-                    onNodeWithText("Ocean Air").assertIsDisplayed()
-                    onNodeWithText("Sunrise").assertIsDisplayed()
+                    onNodeWithTag("librarySearch").performClick()
+                    awaitTag("hit-$songId")
+                    onNodeWithTag("libraryQuery").assertTextContains("ocean")
                 }
             } finally {
                 library.close()

@@ -31,6 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun MovieDetails(
     movie: Movie,
+    library: app.momently.media.MovieLibrary,
     compact: Boolean,
     onBack: () -> Unit,
     filteredOut: Boolean,
@@ -103,6 +104,7 @@ internal fun MovieDetails(
                     MovieArt(movie, Modifier.width(80.dp))
                     Spacer(Modifier.width(if (compact) 12.dp else 16.dp))
                     if (stackTitle) Spacer(Modifier.weight(1f)) else titleAndRating(Modifier.weight(1f))
+                    CompactDetailSearch()
                     val moreLabel = stringResource(Res.string.film_more)
                     val backLabel = stringResource(Res.string.back_library)
                     val controlSize = if (compact) 40.dp else 32.dp
@@ -168,6 +170,7 @@ internal fun MovieDetails(
                 }
                 if (failed) Text(stringResource(Res.string.save_error),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+                MovieEditions(movie, library)
                 TmdbRecord(MediaRef(MediaKind.MOVIE, movie.id))
                 if (movie.details.review.isNotBlank()) {
                     MovieFact(stringResource(Res.string.movie_review), movie.details.review, "filmReview")
@@ -197,6 +200,9 @@ internal fun MovieDetails(
                     TextButton({ onEdit(Editor.Edit, watch.id) }, Modifier.testTag("editWatch-" + watch.id)) {
                         Text(stringResource(Res.string.edit_label))
                     }
+                }
+                if (movie.editions.isNotEmpty()) {
+                    WatchEdition(movie, watch, !saving) { edition -> update { library.assignEdition(watch.id, edition) } }
                 }
                 if (watch.note.isNotBlank()) Text(watch.note, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
                 HorizontalDivider()
@@ -248,11 +254,11 @@ internal fun MovieDetailRow(
 }
 
 @Composable
-private fun MovieResume(ticks: Long, enabled: Boolean, save: suspend (Long) -> Unit) {
+internal fun MovieResume(ticks: Long, enabled: Boolean, save: suspend (Long) -> Unit, tag: String = "movieResume") {
     val seconds = ticks / 10_000_000L
     val display = (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
     var editing by rememberSaveable(ticks) { mutableStateOf(false) }
-    MovieDetailRow(stringResource(Res.string.movie_resume), display, "movieResume", enabled = enabled) { editing = true }
+    MovieDetailRow(stringResource(Res.string.movie_resume), display, tag, enabled = enabled) { editing = true }
     if (!editing) return
     var minutes by rememberSaveable { mutableStateOf((seconds / 60).toString()) }
     var remainder by rememberSaveable { mutableStateOf((seconds % 60).toString()) }

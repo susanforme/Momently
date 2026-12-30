@@ -41,7 +41,7 @@ internal fun LogPicker(library: MediaLibrary, initial: MediaKind?, cancel: () ->
                     leadingIcon = { StitchIcon(Glyph.Search) })
                 Spacer(Modifier.height(8.dp))
                 key(library, kind, text.trim()) {
-                    SearchResults(library, text.trim(), SearchFilter(kinds = setOf(kind)), setOf(kind),
+                    SearchResults(library, text.trim(), SearchFilter(kinds = setOf(kind), tracksOnly = kind == MediaKind.MUSIC), setOf(kind),
                         open = { choose(LogTarget(MediaRef(it.kind, it.id))) },
                         picker = true,
                     )

@@ -68,7 +68,10 @@ internal fun DesktopBar(page: ShellPage, search: (() -> Unit)?) {
                 }
                 Modifier.align(Alignment.CenterEnd).padding(end = end).width(40.dp)
             } else Modifier.width(fieldWidth)
-            SearchLauncher(field, search, page == ShellPage.Search, mac, narrow)
+            val session = LocalLibrarySearch.current
+            if (session != null && !LocalShellCompact.current) {
+                GlobalSearchInput(session, field.testTag("librarySearch"), desktop = true, mac = mac)
+            } else SearchLauncher(field, search, session?.visible == true, mac, narrow)
         }
         if (controls != null && !mac) {
             Row(Modifier.align(Alignment.CenterEnd).padding(end = right),
