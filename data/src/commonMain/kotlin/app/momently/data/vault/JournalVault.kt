@@ -31,7 +31,7 @@ internal class JournalVault(
     private val library: SqlLibraryBackup,
     private val home: VaultHome,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-) : BackupVault, OriginalExchange {
+) : BackupVault, OriginalExchange, VaultRetention {
     override val absoluteDirectories get() = home.lock != null
 
     private suspend fun <T> exclusive(block: suspend () -> T) =
@@ -48,6 +48,13 @@ internal class JournalVault(
     override suspend fun backup(settings: VaultSettings) = exclusive { takeSnapshot(settings) }
 
     override suspend fun history(settings: VaultSettings) = exclusive { open(settings).history() }
+
+    override suspend fun previewRetention(
+        settings: VaultSettings, keepRecent: Int, pinned: Set<String>,
+    ): List<RetainedVersion> {
+        val ids = pinned.toSet()
+        return exclusive { open(settings).previewRetention(keepRecent, ids) }
+    }
 
     override suspend fun restore(settings: VaultSettings, version: VaultVersion) = exclusive {
         val versions = open(settings)
