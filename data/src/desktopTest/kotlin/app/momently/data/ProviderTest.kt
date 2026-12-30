@@ -83,6 +83,28 @@ class ProviderTest {
     }
 
     @Test
+    fun tvmazeUsesCanonicalOriginalWhenPreviewIsMissing() = runTest {
+        val root = "https://static.tvmaze.com/uploads/images"
+        val preview = "$root/medium_portrait/123/456.jpg"
+        val original = "$root/original_untouched/123/456.png"
+        val provider = TvMazeProvider { _, _ ->
+            """[
+              {"show":{"id":1,"name":"A","image":{"medium":"$preview","original":"$original"}}},
+              {"show":{"id":2,"name":"B","image":{"medium":null,"original":"$original"}}},
+              {"show":{"id":3,"name":"C","image":{"original":"$original?token=secret"}}},
+              {"show":{"id":4,"name":"D","image":{"original":"https://other.example/123/456.png"}}}
+            ]"""
+        }
+        val hits = provider.search(MediaKind.SERIES, "Test", "en")
+        assertEquals(listOf(preview, original, null, null), hits.map { it.imageUrl })
+        val link = with(hits[1]) {
+            PortableLink("SERIES", "owner", "TVMAZE", externalId, title, description, language, sourceUrl, imageUrl)
+        }
+        val cover = PortableCover("SERIES", "owner", "TVMAZE", original, 640, 960, null)
+        PortableArtwork(listOf(link), listOf(cover)).validate(mapOf("SERIES" to setOf("owner")), true)
+    }
+
+    @Test
     fun musicBrainzKeepsQueryLiteralAndReadsArtistCredits() = runTest {
         val mbid = "738ce955-61a0-4202-bef5-e0d23dc2f9e6"
         val provider = MusicBrainzProvider { url, parameters ->

@@ -34,7 +34,7 @@ interface MetadataProvider {
     suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate>
 }
 
-enum class ArtworkSource { FILE, URL, TVMAZE, FREETOGAME, COVER_ART_ARCHIVE, SERVER, TMDB }
+enum class ArtworkSource { FILE, URL, TVMAZE, FREETOGAME, COVER_ART_ARCHIVE, SERVER, TMDB, STEAM, EPIC }
 
 enum class ArtworkRole { COVER, BACKDROP, LOGO, SCREENSHOT, ARTIST }
 
@@ -80,6 +80,8 @@ interface MetadataService {
 
     suspend fun search(provider: ProviderId, kind: MediaKind, query: String, language: String): List<MetadataCandidate>
     suspend fun wikiGames(page: MetadataCandidate, language: String): List<MetadataCandidate> = throw ProviderAccessException()
+    /** A display-only Commons thumbnail bound to a confirmed Wikidata item. Never persist or export. */
+    suspend fun wikiPreview(itemId: String): Artwork? = null
     suspend fun wikiFacts(kind: MediaKind, itemId: String, language: String): WikiFacts = throw ProviderAccessException()
     suspend fun episodes(provider: ProviderId, showId: String): EpisodeCatalog = throw ProviderAccessException()
     suspend fun releases(recording: String, offset: Int): ReleasePage = throw ProviderAccessException()

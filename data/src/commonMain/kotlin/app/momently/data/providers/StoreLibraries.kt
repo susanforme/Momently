@@ -11,6 +11,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.*
 
+internal fun steamCover(appId: String): String? {
+    if (appId.toUIntOrNull()?.takeIf { it > 0u }?.toString() != appId) return null
+    return "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$appId/library_600x900.jpg"
+}
+
 private val steamId = Regex("[0-9]{17}")
 private val iconHash = Regex("[a-fA-F0-9]{40}")
 private val steamGate = RequestGate(500)
@@ -91,6 +96,18 @@ private fun ownedGames(account: String, root: JsonObject): StoreBatch {
     }
 }
 
+private val epicImageTypes = listOf(
+    "DieselStoreFrontTall", "OfferImageTall", "Thumbnail", "DieselGameBox", "OfferImageWide", "DieselStoreFrontWide",
+)
+
+/** Prefer the store's portrait art, even when a landscape image precedes it. */
+internal fun JsonObject.epicArtwork(): String? = (this["keyImages"] as? JsonArray).orEmpty()
+    .asSequence().filterIsInstance<JsonObject>().mapNotNull { image ->
+        val priority = epicImageTypes.indexOf(image.field("type"))
+        val url = image.field("url")
+        if (priority >= 0 && isEpicArtwork(url)) priority to url else null
+    }.minByOrNull { it.first }?.second
+
 private fun epicGame(account: String, row: JsonObject): StoreGame {
     val metadata = row["metadata"] as? JsonObject
     val namespace = row.field("CatalogNamespace").ifBlank { metadata?.field("namespace").orEmpty() }
@@ -98,7 +115,8 @@ private fun epicGame(account: String, row: JsonObject): StoreGame {
     val app = row.field("AppName").ifBlank { row.field("app_name") }
     require(app.isNotBlank() && row.field("bIsIncompleteInstall") != "true")
     val title = row.field("DisplayName").ifBlank { row.field("app_title") }.ifBlank { app }
-    return StoreGame(GameStore.EPIC, account, "$namespace:$item", title.trim())
+    return StoreGame(GameStore.EPIC, account, "$namespace:$item", title.trim(),
+        iconUrl = metadata?.epicArtwork() ?: row.epicArtwork())
 }
 
 internal fun parseStoreFile(store: GameStore, account: String, text: String): StoreBatch {

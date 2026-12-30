@@ -280,7 +280,8 @@ private val ProviderId.coverSource get() = when (this) {
     ProviderId.TVMAZE -> ArtworkSource.TVMAZE
     ProviderId.FREETOGAME -> ArtworkSource.FREETOGAME
     ProviderId.MUSICBRAINZ -> ArtworkSource.COVER_ART_ARCHIVE
-    ProviderId.WIKIDATA, ProviderId.STEAM, ProviderId.IGDB, ProviderId.STEAMGRIDDB -> null
+    ProviderId.STEAM -> ArtworkSource.STEAM
+    ProviderId.WIKIDATA, ProviderId.IGDB, ProviderId.STEAMGRIDDB -> null
 }
 
 @Composable
@@ -615,6 +616,8 @@ private fun artworkLabel(cover: Artwork) = when (cover.source) {
     ArtworkSource.FILE -> stringResource(Res.string.metadata_label_file)
     ArtworkSource.TMDB -> ProviderId.TMDB.label
     ArtworkSource.TVMAZE -> ProviderId.TVMAZE.label
+    ArtworkSource.STEAM -> GameStore.STEAM.label
+    ArtworkSource.EPIC -> GameStore.EPIC.label
     ArtworkSource.FREETOGAME -> ProviderId.FREETOGAME.label
     ArtworkSource.COVER_ART_ARCHIVE -> "Cover Art Archive"
     ArtworkSource.URL -> stringResource(Res.string.metadata_label_url)

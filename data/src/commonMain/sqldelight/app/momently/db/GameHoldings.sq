@@ -42,3 +42,6 @@ FROM game_holding h
 WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'GAME' AND t.media_id = h.game_id)
 GROUP BY h.game_id, h.store
 ORDER BY h.game_id, h.store;
+
+hasEpicArtwork:
+SELECT EXISTS(SELECT 1 FROM game_holding WHERE game_id = ? AND store = 'EPIC' AND icon_url = ?) AS present;

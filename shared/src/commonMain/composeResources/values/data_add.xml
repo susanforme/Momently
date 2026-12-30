@@ -1,4 +1,6 @@
 <resources>
+    <string name="data_covers">Load missing covers automatically</string>
+    <string name="data_covers_hint">Use linked sources for visible titles only. Local titles are never sent for matching. Your own covers take priority.</string>
     <string name="data_privacy">Select and reorder sources for each category. Searches send the query and language to each selected service. Results follow this order. FreeToGame matches a downloaded free game catalog locally. Changes are saved on this device.</string>
     <string name="data_auto">Search online as I type</string>
     <string name="data_failed">Could not save changes. Previous settings may return after restart. Try again.</string>

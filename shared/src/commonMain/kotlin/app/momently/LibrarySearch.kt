@@ -337,7 +337,7 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, h
         val artworkHeight = if (hit.kind == MediaKind.MUSIC) width else if (compact) 64.dp else 48.dp
         MediaArtwork(
             hit.artworkRef ?: ref, hit.title,
-            Modifier.size(width, artworkHeight).clip(MaterialTheme.shapes.small),
+            Modifier.size(width, artworkHeight).clip(MaterialTheme.shapes.small), automatic = false,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {

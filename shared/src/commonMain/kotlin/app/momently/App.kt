@@ -87,7 +87,7 @@ fun App(
         page = ShellPage.Library
     }
 
-    WithMetadata(library.enrichment, files, vault) {
+    WithMetadata(library.enrichment, files, vault, servers) {
         val receipt = remember(library) { AddReceipt() }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {

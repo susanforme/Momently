@@ -58,6 +58,47 @@ class TmdbTest {
     }
 
     @Test
+    fun missingLocalizedPosterFallsBackByIdWithoutChangingMetadata() = runTest {
+        HttpClient(MockEngine { request ->
+            assertEquals("api.themoviedb.org", request.url.host)
+            val id = request.url.encodedPath.substringAfterLast('/')
+            val body = when (request.url.parameters["language"]) {
+                "zh-CN" -> """{"id":$id,"title":"电影","name":"电视剧","overview":"中文版","poster_path":null}"""
+                "en-US" -> {
+                    assertNull(request.url.parameters["append_to_response"])
+                    when (id) {
+                        "42" -> """{"id":42,"title":"Film","name":"TV","poster_path":"/poster.png"}"""
+                        "43" -> """{"id":44,"poster_path":"/wrong.jpg"}"""
+                        "44" -> """{"id":44,"poster_path":"/../bad.jpg"}"""
+                        else -> return@MockEngine respond("Unavailable", HttpStatusCode.ServiceUnavailable)
+                    }
+                }
+                else -> error("Unexpected locale")
+            }
+            respond(body, headers = json)
+        }).use { client ->
+            val provider = TmdbProvider(ProviderTransport(client)) { token }
+            for (kind in listOf(MediaKind.MOVIE, MediaKind.SERIES)) {
+                val route = if (kind == MediaKind.MOVIE) "movie" else "tv"
+                suspend fun lookup(id: String) = provider.details(kind, MetadataCandidate(
+                    ProviderId.TMDB, id, "Title", "", "zh-CN", "https://www.themoviedb.org/$route/$id",
+                ))
+                val details = lookup("42")
+                assertEquals("https://image.tmdb.org/t/p/w342/poster.png",
+                    checkedCoverUrl(ArtworkSource.TMDB, assertNotNull(details.imageUrl)))
+                assertEquals("中文版", details.description)
+                assertEquals("zh-CN", details.language)
+                assertEquals(if (kind == MediaKind.MOVIE) "电影" else "电视剧", details.title)
+                for (id in listOf("43", "44", "45")) {
+                    val unavailable = lookup(id)
+                    assertNull(unavailable.imageUrl)
+                    assertEquals("中文版", unavailable.description)
+                }
+            }
+        }
+    }
+
+    @Test
     fun replacementMustAuthenticateBeforeChangingTheSavedSecret() = runTest {
         val store = object : VaultStore {
             var saved: String? = null

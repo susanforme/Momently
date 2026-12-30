@@ -52,7 +52,50 @@ class TmdbFlowTest {
             check(source == ArtworkSource.TMDB)
             val image = BufferedImage(80, 120, BufferedImage.TYPE_INT_RGB)
             val bytes = ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
-            return inspectArtwork(bytes, source, url)
+            return inspectArtwork(bytes, source, url).copy(expiresAtMillis = System.currentTimeMillis() + 60_000)
+        }
+    }
+
+    @Test
+    fun confirmedSeriesPosterLoadsEvenWhenCreditsFail() {
+        val folder = Files.createTempDirectory("tmdb-partial")
+        val library = openMediaLibrary(folder.resolve("test.db"))
+        val catalog = Catalog().apply { connected = true }
+        var attempted = false
+        val offlineDetails = object : MetadataService by catalog {
+            override suspend fun tmdbDetails(kind: MediaKind, selected: MetadataCandidate): MetadataCandidate {
+                attempted = true
+                throw ProviderBusyException()
+            }
+        }
+        try {
+            val ref = runBlocking {
+                val match = catalog.search(ProviderId.TMDB, MediaKind.SERIES, "Star Trek", "zh").single()
+                MediaRef(MediaKind.SERIES, library.series.addSeries(SeriesDraft("Personal title"), match))
+            }
+            runComposeUiTest {
+                val settings = AppearanceState(Preferences()).apply { data.chooseAutoCovers(false) }
+                val sources = EntrySources(library.enrichment, offlineDetails, NoDocuments)
+                setContent {
+                    CompositionLocalProvider(LocalSources provides sources, LocalAppearance provides settings) {
+                        MomentlyTheme { TmdbRecord(ref) }
+                    }
+                }
+                waitUntil(conditionDescription = "failed details", timeoutMillis = 10000) { attempted }
+                assertNull(runBlocking { library.enrichment.artwork(ref).first() })
+                runOnIdle { settings.data.chooseAutoCovers(true) }
+                waitUntil(conditionDescription = "saved series poster", timeoutMillis = 10000) {
+                    runBlocking { library.enrichment.artwork(ref).first()?.bytes != null }
+                }
+                runBlocking {
+                    assertEquals(ArtworkSource.TMDB, library.enrichment.artwork(ref).first()?.source)
+                    assertEquals(false, library.enrichment.links(ref).first().single().screen?.complete)
+                    assertEquals("Personal title", library.series.entries.first().single().details.title)
+                }
+            }
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
         }
     }
 

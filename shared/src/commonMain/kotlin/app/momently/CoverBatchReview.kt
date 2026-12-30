@@ -170,7 +170,7 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
     val available = idle && !complete && row.issue == null
     val checked = row in state.selected
     val permitted = row in state.permissions
-    val caption = listOfNotNull(row.ref.kind.label(), row.provider?.label).joinToString(" · ")
+    val caption = listOfNotNull(row.ref.kind.label(), row.store?.label ?: row.provider?.label).joinToString(" · ")
     val colors = MaterialTheme.colorScheme
     @Composable fun Identity() {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -193,7 +193,7 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
         verticalAlignment = Alignment.CenterVertically) {
         if (wide && issue == null) {
             val height = if (row.ref.kind == MediaKind.MUSIC) 44.dp else 64.dp
-            MediaArtwork(row.ref, row.title, Modifier.size(44.dp, height).clip(MaterialTheme.shapes.small))
+            MediaArtwork(row.ref, row.title, Modifier.size(44.dp, height).clip(MaterialTheme.shapes.small), automatic = false)
         } else if (wide) {
             StitchIcon(Glyph.Info, Modifier.size(18.dp), colors.onSurfaceVariant)
         }

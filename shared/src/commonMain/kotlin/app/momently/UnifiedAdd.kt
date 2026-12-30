@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -22,11 +24,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.momently.media.*
 import app.momently.resources.*
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -163,23 +168,50 @@ internal fun AddForm(
     }
 }
 
+private val candidateSlots = Semaphore(2)
+
 @Composable
 private fun CandidateImage(kind: MediaKind, source: MetadataCandidate, modifier: Modifier) {
-    // No file is persisted as a side effect of choosing a match.
+    val data = LocalAppearance.current?.data
     val url = source.imageUrl
+    val origin = when (source.provider) {
+        ProviderId.TMDB -> ArtworkSource.TMDB
+        ProviderId.TVMAZE -> ArtworkSource.TVMAZE
+        ProviderId.FREETOGAME -> ArtworkSource.FREETOGAME
+        else -> null
+    }
+    if (data?.autoCovers != true || source.provider !in data[kind] || origin == null || url == null) {
+        ArtworkFallback(kind, source.title, modifier)
+        return
+    }
     val service = LocalSources.current.service
-    val art by produceState<Artwork?>(null, source) {
-        val origin = when (source.provider) {
-            ProviderId.TMDB -> ArtworkSource.TMDB
-            ProviderId.TVMAZE -> ArtworkSource.TVMAZE
-            else -> null
-        }
-        if (origin != null && url != null) {
-            try { value = service.download(origin, url) }
-            catch (c: CancellationException) { throw c } catch (_: Exception) { value = null }
+    // A changing URL must clear the previous bitmap immediately, even for the same catalog ID.
+    // Keep only a small preview for the lifetime of the result. No library writes or disk cache.
+    val image by key(service, origin, source.externalId, url) {
+        produceState<ImageBitmap?>(null) {
+            try {
+                val (bitmap, deadline) = candidateSlots.withPermit {
+                    val art = service.download(origin, url)
+                    art.thumbnail() to art.expiresAtMillis
+                }
+                val remaining = deadline?.minus(Clock.System.now().toEpochMilliseconds())
+                if (remaining != null && remaining <= 0) return@produceState
+                value = bitmap
+                if (remaining != null) {
+                    delay(remaining)
+                    value = null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                value = null
+            }
         }
     }
-    art?.let { CoverImage(it, source.title, modifier) } ?: ArtworkFallback(kind, source.title, modifier)
+    val bitmap = image
+    if (bitmap == null) ArtworkFallback(kind, source.title, modifier)
+    else Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit,
+        modifier = modifier.testTag("candidateCover-${source.externalId}"))
 }
 
 @Composable
@@ -490,7 +522,7 @@ private fun MatchRow(
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val cover = Modifier.width(44.dp).height(if (kind == MediaKind.MUSIC) 44.dp else 62.dp).clip(MaterialTheme.shapes.small)
             if (localId != null) MediaArtwork(MediaRef(kind, localId), title, cover)
-            else if (source?.provider == ProviderId.TMDB) CandidateImage(kind, source, cover)
+            else if (source?.imageUrl != null) CandidateImage(kind, source, cover)
             else ArtworkFallback(kind, title, cover)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

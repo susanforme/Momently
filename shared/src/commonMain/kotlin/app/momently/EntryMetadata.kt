@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.momently.data.providers.OnlineMetadata
+import app.momently.data.servers.ManagedServers
 import app.momently.media.*
 import app.momently.resources.Res
 import app.momently.resources.metadata_file_failed
@@ -33,15 +34,21 @@ internal class EntrySources(
     val store: EnrichmentStore,
     val service: MetadataService,
     val files: BackupFiles,
-)
+    val servers: ManagedServers? = null,
+) {
+    val covers = CoverQueue()
+}
 
 internal val LocalSources = staticCompositionLocalOf<EntrySources> { error("Missing metadata context") }
 
 @Composable
-internal fun WithMetadata(store: EnrichmentStore, files: BackupFiles, vault: app.momently.data.servers.TokenVault? = null, content: @Composable () -> Unit) {
+internal fun WithMetadata(
+    store: EnrichmentStore, files: BackupFiles, vault: app.momently.data.servers.TokenVault? = null,
+    servers: ManagedServers? = null, content: @Composable () -> Unit,
+) {
     val service = remember(vault) { OnlineMetadata(vault) }
     DisposableEffect(service) { onDispose { service.close() } }
-    val sources = remember(store, files, service) { EntrySources(store, service, files) }
+    val sources = remember(store, files, service, servers) { EntrySources(store, service, files, servers) }
     val appearance = LocalAppearance.current ?: rememberAppearance()
     val fonts = rememberFontSettings(appearance.store, files)
     CompositionLocalProvider(LocalSources provides sources, LocalAppearance provides appearance, LocalFonts provides fonts) {
@@ -152,11 +159,14 @@ internal suspend fun EnrichmentStore.decodeShelfThumbnail(ref: MediaRef, preview
     }
 
 @Composable
-internal fun MediaArtwork(ref: MediaRef, title: String, modifier: Modifier) = key(ref) {
-    val store = LocalSources.current.store
+internal fun MediaArtwork(ref: MediaRef, title: String, modifier: Modifier, automatic: Boolean = true) = key(ref) {
+    val sources = LocalSources.current
+    val store = sources.store
+    var missing by remember(store) { mutableStateOf(false) }
     val bitmap by produceState<ImageBitmap?>(null, store, ref) {
         try {
             store.thumbnail(ref, render = Artwork::previewBytes).collectLatest { art ->
+                missing = art == null
                 value = try {
                     store.decodeShelfThumbnail(ref, art)
                 } catch (cancelled: CancellationException) {
@@ -171,7 +181,7 @@ internal fun MediaArtwork(ref: MediaRef, title: String, modifier: Modifier) = ke
             value = null
         }
     }
-    val cover = bitmap
+    val cover = bitmap ?: if (automatic && missing) missingCover(sources, ref) else null
     if (cover == null) ArtworkFallback(ref.kind, title, modifier)
     else Image(cover, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
 }

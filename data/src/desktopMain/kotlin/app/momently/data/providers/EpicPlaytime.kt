@@ -80,7 +80,7 @@ internal suspend fun epicGames(
         if (categories?.any { (it as? JsonObject)?.field("path") == "mods" } == true) return null
         val title = metadata.field("title").trim()
         if (title.length !in 1..1024 || title.any(Char::isISOControl)) return null
-        return StoreGame(GameStore.EPIC, account, "$namespace:$id", title, counters[artifact])
+        return StoreGame(GameStore.EPIC, account, "$namespace:$id", title, counters[artifact], metadata.epicArtwork())
     }
 
     val items = mutableListOf<StoreGame>()

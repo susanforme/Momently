@@ -3,6 +3,7 @@ package app.momently.data
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.Artwork as Cover
+import app.momently.data.providers.steamCover
 import app.momently.db.MomentlyDatabase
 import app.momently.media.*
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,7 @@ private const val THUMBNAIL_BYTES = 64L * 1024 * 1024
 internal val artworkWrites = Mutex()
 private val Cover.local get() = art_source == ArtworkSource.FILE.name
 private fun String.provider() = when (this) {
-    "FILE", "URL", "SERVER" -> null
+    "FILE", "URL", "SERVER", "EPIC" -> null
     "COVER_ART_ARCHIVE" -> ProviderId.MUSICBRAINZ
     else -> ProviderId.valueOf(this)
 }
@@ -165,14 +166,15 @@ internal class SqlEnrichment(
 
     override suspend fun linkGamePage(
         ref: MediaRef, expectedItem: String, previous: MetadataCandidate?, page: MetadataCandidate,
-    ): Unit = withContext(Dispatchers.IO) {
+    ): Unit = change(ref) { cover ->
         require(ref.kind == MediaKind.GAME && GamePage.forProvider(page.provider) != null)
-        database.transaction {
-            check(database.managementQueries.ownerState(ref.kind.name, ref.id).executeAsOneOrNull() == false)
-            check(linked(ref, ProviderId.WIKIDATA)?.externalId == expectedItem)
-            check(linked(ref, page.provider) == previous)
-            database.attachInitialSource(ref.kind, ref.id, page)
+        check(database.managementQueries.ownerState(ref.kind.name, ref.id).executeAsOneOrNull() == false)
+        check(linked(ref, ProviderId.WIKIDATA)?.externalId == expectedItem)
+        check(linked(ref, page.provider) == previous)
+        if (cover?.art_source?.provider() == page.provider && previous?.externalId != page.externalId) {
+            queries.deleteArtwork(ref.kind.name, ref.id, ArtworkRole.COVER.name)
         }
+        database.attachInitialSource(ref.kind, ref.id, page)
     }
 
     override suspend fun link(ref: MediaRef, candidate: MetadataCandidate) = change(ref) { cover ->
@@ -325,6 +327,8 @@ internal class SqlEnrichment(
         val bytes = requireNotNull(artwork.bytes)
         require(bytes.size in 1..MAX_ARTWORK_BYTES && artwork.width > 0 && artwork.height > 0)
         val local = artwork.source == ArtworkSource.FILE
+        // Wikimedia previews carry their entity ID and may never become manual URL imports.
+        if (artwork.source == ArtworkSource.URL) require(artwork.linkedId == null)
         val server = artwork.source == ArtworkSource.SERVER
         require(role == ArtworkRole.COVER || local || artwork.source == ArtworkSource.URL)
         val profile = if (server) requireNotNull(artwork.linkedId).substringBefore(':') else null
@@ -343,8 +347,15 @@ internal class SqlEnrichment(
                     requireOwner(ref)
                     artwork.source.name.provider()?.let { provider ->
                         val candidate = requireNotNull(linked(ref, provider))
-                        if (provider == ProviderId.MUSICBRAINZ) require(candidate.externalId == artwork.linkedId)
-                        else require(candidate.imageUrl == artwork.url)
+                        when (provider) {
+                            ProviderId.MUSICBRAINZ -> require(candidate.externalId == artwork.linkedId)
+                            ProviderId.STEAM -> require(steamCover(candidate.externalId) == artwork.url)
+                            else -> require(candidate.imageUrl == artwork.url)
+                        }
+                    }
+                    if (artwork.source == ArtworkSource.EPIC) {
+                        require(ref.kind == MediaKind.GAME && isEpicArtwork(requireNotNull(artwork.url)))
+                        require(database.gameHoldingsQueries.hasEpicArtwork(ref.id, artwork.url).executeAsOne())
                     }
                     val kind = ref.kind.name
                     if (server) {
@@ -359,6 +370,7 @@ internal class SqlEnrichment(
                     }
                     old?.file_key?.let { retired += old.local to it }
                     queries.deleteArtwork(kind, ref.id, role.name)
+                    if (role == ArtworkRole.COVER) database.batchCoversQueries.allowAutoCover(kind, ref.id)
                     queries.saveArtwork(kind, ref.id, role.name, artwork.source.name, artwork.url,
                         artwork.width.toLong(), artwork.height.toLong(), key, profile, remote)
                     if (local) {
@@ -386,7 +398,10 @@ internal class SqlEnrichment(
         }
     }
 
-    override suspend fun removeArtwork(ref: MediaRef, role: ArtworkRole) = change(ref, role) {
+    override suspend fun removeArtwork(ref: MediaRef, role: ArtworkRole) = change(ref, role) { old ->
+        if (role == ArtworkRole.COVER && old != null && ref.kind != MediaKind.MUSIC) {
+            database.batchCoversQueries.hideAutoCover(ref.kind.name, ref.id)
+        }
         queries.deleteArtwork(ref.kind.name, ref.id, role.name)
     }
 

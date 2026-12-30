@@ -26,10 +26,17 @@ data class StoreGame(
                 require(externalId.toUIntOrNull()?.takeIf { it > 0u }?.toString() == externalId)
                 require(iconUrl == null || (STEAM_ICON.matches(iconUrl) && "/apps/$externalId/" in iconUrl))
             }
-            GameStore.EPIC -> require(EPIC_ID.matches(externalId) && iconUrl == null)
+            GameStore.EPIC -> require(EPIC_ID.matches(externalId) && (iconUrl == null || isEpicArtwork(iconUrl)))
         }
     }
 }
+
+// Only accept public CDN files without query strings, signatures or path traversal.
+private val EPIC_ARTWORK = Regex(
+    "https://cdn[12][.]epicgames[.]com/(?:[A-Za-z0-9_-]+/){1,8}[A-Za-z0-9_.-]+[.](?:jpg|jpeg|png|JPG|JPEG|PNG)",
+)
+
+fun isEpicArtwork(address: String) = address.length <= 2048 && EPIC_ARTWORK.matches(address)
 
 private val EPIC_ID = Regex("[A-Za-z0-9._-]{1,160}:[A-Za-z0-9._-]{1,160}")
 private val STEAM_ICON = Regex(

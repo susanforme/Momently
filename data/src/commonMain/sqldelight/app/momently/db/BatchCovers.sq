@@ -1,16 +1,48 @@
+-- Removing a cover is an explicit local choice. Cache eviction must not set this flag.
+CREATE TABLE hidden_auto_cover (
+    media_kind TEXT NOT NULL,
+    media_id TEXT NOT NULL,
+    PRIMARY KEY (media_kind, media_id)
+);
+
+CREATE TRIGGER forget_hidden_cover_movie AFTER DELETE ON movie BEGIN
+    DELETE FROM hidden_auto_cover WHERE media_kind = 'MOVIE' AND media_id = old.id;
+END;
+
+CREATE TRIGGER forget_hidden_cover_tv_series AFTER DELETE ON tv_series BEGIN
+    DELETE FROM hidden_auto_cover WHERE media_kind = 'SERIES' AND media_id = old.id;
+END;
+
+CREATE TRIGGER forget_hidden_cover_game_entry AFTER DELETE ON game_entry BEGIN
+    DELETE FROM hidden_auto_cover WHERE media_kind = 'GAME' AND media_id = old.id;
+END;
+
+hideAutoCover:
+INSERT OR IGNORE INTO hidden_auto_cover(media_kind, media_id) VALUES (?, ?);
+
+allowAutoCover:
+DELETE FROM hidden_auto_cover WHERE media_kind = ? AND media_id = ?;
+
 -- Scan identities and references only. Never materialize original files or user notes.
 coverOptions:
 SELECT m.kind, m.id, m.title, a.art_source, a.url, a.file_key, c.expires_at,
-       l.provider, l.external_id, l.image_url, l.screen_expires
+       l.provider, l.external_id, l.image_url, l.screen_expires,
+       h.external_id AS epic_id, h.icon_url AS epic_image, hidden.media_id AS hidden_id
 FROM (
-    SELECT 'MOVIE' AS kind, id, title FROM movie
-    UNION ALL SELECT 'GAME', id, title FROM game_entry
-    UNION ALL SELECT 'SERIES', id, title FROM tv_series
-    UNION ALL SELECT 'MUSIC', id, title FROM music_song
+    -- Keep per-tile lookups on the primary keys. Only the explicit batch scan uses an empty kind.
+    SELECT 'MOVIE' AS kind, id, title FROM movie WHERE :kind = 'MOVIE' AND id = :owner
+    UNION ALL SELECT 'GAME' AS kind, id, title FROM game_entry WHERE :kind = 'GAME' AND id = :owner
+    UNION ALL SELECT 'SERIES' AS kind, id, title FROM tv_series WHERE :kind = 'SERIES' AND id = :owner
+    UNION ALL SELECT 'MUSIC' AS kind, id, title FROM music_song WHERE :kind = 'MUSIC' AND id = :owner
+    UNION ALL SELECT 'MOVIE', id, title FROM movie WHERE :kind = ''
+    UNION ALL SELECT 'GAME', id, title FROM game_entry WHERE :kind = ''
+    UNION ALL SELECT 'SERIES', id, title FROM tv_series WHERE :kind = ''
+    UNION ALL SELECT 'MUSIC', id, title FROM music_song WHERE :kind = ''
 ) m
 LEFT JOIN artwork a ON m.kind = a.media_kind AND m.id = a.media_id AND a.role = 'COVER'
 LEFT JOIN artwork_cache c ON c.file_key = a.file_key
 LEFT JOIN metadata_link l ON m.kind = l.media_kind AND m.id = l.media_id
-WHERE (:kind = '' OR m.kind = :kind) AND (:owner = '' OR m.id = :owner)
-AND NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = m.kind AND t.media_id = m.id)
-ORDER BY m.title COLLATE NOCASE, m.kind, m.id, l.provider;
+LEFT JOIN game_holding h ON m.kind = 'GAME' AND h.game_id = m.id AND h.store = 'EPIC' AND h.icon_url IS NOT NULL
+LEFT JOIN hidden_auto_cover hidden ON hidden.media_kind = m.kind AND hidden.media_id = m.id
+WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = m.kind AND t.media_id = m.id)
+ORDER BY m.title COLLATE NOCASE, m.kind, m.id, l.provider, h.updated_at DESC, h.external_id, h.icon_url;

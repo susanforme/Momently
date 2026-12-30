@@ -141,6 +141,8 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
     require(host.matches(Regex("[a-z0-9-]+(?:[.][a-z0-9-]+)*[.][a-z]{2,}")))
     require(!host.endsWith(".local") && !host.endsWith(".localhost") && !host.endsWith(".internal"))
     if (source == ArtworkSource.TMDB) require(tmdbPoster.matches(address))
+    if (source == ArtworkSource.STEAM) require(steamCover(address.substringBeforeLast('/').substringAfterLast('/')) == address)
+    if (source == ArtworkSource.EPIC) require(isEpicArtwork(address))
     if (source == ArtworkSource.TVMAZE) require(host == "static.tvmaze.com")
     if (source == ArtworkSource.FREETOGAME) require(gameThumbnail.matches(address))
     if (source == ArtworkSource.COVER_ART_ARCHIVE) archiveReleaseId(address)
@@ -188,6 +190,10 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
 
     override suspend fun wikiGames(page: MetadataCandidate, language: String) = withContext(Dispatchers.Default) {
         loadWikiGames(transport, page, language)
+    }
+
+    override suspend fun wikiPreview(itemId: String) = withContext(Dispatchers.Default) {
+        loadWikiPreview(transport, itemId)
     }
 
     override suspend fun wikiFacts(kind: MediaKind, itemId: String, language: String) = withContext(Dispatchers.Default) {

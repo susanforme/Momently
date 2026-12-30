@@ -5,9 +5,15 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import app.momently.data.openMediaLibrary
 import app.momently.media.*
+import app.momently.resources.Res
+import app.momently.resources.game_add
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.imageio.ImageIO
 import kotlin.test.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
@@ -103,6 +109,71 @@ class UnifiedAddTest {
             onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
         return onNodeWithTag(tag)
+    }
+
+    @Test
+    fun transientCandidateCoversRespectSettingsAndBoundConcurrentDownloads() {
+        val folder = Files.createTempDirectory("momently-candidates")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        val settings = AppearanceState(Memory())
+        settings.data.select(MediaKind.SERIES, listOf(ProviderId.TVMAZE))
+        settings.data.select(MediaKind.GAME, listOf(ProviderId.FREETOGAME))
+        settings.data.chooseAutoCovers(false)
+        val requests = CopyOnWriteArrayList<ArtworkSource>()
+        val release = CompletableDeferred<Unit>()
+        val png = ByteArrayOutputStream().apply {
+            ImageIO.write(BufferedImage(16, 24, BufferedImage.TYPE_INT_RGB), "png", this)
+        }.toByteArray()
+        val service = object : MetadataService {
+            override suspend fun search(provider: ProviderId, kind: MediaKind, query: String, language: String) =
+                if (kind == MediaKind.GAME) listOf(catalogs.getValue(kind))
+                else (1..3).map { i ->
+                    catalogs.getValue(kind).copy(externalId = "$i", imageUrl = "https://static.tvmaze.com/$i.jpg")
+                }
+            override suspend fun download(source: ArtworkSource, url: String): Artwork {
+                requests += source
+                release.await()
+                return inspectArtwork(png, source, url)
+            }
+        }
+        try {
+            runComposeUiTest {
+                var kind by mutableStateOf(MediaKind.SERIES)
+                val sources = EntrySources(library.enrichment, service, NoDocuments)
+                setContent {
+                    CompositionLocalProvider(LocalSources provides sources, LocalAppearance provides settings) {
+                        MomentlyTheme {
+                            key(kind) {
+                                UnifiedAdd(kind, Res.string.game_add, {}, {}, local = { emptyList() }) { _, _ -> }
+                            }
+                        }
+                    }
+                }
+                fun preview(id: String) = onAllNodesWithTag("candidateCover-$id", useUnmergedTree = true)
+                await("addQuery").performTextInput("East")
+                await("addSearchNow").performClick()
+                await("addResult-3")
+                runOnIdle {
+                    assertTrue(requests.isEmpty())
+                    settings.data.chooseAutoCovers(true)
+                }
+                waitUntil(timeoutMillis = 10_000) { requests.size >= 2 }
+                runOnIdle { assertEquals(listOf(ArtworkSource.TVMAZE, ArtworkSource.TVMAZE), requests.toList()) }
+                release.complete(Unit)
+                waitUntil(timeoutMillis = 10_000) { preview("3").fetchSemanticsNodes().isNotEmpty() }
+                runOnIdle { kind = MediaKind.GAME }
+                await("addQuery").performTextInput("Snow")
+                await("addSearchNow").performClick()
+                waitUntil(timeoutMillis = 10_000) { preview("15").fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(ArtworkSource.FREETOGAME, requests.last())
+                runOnIdle { settings.data.chooseAutoCovers(false) }
+                preview("15").assertCountEquals(0)
+                assertEquals(0L, runBlocking { library.enrichment.artworkUsage().downloads })
+            }
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
     }
 
     @Test

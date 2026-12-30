@@ -46,7 +46,7 @@ internal class RequestGate(private val intervalMs: Long) {
     }
 }
 
-private val wikiGate = RequestGate(400)
+internal val wikiGate = RequestGate(400)
 internal suspend fun wikiSearch(http: MetadataHttp, parameters: Map<String, String>): JsonElement =
     wikiGate.get(http, "https://www.wikidata.org/w/api.php", parameters)
 
@@ -111,7 +111,11 @@ internal class WikidataProvider(private val http: MetadataHttp) : MetadataProvid
 internal suspend fun tvMazeEpisodeList(http: MetadataHttp, showId: String): JsonElement =
     tvGate.get(http, "https://api.tvmaze.com/shows/$showId/episodes", emptyMap())
 
-private val tvPoster = Regex("https://static[.]tvmaze[.]com/uploads/images/medium_portrait/[0-9]+/[0-9]+[.](jpg|png)")
+private fun tvPosterPath(size: String) =
+    Regex("https://static[.]tvmaze[.]com/uploads/images/$size/[0-9]+/[0-9]+[.](jpg|png)")
+
+private val tvPoster = tvPosterPath("medium_portrait")
+private val tvOriginal = tvPosterPath("original_untouched")
 
 internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider {
     override val id = ProviderId.TVMAZE
@@ -127,7 +131,9 @@ internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider
             if (title.isEmpty()) return@mapNotNull null
             val summary = listOf(show.field("premiered"), show.field("summary"))
                 .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
-            val image = (show["image"] as? JsonObject)?.field("medium")?.takeIf(tvPoster::matches)
+            val image = (show["image"] as? JsonObject)?.let {
+                it.field("medium").takeIf(tvPoster::matches) ?: it.field("original").takeIf(tvOriginal::matches)
+            }
             // The show's original audio language does not identify the language of its summary.
             MetadataCandidate(id, key, title, summary, "und", "https://www.tvmaze.com/shows/$key", image)
         }.limited()

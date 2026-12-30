@@ -171,7 +171,7 @@ clearThumbnails:
 DELETE FROM thumbnail_cache;
 
 exportCovers:
-SELECT * FROM artwork WHERE art_source NOT IN ('SERVER', 'TMDB') ORDER BY media_kind, media_id, role;
+SELECT * FROM artwork WHERE art_source NOT IN ('SERVER', 'TMDB', 'STEAM', 'EPIC') ORDER BY media_kind, media_id, role;
 
 -- Keep trash visible here: restoring an entry must not silently hide missing originals.
 importedOriginals:

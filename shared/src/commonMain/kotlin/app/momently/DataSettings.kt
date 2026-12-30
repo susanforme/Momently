@@ -33,6 +33,8 @@ internal class DataPreferences(private val store: AppearanceStore) {
     var tmdbConnected by mutableStateOf(false)
     var automatic by mutableStateOf(read("automatic") == "true")
         private set
+    var autoCovers by mutableStateOf(runCatching { store.read("data.autoCovers") != "false" }.getOrDefault(false))
+        private set
     var vaultArtwork by mutableStateOf(read("vaultArtwork") == "true")
         private set
     var failed by mutableStateOf(false)
@@ -66,6 +68,10 @@ internal class DataPreferences(private val store: AppearanceStore) {
         if (persist("vaultArtwork", enabled.toString()) || !enabled) vaultArtwork = enabled
     }
 
+    fun chooseAutoCovers(enabled: Boolean) {
+        if (persist("autoCovers", enabled.toString()) || !enabled) autoCovers = enabled
+    }
+
     fun setAuto(enabled: Boolean) {
         if (persist("automatic", enabled.toString()) || !enabled) automatic = enabled
     }
@@ -84,6 +90,16 @@ internal fun DataSettings() {
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.data_auto), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 StitchSwitch(data.automatic, null)
+            }
+            Row(Modifier.fillMaxWidth().testTag("dataAutoCovers").heightIn(min = 48.dp)
+                .toggleable(data.autoCovers, role = Role.Switch, onValueChange = data::chooseAutoCovers),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(stringResource(Res.string.data_covers), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(Res.string.data_covers_hint), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
+                }
+                StitchSwitch(data.autoCovers, null)
             }
             if (data.failed) Text(stringResource(Res.string.data_failed),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)

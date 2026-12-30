@@ -59,6 +59,7 @@ internal data class PortableCover(
     fun validate(links: Map<Triple<String, String, String>, PortableLink>, requireDigest: Boolean) {
         val type = ArtworkSource.valueOf(source)
         require(type != ArtworkSource.SERVER && type != ArtworkSource.TMDB)
+        require(type != ArtworkSource.STEAM && type != ArtworkSource.EPIC)
         require(ArtworkRole.valueOf(role) == ArtworkRole.COVER || type == ArtworkSource.FILE || type == ArtworkSource.URL)
         require(width in 1..4096 && height in 1..4096 && width * height <= 8_000_000)
         if (type == ArtworkSource.FILE) {

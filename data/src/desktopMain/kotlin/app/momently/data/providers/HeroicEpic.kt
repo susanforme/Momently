@@ -50,7 +50,7 @@ suspend fun readHeroicEpic(root: Path, label: String): StoreBatch = withContext(
                     (it as? JsonObject)?.field("path") in nonGames
                 })
                 StoreGame(GameStore.EPIC, account, "${info.field("namespace")}:${info.field("id")}",
-                    row.field("app_title").ifBlank { info.field("title") }.trim(), times.minutesFor(app))
+                    row.field("app_title").ifBlank { info.field("title") }.trim(), times.minutesFor(app), info.epicArtwork())
             } catch (_: IllegalArgumentException) {
                 null
             } catch (_: NoSuchElementException) {

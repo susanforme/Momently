@@ -1,11 +1,15 @@
 package app.momently.data.providers
 
 import app.momently.media.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.*
 import kotlin.math.roundToInt
 
-internal val tmdbPoster = Regex("https://image[.]tmdb[.]org/t/p/w342/[A-Za-z0-9_-]{1,120}[.]jpg")
+internal val tmdbPoster = Regex("https://image[.]tmdb[.]org/t/p/w342/[A-Za-z0-9_-]{1,120}[.](?:jpg|png)")
+
+private fun JsonObject.posterUrl() =
+    ("https://image.tmdb.org/t/p/w342" + field("poster_path")).takeIf(tmdbPoster::matches)
 
 internal class TmdbProvider(
     private val http: ProviderTransport,
@@ -30,9 +34,23 @@ internal class TmdbProvider(
             http.tmdb(kind, mapOf("language" to selected.language, "append_to_response" to "credits,alternative_titles,external_ids"), key, selected.externalId)
         }.jsonObject
         require(item.field("id") == selected.externalId)
-        return checkNotNull(item.candidate(kind, selected.language, selected)).also {
-            require(it.sourceUrl == selected.sourceUrl)
+        val details = checkNotNull(item.candidate(kind, selected.language, selected))
+        require(details.sourceUrl == selected.sourceUrl)
+        if (details.imageUrl != null) return details
+
+        // Only the default poster may be cached. Keep all text from the requested locale.
+        val fallback = if (selected.language == "zh-CN") "en-US" else "zh-CN"
+        val alternate = try {
+            tmdbGate.read {
+                http.tmdb(kind, mapOf("language" to fallback), key, selected.externalId)
+            }.jsonObject
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Exception) {
+            return details
         }
+        if (alternate.field("id") != selected.externalId || alternate.field("adult") == "true") return details
+        return details.copy(imageUrl = alternate.posterUrl())
     }
 
     suspend fun gallery(kind: MediaKind, item: MetadataCandidate) = http.tmdbGallery(token(), kind, item)
@@ -53,7 +71,6 @@ internal class TmdbProvider(
         val title = field(name).plain().ifBlank { previous?.title ?: original }.ifBlank { return null }
         val rawDate = field(if (tv) "first_air_date" else "release_date")
         val date = runCatching { LocalDate.parse(rawDate) }.getOrNull()?.takeIf { it.year in 1..9999 }
-        val poster = "https://image.tmdb.org/t/p/w342" + field("poster_path")
         val votes = field("vote_count").toIntOrNull()?.coerceAtLeast(0) ?: prior?.votes ?: 0
         val score = if (votes == 0) null else field("vote_average").toDoubleOrNull()
             ?.takeIf { it in 0.0..10.0 }?.let { (it * 10).roundToInt() } ?: prior?.scoreTenths
@@ -78,6 +95,6 @@ internal class TmdbProvider(
             if (tv) tmdbSeasons() else emptyList(),
         )
         return MetadataCandidate(id, key, title, field("overview").plain().ifBlank { previous?.description.orEmpty() },
-            locale, "https://www.themoviedb.org/$path/$key", poster.takeIf(tmdbPoster::matches) ?: previous?.imageUrl, info)
+            locale, "https://www.themoviedb.org/$path/$key", posterUrl() ?: previous?.imageUrl, info)
     }
 }
