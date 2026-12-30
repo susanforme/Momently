@@ -33,7 +33,16 @@ data class SyncStatus(
 data class SyncProgress(val checked: Int, val total: Int, val pulled: Int, val conflicts: Int, val watched: Int = 0)
 
 data class WatchedSuggestion(val id: String, val title: String, val direction: SyncDirection)
-open class WatchedPreview(val items: List<WatchedSuggestion>)
+enum class WatchedExclusion { UNAVAILABLE, DENIED, UNSUPPORTED, CHANGED, UNMATCHED, UNKNOWN, IN_PROGRESS }
+
+open class WatchedPreview(
+    val items: List<WatchedSuggestion>,
+    val excluded: Map<WatchedExclusion, Int> = emptyMap(),
+) {
+    /** One-shot receipts count only committed local changes or successful server readbacks. */
+    open val verifiedCount: Int get() = 0
+}
+
 data class WatchedResult(val applied: Int, val skipped: Int)
 
 interface SyncControls {

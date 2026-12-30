@@ -22,6 +22,7 @@ class WatchedSyncTest {
         val pages = mutableListOf<Int>()
         val writes = mutableListOf<String>()
         var blocked: ServerError? = null
+        var readError: ServerError? = null
         var acknowledge = true
 
         override suspend fun authenticate(
@@ -38,6 +39,7 @@ class WatchedSyncTest {
 
         override suspend fun item(session: ServerSession, remoteId: String): RemoteItem {
             assertEquals(remote.id, remoteId)
+            readError?.let { throw ServerFailure(it) }
             return remote
         }
 
@@ -285,5 +287,50 @@ class WatchedSyncTest {
         assertTrue(pages.isNotEmpty())
         assertTrue(writes.isEmpty())
         assertEquals(original, library.series.entries.first())
+    }
+
+    @Test
+    fun exclusionsDoNotAuthorizeChangesOrTreatPartialEpisodeListsAsDeletions() = withLibrary {
+        val seriesId = link(show = true)
+        val original = rows
+        rows = listOf(rows.first().copy(title = "Replaced"))
+        val partial = preview()
+        assertTrue(partial.items.isEmpty())
+        assertEquals(mapOf(WatchedExclusion.CHANGED to 1, WatchedExclusion.UNMATCHED to 1), partial.excluded)
+        library.series.recordEpisode(seriesId, 1, 1, WatchDraft(null))
+        rows = listOf(original.first().copy(positionTicks = 100), original.last().copy(played = null))
+        assertEquals(mapOf(WatchedExclusion.IN_PROGRESS to 1, WatchedExclusion.UNKNOWN to 1), preview().excluded)
+        for ((reason, category) in listOf(
+            ServerError.UNSUPPORTED to WatchedExclusion.UNSUPPORTED,
+            ServerError.FORBIDDEN to WatchedExclusion.DENIED,
+            ServerError.ITEM_UNAVAILABLE to WatchedExclusion.UNAVAILABLE,
+        )) {
+            readError = reason
+            assertEquals(mapOf(category to 2), preview().excluded)
+        }
+        readError = null
+        rows = original
+        assertEquals(1, preview().items.size)
+        assertEquals(2, library.servers.watchedLinks(manager.bindings(profile).single()).size)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun interruptedBatchOnlyCountsCompletedChangesAndRequiresFreshConfirmation() = withLibrary {
+        val id = link(show = true)
+        library.series.recordEpisode(id, 1, 2, WatchDraft(null))
+        rows = listOf(rows.first().copy(played = true), rows.last())
+        val pending = preview()
+        assertEquals(listOf(SyncDirection.PULL, SyncDirection.PUSH), pending.items.map { it.direction })
+        blocked = ServerError.OFFLINE
+        assertEquals(ServerError.OFFLINE, assertFailsWith<ServerFailure> { confirm(pending) }.reason)
+        assertEquals(1, pending.verifiedCount)
+        assertEquals(1, manager.status(profile).history.first().watched)
+        blocked = null
+        stale { confirm(pending) }
+        val fresh = preview()
+        assertEquals(0, fresh.verifiedCount)
+        assertEquals(SyncDirection.PUSH, fresh.items.single().direction)
+        assertTrue(writes.isEmpty())
     }
 }

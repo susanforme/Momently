@@ -53,7 +53,7 @@
     <string name="settings_watched_manual">已看状态高级操作</string>
     <string name="settings_watched_hide">收起已看状态操作</string>
     <string name="settings_checks">只读检查</string>
-    <string name="settings_watched_scope">预览关联电影和从此账号导入并建立关联的分集。仅在你确认后同步所选项的已看标记。</string>
+    <string name="settings_watched_scope">预览与此账户关联的电影和分集。仅在你确认后同步所选项的已看标记。</string>
     <string name="settings_watched_history">确认后新增已看 %1$d 项</string>
     <string name="settings_watched_saving">正在同步所选已看标记…</string>
     <string name="settings_watched_done">新增已看 %1$d 项 · 跳过 %2$d 项</string>

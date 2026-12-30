@@ -1,0 +1,11 @@
+<resources>
+    <string name="watched_omissions">Not included in this review</string>
+    <string name="watched_unavailable">Unavailable on the server · %1$d</string>
+    <string name="watched_denied">Access denied · %1$d</string>
+    <string name="watched_unsupported">Unsupported by the server · %1$d</string>
+    <string name="watched_changed">Link or item details changed · %1$d</string>
+    <string name="watched_unmatched">Linked episodes not returned · %1$d. Links were kept.</string>
+    <string name="watched_unknown">Unknown watched status or position · %1$d</string>
+    <string name="watched_protected">Server playback in progress · %1$d</string>
+    <string name="watched_verified_before_stop">Verified before stopping · %1$d. Review again before making more changes.</string>
+</resources>

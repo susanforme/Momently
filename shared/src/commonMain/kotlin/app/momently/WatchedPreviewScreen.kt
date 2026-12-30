@@ -37,6 +37,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
     var preview by remember { mutableStateOf<WatchedPreview?>(null) }
     var result by remember { mutableStateOf<WatchedResult?>(null) }
     var failure by remember { mutableStateOf<StringResource?>(null) }
+    var verified by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     val omitted = remember(preview) { mutableStateMapOf<String, Unit>() }
@@ -94,11 +95,22 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                         style = MaterialTheme.typography.headlineMedium)
                     ProfileLabel(profile)
                 }
+                if (current != null && current.excluded.isNotEmpty()) item {
+                    Column(Modifier.testTag("watchedExcluded").semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                        Text(stringResource(Res.string.watched_omissions), style = MaterialTheme.typography.titleSmall)
+                        current.excluded.forEach { (reason, count) ->
+                            Text(stringResource(reason.label(), count), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 when {
                     message != null -> item {
                         Text(stringResource(message), Modifier.testTag("watchedError").semantics { liveRegion = LiveRegionMode.Polite },
                             color = MaterialTheme.colorScheme.error)
-                        OutlinedButton({ failure = null; revision++ }, Modifier.testTag("watchedRetry")) {
+                        verified?.let { count ->
+                            Text(stringResource(Res.string.watched_verified_before_stop, count), Modifier.testTag("watchedVerified"))
+                        }
+                        OutlinedButton({ failure = null; verified = null; revision++ }, Modifier.testTag("watchedRetry")) {
                             Text(stringResource(Res.string.settings_watched_start))
                         }
                     }
@@ -182,6 +194,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
+                                verified = current.verifiedCount
                                 failure = Res.string.settings_watched_uncertain
                             } finally {
                                 saving = false
@@ -195,4 +208,14 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
             },
         )
     }
+}
+
+private fun WatchedExclusion.label(): StringResource = when (this) {
+    WatchedExclusion.UNAVAILABLE -> Res.string.watched_unavailable
+    WatchedExclusion.DENIED -> Res.string.watched_denied
+    WatchedExclusion.UNSUPPORTED -> Res.string.watched_unsupported
+    WatchedExclusion.CHANGED -> Res.string.watched_changed
+    WatchedExclusion.UNMATCHED -> Res.string.watched_unmatched
+    WatchedExclusion.UNKNOWN -> Res.string.watched_unknown
+    WatchedExclusion.IN_PROGRESS -> Res.string.watched_protected
 }

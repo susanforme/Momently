@@ -1,0 +1,11 @@
+<resources>
+    <string name="watched_omissions">本次未纳入核对</string>
+    <string name="watched_unavailable">服务器条目不可用 · %1$d 项</string>
+    <string name="watched_denied">无访问权限 · %1$d 项</string>
+    <string name="watched_unsupported">服务器不支持 · %1$d 项</string>
+    <string name="watched_changed">关联或条目信息已变化 · %1$d 项</string>
+    <string name="watched_unmatched">服务器未返回 %1$d 个关联分集，已保留关联。</string>
+    <string name="watched_unknown">已看状态或进度未知 · %1$d 项</string>
+    <string name="watched_protected">服务器仍有续播进度 · %1$d 项</string>
+    <string name="watched_verified_before_stop">中断前已核实 %1$d 项变更。请重新预览后再操作。</string>
+</resources>

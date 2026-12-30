@@ -53,7 +53,7 @@
     <string name="settings_watched_manual">Advanced watched controls</string>
     <string name="settings_watched_hide">Hide watched controls</string>
     <string name="settings_checks">Read-only checks</string>
-    <string name="settings_watched_scope">Review watched marks for linked movies and episodes imported with a link to this account. Only your confirmed selection will be applied.</string>
+    <string name="settings_watched_scope">Review watched marks for movies and episodes linked to this account. Only your confirmed selection will be applied.</string>
     <string name="settings_watched_history">Marked watched after confirmation · %1$d</string>
     <string name="settings_watched_saving">Applying selected watched marks…</string>
     <string name="settings_watched_done">Marked watched %1$d · Skipped %2$d</string>

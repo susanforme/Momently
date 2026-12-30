@@ -20,9 +20,42 @@ internal data class WatchedCandidate(
 }
 
 // The connection retains only a nonce. Closing the preview releases its private snapshots.
-internal class PendingWatched(val candidates: List<WatchedCandidate>) :
-    WatchedPreview(candidates.map { it.suggestion }) {
+internal class PendingWatched(val candidates: List<WatchedCandidate>, excluded: Map<WatchedExclusion, Int>) :
+    WatchedPreview(candidates.map { it.suggestion }, excluded) {
     val token = Uuid.random().toString()
+    override var verifiedCount: Int = 0
+        private set
+
+    fun recordVerified() { verifiedCount++ }
+}
+
+private class Coverage {
+    val counts = mutableMapOf<WatchedExclusion, Int>()
+
+    fun omit(reason: WatchedExclusion, count: Int = 1) {
+        counts[reason] = counts.getOrElse(reason) { 0 } + count
+    }
+
+    fun omit(failure: ServerFailure, count: Int = 1) = omit(when (failure.reason) {
+        ServerError.ITEM_UNAVAILABLE -> WatchedExclusion.UNAVAILABLE
+        ServerError.FORBIDDEN -> WatchedExclusion.DENIED
+        ServerError.UNSUPPORTED -> WatchedExclusion.UNSUPPORTED
+        ServerError.STALE -> WatchedExclusion.CHANGED
+        else -> throw failure
+    }, count)
+
+    fun direction(local: Boolean?, remote: Boolean?, position: Long?): SyncDirection? {
+        val direction = watchedDirection(local, remote, position)
+        if (direction == null) {
+            when {
+                local == null || remote == null -> omit(WatchedExclusion.UNKNOWN)
+                local == remote -> Unit
+                position == null -> omit(WatchedExclusion.UNKNOWN)
+                else -> omit(WatchedExclusion.IN_PROGRESS)
+            }
+        }
+        return direction
+    }
 }
 
 /** Build suggestions without a write lease. Only a one-shot, explicit selection may acquire one. */
@@ -34,43 +67,54 @@ internal class WatchedSync(
 ) {
     suspend fun preview(profile: ServerProfile): PendingWatched {
         val entries = mutableListOf<WatchedCandidate>()
+        val coverage = Coverage()
         for (row in store.bindings(profile.id)) {
             currentCoroutineContext().ensureActive()
             try {
                 when (row.ref.kind) {
                     MediaKind.MOVIE -> {
                         val remote = movie(row)
-                        val direction = watchedDirection(row.localPlayed, remote.played, remote.positionTicks) ?: continue
+                        val direction = coverage.direction(row.localPlayed, remote.played, remote.positionTicks) ?: continue
                         entries += WatchedCandidate(row, direction, movie = remote)
                     }
-                    MediaKind.SERIES -> entries += episodes(row)
+                    MediaKind.SERIES -> entries += episodes(row, coverage)
                     else -> continue
                 }
             } catch (failure: ServerFailure) {
-                if (!failure.skippable()) throw failure
+                coverage.omit(failure)
             }
         }
-        return PendingWatched(entries)
+        return PendingWatched(entries, coverage.counts.toMap())
     }
 
-    private suspend fun episodes(row: ServerBinding): List<WatchedCandidate> {
+    private suspend fun episodes(row: ServerBinding, coverage: Coverage): List<WatchedCandidate> {
         val remaining = store.watchedLinks(row).associateBy { it.remoteId }.toMutableMap()
         val entries = mutableListOf<WatchedCandidate>()
         var offset = 0
         while (remaining.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
-            val batch = page(row, offset)
+            val batch = try {
+                page(row, offset)
+            } catch (failure: ServerFailure) {
+                coverage.omit(failure, remaining.size)
+                return entries
+            }
             for (episode in batch.items) {
                 val link = remaining.remove(episode.id) ?: continue
                 val local = link.local
-                if (episode.season != local.season || episode.number != local.number || episode.title != link.title) continue
-                val direction = watchedDirection(local.watched, episode.played, episode.positionTicks) ?: continue
+                if (episode.season != local.season || episode.number != local.number || episode.title != link.title) {
+                    coverage.omit(WatchedExclusion.CHANGED)
+                    continue
+                }
+                val direction = coverage.direction(local.watched, episode.played, episode.positionTicks) ?: continue
                 entries += WatchedCandidate(row, direction, link = link, episode = episode, offset = offset)
             }
             val next = batch.nextOffset ?: break
             if (next <= offset) throw ServerFailure(ServerError.RESPONSE)
             offset = next
         }
+        // Incomplete or shifted pages do not prove that any linked episode was deleted.
+        if (remaining.isNotEmpty()) coverage.omit(WatchedExclusion.UNMATCHED, remaining.size)
         return entries
     }
 
@@ -86,7 +130,10 @@ internal class WatchedSync(
             for (entry in entries) {
                 currentCoroutineContext().ensureActive()
                 checked++
-                if (apply(lease, entry)) applied++
+                if (apply(lease, entry)) {
+                    applied++
+                    preview.recordVerified()
+                }
             }
             outcome = SyncOutcome.SUCCESS
             return WatchedResult(applied, preview.candidates.size - applied)
