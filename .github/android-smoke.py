@@ -58,14 +58,18 @@ def wait_for(*labels, scroll=False):
             time.sleep(1)
             continue
         viewport = None
+        viewport_area = 0
         for node in root.iter("node"):
             if node.get("package") != PACKAGE:
                 continue
             left, top, right, bottom = bounds(node)
             if right <= left or bottom <= top:
                 continue
-            if scroll and node.get("scrollable") == "true":
+            # Nested horizontal controls can also be scrollable. Swipe the page itself.
+            area = (right - left) * (bottom - top)
+            if scroll and node.get("scrollable") == "true" and area > viewport_area:
                 viewport = (left, top, right, bottom)
+                viewport_area = area
             # Compose can expose a clickable settings row as a title and subtitle on separate lines.
             if any(node.get(key, "").partition("\n")[0] in labels for key in ("text", "content-desc")):
                 print("Found", labels[0], flush=True)
@@ -96,10 +100,13 @@ def capture(screen):
 
 
 def labels(file, name):
-    return tuple(
+    values = tuple(
         ElementTree.parse(RESOURCES / locale / f"{file}.xml").findtext(f"string[@name='{name}']")
         for locale in ("values", "values-zh")
     )
+    if not all(values):
+        raise AssertionError(f"Missing localized string {file}/{name}")
+    return values
 
 
 def verify_vault():
@@ -148,48 +155,98 @@ def verify_backup():
     adb("shell", "input", "keyevent", "BACK")
     wait_for(*labels("appearance", "appearance_theme"))
     tap(wait_for(*files, scroll=True))
-    wait_for(*labels("backup", "backup_title"))
+    # The settings row and backup header have the same title.
+    wait_for(*labels("backup_actions", "backup_method"))
     tap(wait_for(*labels("shell", "shell_modules")))
-    wait_for("Add your first movie", "添加第一部电影")
+    wait_for(*labels("movies", "add_first_movie"))
     tap(wait_for(*labels("shell", "shell_settings")))
+    wait_for(*labels("appearance", "appearance_theme"))
+
+
+def verify_library():
+    first_movie = labels("movies", "add_first_movie")
+    wait_for(*first_movie)
+    capture("movies")
+    tap(wait_for(*first_movie))
+    wait_for(*labels("movies", "movie_title"))
+    wait_for(*labels("movies", "save_local"))
+    close = wait_for(*labels("movie_stitch", "film_add_close"))
+    capture("add-movie")
+    tap(close)
+    wait_for(*first_movie)
+
+    # Verify that each tab opens its own collection, even when all four are empty.
+    for category, action, name in [
+        (labels("shelf", "category_game"), labels("games", "game_add"), "games"),
+        (labels("shell", "shell_tv"), labels("series", "series_add"), "series"),
+        (labels("shelf", "category_music"), labels("shelves_stitch", "stitch_album_add"), "music"),
+    ]:
+        tap(wait_for(*category))
+        wait_for(*action)
+        capture(name)
+    tap(wait_for(*labels("music_library", "music_songs")))
+    wait_for(*labels("music", "music_add"))
+    capture("music-songs")
+    tap(wait_for(*labels("music_library", "music_albums")))
+    wait_for(*labels("music_library", "music_no_albums"))
+    tap(wait_for(*labels("shelf", "category_movie")))
+    wait_for(*first_movie)
+
+
+def verify_display():
+    tap(wait_for(*labels("shell", "shell_settings")))
+    wait_for(*labels("appearance", "appearance_theme"))
+    capture("settings")
+    tap(wait_for(*labels("fonts", "font_title"), scroll=True))
+    wait_for(*labels("fonts", "font_done"))
+    family = labels("fonts", "font_stitch")
+    normal = tuple(f"{name} · 100%" for name in family)
+    wait_for(*normal)
+    tap(wait_for("120%"))
+    wait_for(*(f"{name} · 120%" for name in family))
+    capture("font-preview")
+    tap(wait_for("100%"))
+    wait_for(*normal)
+    adb("shell", "input", "keyevent", "BACK")
+    wait_for(*labels("appearance", "appearance_theme"))
+
+
+def verify_sources():
+    # Provider details return to the account index, then back to settings.
+    empty = labels("servers", "server_empty")
+    tap(wait_for(*labels("settings_stitch", "stitch_settings_sources"), scroll=True))
+    # The index also lists providers, but only this subpage has an Up button.
+    wait_for(*labels("servers", "server_up"))
+    wait_for(*labels("settings_stitch", "stitch_settings_source_film"))
+    wait_for(*labels("settings_stitch", "stitch_settings_source_music"))
+    capture("providers")
+    adb("shell", "input", "keyevent", "BACK")
+    wait_for(*empty)
+    tap(wait_for(*labels("servers", "server_back")))
+    wait_for(*labels("appearance", "appearance_theme"))
+
+    tap(wait_for(*labels("settings_stitch", "stitch_settings_source_settings"), scroll=True))
+    wait_for(*labels("servers", "server_title"))
+    wait_for(*empty)
+    capture("servers")
+    tap(wait_for(*labels("settings_stitch", "stitch_settings_server_add")))
+    wait_for("Jellyfin")
+    wait_for("Emby")
+    wait_for(*labels("servers", "server_address"))
+    capture("server-form")
+    # Dismiss the untouched form. No sign-in, network request or account creation.
+    adb("shell", "input", "keyevent", "BACK")
+    wait_for(*empty)
+    adb("shell", "input", "keyevent", "BACK")
     wait_for(*labels("appearance", "appearance_theme"))
 
 
 def verify():
     verify_launcher()
-    wait_for("Add your first movie", "添加第一部电影")
-    capture("movies")
-    # Verify that each tab opens its own collection, even when all four are empty.
-    for category, action, name in [
-        (("Games", "游戏"), ("Add game", "添加游戏"), "games"),
-        (("Series", "TV series", "剧集"), ("Add series", "添加剧集"), "series"),
-        (("Music", "音乐"), ("Add song", "添加歌曲"), "music"),
-    ]:
-        tap(wait_for(*category))
-        wait_for(*action)
-        capture(name)
-    tap(wait_for("Movies", "电影"))
-    wait_for("Add your first movie", "添加第一部电影")
-    tap(wait_for("Settings", "设置"))
-    wait_for("Color mode", "颜色模式")
-    capture("settings")
-    tap(wait_for("Font and size", "字体与字号", scroll=True))
-    wait_for("Stitch · 100%")
-    tap(wait_for("120%"))
-    wait_for("Stitch · 120%")
-    capture("font-preview")
-    tap(wait_for("100%"))
-    wait_for("Stitch · 100%")
-    adb("shell", "input", "keyevent", "BACK")
-    wait_for("Settings", "设置")
+    verify_library()
+    verify_display()
     verify_backup()
-    tap(wait_for("Servers", "服务器", scroll=True))
-    wait_for("Media servers", "媒体服务器")
-    tap(wait_for("Add server", "添加服务器"))
-    wait_for("Jellyfin")
-    capture("server-form")
-    adb("shell", "input", "keyevent", "BACK")
-    wait_for("Media servers", "媒体服务器")
+    verify_sources()
 
 
 if __name__ == "__main__":
