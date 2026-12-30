@@ -2,6 +2,7 @@ package app.momently
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.momently.data.openMediaLibrary
 import app.momently.media.*
 import java.nio.file.Files
@@ -124,10 +125,11 @@ class SeriesGameExperienceTest {
         try {
             val id = runBlocking { db.series.addSeries(SeriesDraft("Highland")) }
             fun episode() = runBlocking { db.series.entries.first().single().seasons.single().episodes.single() }
-            runComposeUiTest {
+            runDesktopComposeUiTest(1152, 840) {
                 setContent { App(db, NoDocuments) }
                 node("categorySeries").performClick()
                 node("entry-$id").performClick()
+                node("seriesTabEpisodes").assertIsSelected()
                 node("seriesLog").performScrollTo().performClick()
                 node("seriesProgress").performScrollTo().performClick()
                 node("seriesPosition").performTextReplacement("72")
@@ -140,21 +142,31 @@ class SeriesGameExperienceTest {
                 node("seriesNext").performScrollTo().performClick()
                 node("seriesDate").assertTextContains(day.toString())
                 save()
+                node("seriesTabHistory").performScrollTo().performClick()
                 node("episodeWatchEdit")
+                node("seriesTabEpisodes").performScrollTo().performClick()
                 onNodeWithTag("seriesCurrentProgress").assertDoesNotExist()
                 assertEquals(0, episode().progressMinutes)
                 node("seriesRecord-1-1").performScrollTo().performClick()
                 node("seriesEpisode").assertTextContains("1")
                 node("episodeWatchNote").performScrollTo().performTextInput("Again")
                 save()
+                node("seriesTabHistory").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10_000) {
                     onAllNodesWithTag("episodeWatchEdit").fetchSemanticsNodes().size == 2
                 }
                 node("seriesHistory").performScrollTo().performClick()
                 onNodeWithTag("episodeWatchEdit").assertDoesNotExist()
-                node("seriesRecord-1-1").assertExists()
+                node("seriesTabHistory").assertIsSelected()
                 node("seriesHistory").performClick()
                 onAllNodesWithTag("episodeWatchEdit").assertCountEquals(2)
+                node("seriesTabProfile").performScrollTo().performClick()
+                node("seriesPersonalRating").assertExists()
+                node("seriesEditNotes").performScrollTo().performClick()
+                node("seriesTitle").assertTextContains("Highland")
+                node("cancelEntry").performScrollTo().performClick()
+                node("seriesTabEpisodes").performScrollTo().performClick()
+                node("seriesRecord-1-1").assertExists()
             }
             val watches = episode().watches
             assertEquals(2, watches.distinctBy { it.id }.size)

@@ -86,6 +86,7 @@ class ServerNavigationTest {
 
                     await("movieList").performClick()
                     await("movieCard").performClick()
+                    await("movieProfile").performScrollTo().performClick()
                     await("movieSeen").assertIsNotSelected().performScrollTo().performClick()
                     waitUntil(timeoutMillis = 10_000) {
                         onAllNodes(hasTestTag("movieSeen") and isSelected()).fetchSemanticsNodes().isNotEmpty()

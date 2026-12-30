@@ -59,6 +59,7 @@ internal fun CollectionBar(
     gridLabel: String? = null,
     platformImport: GameImportAction? = null,
     gameSearch: (() -> Unit)? = null,
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val scale = layoutFontScale
@@ -68,7 +69,8 @@ internal fun CollectionBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(title, Modifier.align(Alignment.CenterVertically).semantics { heading() },
+        if (titleContent != null) Box(Modifier.align(Alignment.CenterVertically)) { titleContent() }
+        else Text(title, Modifier.align(Alignment.CenterVertically).semantics { heading() },
             style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Row(
             Modifier.align(Alignment.CenterVertically).horizontalScroll(rememberScrollState()),
@@ -196,6 +198,8 @@ internal fun CollectionSearch(
     searchVisible: Boolean = true,
     closeSearch: (() -> Unit)? = null,
     history: (() -> Unit)? = null,
+    sortInFilter: Boolean = false,
+    quickFilterCount: Int = filters.size,
 ) {
     val colors = MaterialTheme.colorScheme
     val field = @Composable { modifier: Modifier ->
@@ -250,10 +254,10 @@ internal fun CollectionSearch(
             horizontalArrangement = Arrangement.spacedBy(if (directFilters) 4.dp else 8.dp),
         ) {
             val visible = when {
-                directFilters -> filterLabels.indices.drop(1)
+                directFilters -> filterLabels.indices.drop(1).filter { it <= quickFilterCount || it in filter }
                 else -> filter.sorted()
             }
-            if (visible.isNotEmpty()) Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+            if (visible.isNotEmpty()) Row(Modifier.weight(1f, fill = compact && sortInFilter).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(if (directFilters) 4.dp else 8.dp)) {
                 for (index in visible) {
                     val text = filterLabels[index]
@@ -294,16 +298,22 @@ internal fun CollectionSearch(
                 SelectOption(filterLabels[index], tag, if (index == 0) filter.isEmpty() else index in filter,
                     dividerBefore = index == states.firstOrNull() || index == flags.firstOrNull() || index == platforms.firstOrNull())
             }
-            val actions = if (organize == null) options else options +
+            val orders = orderLabels.mapIndexed { index, text ->
+                val name = if (sortInFilter) stringResource(Res.string.shelves_sort, text) else text
+                SelectOption(name, searchTag + "Order" + index, order == index, dividerBefore = sortInFilter && index == 0)
+            }
+            val choices = if (sortInFilter) options + orders else options
+            val actions = if (organize == null) choices else choices +
                 SelectOption(stringResource(Res.string.manage_select), "libraryManage", false, dividerBefore = true)
             StitchSelect(stringResource(filterName), menuTag, actions, icon = Glyph.Filter,
                 description = label, iconOnly = iconsOnly && visible.isNotEmpty(), compact = compact, shelfPill = true) {
-                if (it < indices.size) onFilter(indices[it]) else organize?.invoke(false)
-            }
-            if (orderLabels.isNotEmpty()) {
-                val orders = orderLabels.mapIndexed { index, text ->
-                    SelectOption(text, searchTag + "Order" + index, order == index)
+                when {
+                    it < indices.size -> onFilter(indices[it])
+                    it < choices.size -> onOrder(it - indices.size)
+                    else -> organize?.invoke(false)
                 }
+            }
+            if (orders.isNotEmpty() && !sortInFilter) {
                 val items = if (history == null) orders else orders +
                     SelectOption(stringResource(Res.string.shelf_history), "timeline", false, dividerBefore = true)
                 StitchSelect(orderLabels[order], searchTag + "Sort", items, icon = Glyph.Sort,
@@ -317,7 +327,7 @@ internal fun CollectionSearch(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (compact || maxWidth < 580.dp || layoutFontScale > 1.25f) {
-                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(if (compact && !sortInFilter) 4.dp else 12.dp)) {
                     if (searchVisible) field(Modifier.fillMaxWidth())
                     filterControls(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxWidth < 350.dp * layoutFontScale)
                 }

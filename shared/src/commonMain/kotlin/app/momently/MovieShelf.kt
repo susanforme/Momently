@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.flowOf
 
 private object MoviePage : NavigationEventInfo()
 
-internal enum class Editor { New, Watch, Edit, Rating, Metadata }
+internal enum class Editor { New, Watch, Edit, Rating, Metadata, EditToday }
 private fun Movie.matchesShelf(term: String): Boolean = with(details) {
     title.contains(term, true) || year?.toString()?.contains(term) == true ||
         originalTitle.contains(term, true) || genres.contains(term, true) ||
@@ -154,7 +154,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             val empty = movies.isEmpty()
             val add = { editor = Editor.New }
             val behind = if (selected == null) Modifier else Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false }
-            Column(Modifier.fillMaxSize().then(behind)) {
+            if (compact || selected == null) Column(Modifier.fillMaxSize().then(behind)) {
                 Column(Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
                     .padding(start = margin, end = margin, top = if (compact) 6.dp else 16.dp,
                         bottom = if (compact && !empty) 4.dp else 16.dp),
@@ -225,17 +225,19 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                 }
             }
             if (selected != null) key(selected.id) {
-                ShelfDetail(close)
-                val backLabel = stringResource(Res.string.back_library)
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (compact) .45f else .25f))
-                    .clickable(interactionSource = null, indication = null, onClickLabel = backLabel, onClick = close))
+                ShelfDetail(close, blocksRail = compact)
+                if (compact) {
+                    val backLabel = stringResource(Res.string.back_library)
+                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .45f))
+                        .clickable(interactionSource = null, indication = null, onClickLabel = backLabel, onClick = close))
+                }
                 val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * .88f)
-                    else Modifier.align(Alignment.CenterEnd).width(400.dp).fillMaxHeight()
+                    else Modifier.fillMaxSize()
                 Surface(
                     panel.semantics { paneTitle = selected.title },
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     shape = if (compact) RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp) else RoundedCornerShape(0.dp),
-                    shadowElevation = 16.dp,
+                    shadowElevation = if (compact) 16.dp else 0.dp,
                 ) {
                     MovieDetails(
                         movie = selected,

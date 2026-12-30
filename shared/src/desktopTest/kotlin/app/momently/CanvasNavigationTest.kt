@@ -94,7 +94,7 @@ class CanvasNavigationTest {
         }
     }
 
-    @Test fun desktopProfilesKeepTheRailWhileMovieDrawersBlockIt() = withJournal { library ->
+    @Test fun desktopGameAndMoviePagesKeepTheRailVisible() = withJournal { library ->
         val game = runBlocking { library.games.saveGame(null, app.momently.media.GameDraft("Meadow")) }
         runComposeUiTest {
             setContent { App(library, NoDocuments) }
@@ -108,7 +108,8 @@ class CanvasNavigationTest {
             await("categoryMovies").performClick()
             await("movieCard").performClick()
             await("movieBack")
-            onNodeWithTag("categoryGames").assertDoesNotExist()
+            await("categoryMovies").assertIsDisplayed().assertIsSelected()
+            await("categoryGames").assertIsDisplayed()
             await("movieBack").performClick()
             await("categoryGames").performClick()
             await("entry-$game").assertIsDisplayed()

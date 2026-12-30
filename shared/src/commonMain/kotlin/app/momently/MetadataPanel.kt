@@ -86,7 +86,8 @@ private fun PanelBody(
         MovieDetailRow(stringResource(Res.string.film_sources), stringResource(Res.string.film_source_count, state.links.size),
             "metadataOpen") { dialog = Res.string.metadata_sources }
         val status = cover?.let { stringResource(it.availability) }.orEmpty()
-        MovieDetailRow(stringResource(Res.string.metadata_cover), status, "artworkOpen") { dialog = Res.string.metadata_cover }
+        if (LocalMovieGallery.current) DesktopMovieGallery(ref) { dialog = Res.string.metadata_cover }
+        else MovieDetailRow(stringResource(Res.string.metadata_cover), status, "artworkOpen") { dialog = Res.string.metadata_cover }
     } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
         if (cover?.bytes != null) {
             CoverImage(cover, title, Modifier.size(68.dp, 92.dp).testTag("artworkThumbnail"))

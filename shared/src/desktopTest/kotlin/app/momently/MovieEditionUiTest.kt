@@ -46,14 +46,12 @@ class MovieEditionUiTest {
                     val remainingMinutes = if (name == "Cinema") "30" else "57"
                     onNode(hasAnyAncestor(hasTestTag(version)) and hasText(remainingMinutes, substring = true)).assertExists()
                     node("versionsBack").performClick()
-                    node("movieDetails").performScrollToNode(hasTestTag("logWatch"))
-                    click("logWatch")
+                    node("logWatch").performClick()
                     click("chooseEdition-" + cut.id)
                     save("save")
                 }
                 val movie = film()
                 node("movieHistory").assertTextContains("2", substring = true)
-                click("movieHistory")
                 click("editWatch")
                 val current = movie.watches.first()
                 node("chooseEdition-" + current.editionId).assertIsSelected()
