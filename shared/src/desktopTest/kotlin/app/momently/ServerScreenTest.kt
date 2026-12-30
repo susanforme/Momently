@@ -3,6 +3,7 @@ package app.momently
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -294,6 +295,80 @@ class ServerScreenTest {
             if (direction == SyncDirection.PUSH) remote = review.binding.localFavorite
             saved = review.binding.copy(localFavorite = remote, remoteFavorite = remote, conflict = false)
         }
+    }
+
+    @Test
+    fun compactAddSheetHasTwoSupportedServicesAndDiscardsOnClose() = runComposeUiTest {
+        val manager = TestServer()
+        setContent {
+            CompositionLocalProvider(LocalShellCompact provides true) {
+                MomentlyTheme { Box(Modifier.width(390.dp).height(700.dp)) { ServerScreen(manager) {} } }
+            }
+        }
+        fun click(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(tag).performScrollTo().performClick()
+        }
+        onNodeWithTag("serverAddTop").assertIsDisplayed().assertIsEnabled().performClick()
+        click("serverKind-JELLYFIN")
+        onNodeWithTag("serverKind-JELLYFIN").assertIsSelected()
+        onNodeWithTag("serverKind-PLEX").assertDoesNotExist()
+        onNodeWithTag("serverSubmit").assertIsNotEnabled()
+        onNodeWithTag("serverPassword").performScrollTo().performTextInput("temporary")
+        click("serverSheetClose")
+        onNodeWithTag("serverAccessSheet").assertDoesNotExist()
+        click("serverAdd")
+        onNodeWithTag("serverKind-EMBY").assertIsSelected()
+        click("serverSheetClose")
+        assertTrue(manager.profiles.value.isEmpty())
+    }
+
+    @Test
+    fun syncTabsReadScopeAndHistoryWithoutApplyingChanges() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.connected.value = setOf("p")
+        manager.settings = SyncStatus(history = listOf(SyncReport(1_800_000_000_000L, SyncOutcome.SUCCESS, 3, 0, 1)))
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile) {} } }
+        fun find(tag: String): SemanticsNodeInteraction {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            return onNodeWithTag(tag)
+        }
+        find("syncTab-Logs").performClick()
+        find("syncLog-0").performScrollTo().assertIsDisplayed()
+        find("syncTab-Scope").performClick()
+        find("syncTab-Scope").assertIsSelected()
+        find("syncTab-Changes").performClick()
+        find("syncCompare-film")
+        assertEquals(0, manager.reads)
+        assertTrue(manager.directions.isEmpty())
+        assertTrue(manager.checks.isEmpty())
+    }
+
+    @Test
+    fun sourceLinkUsesCurrentScopedBindingAndRejectsRemapping() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        val target = requireNotNull(manager.saved)
+        manager.other = target.copy(remoteId = "other")
+        manager.saved = target.copy(localFavorite = true)
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile, target = target) {} } }
+        fun visible(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        visible("syncCompare-film")
+        onNodeWithTag("syncCompare-other").assertDoesNotExist()
+        runOnIdle { manager.saved = target.copy(viewId = "unrelated") }
+        onNodeWithTag("syncRefresh").performClick()
+        visible("syncEmpty")
+        onNodeWithTag("syncCompare-film").assertDoesNotExist()
+        assertEquals(0, manager.reads)
     }
 
     @Test
@@ -707,7 +782,7 @@ class ServerScreenTest {
         find("settingsNotice")
         assertEquals(SyncOptions(), manager.settings.options)
         assertTrue(manager.checks.isEmpty())
-        click("settingsRun")
+        find("settingsRun").assertIsDisplayed().assertIsEnabled().performClick()
         find("settingsLatest")
         assertEquals(listOf(SyncOptions()), manager.checks)
 
@@ -722,7 +797,7 @@ class ServerScreenTest {
         onNodeWithTag("settingsWatched").assertDoesNotExist()
         assertEquals(1, manager.checks.size)
         runOnIdle { manager.pauseForTest = true }
-        click("settingsRun")
+        find("settingsRun").assertIsDisplayed().assertIsEnabled().performClick()
         find("settingsProgress")
         find("settingsProgressTotals")
         find("settingsStop").performClick()

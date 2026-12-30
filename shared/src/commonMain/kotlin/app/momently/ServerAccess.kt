@@ -1,0 +1,187 @@
+package app.momently
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.momently.media.ServerKind
+import app.momently.media.ServerProfile
+import app.momently.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun ServerAccessSheet(
+    newAccount: Boolean, enabled: Boolean, notice: StringResource?, dismiss: () -> Unit, body: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().imePadding().onPreviewKeyEvent {
+            if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+                dismiss()
+                true
+            } else false
+        }, contentAlignment = Alignment.BottomCenter) {
+            Spacer(Modifier.matchParentSize().clickable(enabled = enabled, onClick = dismiss).clearAndSetSemantics {})
+            Surface(Modifier.widthIn(max = 448.dp).fillMaxWidth().testTag("serverAccessSheet"),
+                color = colors.surfaceContainerLowest,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+                Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(if (newAccount) Res.string.stitch_settings_server_add else Res.string.server_signin),
+                            Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                        val label = stringResource(Res.string.cancel_label)
+                        IconButton(dismiss, Modifier.testTag("serverSheetClose").semantics { contentDescription = label },
+                            enabled = enabled) { StitchIcon(Glyph.Close) }
+                    }
+                    if (notice != null) Text(stringResource(notice),
+                        Modifier.testTag("serverNotice").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (enabled) colors.error else colors.onSurfaceVariant)
+                    if (!enabled) BusyBar(Modifier.fillMaxWidth())
+                    body()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ServerAccess(
+    profile: ServerProfile?, enabled: Boolean, dismiss: () -> Unit,
+    connect: (ServerKind, String, String, String, String) -> Unit,
+) {
+    var kind by remember { mutableStateOf(ServerKind.EMBY) }
+    var name by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    val password = remember { TextFieldState() }
+    DisposableEffect(password) { onDispose { password.clearText() } }
+    val valid = profile != null || (name.isNotBlank() && address.isNotBlank() && username.isNotBlank())
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    val inputs = OutlinedTextFieldDefaults.colors(
+        unfocusedBorderColor = Color.Transparent, focusedBorderColor = colors.primary,
+        unfocusedContainerColor = colors.surfaceContainerLow, focusedContainerColor = colors.surfaceContainerLow,
+    )
+    val submit = {
+        val submitted = password.text.toString()
+        password.clearText()
+        connect(kind, name.trim(), address.trim(), username.trim(), submitted)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp)) {
+        if (profile != null) ProfileLabel(profile)
+        else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!compact) Text(stringResource(Res.string.stitch_settings_source_type),
+                    style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (option in ServerKind.entries) {
+                        val active = option == kind
+                        Surface(Modifier.weight(1f).testTag("serverKind-" + option.name)
+                            .selectable(active, enabled, Role.RadioButton) { kind = option },
+                            shape = PanelShape,
+                            border = BorderStroke(if (active) 2.dp else 1.dp,
+                                if (active) colors.primary else colors.outlineVariant),
+                            color = if (active) colors.surfaceContainerLow else colors.surfaceContainerLowest) {
+                            Column(Modifier.heightIn(min = 44.dp).padding(if (compact) 10.dp else 14.dp),
+                                verticalArrangement = Arrangement.Center) {
+                                Text(option.label, style = MaterialTheme.typography.titleSmall)
+                                if (!compact) Text(stringResource(Res.string.stitch_settings_source_default),
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SettingsSection(Res.string.stitch_settings_source_info) {
+            if (profile == null) {
+                SourceField(Res.string.server_name) { field ->
+                    OutlinedTextField(name, { name = it }, field.testTag("serverName"), singleLine = true,
+                        enabled = enabled, shape = PanelShape, colors = inputs)
+                }
+                HorizontalDivider()
+                SourceField(Res.string.server_address) { field ->
+                    OutlinedTextField(address, { address = it }, field.testTag("serverAddress"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), singleLine = true,
+                        enabled = enabled, shape = PanelShape, colors = inputs)
+                    Text(stringResource(Res.string.server_address_hint), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
+                }
+                HorizontalDivider()
+                SourceField(Res.string.server_username) { field ->
+                    OutlinedTextField(username, { username = it }, field.testTag("serverUsername"), singleLine = true,
+                        enabled = enabled, shape = PanelShape, colors = inputs)
+                }
+                HorizontalDivider()
+            }
+            SourceField(Res.string.server_password) { field ->
+                OutlinedSecureTextField(password, field.testTag("serverPassword"),
+                    textObfuscationMode = TextObfuscationMode.Hidden, enabled = enabled, shape = PanelShape, colors = inputs)
+                Text(stringResource(Res.string.settings_signin), style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+            }
+        }
+        if (profile == null) {
+            if (compact) Text(stringResource(Res.string.stitch_settings_source_import),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            else SettingsSection(Res.string.stitch_settings_source_scope) {
+                Text(stringResource(Res.string.stitch_settings_source_import), Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!compact) OutlinedButton(dismiss, Modifier.testTag("serverFormCancel"), enabled = enabled, shape = PanelShape) {
+                Text(stringResource(Res.string.cancel_label))
+            }
+            Button(submit, Modifier.testTag("serverSubmit").then(if (compact) Modifier.fillMaxWidth() else Modifier),
+                enabled = enabled && valid, shape = PanelShape) {
+                Text(stringResource(if (profile == null) Res.string.stitch_settings_source_submit else Res.string.server_signin))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceField(label: StringResource, content: @Composable ColumnScope.(Modifier) -> Unit) {
+    val caption = stringResource(label)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        val column = @Composable { modifier: Modifier ->
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                content(Modifier.fillMaxWidth().semantics { contentDescription = caption })
+            }
+        }
+        if (maxWidth < 400.dp * layoutFontScale) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(caption, style = MaterialTheme.typography.labelLarge)
+                column(Modifier.fillMaxWidth())
+            }
+        } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(caption, Modifier.width(120.dp), style = MaterialTheme.typography.labelLarge)
+            column(Modifier.weight(1f))
+        }
+    }
+}

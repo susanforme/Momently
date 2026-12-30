@@ -1,13 +1,9 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import app.momently.resources.*
@@ -27,46 +23,37 @@ internal fun preferredMetadataLanguage(): String =
 
 @Composable
 internal fun LanguageSettings(state: AppearanceState) {
+    val compact = LocalShellCompact.current
     LanguagePicker(
-        Res.string.language_app, Res.string.appearance_system, "uiLanguage",
-        state.uiLanguage, state.uiTemporary, state::selectUiLanguage,
+        Res.string.language_app, if (compact) Res.string.stitch_settings_system else Res.string.appearance_system,
+        "uiLanguage", state.uiLanguage, state.uiTemporary, state::selectUiLanguage,
     )
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+    HorizontalDivider()
     LanguagePicker(
-        Res.string.language_metadata, Res.string.language_follow_app, "metadataDefault",
-        state.metadataLanguage, state.metadataTemporary, state::selectMetadataLanguage, Res.string.language_metadata_hint,
+        if (compact) Res.string.stitch_settings_metadata_short else Res.string.stitch_settings_metadata_language,
+        if (compact) Res.string.stitch_settings_app else Res.string.language_follow_app,
+        "metadataDefault", state.metadataLanguage, state.metadataTemporary, state::selectMetadataLanguage,
     )
 }
 
 @Composable
 private fun LanguagePicker(
     label: StringResource, automatic: StringResource, tag: String,
-    selected: LanguageChoice, temporary: Boolean, select: (LanguageChoice) -> Unit, hint: StringResource? = null,
+    selected: LanguageChoice, temporary: Boolean, select: (LanguageChoice) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(label), Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
-        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (choice in LanguageChoice.entries) {
-                val active = choice == selected
-                val caption = when (choice) {
-                    LanguageChoice.Follow -> automatic
-                    LanguageChoice.Chinese -> Res.string.metadata_chinese
-                    LanguageChoice.English -> Res.string.metadata_english
-                }
-                Row(Modifier.heightIn(min = 48.dp).testTag("$tag-" + choice.key)
-                    .selectable(active, role = Role.RadioButton, onClick = { select(choice) })
-                    .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RadioButton(selected = active, onClick = null)
-                    Text(stringResource(caption), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+    val compact = LocalShellCompact.current
+    val entries = listOf(LanguageChoice.Chinese, LanguageChoice.English, LanguageChoice.Follow)
+    fun id(choice: LanguageChoice) = "$tag-" + choice.key
+    val choices = entries.map { choice ->
+        id(choice) to when (choice) {
+            LanguageChoice.Follow -> stringResource(automatic)
+            LanguageChoice.Chinese -> stringResource(if (compact) Res.string.stitch_settings_chinese else Res.string.metadata_chinese)
+            LanguageChoice.English -> if (compact) "EN" else stringResource(Res.string.metadata_english)
         }
-        if (hint != null) {
-            Text(stringResource(hint), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (temporary) Text(stringResource(Res.string.language_temporary),
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
     }
+    SettingsSegments(stringResource(label), choices, id(selected)) { key ->
+        select(entries.first { id(it) == key })
+    }
+    if (temporary) Text(stringResource(Res.string.language_temporary),
+        Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
 }

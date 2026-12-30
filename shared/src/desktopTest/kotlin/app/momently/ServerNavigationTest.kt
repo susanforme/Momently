@@ -59,7 +59,11 @@ class ServerNavigationTest {
                     fun inspectOfflineSeries() {
                         await("librarySettings").performClick()
                         await("appearanceServers").performScrollTo().performClick()
-                        await("serverSync-home").performScrollTo().performClick()
+                        if (width.value == 320.dp) {
+                            await("serverMore-home").performScrollTo().performClick()
+                            await("serverLogin-home").assertIsEnabled()
+                            await("serverSync-home").performClick()
+                        } else await("serverSync-home").performScrollTo().performClick()
                         await("syncEpisodes-show").assertIsNotEnabled()
                         onNodeWithTag("syncCompare-show").assertIsNotEnabled()
                         onNodeWithTag("syncUnlink-show").assertIsEnabled()

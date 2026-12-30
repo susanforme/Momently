@@ -61,6 +61,8 @@ fun App(
     val openServers = { utility = Utility.Servers }
     val openBackup = { utility = Utility.Backup }
 
+    val settingsHome = remember(servers, library.backup) { SettingsHome(servers, library.backup) }
+    val overlay = remember(library) { ShelfOverlay() }
     val navigation = remember(utility) { DetailNavigation() }
     fun visit(destination: ShellPage) {
         if (!navigation.enabled) return
@@ -97,6 +99,14 @@ fun App(
                     if (compact) CategoryStrip(category) { select(it) }
                 }
                 CompositionLocalProvider(
+                    LocalSettingsHome provides settingsHome,
+                    LocalShelfOverlay provides overlay,
+                    LocalMovieSources provides library.servers,
+                    LocalOpenReview provides { profile, binding ->
+                        settingsHome.review(profile, binding)
+                        page = ShellPage.Settings
+                        utility = Utility.Servers
+                    },
                     LocalVaultSchedule provides onVaultSchedule,
                     LocalDetailNavigation provides navigation,
                     LocalShelfSession provides shelves,
@@ -104,7 +114,7 @@ fun App(
                     LocalOrganize provides { all -> utility = if (all) Utility.ManageAll else Utility.Manage },
                 ) {
                     Column(Modifier.fillMaxSize().onPreviewKeyEvent {
-                        if (utility != null || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        if (overlay.close != null || utility != null || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when {
                             page == ShellPage.Library && it.key == Key.F && (it.isCtrlPressed || it.isMetaPressed) -> {
                                 val target = shelves.focus ?: return@onPreviewKeyEvent false
@@ -117,7 +127,7 @@ fun App(
                         true
                     }) {
                         if (showBar) {
-                            DesktopBar(page, search = if (navigation.enabled && utility != Utility.Manage) ({ visit(ShellPage.Search) }) else null)
+                            DesktopBar(page, search = if (navigation.enabled && overlay.close == null && utility != Utility.Manage) ({ visit(ShellPage.Search) }) else null)
                             HorizontalDivider()
                         }
                         // A selection started inside a shelf remains a full-window task.
@@ -128,7 +138,9 @@ fun App(
                         }
                         Row(Modifier.weight(1f).fillMaxWidth()) {
                             if (!compact) {
-                                ShellRail(page, category, firstTab, ::visit) { select(it) }
+                                ModalRail(overlay.close) {
+                                    ShellRail(page, category, firstTab, ::visit) { select(it) }
+                                }
                                 LaunchedEffect(page) {
                                     if (page == ShellPage.Library && pendingId == null) firstTab.requestFocus()
                                 }
@@ -161,7 +173,7 @@ fun App(
                                 }
                             }
                         }
-                        if (compact) {
+                        if (compact && overlay.close == null) {
                             HorizontalDivider()
                             BottomTabs(page, ::visit)
                         }

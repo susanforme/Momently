@@ -1,23 +1,20 @@
 package app.momently
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import app.momently.media.*
 import app.momently.resources.*
-import org.jetbrains.compose.resources.StringResource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.catch
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -25,136 +22,162 @@ internal fun AppearanceScreen(
     onBack: () -> Unit,
     servers: () -> Unit,
     backup: () -> Unit,
-    artwork: app.momently.media.EnrichmentStore? = null,
+    artwork: EnrichmentStore? = null,
 ) {
     val state = checkNotNull(LocalAppearance.current)
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().testTag("appearance")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            ShellButton(Glyph.Back, stringResource(Res.string.server_up), "appearanceBack", onBack)
-            Text(stringResource(Res.string.appearance_title), Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge)
+    val home = LocalSettingsHome.current
+    val compact = LocalShellCompact.current
+    val inset = if (compact) 16.dp else 24.dp
+    fun openBackup(shortcut: BackupShortcut?) {
+        home?.backupShortcut = shortcut
+        backup()
+    }
+    fun openSources(shortcut: SourceShortcut?) {
+        home?.sourceShortcut = shortcut
+        servers()
+    }
+    Column(Modifier.fillMaxSize().testTag("appearance").background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (compact) 6.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val back = stringResource(Res.string.server_up)
+            Text(stringResource(Res.string.appearance_title), Modifier.weight(1f).testTag("appearanceBack")
+                .semantics { heading() }.clickable(onClickLabel = back, onClick = onBack),
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+            SettingsAction(stringResource(if (compact) Res.string.stitch_settings_backup else Res.string.stitch_settings_backup_now),
+                "appearanceQuickBackup", Glyph.Backup) { openBackup(BackupShortcut.Export) }
         }
         HorizontalDivider()
-        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 896.dp).fillMaxWidth()
-            .verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp)) {
-            SettingsGroup(Res.string.appearance_display) {
-                BoxWithConstraints(Modifier.padding(16.dp)) {
-                    val scale = layoutFontScale
-                    val horizontal = maxWidth.value >= 490 * scale
-                    val label = @Composable {
-                        Text(stringResource(Res.string.appearance_theme), style = MaterialTheme.typography.labelLarge)
-                    }
-                    val selector = @Composable {
-                        ModePicker(state, stack = maxWidth.value < 238 * scale)
-                    }
-                    if (horizontal) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        label()
-                        selector()
-                    } else Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
-                        label()
-                        selector()
-                    }
-                }
-                if (state.temporary) Text(stringResource(Res.string.appearance_failed),
-                    Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                Row(
-                    Modifier.fillMaxWidth().testTag("reduceMotion")
-                        .toggleable(state.reducedMotion, role = Role.Switch, onValueChange = state::changeMotion)
-                        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(Gap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(Res.string.reduce_motion), Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelLarge)
-                    Switch(checked = state.reducedMotion, onCheckedChange = null)
-                }
-                if (!state.reducedMotion && LocalReducedMotion.current) Text(
-                    stringResource(Res.string.motion_system),
-                    Modifier.testTag("motionSystem").padding(horizontal = 16.dp, vertical = 8.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                )
-                if (state.motionTemporary) Text(stringResource(Res.string.motion_temporary),
-                    Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
-                FontSettings()
-            }
-            SettingsGroup(Res.string.appearance_local) {
-                SettingsLink(Glyph.Backup, Res.string.appearance_files, Res.string.appearance_files_detail,
-                    "appearanceBackup", backup)
-                LocalOrganize.current?.let { open ->
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    SettingsLink(Glyph.Library, Res.string.manage_settings, Res.string.manage_settings_hint,
-                        "appearanceManage") { open(true) }
-                }
-            }
-            SettingsGroup(Res.string.appearance_sync) {
-                SettingsLink(Glyph.Server, Res.string.server_action, Res.string.appearance_servers_detail,
-                    "appearanceServers", servers)
-            }
-            SettingsGroup(Res.string.language_title) {
+        Column(Modifier.widthIn(max = 768.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(start = inset, end = inset, top = inset, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            SettingsSection(Res.string.stitch_settings_display) {
                 LanguageSettings(state)
+                HorizontalDivider()
+                DisplayPreferences(state)
             }
-            if (artwork != null) SettingsGroup(Res.string.art_storage) {
-                ArtworkSettings(artwork)
+            SettingsSection(Res.string.appearance_local) {
+                home?.backup?.vault?.let { vault ->
+                    SnapshotLink(vault) { openBackup(BackupShortcut.Versions) }
+                    HorizontalDivider()
+                }
+                SettingsEntry(stringResource(Res.string.appearance_files), "appearanceBackup", glyph = Glyph.Backup) {
+                    openBackup(null)
+                }
+                if (home != null) {
+                    HorizontalDivider()
+                    if (compact) {
+                        SettingsEntry(stringResource(Res.string.stitch_settings_import_mobile), "settingsOpen") {
+                            openBackup(BackupShortcut.Open)
+                        }
+                        HorizontalDivider()
+                    }
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = if (compact) 14.dp else 16.dp,
+                        vertical = if (compact) 6.dp else 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(if (compact) Res.string.stitch_settings_export_mobile else Res.string.stitch_settings_archive),
+                            Modifier.weight(1f).widthIn(min = 100.dp).align(Alignment.CenterVertically),
+                            style = MaterialTheme.typography.labelLarge)
+                        if (!compact) SettingsAction(stringResource(Res.string.stitch_settings_import), "settingsOpen") {
+                            openBackup(BackupShortcut.Open)
+                        }
+                        SettingsAction(if (compact) "JSON" else stringResource(Res.string.backup_export), "settingsExport") {
+                            openBackup(BackupShortcut.Export)
+                        }
+                        SettingsAction(if (compact) "CSV" else stringResource(Res.string.csv_export), "settingsCsv") {
+                            openBackup(BackupShortcut.Csv)
+                        }
+                    }
+                }
+                LocalOrganize.current?.let { open ->
+                    HorizontalDivider()
+                    SettingsEntry(stringResource(Res.string.manage_settings), "appearanceManage", glyph = Glyph.Library) { open(true) }
+                }
             }
+            SettingsSection(Res.string.appearance_sync, action = {
+                SettingsAction(stringResource(if (compact) Res.string.stitch_settings_add else Res.string.stitch_settings_server_add),
+                    "appearanceAddServer", Glyph.Plus) { openSources(SourceShortcut.Add) }
+            }) {
+                if (home != null) {
+                    SettingsEntry(stringResource(Res.string.stitch_settings_sources), "appearanceProviders",
+                        "TMDB · TVmaze · IGDB · MusicBrainz", Glyph.Info) { openSources(SourceShortcut.Providers) }
+                    val accounts by remember(home) {
+                        home.servers.profiles.catch { emit(emptyList()) }
+                    }.collectAsState(emptyList())
+                    val active by remember(home) {
+                        home.servers.connected.catch { emit(emptySet()) }
+                    }.collectAsState(emptySet())
+                    accounts.forEach { profile ->
+                        key(profile.id) {
+                            HorizontalDivider()
+                            SourceSummary(home.servers, profile, profile.id in active, onClick = {
+                                openSources(SourceShortcut.Settings(profile))
+                            }, onReview = { openSources(SourceShortcut.Review(profile)) })
+                        }
+                    }
+                    HorizontalDivider()
+                }
+                SettingsEntry(stringResource(Res.string.stitch_settings_source_settings), "appearanceServers",
+                    stringResource(Res.string.appearance_servers_detail), Glyph.Server) { openSources(null) }
+            }
+            if (artwork != null) SettingsSection(Res.string.stitch_settings_storage) { ArtworkSettings(artwork) }
         }
     }
 }
 
 @Composable
-private fun ModePicker(state: AppearanceState, stack: Boolean) {
+private fun SnapshotLink(vault: BackupVault, open: () -> Unit) {
+    val schedule by produceState<VaultSchedule?>(null, vault) {
+        try {
+            value = vault.status()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Neither an enabled plan nor a disabled one can be inferred from an unavailable vault.
+        }
+    }
+    val caption = schedule?.let {
+        when {
+            it.failed -> stringResource(Res.string.vault_last_failed)
+            it.hours > 0 -> stringResource(Res.string.vault_active, it.hours)
+            else -> stringResource(Res.string.stitch_settings_snapshot_off)
+        }
+    }
+    SettingsEntry(stringResource(Res.string.stitch_settings_snapshot), "appearanceVault", caption, Glyph.Clock, click = open)
+}
+
+@Composable
+private fun DisplayPreferences(state: AppearanceState) {
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.small
-    Column(Modifier.clip(PanelShape).background(colors.surfaceContainerLow).selectableGroup().padding(3.dp)) {
-        val option = @Composable { mode: AppearanceMode, modifier: Modifier ->
-            val active = mode == state.mode
-            val text = stringResource(when (mode) {
-                AppearanceMode.System -> Res.string.appearance_system
-                AppearanceMode.Light -> Res.string.appearance_light
-                AppearanceMode.Dark -> Res.string.appearance_dark
-            })
-            val ink = if (active) colors.onSurface else colors.onSurfaceVariant
-            Row(modifier.heightIn(min = 48.dp).testTag("appearance-" + mode.key)
-                .clip(shape).background(if (active) colors.surfaceContainerLowest else colors.surfaceContainerLow)
-                .selectable(active, role = Role.RadioButton, onClick = { state.select(mode) })
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (stack || !LocalShellCompact.current) StitchIcon(mode.icon, Modifier.size(17.dp), ink)
-                Text(text, color = ink, style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        if (stack) AppearanceMode.entries.forEach { option(it, Modifier.fillMaxWidth()) }
-        else Row {
-            AppearanceMode.entries.forEach { option(it, if (LocalShellCompact.current) Modifier.weight(1f) else Modifier) }
-        }
+    val compact = LocalShellCompact.current
+    val modes = AppearanceMode.entries.map {
+        "appearance-" + it.key to stringResource(when (it) {
+            AppearanceMode.Light -> Res.string.appearance_light
+            AppearanceMode.Dark -> Res.string.appearance_dark
+            AppearanceMode.System -> if (compact) Res.string.stitch_settings_system else Res.string.appearance_system
+        })
     }
-}
-
-@Composable
-private fun SettingsGroup(title: StringResource, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        SettingsPanel(Modifier.fillMaxWidth()) {
-            Column(content = content)
-        }
+    SettingsSegments(stringResource(Res.string.appearance_theme), modes, "appearance-" + state.mode.key) { key ->
+        state.select(AppearanceMode.entries.first { "appearance-" + it.key == key })
     }
-}
-
-@Composable
-private fun SettingsLink(icon: Glyph, title: StringResource, detail: StringResource, tag: String, open: () -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Button, onClick = open).padding(16.dp),
+    if (state.temporary) Text(stringResource(Res.string.appearance_failed),
+        Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth().testTag("reduceMotion")
+        .toggleable(state.reducedMotion, role = Role.Switch, onValueChange = state::changeMotion)
+        .heightIn(min = 48.dp).padding(horizontal = if (compact) 14.dp else 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(Gap), verticalAlignment = Alignment.CenterVertically) {
-        StitchIcon(icon)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(stringResource(title), style = MaterialTheme.typography.labelLarge)
-            Text(stringResource(detail), color = muted, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(Res.string.reduce_motion), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        Box(Modifier.size(44.dp, 24.dp)
+            .background(if (state.reducedMotion) colors.primary else colors.surfaceContainerHighest, CircleShape)
+            .padding(4.dp), contentAlignment = if (state.reducedMotion) Alignment.CenterEnd else Alignment.CenterStart) {
+            Spacer(Modifier.size(16.dp).background(if (state.reducedMotion) colors.onPrimary else colors.onSurfaceVariant, CircleShape))
         }
-        StitchIcon(Glyph.ChevronRight, tint = muted)
     }
+    if (!state.reducedMotion && LocalReducedMotion.current) Text(stringResource(Res.string.motion_system),
+        Modifier.testTag("motionSystem").padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    if (state.motionTemporary) Text(stringResource(Res.string.motion_temporary),
+        Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+    FontSettings()
 }

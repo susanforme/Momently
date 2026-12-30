@@ -1,0 +1,6 @@
+<resources>
+    <string name="sources_failed">读取本机服务器关联失败</string>
+    <string name="sources_differ">服务器快照与本机有差异</string>
+    <string name="sources_saved">已关联的服务器</string>
+    <string name="sources_review">核对</string>
+</resources>

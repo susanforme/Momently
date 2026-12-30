@@ -75,7 +75,7 @@ internal fun SettingsDetailHeader(
                         action()
                     }
                 }
-                if (stack && action != null) Row(Modifier.align(Alignment.End)) { action() }
+                if (stack) Row(Modifier.align(Alignment.End)) { action() }
             }
             HorizontalDivider(color = colors.outlineVariant)
         }

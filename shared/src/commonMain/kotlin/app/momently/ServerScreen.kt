@@ -7,9 +7,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +15,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -47,8 +45,9 @@ private data class Accounts(val profiles: List<ServerProfile>, val connected: Se
 private class ConfirmationRequest(val message: String, val action: StringResource, val confirm: () -> Unit)
 
 private sealed class Step(val title: StringResource) {
-    object Index : Step(Res.string.server_title)
-    class Sync(val profile: ServerProfile, val origin: Step = Index) : Step(Res.string.server_sync)
+    object Index : Step(Res.string.appearance_sync)
+    object Providers : Step(Res.string.stitch_settings_sources)
+    class Sync(val profile: ServerProfile, val origin: Step = Index, val binding: ServerBinding? = null, val logs: Boolean = false) : Step(Res.string.server_sync)
     class Settings(val profile: ServerProfile) : Step(Res.string.settings_action)
     class Login(val profile: ServerProfile?) : Step(if (profile == null) Res.string.server_add else Res.string.server_signin)
     class Browse(val profile: ServerProfile, val views: List<ServerView>) : Step(Res.string.server_libraries)
@@ -99,7 +98,7 @@ private class ServerFlow(
         if (!idle) return
         when (val current = step) {
             is Step.Index -> exit()
-            is Step.Login, is Step.Browse, is Step.Sync, is Step.Settings -> navigate(Step.Index)
+            Step.Providers, is Step.Login, is Step.Browse, is Step.Sync, is Step.Settings -> navigate(Step.Index)
             is Step.Receipt -> navigate(current.source)
             is Step.Review -> leaveReview(current, discard) { navigate(current.source) }
         }
@@ -187,22 +186,46 @@ internal fun ServerScreen(
     val scope = rememberCoroutineScope()
     val exit by rememberUpdatedState(onBack)
     val flow = remember(manager) { ServerFlow(manager, scope) { exit() } }
+    val home = LocalSettingsHome.current
+    LaunchedEffect(manager, home) {
+        if (home == null || home.servers !== manager) return@LaunchedEffect
+        val shortcut = home.sourceShortcut
+        home.sourceShortcut = null
+        when (shortcut) {
+            SourceShortcut.Add -> flow.navigate(Step.Login(null))
+            SourceShortcut.Providers -> flow.navigate(Step.Providers)
+            is SourceShortcut.Settings -> flow.navigate(Step.Settings(shortcut.profile))
+            is SourceShortcut.Review -> flow.navigate(Step.Sync(shortcut.profile, binding = shortcut.binding))
+            null -> Unit
+        }
+    }
     val discard = stringResource(Res.string.server_discard_prompt)
     val backFocus = remember { FocusRequester() }
     val step = flow.step
     SettingsNavigationGuard(step != Step.Index || !flow.idle || flow.confirmation != null)
     if (step is Step.Sync) {
-        ServerSyncScreen(manager, step.profile, conflictsInitially = step.origin is Step.Settings) {
+        ServerSyncScreen(manager, step.profile, conflictsInitially = step.origin is Step.Settings,
+            target = step.binding, logsInitially = step.logs, openSettings = { flow.navigate(Step.Settings(step.profile)) }) {
             flow.navigate(step.origin)
         }
         return
     }
     if (step is Step.Settings) {
-        SyncSettingsScreen(manager, step.profile,
-            onLinkedMedia = { flow.navigate(Step.Sync(step.profile, step)) },
-            onBack = { flow.navigate(Step.Index) })
+        key(step.profile) {
+            SyncSettingsScreen(manager, step.profile,
+                onLinkedMedia = { flow.navigate(Step.Sync(step.profile, step)) },
+                onBack = { flow.navigate(Step.Index) },
+                onAdd = { flow.navigate(Step.Login(null)) },
+                onSelect = { flow.navigate(if (it == null) Step.Providers else Step.Settings(it)) },
+                onRemove = { prompt ->
+                    flow.navigate(Step.Index)
+                    flow.requestRemoval(step.profile, prompt)
+                })
+        }
         return
     }
+    val sheet = (step as? Step.Login)?.takeIf { LocalShellCompact.current }
+    val page = if (sheet == null) step else Step.Index
     val list = rememberLazyListState()
     var discovery by remember(step) { mutableStateOf<ServerView?>(null) }
     var matching by remember(step) { mutableStateOf<ImportMatch?>(null) }
@@ -219,7 +242,7 @@ internal fun ServerScreen(
     }
     LaunchedEffect(step, flow.error, flow.notice) {
         list.scrollToItem(0)
-        if (flow.idle) backFocus.requestFocus()
+        if (flow.idle && sheet == null) backFocus.requestFocus()
     }
     Box(
         Modifier.fillMaxSize().imePadding().onPreviewKeyEvent {
@@ -232,29 +255,43 @@ internal fun ServerScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             SettingsDetailHeader(
-                stringResource(step.title),
-                stringResource(if (step == Step.Index) Res.string.server_back else Res.string.server_up),
-                ::back, Modifier.focusRequester(backFocus).testTag("serverBack"), enabled = flow.idle,
+                stringResource(if (page is Step.Login && page.profile == null) Res.string.stitch_settings_server_add else page.title),
+                stringResource(if (page == Step.Index) Res.string.server_back else Res.string.server_up),
+                ::back, Modifier.focusRequester(backFocus).testTag("serverBack"), enabled = flow.idle && sheet == null,
+                action = if (page != Step.Index) null else ({
+                    SettingsAction(stringResource(if (LocalShellCompact.current) Res.string.stitch_settings_add
+                        else Res.string.stitch_settings_server_add), "serverAddTop", Glyph.Plus,
+                        enabled = flow.idle && sheet == null) { flow.navigate(Step.Login(null)) }
+                }),
             )
-            flow.busy?.let {
+            if (sheet == null) flow.busy?.let {
                 Text(stringResource(it), Modifier.padding(horizontal = Gutter).semantics { liveRegion = LiveRegionMode.Polite })
             }
-            if (!flow.idle) BusyBar(Modifier.fillMaxWidth())
+            if (!flow.idle && sheet == null) BusyBar(Modifier.fillMaxWidth())
             LazyColumn(
-                Modifier.weight(1f).widthIn(max = 672.dp).fillMaxWidth().testTag("serverList"),
+                Modifier.weight(1f).widthIn(max = if (page == Step.Index) 768.dp else 672.dp).fillMaxWidth().testTag("serverList"),
                 state = list,
                 contentPadding = PaddingValues(if (LocalShellCompact.current) 16.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                (flow.error ?: flow.notice)?.let { message ->
+                if (sheet == null) (flow.error ?: flow.notice)?.let { message ->
                     item {
                         Text(stringResource(message),
                             Modifier.testTag("serverNotice").semantics { liveRegion = LiveRegionMode.Polite },
                             color = if (flow.error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     }
                 }
-                when (step) {
+                when (val step = page) {
                     is Step.Sync, is Step.Settings -> Unit
+                    Step.Providers -> item {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            SourceTabs(manager, null, flow.idle) { if (it != null) flow.navigate(Step.Settings(it)) }
+                            ProviderOverview()
+                            LocalAppearance.current?.let { state ->
+                                SettingsSection(Res.string.language_title) { LanguageSettings(state) }
+                            }
+                        }
+                    }
                     Step.Index -> {
                         item(key = "serverAccounts") { ServerAccounts(flow) }
                         item { serverPermissions() }
@@ -278,6 +315,12 @@ internal fun ServerScreen(
                     is Step.Receipt -> item { Receipt(step, flow) }
                 }
             }
+        }
+    }
+    if (sheet != null) {
+        val dismiss = { if (flow.idle) flow.navigate(Step.Index) }
+        ServerAccessSheet(sheet.profile == null, flow.idle, flow.busy ?: flow.error, dismiss) {
+            SignIn(sheet.profile, flow)
         }
     }
     if (step is Step.Browse) discovery?.let { view ->
@@ -308,8 +351,6 @@ internal fun ServerScreen(
     }
 }
 
-private val ServerKind.label get() = if (this == ServerKind.EMBY) "Emby" else "Jellyfin"
-
 @Composable
 internal fun ProfileLabel(profile: ServerProfile) {
     val colors = MaterialTheme.colorScheme
@@ -332,7 +373,7 @@ private fun ServerAccounts(flow: ServerFlow) {
         combine(flow.manager.profiles, flow.manager.connected) { profiles, connected -> Accounts(profiles, connected) }
             .catch { emit(Accounts(emptyList(), emptySet(), failed = true)) }
     }.collectAsState(null).value
-    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         if (accounts == null) {
             BusyBar(Modifier.fillMaxWidth())
             return@Column
@@ -342,64 +383,105 @@ private fun ServerAccounts(flow: ServerFlow) {
             OutlinedButton({ attempt++ }) { Text(stringResource(Res.string.server_retry)) }
             return@Column
         }
-        if (accounts.profiles.isEmpty()) Text(stringResource(Res.string.server_empty))
-        Button({ flow.navigate(Step.Login(null)) }, Modifier.testTag("serverAdd"), enabled = flow.idle, shape = MaterialTheme.shapes.medium) {
-            StitchIcon(Glyph.Plus)
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(Res.string.server_add))
-        }
-        for (profile in accounts.profiles) {
-            val active = profile.id in accounts.connected
-            val account = profile.name + " · " + profile.username + " · " + profile.baseUrl
-            val prompt = stringResource(Res.string.server_remove_prompt, account)
-            val signOut = stringResource(Res.string.server_signout_prompt, account)
-            val signOutAction = if (active) Res.string.server_signout else Res.string.server_clear_local
-            SettingsPanel(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    ProfileLabel(profile)
-                    Text(stringResource(if (active) Res.string.server_active else Res.string.server_inactive),
-                        style = MaterialTheme.typography.labelMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                        if (active) {
-                            Button({ flow.start(Res.string.server_loading) { flow.browse(profile) } },
-                                Modifier.testTag("serverBrowse-" + profile.id), enabled = flow.idle) {
-                                Text(stringResource(Res.string.server_browse))
-                            }
-                        } else {
-                            Button({ flow.navigate(Step.Login(profile)) }, Modifier.testTag("serverLogin-" + profile.id),
-                                enabled = flow.idle) { Text(stringResource(Res.string.server_signin)) }
-                        }
-                        // Saved credentials and private artwork can outlive a live connection.
-                        OutlinedButton({
-                            flow.confirmation = ConfirmationRequest(signOut, signOutAction) {
-                                flow.start(Res.string.server_signing_out, vaultError = Res.string.server_cleanup_vault) {
-                                    flow.manager.signOut(profile)
-                                    flow.notice = Res.string.server_signout_notice
-                                }
-                            }
-                        }, Modifier.testTag("serverSignOut-" + profile.id), enabled = flow.idle) {
-                            Text(stringResource(signOutAction))
-                        }
-                        OutlinedButton({ flow.navigate(Step.Sync(profile)) },
-                            Modifier.testTag("serverSync-" + profile.id), enabled = flow.idle) {
-                            Text(stringResource(Res.string.server_sync))
-                        }
-                        OutlinedButton({ flow.navigate(Step.Settings(profile)) },
-                            Modifier.testTag("serverSettings-" + profile.id), enabled = flow.idle) {
-                            Text(stringResource(Res.string.settings_action))
-                        }
-                        TextButton({
-                            flow.confirmation = ConfirmationRequest(prompt, Res.string.server_remove) {
-                                flow.start(Res.string.server_saving, vaultError = Res.string.server_cleanup_vault) {
-                                    flow.manager.remove(profile)
-                                    flow.notice = Res.string.server_removed_notice
-                                }
-                            }
-                        }, Modifier.testTag("serverRemove-" + profile.id), enabled = flow.idle) {
-                            Text(stringResource(Res.string.server_remove), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+        SettingsSection(Res.string.server_title) {
+            if (accounts.profiles.isEmpty()) Text(stringResource(Res.string.server_empty), Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for ((index, profile) in accounts.profiles.withIndex()) {
+                if (index > 0) HorizontalDivider()
+                key(profile.id) {
+                    ServerAccount(flow, profile, profile.id in accounts.connected)
                 }
+            }
+            HorizontalDivider()
+            SettingsEntry(stringResource(Res.string.stitch_settings_server_add), "serverAdd", glyph = Glyph.Plus,
+                enabled = flow.idle) { flow.navigate(Step.Login(null)) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ProviderOverview() }
+        SettingsSection(Res.string.stitch_settings_source_policy) {
+            if (accounts.profiles.isEmpty()) Text(stringResource(Res.string.stitch_settings_source_log_empty),
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+            for ((index, profile) in accounts.profiles.withIndex()) {
+                if (index > 0) HorizontalDivider()
+                SettingsEntry(profile.name + " · " + profile.username, "serverPolicy-" + profile.id,
+                    stringResource(Res.string.stitch_settings_source_checks), Glyph.Clock, enabled = flow.idle) {
+                    flow.navigate(Step.Settings(profile))
+                }
+                HorizontalDivider()
+                SettingsEntry(stringResource(Res.string.stitch_settings_sync_log), "serverLogs-" + profile.id,
+                    glyph = Glyph.Refresh, enabled = flow.idle) { flow.navigate(Step.Sync(profile, logs = true)) }
+            }
+        }
+    }
+}
+
+private fun ServerFlow.requestRemoval(profile: ServerProfile, prompt: String) {
+    confirmation = ConfirmationRequest(prompt, Res.string.server_remove) {
+        start(Res.string.server_saving, vaultError = Res.string.server_cleanup_vault) {
+            manager.remove(profile)
+            notice = Res.string.server_removed_notice
+        }
+    }
+}
+
+@Composable
+private fun ServerAccount(flow: ServerFlow, profile: ServerProfile, active: Boolean) {
+    val compact = LocalShellCompact.current
+    val account = profile.name + " · " + profile.username + " · " + profile.baseUrl
+    val prompt = stringResource(Res.string.server_remove_prompt, account)
+    val signOut = stringResource(Res.string.server_signout_prompt, account)
+    val signOutAction = if (active) Res.string.server_signout else Res.string.server_clear_local
+    fun logout() {
+        flow.confirmation = ConfirmationRequest(signOut, signOutAction) {
+            flow.start(Res.string.server_signing_out, vaultError = Res.string.server_cleanup_vault) {
+                flow.manager.signOut(profile)
+                flow.notice = Res.string.server_signout_notice
+            }
+        }
+    }
+    fun remove() = flow.requestRemoval(profile, prompt)
+    val settings = { flow.navigate(Step.Settings(profile)) }
+    val accessLabel = stringResource(if (active) Res.string.server_browse else Res.string.server_signin)
+    val accessTag = (if (active) "serverBrowse-" else "serverLogin-") + profile.id
+    fun access() {
+        if (active) flow.start(Res.string.server_loading) { flow.browse(profile) }
+        else flow.navigate(Step.Login(profile))
+    }
+    fun sync() { flow.navigate(Step.Sync(profile)) }
+    if (compact) {
+        SourceSummary(flow.manager, profile, active, flow.idle, onClick = settings, trailing = {
+            Box {
+                var expanded by remember { mutableStateOf(false) }
+                val label = stringResource(Res.string.stitch_settings_source_more) + " · " + profile.name + " · " + profile.username
+                IconButton({ expanded = true }, Modifier.testTag("serverMore-" + profile.id)
+                    .semantics { contentDescription = label }, enabled = flow.idle) { StitchIcon(Glyph.More) }
+                DropdownMenu(expanded, { expanded = false }) {
+                    DropdownMenuItem({ Text(accessLabel) },
+                        { expanded = false; access() }, Modifier.testTag(accessTag))
+                    DropdownMenuItem({ Text(stringResource(Res.string.server_sync)) },
+                        { expanded = false; sync() }, Modifier.testTag("serverSync-" + profile.id))
+                    DropdownMenuItem({ Text(stringResource(Res.string.settings_action)) },
+                        { expanded = false; settings() }, Modifier.testTag("serverSettings-" + profile.id))
+                    HorizontalDivider()
+                    DropdownMenuItem({ Text(stringResource(signOutAction)) },
+                        { expanded = false; logout() }, Modifier.testTag("serverSignOut-" + profile.id))
+                    DropdownMenuItem({ Text(stringResource(Res.string.server_remove), color = MaterialTheme.colorScheme.error) },
+                        { expanded = false; remove() }, Modifier.testTag("serverRemove-" + profile.id))
+                }
+            }
+        })
+    } else {
+        SourceSummary(flow.manager, profile, active, flow.idle, onClick = settings)
+        FlowRow(Modifier.fillMaxWidth().padding(start = 48.dp, end = 12.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsAction(accessLabel, accessTag, enabled = flow.idle, click = ::access)
+            SettingsAction(stringResource(Res.string.server_sync), "serverSync-" + profile.id, enabled = flow.idle, click = ::sync)
+            SettingsAction(stringResource(Res.string.settings_action), "serverSettings-" + profile.id,
+                enabled = flow.idle, click = settings)
+            SettingsAction(stringResource(signOutAction), "serverSignOut-" + profile.id, enabled = flow.idle, click = ::logout)
+            TextButton(::remove, Modifier.testTag("serverRemove-" + profile.id).heightIn(min = 32.dp), enabled = flow.idle,
+                contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(stringResource(Res.string.server_remove), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -407,53 +489,17 @@ private fun ServerAccounts(flow: ServerFlow) {
 
 @Composable
 private fun SignIn(profile: ServerProfile?, flow: ServerFlow) {
-    var kind by remember { mutableStateOf(ServerKind.EMBY) }
-    var name by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    // Never save credentials into the screen state or retain them when leaving the form.
-    val password = remember { TextFieldState() }
-    DisposableEffect(password) { onDispose { password.clearText() } }
-    val valid = profile != null || (name.isNotBlank() && address.isNotBlank() && username.isNotBlank())
-    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
-        if (profile != null) {
-            ProfileLabel(profile)
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                ServerKind.entries.forEach {
-                    FilterChip(kind == it, { kind = it }, { Text(it.label) },
-                        Modifier.testTag("serverKind-" + it.name), enabled = flow.idle)
-                }
+    ServerAccess(profile, flow.idle, dismiss = { flow.navigate(Step.Index) }) { kind, name, address, username, submitted ->
+        flow.start(Res.string.server_connecting) {
+            val signedIn = if (profile == null) {
+                flow.manager.login(kind, name, address, username, submitted)
+            } else {
+                flow.manager.reconnect(profile, submitted)
+                profile
             }
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("serverName"),
-                label = { Text(stringResource(Res.string.server_name)) }, singleLine = true, enabled = flow.idle)
-            OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth().testTag("serverAddress"),
-                label = { Text(stringResource(Res.string.server_address)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), singleLine = true, enabled = flow.idle)
-            Text(stringResource(Res.string.server_address_hint), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth().testTag("serverUsername"),
-                label = { Text(stringResource(Res.string.server_username)) }, singleLine = true, enabled = flow.idle)
-        }
-        OutlinedSecureTextField(password, Modifier.fillMaxWidth().testTag("serverPassword"),
-            label = { Text(stringResource(Res.string.server_password)) },
-            textObfuscationMode = TextObfuscationMode.Hidden, enabled = flow.idle)
-        Text(stringResource(Res.string.settings_signin), style = MaterialTheme.typography.bodySmall)
-        Button({
-            val submitted = password.text.toString()
-            password.clearText()
-            flow.start(Res.string.server_connecting) {
-                val signedIn = if (profile == null) {
-                    flow.manager.login(kind, name.trim(), address.trim(), username.trim(), submitted)
-                } else {
-                    flow.manager.reconnect(profile, submitted)
-                    profile
-                }
-                // A failed library listing must not send the user back through authentication.
-                flow.navigate(Step.Index)
-                flow.browse(signedIn)
-            }
-        }, Modifier.testTag("serverSubmit"), enabled = flow.idle && valid) {
-            Text(stringResource(Res.string.server_signin))
+            // A failed library listing must not send the user back through authentication.
+            flow.navigate(Step.Index)
+            flow.browse(signedIn)
         }
     }
 }

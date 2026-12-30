@@ -48,6 +48,9 @@ internal fun SyncSettingsScreen(
     profile: ServerProfile,
     onLinkedMedia: () -> Unit,
     onBack: () -> Unit,
+    onAdd: (() -> Unit)? = null,
+    onSelect: ((ServerProfile?) -> Unit)? = null,
+    onRemove: ((String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -169,19 +172,29 @@ internal fun SyncSettingsScreen(
     }, contentAlignment = Alignment.TopStart) {
         Column(Modifier.fillMaxSize()) {
             SettingsDetailHeader(
-                stringResource(Res.string.settings_action), stringResource(Res.string.server_up),
+                stringResource(Res.string.appearance_sync), stringResource(Res.string.server_up),
                 ::back, Modifier.testTag("settingsBack").focusRequester(focus), enabled = !localBusy,
+                action = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsAction(stringResource(Res.string.settings_run), "settingsRun", Glyph.Refresh,
+                            enabled = editable && (online || status?.options?.remember == true), click = ::start)
+                        if (onAdd != null && !LocalShellCompact.current) {
+                            SettingsAction(stringResource(Res.string.stitch_settings_server_add), "settingsAdd", Glyph.Plus,
+                                filled = true, enabled = !localBusy, click = onAdd)
+                        }
+                    }
+                },
             )
             val inset = if (LocalShellCompact.current) 16.dp else 24.dp
-            Column(Modifier.widthIn(max = 672.dp).fillMaxSize().padding(horizontal = inset)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    TextButton({ revision++; error = null; notice = null }, Modifier.testTag("settingsRefresh"), enabled = !localBusy) {
-                        Text(stringResource(Res.string.server_refresh))
-                    }
-                    job?.let { active ->
-                        OutlinedButton({ active.cancel() }, Modifier.testTag("settingsStop")) {
-                            Text(stringResource(Res.string.settings_stop))
-                        }
+            Column(Modifier.widthIn(max = 768.dp).fillMaxSize().padding(horizontal = inset)) {
+                val refresh = @Composable {
+                    SettingsAction(stringResource(Res.string.server_refresh), "settingsRefresh",
+                        Glyph.Refresh, enabled = !localBusy) { revision++; error = null; notice = null }
+                }
+                if (loadFailed) refresh()
+                job?.let { active ->
+                    OutlinedButton({ active.cancel() }, Modifier.testTag("settingsStop")) {
+                        Text(stringResource(Res.string.settings_stop))
                     }
                 }
                 val message = when {
@@ -205,48 +218,47 @@ internal fun SyncSettingsScreen(
                 } else if (localBusy || status == null && !loadFailed) BusyBar(Modifier.fillMaxWidth())
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = Gap),
                     verticalArrangement = Arrangement.spacedBy(Gap)) body@{
-                    ProfileLabel(profile)
+                    if (onSelect != null) SourceTabs(manager, profile, !localBusy, onSelect)
+                    ConnectionDetails(profile, online)
                     val snapshot = status ?: return@body
                     val options = snapshot.options
-                    SettingsHeading(Res.string.settings_session)
-                    Text(stringResource(when {
-                        options.remember && !online -> Res.string.settings_disconnected
-                        options.remember -> Res.string.settings_saved
-                        online -> Res.string.settings_session_only
-                        else -> Res.string.settings_signed_out
-                    }))
-                    if (options.remember) {
-                        OutlinedButton({
-                            consent = SettingsConsent(options, options.copy(remember = false, intervalMinutes = 0),
-                                Res.string.settings_forget_prompt, Res.string.settings_forget)
-                        }, Modifier.testTag("settingsForget"), enabled = editable) { Text(stringResource(Res.string.settings_forget)) }
-                    } else {
-                        OutlinedButton({
-                            consent = SettingsConsent(options, options.copy(remember = true),
-                                Res.string.settings_remember_hint, Res.string.settings_remember)
-                        }, Modifier.testTag("settingsRemember"), enabled = editable && online) {
-                            Text(stringResource(Res.string.settings_remember))
+                    SettingsSection(Res.string.stitch_settings_source_policy) {
+                        PolicyRow(Res.string.settings_session, when {
+                            options.remember && !online -> Res.string.settings_disconnected
+                            options.remember -> Res.string.settings_saved
+                            online -> Res.string.settings_session_only
+                            else -> Res.string.settings_signed_out
+                        }) {
+                            if (options.remember) {
+                                SettingsAction(stringResource(Res.string.settings_forget), "settingsForget", enabled = editable) {
+                                    consent = SettingsConsent(options, options.copy(remember = false, intervalMinutes = 0),
+                                        Res.string.settings_forget_prompt, Res.string.settings_forget)
+                                }
+                            } else {
+                                SettingsAction(stringResource(Res.string.settings_remember), "settingsRemember",
+                                    enabled = editable && online) {
+                                    consent = SettingsConsent(options, options.copy(remember = true),
+                                        Res.string.settings_remember_hint, Res.string.settings_remember)
+                                }
+                            }
                         }
-                    }
-                    HorizontalDivider()
-                    SettingsHeading(Res.string.settings_watched)
-                    Text(stringResource(Res.string.settings_watched_scope))
-                    OutlinedButton({
-                        error = null
-                        notice = null
-                        preview = true
-                    }, Modifier.testTag("settingsWatchedPreview"), enabled = editable && (online || options.remember)) {
-                        Text(stringResource(Res.string.settings_watched_start))
-                    }
-                    if (!online && !options.remember) Text(stringResource(Res.string.settings_signed_out), style = MaterialTheme.typography.bodySmall)
-                    HorizontalDivider()
-                    SettingsHeading(Res.string.settings_checks)
-                    Text(stringResource(Res.string.settings_scope))
-                    Button(::start, Modifier.testTag("settingsRun"), enabled = editable && (online || options.remember)) {
-                        Text(stringResource(Res.string.settings_run))
+                        HorizontalDivider()
+                        PolicyRow(Res.string.settings_watched, Res.string.settings_watched_scope) {
+                            SettingsAction(stringResource(Res.string.settings_watched_start), "settingsWatchedPreview",
+                                enabled = editable && (online || options.remember)) {
+                                error = null
+                                notice = null
+                                preview = true
+                            }
+                        }
+                        HorizontalDivider()
+                        PolicyRow(Res.string.settings_checks, Res.string.settings_scope)
                     }
                     val reports = snapshot.history.sortedByDescending { it.at }
-                    SettingsHeading(Res.string.settings_last)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { SettingsHeading(Res.string.settings_last) }
+                        if (!loadFailed) refresh()
+                    }
                     val latest = reports.firstOrNull()
                     if (latest == null) Text(stringResource(Res.string.settings_empty))
                     else {
@@ -279,6 +291,15 @@ internal fun SyncSettingsScreen(
                         Text(stringResource(Res.string.settings_privacy), style = MaterialTheme.typography.bodySmall)
                         reports.drop(1).take(9).forEachIndexed { index, report -> ReportCard(report, "settingsHistory-" + index) }
                     }
+                    if (onRemove != null) {
+                        val account = profile.name + " · " + profile.username + " · " + profile.baseUrl
+                        val prompt = stringResource(Res.string.server_remove_prompt, account)
+                        HorizontalDivider()
+                        TextButton({ onRemove(prompt) }, Modifier.testTag("settingsRemove"), enabled = editable) {
+                            Text(stringResource(Res.string.stitch_settings_source_disconnect),
+                                color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
         }
@@ -301,6 +322,29 @@ internal fun SyncSettingsScreen(
     }
 }
 
+@Composable
+private fun PolicyRow(label: StringResource, detail: StringResource, action: (@Composable () -> Unit)? = null) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+        val description = @Composable { modifier: Modifier ->
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(detail), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (maxWidth < 480.dp * layoutFontScale) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                description(Modifier)
+                action?.invoke()
+            }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            description(Modifier.weight(1f))
+            action?.invoke()
+        }
+    }
+}
+
 private val intervals = listOf(
     0 to Res.string.settings_off,
     15 to Res.string.settings_quarter,
@@ -320,7 +364,7 @@ private fun localTime(epochMillis: Long): String {
 }
 
 @Composable
-private fun ReportCard(report: SyncReport, tag: String) {
+internal fun ReportCard(report: SyncReport, tag: String) {
     val label = when (report.outcome) {
         SyncOutcome.SUCCESS -> Res.string.settings_success
         SyncOutcome.RETRY -> Res.string.settings_retry

@@ -200,6 +200,19 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         }
     }
     val vault = backup.vault
+    val home = LocalSettingsHome.current
+    LaunchedEffect(home, backup) {
+        if (home == null || home.backup !== backup) return@LaunchedEffect
+        val shortcut = home.backupShortcut
+        home.backupShortcut = null
+        when (shortcut) {
+            BackupShortcut.Versions -> vaultOpen = vault != null
+            BackupShortcut.Open -> start(Operation.Open)
+            BackupShortcut.Export -> export(Operation.Export)
+            BackupShortcut.Csv -> start(Operation.Csv)
+            null -> Unit
+        }
+    }
     if (vault != null && vaultOpen) {
         VaultScreen(vault, back = { vaultOpen = false }) { review ->
             preview = review
