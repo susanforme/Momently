@@ -263,7 +263,11 @@ internal fun ServerScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
             SettingsDetailHeader(
-                stringResource(if (page is Step.Login && page.profile == null) Res.string.stitch_settings_server_add else page.title),
+                stringResource(when {
+                    page == Step.Index && LocalShellCompact.current -> Res.string.sync_sources_title
+                    page is Step.Login && page.profile == null -> Res.string.stitch_settings_server_add
+                    else -> page.title
+                }),
                 stringResource(if (page == Step.Index) Res.string.server_back else Res.string.server_up),
                 ::back, Modifier.focusRequester(backFocus).testTag("serverBack"), enabled = flow.idle && sheet == null,
                 action = if (page != Step.Index) null else ({
@@ -429,6 +433,8 @@ private fun ServerAccounts(flow: ServerFlow) {
             .catch { emit(Accounts(emptyList(), emptySet(), failed = true)) }
     }.collectAsState(null).value
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        val showSources = LocalShellCompact.current && LocalSettingsHome.current?.servers === flow.manager
+        if (showSources) CompactSources(flow.idle) { flow.navigate(Step.Providers) }
         if (accounts == null) {
             BusyBar(Modifier.fillMaxWidth())
             return@Column
@@ -451,7 +457,7 @@ private fun ServerAccounts(flow: ServerFlow) {
             SettingsEntry(stringResource(Res.string.stitch_settings_server_add), "serverAdd", glyph = Glyph.Plus,
                 enabled = flow.idle) { flow.navigate(Step.Login(null)) }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ProviderOverview() }
+        if (!showSources) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ProviderOverview() }
         SettingsSection(Res.string.stitch_settings_source_policy) {
             if (accounts.profiles.isEmpty()) Text(stringResource(Res.string.stitch_settings_source_log_empty),
                 Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)

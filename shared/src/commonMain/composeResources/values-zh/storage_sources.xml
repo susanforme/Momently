@@ -1,0 +1,17 @@
+<resources>
+    <string name="sync_sources_title">数据源与图片同步</string>
+    <string name="sync_artwork">传输普通封面与海报原件</string>
+    <string name="sync_artwork_title">图片跨设备同步</string>
+    <string name="sync_artwork_info">仅用于新建的版本备份，不含游戏截图。已保存的计划保持不变。</string>
+    <string name="sync_games">Steam 库导入 · IGDB 和 SteamGridDB 公开链接 · FreeToGame 和 Wikidata 搜索</string>
+    <string name="sync_film">TMDB · 影视资料与图片</string>
+    <string name="storage_title">存储与备份</string>
+    <string name="storage_location">本地存储位置</string>
+    <string name="storage_versions">历史版本</string>
+    <string name="storage_versions_info">打开备份位置后，可查看、恢复或清理历史版本。</string>
+    <string name="storage_versions_open">管理历史版本</string>
+    <string name="storage_export">导出备份</string>
+    <string name="storage_export_info">ZIP 备份包含游戏截图原图。按项目导出时也可选择不含截图的 JSON。</string>
+    <string name="storage_subset">按项目导出</string>
+    <string name="storage_complete">导出全部（ZIP）</string>
+</resources>

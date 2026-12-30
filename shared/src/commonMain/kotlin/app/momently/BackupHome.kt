@@ -49,7 +49,7 @@ internal fun BackupHome(
         val vault = actions.vault
         val header = @Composable {
             SettingsDetailHeader(
-                stringResource(Res.string.backup_title), stringResource(Res.string.backup_back),
+                stringResource(if (compact) Res.string.backup_title else Res.string.storage_title), stringResource(Res.string.backup_back),
                 actions.back, Modifier.focusRequester(back).testTag("backupBack"), idle,
                 action = if (compact || vault == null) null else ({
                     BackupPill(Res.string.vault_open, "backupVault", idle, vault,
@@ -62,7 +62,7 @@ internal fun BackupHome(
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
                 if (!sticky) header()
                 val inset = if (compact) 16.dp else 24.dp
-                val width = if (compact) Modifier else Modifier.widthIn(max = 672.dp)
+                val width = if (compact) Modifier else Modifier.widthIn(max = 860.dp)
                 Column(width.fillMaxWidth().padding(start = inset, end = inset, top = inset, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     if (error && message != null) {
@@ -72,9 +72,12 @@ internal fun BackupHome(
                     if (compact) {
                         MobileBackup(actions, choose, idle, artwork, encrypted)
                     } else {
+                        LocalSettingsHome.current?.backup?.let { backup ->
+                            WorkingDirectorySettings(backup, idle)
+                        }
                         DesktopBackup(actions, choose, idle, artwork, encrypted)
                     }
-                    if (actions.archive != null && actions.restoreArchive != null) {
+                    if (compact && actions.archive != null && actions.restoreArchive != null) {
                         HorizontalDivider()
                         DesktopIntro(Res.string.complete_title, Res.string.complete_hint)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -83,7 +86,7 @@ internal fun BackupHome(
                             BackupPill(Res.string.complete_open, "archiveOpen", idle, actions.restoreArchive)
                         }
                     }
-                    LocalSettingsHome.current?.backup?.let { WorkingDirectorySettings(it, idle) }
+                    if (compact) LocalSettingsHome.current?.backup?.let { WorkingDirectorySettings(it, idle) }
                 }
             }
         }
@@ -109,7 +112,28 @@ private fun DesktopBackup(
     actions: BackupActions, choose: FocusRequester, idle: Boolean, artwork: Boolean, encrypted: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val archive = actions.archive
+    val restore = actions.restoreArchive
+    val complete = archive != null && restore != null
+    if (archive != null && restore != null) {
+        StorageCard {
+            DesktopIntro(Res.string.storage_export, Res.string.storage_export_info)
+            Text(stringResource(Res.string.complete_hint), color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BackupPill(Res.string.storage_subset, "backupChoose", idle, actions.choose, Modifier.focusRequester(choose))
+                BackupPill(Res.string.storage_complete, "archiveSave", idle, archive, primary = true)
+                BackupPill(Res.string.complete_open, "archiveOpen", idle, restore)
+            }
+        }
+    }
+    actions.vault?.let { open ->
+        StorageCard {
+            DesktopIntro(Res.string.storage_versions, Res.string.storage_versions_info)
+            BackupPill(Res.string.storage_versions_open, "backupVersions", idle, open, icon = BackupGlyph.CloudSync)
+        }
+    }
+    StorageCard {
         DesktopIntro(Res.string.backup_export_title, Res.string.backup_export_info)
         Row(Modifier.fillMaxWidth().testTag("backupArtwork")
             .toggleable(artwork, enabled = idle, role = Role.Checkbox, onValueChange = actions.artwork),
@@ -129,19 +153,23 @@ private fun DesktopBackup(
         FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BackupPill(Res.string.backup_export, "backupExport", idle, actions.export, primary = true)
-            BackupPill(Res.string.selection_open, "backupChoose", idle, actions.choose, Modifier.focusRequester(choose))
+            if (!complete) BackupPill(Res.string.selection_open, "backupChoose", idle, actions.choose, Modifier.focusRequester(choose))
         }
     }
-    HorizontalDivider()
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    StorageCard {
         DesktopIntro(Res.string.backup_restore_title, Res.string.backup_restore_info)
         BackupPill(Res.string.backup_open, "backupOpen", idle, actions.open)
     }
-    HorizontalDivider()
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    StorageCard {
         DesktopIntro(Res.string.csv_title, Res.string.backup_sheets)
         BackupSheetActions(idle, actions.workbook, actions.csv)
     }
+}
+
+@Composable
+internal fun StorageCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, PanelShape)
+        .padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
 @Composable

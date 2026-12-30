@@ -80,9 +80,11 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
             }
         }
     }
-    HorizontalDivider()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(Res.string.folder_heading), Modifier.semantics { heading() },
+    LaunchedEffect(directory, enabled) {
+        if (enabled && report == null && error == null) checkDirectory(false)
+    }
+    StorageCard {
+        Text(stringResource(Res.string.storage_location), Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
         state?.leftover?.let { path ->
             Text(stringResource(Res.string.rollback_leftover), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -96,13 +98,15 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
                 Text(stringResource(if (rollback) Res.string.rollback_cancel else Res.string.folder_cancel_move))
             }
         }
+        report?.let {
+            Text(stringResource(Res.string.folder_usage, bytes(it.databaseBytes), bytes(it.originalBytes)),
+                Modifier.testTag("folderUsage"), style = MaterialTheme.typography.bodyMedium)
+        }
         if (!expanded) error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         OutlinedButton({
             expanded = !expanded
-            if (expanded) checkDirectory(false) else {
-                report = null
-                error = null
-            }
+            if (expanded && report == null) checkDirectory(false)
+            if (!expanded) report = report?.copy(target = null, issue = null, availableBytes = null)
         }, Modifier.testTag("folderDetails"), enabled = enabled && !busy) {
             Text(stringResource(if (expanded) Res.string.folder_hide else Res.string.folder_details))
         }
@@ -112,8 +116,6 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
             error?.let { Text(stringResource(it), status, color = MaterialTheme.colorScheme.error) }
             report?.let {
                 SelectionContainer { Text(it.current.toString(), Modifier.testTag("folderPath")) }
-                Text(stringResource(Res.string.folder_usage, bytes(it.databaseBytes), bytes(it.originalBytes)),
-                    style = MaterialTheme.typography.bodyMedium)
             }
             Text(stringResource(Res.string.folder_description), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -154,7 +156,17 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
     }
 }
 
-private fun bytes(value: Long): String = NumberFormat.getIntegerInstance().format(value) + " B"
+private fun bytes(value: Long): String {
+    val units = listOf("B", "KiB", "MiB", "GiB", "TiB")
+    var size = value.toDouble()
+    var index = 0
+    while (size >= 1024 && index < units.lastIndex) {
+        size /= 1024
+        index++
+    }
+    val format = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }
+    return format.format(size) + " " + units[index]
+}
 
 private suspend fun chooseLocalFolder(): Path? = suspendCancellableCoroutine { result ->
     EventQueue.invokeLater {

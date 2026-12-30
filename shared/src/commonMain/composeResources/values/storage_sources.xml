@@ -1,0 +1,17 @@
+<resources>
+    <string name="sync_sources_title">Data sources and image sync</string>
+    <string name="sync_artwork">Include original covers and posters</string>
+    <string name="sync_artwork_title">Images across devices</string>
+    <string name="sync_artwork_info">Applies to new versioned backups only. Excludes game screenshots. Saved plans stay unchanged.</string>
+    <string name="sync_games">Steam library import · IGDB and SteamGridDB links · FreeToGame and Wikidata search</string>
+    <string name="sync_film">TMDB · Movies and series</string>
+    <string name="storage_title">Storage and backup</string>
+    <string name="storage_location">Local storage</string>
+    <string name="storage_versions">Version history</string>
+    <string name="storage_versions_info">Open your backup destination to review, restore or prune versions.</string>
+    <string name="storage_versions_open">Manage versions</string>
+    <string name="storage_export">Export a backup</string>
+    <string name="storage_export_info">ZIP archives include original game screenshots. Item selection also supports JSON without screenshots.</string>
+    <string name="storage_subset">Choose items</string>
+    <string name="storage_complete">Export all (ZIP)</string>
+</resources>

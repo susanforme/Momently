@@ -39,7 +39,8 @@ internal class VaultForm(val target: VaultTarget) {
 
 @Composable
 internal fun rememberVaultForm(target: VaultTarget): VaultForm {
-    val form = remember(target) { VaultForm(target) }
+    val data = LocalAppearance.current?.data
+    val form = remember(target, data) { VaultForm(target).apply { artwork = data?.vaultArtwork == true } }
     DisposableEffect(form) { onDispose { form.clear() } }
     return form
 }

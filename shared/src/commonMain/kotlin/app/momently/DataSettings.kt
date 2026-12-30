@@ -29,6 +29,8 @@ internal class DataPreferences(private val store: AppearanceStore) {
     var tmdbConnected by mutableStateOf(false)
     var automatic by mutableStateOf(read("automatic") == "true")
         private set
+    var vaultArtwork by mutableStateOf(read("vaultArtwork") == "true")
+        private set
     var failed by mutableStateOf(false)
         private set
 
@@ -51,6 +53,10 @@ internal class DataPreferences(private val store: AppearanceStore) {
         if (persist(kind.name, provider?.name ?: "off") || provider == null) {
             if (provider == null) choices.remove(kind) else choices[kind] = provider
         }
+    }
+
+    fun chooseVaultArtwork(enabled: Boolean) {
+        if (persist("vaultArtwork", enabled.toString()) || !enabled) vaultArtwork = enabled
     }
 
     fun setAuto(enabled: Boolean) {
@@ -115,5 +121,44 @@ private fun TestProvider(kind: MediaKind, provider: ProviderId) {
             Text(stringResource(if (it) Res.string.data_ok else Res.string.data_error),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
         }
+    }
+}
+
+@Composable
+internal fun CompactSources(enabled: Boolean, open: () -> Unit) {
+    val data = LocalAppearance.current?.data ?: return
+    val service = LocalSources.current.service
+    val colors = MaterialTheme.colorScheme
+    var status by remember(service) { mutableStateOf(Res.string.tmdb_connect) }
+    LaunchedEffect(service) {
+        status = try {
+            if (service.hasTmdbToken()) Res.string.tmdb_saved else Res.string.tmdb_connect
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { Res.string.tmdb_secure }
+    }
+    SettingsSection(Res.string.sync_artwork_title) {
+        Row(Modifier.fillMaxWidth().testTag("syncArtwork")
+            .toggleable(data.vaultArtwork, enabled = enabled, role = Role.Switch, onValueChange = data::chooseVaultArtwork).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(Res.string.sync_artwork), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(Res.string.sync_artwork_info), style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant)
+                if (data.failed) Text(stringResource(Res.string.data_failed),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+            }
+            Switch(data.vaultArtwork, null, enabled = enabled)
+        }
+    }
+    SettingsSection(Res.string.stitch_settings_sources) {
+        SettingsEntry(stringResource(Res.string.stitch_settings_source_games), "sourceGames",
+            stringResource(Res.string.sync_games), enabled = enabled, click = open)
+        HorizontalDivider()
+        SettingsEntry(stringResource(Res.string.sync_film), "sourceFilm",
+            stringResource(status), enabled = enabled, click = open)
+        HorizontalDivider()
+        SettingsEntry(stringResource(Res.string.stitch_settings_source_music), "sourceMusic",
+            "MusicBrainz · Cover Art Archive · Wikidata", enabled = enabled, click = open)
     }
 }
