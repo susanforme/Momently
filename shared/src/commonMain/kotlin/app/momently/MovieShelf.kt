@@ -164,7 +164,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                     if (!empty) CollectionSearch(
                         compact, field, search,
                         stringResource(Res.string.film_search), "search",
-                        listOf(stringResource(Res.string.filter_all)) + filters.map { it.label },
+                        filters,
                         listOf("filterAll", "filterWatched", "filterLater", "filterFavorites", "filterRated", "filterUnrated"), filter,
                         { browsing.toggle(it, filters); listState.requestScrollToItem(0) },
                         listOf(Res.string.film_recent, Res.string.film_title, Res.string.film_year,

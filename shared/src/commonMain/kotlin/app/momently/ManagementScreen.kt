@@ -146,23 +146,11 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                                 label = { Text(label) }, shape = MaterialTheme.shapes.large,
                                 modifier = Modifier.testTag(if (bin) "manageTrash" else "manageLibrary"))
                         }
-                        Box {
-                            var menu by remember { mutableStateOf(false) }
-                            TextButton({ menu = true }, Modifier.testTag("manageKind")) {
-                                StitchIcon(Glyph.Filter, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(kind?.label() ?: stringResource(Res.string.manage_all_kinds))
-                            }
-                            DropdownMenu(menu, { menu = false }) {
-                                for (option in listOf(null) + MediaKind.entries) {
-                                    DropdownMenuItem(
-                                        text = { Text(option?.label() ?: stringResource(Res.string.manage_all_kinds)) },
-                                        onClick = { menu = false; kind = option },
-                                        modifier = Modifier.testTag("manageKind-" + (option?.name ?: "all")),
-                                    )
-                                }
-                            }
-                        }
+                        val kinds = listOf(null) + MediaKind.entries
+                        val all = stringResource(Res.string.manage_all_kinds)
+                        StitchSelect(kind?.label() ?: all, "manageKind", kinds.map { option ->
+                            SelectOption(option?.label() ?: all, "manageKind-" + (option?.name ?: "all"), option == kind)
+                        }, icon = Glyph.Filter, compact = compact) { kind = kinds[it] }
                     }
                     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(searchFocus)
                         .onFocusChanged { editingQuery = it.isFocused }.testTag("manageQuery"),

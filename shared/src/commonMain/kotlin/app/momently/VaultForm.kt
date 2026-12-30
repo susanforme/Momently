@@ -155,15 +155,18 @@ internal fun VaultFormContent(
         schedule.lastMillis?.let { Text(stringResource(Res.string.vault_last, vaultDate(it))) }
         if (schedule.failed) Text(stringResource(Res.string.vault_last_failed), color = MaterialTheme.colorScheme.error)
         var hours by remember(schedule.hours) { mutableIntStateOf(schedule.hours.takeIf { it > 0 } ?: 24) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (choice in listOf(1, 6, 24, 168)) FilterChip(hours == choice, { hours = choice },
-                { Text(stringResource(when (choice) {
-                    1 -> Res.string.vault_hour
-                    6 -> Res.string.vault_six
-                    24 -> Res.string.vault_day
-                    else -> Res.string.vault_week
-                })) }, Modifier.testTag("vaultHours-$choice"), enabled = idle)
+        val durations = listOf(1, 6, 24, 168)
+        val choices = durations.map { choice ->
+            SelectOption(stringResource(when (choice) {
+                1 -> Res.string.vault_hour
+                6 -> Res.string.vault_six
+                24 -> Res.string.vault_day
+                else -> Res.string.vault_week
+            }), "vaultHours-$choice", hours == choice)
         }
+        StitchSelect(choices.first { it.checked }.label, "vaultHours", choices,
+            Modifier.widthIn(max = 320.dp).fillMaxWidth(), field = true, enabled = idle,
+            description = stringResource(Res.string.vault_schedule)) { hours = durations[it] }
         val consent = stringResource(Res.string.vault_consent, hours) + "\n" + plan
         OutlinedButton({ approve(VaultAction.Schedule, consent, hours) },
             Modifier.testTag("vaultEnable"), enabled = canWrite) {

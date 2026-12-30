@@ -12,11 +12,11 @@
     <string name="settings_forget_failed">无法确认已清除登录状态。请解锁安全存储后重试。</string>
     <string name="settings_scope">手动和定时检查只刷新服务器状态快照、标记冲突，不修改个人记录，也不写入服务器。</string>
     <string name="settings_interval">只读检查间隔</string>
-    <string name="settings_off">关闭</string>
+    <string name="settings_off">仅手动核对</string>
     <string name="settings_quarter">15 分钟</string>
     <string name="settings_hour">1 小时</string>
-    <string name="settings_six">6 小时</string>
-    <string name="settings_daily">每天</string>
+    <string name="settings_six">每 6 小时</string>
+    <string name="settings_daily">每天一次</string>
     <string name="settings_limits">间隔为预计值。Android 使用 WorkManager 调度，iOS 由系统决定后台运行时机。桌面端退出应用后停止检查。</string>
     <string name="settings_run">立即检查</string>
     <string name="settings_progress">已检查 %1$d 项，共 %2$d 项</string>

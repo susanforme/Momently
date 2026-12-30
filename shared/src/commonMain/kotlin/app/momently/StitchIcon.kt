@@ -39,6 +39,8 @@ internal enum class Glyph(val outline: String) {
     Edit("M4 16L17 3L21 7L8 20L3 21ZM14 6L18 10"),
     Close("M6 6L18 18M6 18L18 6"),
     ChevronRight("M9 5L16 12L9 19"),
+    ChevronDown("M6 9L12 15L18 9"),
+    Unfold("M7 9L12 4L17 9M7 15L12 20L17 15"),
     Filter("M3 5H21M6 12H18M10 19H14"),
     Sun("M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6.5 6.5M17.5 17.5L19 19M5 19L6.5 17.5M17.5 6.5L19 5"),
     Moon("M21 14A9.2 9.2 0 1 1 10 3A8.4 8.4 0 0 0 21 14Z"),

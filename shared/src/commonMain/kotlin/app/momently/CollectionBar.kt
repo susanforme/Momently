@@ -1,6 +1,5 @@
 package app.momently
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -24,7 +23,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -146,7 +144,7 @@ internal fun CollectionSearch(
     focus: FocusRequester,
     placeholder: String,
     searchTag: String,
-    filterLabels: List<String>,
+    filters: List<ShelfFilter<*>>,
     filterTags: List<String>,
     filter: Set<Int>,
     onFilter: (Int) -> Unit,
@@ -189,14 +187,12 @@ internal fun CollectionSearch(
             }
         )
     }
-    val filters = @Composable { modifier: Modifier, narrow: Boolean ->
+    val filterLabels = listOf(stringResource(Res.string.filter_all)) + filters.map { it.label }
+    val filterControls = @Composable { modifier: Modifier, narrow: Boolean ->
         val height = if (compact) 48.dp else 36.dp
-        val label = stringResource(Res.string.shelves_filter)
         val menuTag = searchTag + "Filter"
         val description = stringResource(Res.string.shelf_filter_count, filter.size)
         val iconsOnly = directFilters || layoutFontScale > 1.25f || narrow
-        var chooseFilter by remember { mutableStateOf(false) }
-        var chooseOrder by remember { mutableStateOf(false) }
         // Only the chip strip scrolls. Filter and sort remain reachable with long labels.
         Row(
             modifier, verticalAlignment = Alignment.CenterVertically,
@@ -204,19 +200,16 @@ internal fun CollectionSearch(
         ) {
             val visible = when {
                 directFilters -> filterLabels.indices.drop(1)
-                filter.isEmpty() -> listOf(0)
                 else -> filter.sorted()
             }
-            Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+            if (visible.isNotEmpty()) Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (index in visible) {
                     val text = filterLabels[index]
                     val active = index in filter
                     val remove = stringResource(Res.string.shelf_remove_filter, text)
                     Surface(
-                        selected = active || index == 0, onClick = {
-                            if (index == 0) chooseFilter = true else onFilter(index)
-                        },
+                        selected = active, onClick = { onFilter(index) },
                         modifier = Modifier.testTag(filterTags[index]).semantics {
                             if (active) contentDescription = remove
                         },
@@ -236,50 +229,21 @@ internal fun CollectionSearch(
                     }
                 }
             }
-            Box {
-                val action = Modifier.testTag(menuTag).semantics { contentDescription = description }
-                if (iconsOnly) {
-                    IconButton({ chooseFilter = true }, action.size(if (compact) 48.dp else 36.dp)) {
-                        StitchIcon(Glyph.Filter, Modifier.size(18.dp), if (filter.isEmpty()) colors.onSurfaceVariant else colors.primary)
-                    }
-                } else {
-                    ToolbarPill(if (filter.size > 1) "$label · " + filter.size else label, Glyph.Filter, height, action) {
-                        chooseFilter = true
-                    }
-                }
-                DropdownMenu(chooseFilter, { chooseFilter = false }) {
-                    filterLabels.forEachIndexed { index, text ->
-                        val active = if (index == 0) filter.isEmpty() else index in filter
-                        val tag = if (index in visible) menuTag + "Option" + index else filterTags[index]
-                        DropdownMenuItem(
-                            text = { Text(text) },
-                            modifier = Modifier.testTag(tag).semantics { selected = active },
-                            trailingIcon = { if (active) StitchIcon(Glyph.Check) },
-                            onClick = { chooseFilter = false; onFilter(index) },
-                        )
-                    }
-                }
-            }
-            if (orderLabels.isNotEmpty()) Box {
-                val sortLabel = stringResource(Res.string.shelves_sort, orderLabels[order])
-                val sort = Modifier.testTag(searchTag + "Sort").semantics { contentDescription = sortLabel }
-                if (iconsOnly) {
-                    IconButton({ chooseOrder = true }, sort.size(if (compact) 48.dp else 36.dp)) {
-                        StitchIcon(Glyph.Sort, Modifier.size(18.dp), colors.onSurfaceVariant)
-                    }
-                } else {
-                    ToolbarPill(orderLabels[order], Glyph.Sort, height, sort) { chooseOrder = true }
-                }
-                DropdownMenu(chooseOrder, { chooseOrder = false }) {
-                    orderLabels.forEachIndexed { index, text ->
-                        DropdownMenuItem(
-                            text = { Text(text) },
-                            modifier = Modifier.testTag(searchTag + "Order" + index).semantics { selected = order == index },
-                            trailingIcon = { if (order == index) StitchIcon(Glyph.Check) },
-                            onClick = { chooseOrder = false; onOrder(index) },
-                        )
-                    }
-                }
+            // Group by meaning without changing the saved indices or the order of the quick chips.
+            val (states, flags) = (1..filters.size).partition { filters[it - 1].facet == ShelfFacet.Status }
+            val indices = listOf(0) + states + flags
+            val label = if (filter.size > 1) description else stringResource(
+                Res.string.select_filter_value, filterLabels[filter.firstOrNull() ?: 0])
+            StitchSelect(label, menuTag, indices.map { index ->
+                val tag = if (index in visible) menuTag + "Option" + index else filterTags[index]
+                SelectOption(filterLabels[index], tag, if (index == 0) filter.isEmpty() else index in filter,
+                    dividerBefore = index == states.firstOrNull() || index == flags.firstOrNull())
+            }, icon = Glyph.Filter, iconOnly = iconsOnly && visible.isNotEmpty(), compact = compact) { onFilter(indices[it]) }
+            if (orderLabels.isNotEmpty()) {
+                StitchSelect(orderLabels[order], searchTag + "Sort", orderLabels.mapIndexed { index, text ->
+                    SelectOption(text, searchTag + "Order" + index, order == index)
+                }, icon = Glyph.Sort, iconOnly = iconsOnly, compact = compact,
+                    description = stringResource(Res.string.shelves_sort, orderLabels[order]), onSelect = onOrder)
             }
         }
     }
@@ -288,36 +252,20 @@ internal fun CollectionSearch(
             if (compact || maxWidth < 580.dp || layoutFontScale > 1.25f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     field(Modifier.fillMaxWidth())
-                    filters(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxWidth < 330.dp * layoutFontScale)
+                    filterControls(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxWidth < 440.dp * layoutFontScale)
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (directFilters) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)) {
                     if (directFilters) {
                         field(Modifier.weight(1f, fill = false).padding(end = 12.dp).widthIn(max = 320.dp))
-                        filters(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .6f), false)
+                        filterControls(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .6f), false)
                     } else {
                         field(Modifier.weight(1f))
-                        filters(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .68f), false)
+                        filterControls(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .68f), false)
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ToolbarPill(text: String, icon: Glyph, height: Dp, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick, modifier = modifier, shape = RoundedCornerShape(50),
-        color = colors.surfaceContainerLowest, contentColor = colors.onSurfaceVariant,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Row(Modifier.heightIn(min = height).padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            StitchIcon(icon, Modifier.size(16.dp))
-            Text(text, style = MaterialTheme.typography.labelMedium)
         }
     }
 }

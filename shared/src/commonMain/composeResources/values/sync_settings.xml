@@ -12,11 +12,11 @@
     <string name="settings_forget_failed">Could not confirm removal of the saved sign-in. Unlock secure storage and try again.</string>
     <string name="settings_scope">Manual and scheduled checks refresh server snapshots and flag conflicts. They never change your library records or write to the server.</string>
     <string name="settings_interval">Read-only check interval</string>
-    <string name="settings_off">Off</string>
+    <string name="settings_off">Manual only</string>
     <string name="settings_quarter">15 min</string>
     <string name="settings_hour">1 hour</string>
-    <string name="settings_six">6 hours</string>
-    <string name="settings_daily">Daily</string>
+    <string name="settings_six">Every 6 hours</string>
+    <string name="settings_daily">Once a day</string>
     <string name="settings_limits">Intervals are approximate. Android uses WorkManager. iOS decides when background tasks may run. Desktop checks stop when the app exits.</string>
     <string name="settings_run">Check now</string>
     <string name="settings_progress">Checked %1$d of %2$d</string>

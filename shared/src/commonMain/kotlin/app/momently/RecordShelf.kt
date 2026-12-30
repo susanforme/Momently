@@ -189,7 +189,7 @@ internal fun <T : Any> RecordShelf(
                         CollectionSearch(
                             compact, field, search,
                             stringResource(placeholder), "entrySearch",
-                            listOf(stringResource(Res.string.filter_all)) + filters.map { it.label },
+                            filters,
                             (0..filters.size).map { "entryFilter$it" }, filter, { browsing.toggle(it, filters); state.requestScrollToItem(0) },
                             listOf(Res.string.shelves_newest, Res.string.shelves_title, Res.string.shelves_recent,
                                 Res.string.shelf_high_rating, Res.string.shelf_low_rating)

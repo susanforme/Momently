@@ -344,6 +344,7 @@ class VaultScreenTest {
         open(store)
         click("vaultEncrypt")
         onNodeWithTag("vaultSyncSaved").assertDoesNotExist()
+        click("vaultHours")
         click("vaultHours-6")
         click("vaultEnable")
         click("vaultCancel")

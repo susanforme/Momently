@@ -273,13 +273,19 @@ internal fun SyncSettingsScreen(
                     HorizontalDivider()
                     SettingsHeading(Res.string.settings_interval)
                     if (!options.remember) Text(stringResource(Res.string.settings_requires_saved))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                        intervals.forEach { (minutes, label) ->
-                            FilterChip(options.intervalMinutes == minutes, {
-                                if (options.intervalMinutes != minutes) save(options, options.copy(intervalMinutes = minutes))
-                            }, { Text(stringResource(label)) }, Modifier.testTag("settingsInterval-" + minutes),
-                                enabled = editable && options.remember)
-                        }
+                    val choices = intervals.map { (minutes, label) ->
+                        SelectOption(stringResource(label), "settingsInterval-$minutes", options.intervalMinutes == minutes,
+                            hint = when (minutes) {
+                                360 -> stringResource(Res.string.select_recommended)
+                                1440 -> stringResource(Res.string.select_power_saving)
+                                else -> null
+                            })
+                    }
+                    StitchSelect(choices.first { it.checked }.label, "settingsInterval", choices,
+                        Modifier.widthIn(max = 320.dp).fillMaxWidth(), field = true, enabled = editable && options.remember,
+                        description = stringResource(Res.string.settings_interval)) { index ->
+                        val minutes = intervals[index].first
+                        if (options.intervalMinutes != minutes) save(options, options.copy(intervalMinutes = minutes))
                     }
                     if (options.intervalMinutes > 0 && snapshot.nextAt > 0L) {
                         Text(stringResource(Res.string.settings_next, localTime(snapshot.nextAt)))

@@ -1,0 +1,5 @@
+<resources>
+    <string name="select_filter_value">筛选：%1$s</string>
+    <string name="select_recommended">推荐</string>
+    <string name="select_power_saving">省电</string>
+</resources>

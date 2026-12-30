@@ -98,7 +98,7 @@ internal fun MusicAlbumShelf(
                     CollectionSearch(
                         compact, browsing.field, focus,
                         stringResource(Res.string.stitch_album_search), "musicDirectorySearch",
-                        listOf(stringResource(Res.string.filter_all)) + filters.map { it.label },
+                        filters,
                         (0..filters.size).map { "albumFilter$it" }, chosen, { browsing.toggle(it, filters) },
                         listOf(Res.string.shelves_title, Res.string.stitch_album_latest, Res.string.shelf_listen_count)
                             .map { stringResource(it) }, order, { browsing.order = it }, directFilters = true,

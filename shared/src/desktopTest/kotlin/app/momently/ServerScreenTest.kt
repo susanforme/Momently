@@ -777,7 +777,7 @@ class ServerScreenTest {
         }
 
         click("serverSettings-p")
-        find("settingsInterval-15").assertIsNotEnabled()
+        find("settingsInterval").assertIsNotEnabled()
         click("settingsRemember")
         find("settingsConfirm").performClick()
         find("settingsNotice")
@@ -791,6 +791,7 @@ class ServerScreenTest {
         click("settingsRemember")
         find("settingsConfirm").performClick()
         find("settingsForget")
+        click("settingsInterval")
         click("settingsInterval-60")
         waitForIdle()
         assertEquals(SyncOptions(true, 60), manager.settings.options)
@@ -818,7 +819,7 @@ class ServerScreenTest {
         runOnIdle { manager.connected.value = emptySet() }
         find("serverLogin-p")
         click("serverSettings-p")
-        find("settingsInterval-60").assertIsSelected()
+        find("settingsInterval").assertTextContains("1 hour")
         click("settingsForget")
         find("settingsConfirm").performClick()
         find("settingsRemember").assertIsNotEnabled()

@@ -78,43 +78,24 @@ internal fun ActivityOverview(summary: ActivitySummary, period: ActivityPeriod, 
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                var yearOpen by remember { mutableStateOf(false) }
-                var monthOpen by remember { mutableStateOf(false) }
                 val years = stringResource(Res.string.stats_years)
                 val unknown = stringResource(Res.string.unknown_date)
                 val months = stringResource(Res.string.stats_months)
-                Box {
-                    OutlinedButton({ yearOpen = true }, Modifier.testTag("statsYear"), shape = PanelShape,
-                        contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        StitchIcon(Glyph.Calendar, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (period.undated) unknown else period.year?.toString() ?: years)
+                val choices = listOf(ActivityPeriod()) + summary.years.map { ActivityPeriod(it) } +
+                    if (summary.undated > 0) listOf(ActivityPeriod(undated = true)) else emptyList()
+                StitchSelect(if (period.undated) unknown else period.year?.toString() ?: years, "statsYear",
+                    choices.map { item ->
+                        val label = if (item.undated) unknown else item.year?.toString() ?: years
+                        val key = if (item.undated) "undated" else item.year?.toString() ?: "all"
+                        SelectOption(label, "statsYear-$key", item == period.copy(month = null))
+                    }, icon = Glyph.Calendar) { select(choices[it]) }
+                if (period.year != null) {
+                    val options = (0..12).map { month ->
+                        if (month == 0) SelectOption(months, "statsMonth-all", period.month == null)
+                        else SelectOption(stringResource(Res.string.stats_month, month), "statsMonth-$month", period.month == month)
                     }
-                    DropdownMenu(yearOpen, { yearOpen = false }) {
-                        DropdownMenuItem(text = { Text(years) }, modifier = Modifier.testTag("statsYear-all"),
-                            onClick = { yearOpen = false; select(ActivityPeriod()) })
-                        for (year in summary.years) {
-                            DropdownMenuItem(text = { Text(year.toString()) }, modifier = Modifier.testTag("statsYear-$year"),
-                                onClick = { yearOpen = false; select(ActivityPeriod(year)) })
-                        }
-                        if (summary.undated > 0) DropdownMenuItem(text = { Text(unknown) },
-                            modifier = Modifier.testTag("statsYear-undated"),
-                            onClick = { yearOpen = false; select(ActivityPeriod(undated = true)) })
-                    }
-                }
-                if (period.year != null) Box {
-                    OutlinedButton({ monthOpen = true }, Modifier.testTag("statsMonth"), shape = PanelShape,
-                        contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        Text(period.month?.let { stringResource(Res.string.stats_month, it) } ?: months)
-                    }
-                    DropdownMenu(monthOpen, { monthOpen = false }) {
-                        DropdownMenuItem(text = { Text(months) }, modifier = Modifier.testTag("statsMonth-all"),
-                            onClick = { monthOpen = false; select(period.copy(month = null)) })
-                        for (month in 1..12) {
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.stats_month, month)) },
-                                modifier = Modifier.testTag("statsMonth-$month"),
-                                onClick = { monthOpen = false; select(period.copy(month = month)) })
-                        }
+                    StitchSelect(options[period.month ?: 0].label, "statsMonth", options) {
+                        select(period.copy(month = it.takeIf { month -> month > 0 }))
                     }
                 }
                 TextButton({ expanded = !expanded }, Modifier.testTag("statsExpand"),
