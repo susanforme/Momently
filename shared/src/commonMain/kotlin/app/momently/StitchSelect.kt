@@ -108,8 +108,12 @@ internal fun StitchSelect(
                 // Keep a full touch target around the smaller visual pill.
                 .padding(vertical = if (compact && shelfPill) 8.dp else 0.dp)
                 .clip(shape)
-                .background(if (pressed || (!field && (active || hover))) colors.surfaceContainerLow else colors.surfaceContainerLowest)
-                .border(if (active && field) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)
+                .background(when {
+                    active && available -> colors.focusFill
+                    pressed || (!field && hover) -> colors.surfaceContainerLow
+                    else -> colors.surfaceContainerLowest
+                })
+                .border(1.dp, colors.outlineVariant, shape)
                 .padding(horizontal = if (iconOnly) 0.dp else 12.dp, vertical = 6.dp),
             horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(if (shelfPill) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,

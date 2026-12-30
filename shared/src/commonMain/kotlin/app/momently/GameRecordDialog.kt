@@ -151,18 +151,16 @@ internal fun GameField(
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     var focused by remember { mutableStateOf(false) }
-    val outline = when {
-        invalid -> colors.error
-        focused -> colors.primary
-        else -> colors.outlineVariant
-    }
+    val outline = if (invalid) colors.error else colors.outlineVariant
     val style = if (numeric || decimal || mono) MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
         else MaterialTheme.typography.bodySmall
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (label.isNotBlank()) Text(label, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
         BasicTextField(state, Modifier.fillMaxWidth().testTag(tag)
             .semantics { contentDescription = label.ifBlank { unit.orEmpty() } }
-            .onFocusChanged { focused = it.isFocused }.border(1.dp, outline, PanelShape),
+            .onFocusChanged { focused = it.isFocused }
+            .then(if (focused) Modifier.background(colors.focusFill, PanelShape) else Modifier)
+            .border(1.dp, outline, PanelShape),
             enabled = LocalGameRecordEnabled.current,
             textStyle = style.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
             lineLimits = if (multiline) TextFieldLineLimits.MultiLine(2, 5) else TextFieldLineLimits.SingleLine,

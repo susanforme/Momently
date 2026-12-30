@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -67,7 +66,8 @@ private fun StitchIconControl(
     }
     val fill = when {
         active && colors != null -> ink.copy(alpha = if (pressed) .18f else .1f)
-        enabled && pressed -> palette.surfaceContainerHigh
+        enabled && pressed -> palette.surfaceContainerHighest
+        enabled && focused -> palette.focusFill
         checked == true -> palette.surfaceContainer
         active -> palette.surfaceContainerLow
         else -> colors?.containerColor ?: Color.Transparent
@@ -84,9 +84,7 @@ private fun StitchIconControl(
             .then(action).alpha(if (enabled) 1f else .4f),
         contentAlignment = Alignment.Center,
     ) {
-        val ring = if (focused && enabled) Modifier.border(2.dp, colors?.contentColor ?: palette.primary, shape)
-            else Modifier
-        Box(Modifier.size(40.dp).background(fill, shape).then(ring), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).background(fill, shape), contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides ink, content = content)
         }
     }

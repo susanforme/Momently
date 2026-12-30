@@ -202,7 +202,7 @@ private fun ArchiveTabs(current: ArchiveTab, select: (ArchiveTab) -> Unit) {
                 val ink = if (selected || focused || hovered) colors.onSurface else colors.onSurfaceVariant
                 Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).testTag(tab.tag)
                     .then(if (pressed) Modifier.background(colors.surfaceContainerLow) else Modifier)
-                    .then(if (focused) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.small) else Modifier)
+                    .then(if (focused) Modifier.background(colors.focusFill, MaterialTheme.shapes.small) else Modifier)
                     .selectable(selected, interaction, indication = null, role = Role.Tab) { select(ArchiveTab.entries[index]) },
                     contentAlignment = Alignment.Center) {
                     Text(tab.label, Modifier.padding(horizontal = 2.dp, vertical = 10.dp),

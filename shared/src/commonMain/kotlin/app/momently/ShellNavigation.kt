@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -134,7 +133,7 @@ private fun RailItem(icon: Glyph, label: String, active: Boolean, modifier: Modi
     val pressed by source.collectIsPressedAsState()
     val fill = when {
         pressed -> colors.surfaceContainerHigh
-        focused && !active -> colors.surfaceContainer
+        focused -> colors.focusFill
         active || hovered -> colors.surfaceContainerLow
         else -> Color.Transparent
     }
@@ -174,7 +173,8 @@ internal fun CategoryStrip(current: MediaKind, select: (MediaKind) -> Unit) {
                         val pressed by source.collectIsPressedAsState()
                         val hovered by source.collectIsHoveredAsState()
                         val fill = when {
-                            pressed -> colors.surfaceContainerHigh
+                            pressed -> colors.surfaceContainerHighest
+                            focused -> colors.focusFill
                             active -> colors.surfaceContainerLowest
                             hovered -> colors.surfaceContainer
                             else -> colors.surfaceContainerLow
@@ -185,7 +185,6 @@ internal fun CategoryStrip(current: MediaKind, select: (MediaKind) -> Unit) {
                                 .padding(vertical = 4.dp)
                                 .then(if (active) Modifier.shadow(1.dp, shape) else Modifier.clip(shape))
                                 .background(fill, shape)
-                                .then(if (focused) Modifier.border(1.dp, colors.primary, shape) else Modifier)
                                 .heightIn(min = 32.dp).padding(horizontal = 4.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {

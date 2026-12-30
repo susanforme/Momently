@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -209,8 +208,7 @@ internal fun CollectionSearch(
             fieldState, modifier
                 .focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag(searchTag)
                 .semantics { contentDescription = placeholder }
-                .clip(ControlShape).background(if (focused) colors.surfaceContainerLowest else colors.surfaceContainerLow)
-                .then(if (focused) Modifier.border(1.dp, colors.primary, ControlShape) else Modifier),
+                .clip(ControlShape).background(if (focused) colors.focusFill else colors.surfaceContainerLow),
             textStyle = (MaterialTheme.typography.bodyMedium).copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary), lineLimits = TextFieldLineLimits.SingleLine,
             decorator = { text ->

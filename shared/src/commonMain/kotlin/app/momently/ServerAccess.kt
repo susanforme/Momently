@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
@@ -197,8 +196,7 @@ private fun SourceField(label: StringResource, content: @Composable ColumnScope.
             Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 content(Modifier.fillMaxWidth().semantics { contentDescription = caption }
                     .onFocusChanged { focused = it.isFocused }
-                    .background(colors.surfaceContainerLow, shape)
-                    .then(if (focused) Modifier.border(2.dp, colors.primary, shape) else Modifier)
+                    .background(if (focused) colors.focusFill else colors.surfaceContainerLow, shape)
                     .heightIn(min = if (compact) 44.dp else 36.dp)
                     .padding(horizontal = 12.dp, vertical = if (compact) 12.dp else 8.dp))
             }

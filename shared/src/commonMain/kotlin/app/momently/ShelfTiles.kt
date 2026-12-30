@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -215,8 +214,11 @@ internal fun ShelfTile(
     val favorite = if (caption.favorite) stringResource(Res.string.favorite_label) else null
     val colors = MaterialTheme.colorScheme
     val row = if (grid) Modifier else Modifier.clip(TileCorner)
-        .background(if (raised) colors.surfaceContainerLow else colors.surfaceContainerLowest)
-        .then(if (focused) Modifier.border(2.dp, colors.primary, TileCorner) else Modifier)
+        .background(when {
+            focused -> colors.focusFill
+            hovered -> colors.surfaceContainerLow
+            else -> colors.surfaceContainerLowest
+        })
     Box(
         modifier.fillMaxWidth().testTag(tag).then(row).pointerHoverIcon(PointerIcon.Hand).semantics {
             if (grid) {
@@ -230,8 +232,7 @@ internal fun ShelfTile(
             Column(verticalArrangement = Arrangement.spacedBy(if (!compact && ref.kind == MediaKind.GAME) 8.dp else 6.dp)) {
                 Box {
                     ShelfArtwork(ref, title, caption, Modifier.fillMaxWidth().aspectRatio(ref.ratio)
-                        .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner)
-                        .then(if (focused) Modifier.border(2.dp, colors.primary, TileCorner) else Modifier))
+                        .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner))
                     if (compact || raised) caption.playTime?.let { duration ->
                         Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {

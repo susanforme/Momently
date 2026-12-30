@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.clickable
@@ -101,8 +100,7 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
         interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick,
     )) {
         Box {
-            MovieArt(movie, Modifier.fillMaxWidth().then(if (focused) Modifier.border(2.dp, colors.primary, MovieCorner) else Modifier),
-                if (hovered || focused) 6.dp else 2.dp)
+            MovieArt(movie, Modifier.fillMaxWidth(), if (hovered || focused) 6.dp else 2.dp)
             if (movie.favorite && (hovered || focused)) {
                 Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
                     color = colors.surfaceContainerLowest.copy(alpha = .94f)) {
@@ -247,8 +245,11 @@ internal fun MovieListRow(
     val stackScore = compact && layoutFontScale > 1.25f
     Column {
         Row(modifier.fillMaxWidth().testTag("movieCard").pointerHoverIcon(PointerIcon.Hand).clip(MovieCorner)
-            .then(if (focused) Modifier.border(2.dp, colors.primary, MovieCorner) else Modifier)
-            .background(if (hovered || focused || actionFocused || actionHovered) colors.surfaceContainerLow else colors.surfaceContainerLowest)
+            .background(when {
+                focused -> colors.focusFill
+                hovered || actionFocused || actionHovered -> colors.surfaceContainerLow
+                else -> colors.surfaceContainerLowest
+            })
             .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

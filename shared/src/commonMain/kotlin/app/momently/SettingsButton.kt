@@ -29,10 +29,11 @@ internal fun SettingsButton(
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val hot = enabled && (hovered || pressed)
+    val hot = enabled && (focused || hovered || pressed)
     val fill = when {
         filled -> if (hot) colors.primaryContainer else colors.primary
         pressed -> colors.surfaceVariant
+        enabled && focused -> colors.focusFill
         hot -> colors.surfaceContainerLow
         else -> colors.surfaceContainerLowest
     }
@@ -41,11 +42,7 @@ internal fun SettingsButton(
         hot -> colors.onPrimaryContainer
         else -> colors.onPrimary
     }
-    val outline = when {
-        focused -> Modifier.border(2.dp, if (filled) ink else colors.primary, shape)
-        !filled -> Modifier.border(1.dp, colors.outlineVariant, shape)
-        else -> Modifier
-    }
+    val outline = if (filled) Modifier else Modifier.border(1.dp, colors.outlineVariant, shape)
     val width = if (trailing == null) modifier else modifier.width(IntrinsicSize.Max)
     Row(width.testTag(tag).pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
         .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
@@ -88,12 +85,12 @@ private fun Modifier.settingsRowFeedback(
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
     val fill = when {
+        enabled && focused -> colors.focusFill
         selected || pressed -> colors.surfaceVariant
-        enabled && (hovered || focused) -> colors.surfaceContainerLow
+        enabled && hovered -> colors.surfaceContainerLow
         else -> colors.surfaceContainerLowest
     }
     return pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
         .alpha(if (enabled) 1f else .4f).background(fill)
-        .then(if (focused) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.small) else Modifier)
         .heightIn(min = 48.dp)
 }

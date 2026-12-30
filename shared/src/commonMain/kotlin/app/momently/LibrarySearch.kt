@@ -66,10 +66,13 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
     val text = query.text.toString()
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
-    val fill = if (desktop && session.visible) colors.surfaceContainerLowest else colors.surfaceContainerLow
+    val fill = when {
+        session.focused -> colors.focusFill
+        desktop && session.visible -> colors.surfaceContainerLowest
+        else -> colors.surfaceContainerLow
+    }
     val height = if (desktop) WindowSearchHeight else 40.dp
     Row(modifier.heightIn(min = height).background(fill, shape)
-        .then(if (session.focused) Modifier.border(1.dp, colors.primary, shape) else Modifier)
         .pointerInput(session) { detectTapGestures { session.show() } }
         .padding(start = 12.dp, end = if (session.visible) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

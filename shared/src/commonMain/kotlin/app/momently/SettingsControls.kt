@@ -128,6 +128,7 @@ internal fun SettingsSegment(
     val pressed by interaction.collectIsPressedAsState()
     val background = when {
         pressed -> colors.surfaceVariant
+        enabled && focused -> colors.focusFill
         active -> colors.surfaceContainerLowest
         enabled && hovered -> colors.surfaceContainerHigh
         else -> androidx.compose.ui.graphics.Color.Transparent
@@ -139,7 +140,6 @@ internal fun SettingsSegment(
         .padding(vertical = if (compact) 11.dp else 0.dp)
         .then(if (active) Modifier.shadow(1.dp, shape) else Modifier)
         .clip(shape).background(background)
-        .then(if (focused) Modifier.border(2.dp, colors.primary, shape) else Modifier)
         .padding(horizontal = if (compact || small) 10.dp else 12.dp, vertical = if (small) 3.dp else 4.dp),
         contentAlignment = Alignment.Center) {
         Text(caption, style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,

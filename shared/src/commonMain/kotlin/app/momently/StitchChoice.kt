@@ -33,9 +33,10 @@ internal fun StitchChoice(
     val focus by interaction.collectIsFocusedAsState()
     val hover by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val active = enabled && (hover || pressed)
+    val active = enabled && (focus || hover || pressed)
     val fill = when {
         selected && active -> colors.surfaceContainerHighest
+        enabled && focus -> colors.focusFill
         selected || pressed -> colors.surfaceVariant
         active -> colors.surfaceContainerLow
         else -> colors.surfaceContainerLowest
@@ -53,7 +54,7 @@ internal fun StitchChoice(
         val reserveEnd = close || trailingIcon != null
         val width = if (reserveEnd) Modifier.width(IntrinsicSize.Max) else Modifier
         Row(width.clip(shape).background(fill)
-            .border(if (focus) 2.dp else 1.dp, if (selected || focus) colors.primary else colors.outlineVariant, shape)
+            .border(1.dp, if (selected) colors.primary else colors.outlineVariant, shape)
             .padding(start = 12.dp, end = if (close) 6.dp else 12.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             CompositionLocalProvider(LocalContentColor provides ink) {

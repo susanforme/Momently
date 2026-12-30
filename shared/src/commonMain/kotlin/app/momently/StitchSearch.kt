@@ -40,8 +40,8 @@ internal fun StitchSearch(
         lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(colors.primary), textStyle = type.copy(color = ink),
         decorator = { edit ->
             Row(Modifier.fillMaxWidth().padding(vertical = touchInset)
-                .clip(shape).background(colors.surfaceContainerLowest)
-                .border(1.dp, if (focused) colors.primary else colors.outlineVariant, shape)
+                .clip(shape).background(if (focused) colors.focusFill else colors.surfaceContainerLowest)
+                .border(1.dp, colors.outlineVariant, shape)
                 .heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StitchIcon(Glyph.Search, Modifier.size(18.dp), muted)

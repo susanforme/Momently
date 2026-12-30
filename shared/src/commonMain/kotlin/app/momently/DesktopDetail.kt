@@ -73,7 +73,7 @@ internal fun DesktopDetailTabs(tabs: List<DetailTab>, selected: Int, onSelect: (
                 val focused by interaction.collectIsFocusedAsState()
                 val ink = if (active || hovered || focused) colors.onSurface else colors.onSurfaceVariant
                 Box(Modifier.width(IntrinsicSize.Max).testTag(item.tag).pointerHoverIcon(PointerIcon.Hand)
-                    .then(if (focused) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.small) else Modifier)
+                    .then(if (focused) Modifier.background(colors.focusFill, MaterialTheme.shapes.small) else Modifier)
                     .selectable(active, interaction, indication = null, role = Role.Tab) { onSelect(index) }) {
                     Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -242,17 +242,15 @@ private fun MovieInput(
     val style = if (numeric) MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
         else MaterialTheme.typography.bodyMedium
     var focused by remember { mutableStateOf(false) }
-    val outline = when {
-        invalid -> colors.error
-        focused -> colors.primary
-        else -> colors.outlineVariant
-    }
+    val outline = if (invalid) colors.error else colors.outlineVariant
     Column(container, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium,
             color = if (numeric) colors.onSurfaceVariant else colors.onSurface)
         val name = if (rating) stringResource(Res.string.rating_range) else label
         BasicTextField(state, modifier = field.fillMaxWidth().testTag(tag).semantics { contentDescription = name }
-            .onFocusChanged { focused = it.isFocused }.border(1.dp, outline, PanelShape),
+            .onFocusChanged { focused = it.isFocused }
+            .then(if (focused) Modifier.background(colors.focusFill, PanelShape) else Modifier)
+            .border(1.dp, outline, PanelShape),
             enabled = enabled, textStyle = style.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
             lineLimits = TextFieldLineLimits.SingleLine, keyboardOptions = KeyboardOptions(
                 keyboardType = keyboard, imeAction = if (rating) ImeAction.Done else ImeAction.Next,

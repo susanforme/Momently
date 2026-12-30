@@ -334,8 +334,7 @@ private fun StoreSheet(
                                             steamId = it.take(150)
                                         } else epicLabel = it.take(64)
                                     }, Modifier.fillMaxWidth().focusRequester(accountFocus).testTag("storeAccount"), enabled = !busy, singleLine = true,
-                                        shape = PanelShape, colors = OutlinedTextFieldDefaults.colors(
-                                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = PanelShape, colors = stitchFieldColors().copy(
                                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                         label = { Text(stringResource(if (steam) Res.string.store_id else Res.string.store_alias)) })
                                     if (steam) {

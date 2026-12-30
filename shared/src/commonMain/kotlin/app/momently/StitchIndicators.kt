@@ -55,8 +55,11 @@ private fun IndicatorTarget(
     } else Modifier.toggleable(checked, interaction, indication = null, enabled = enabled, role = role, onValueChange = change)
     Box(modifier.pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
         .then(input).alpha(alpha).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-        .then(if (focus) Modifier.border(2.dp, colors.primary, shape) else Modifier)
-        .then(if (enabled && (pressed || hover)) Modifier.background(colors.surfaceContainerLow, shape) else Modifier),
+        .then(when {
+            enabled && focus -> Modifier.background(colors.focusFill, shape)
+            enabled && (pressed || hover) -> Modifier.background(colors.surfaceContainerLow, shape)
+            else -> Modifier
+        }),
         contentAlignment = Alignment.Center) { content() }
 }
 

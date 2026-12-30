@@ -14,11 +14,11 @@ internal fun stitchFieldColors(): TextFieldColors {
     val colors = MaterialTheme.colorScheme
     return OutlinedTextFieldDefaults.colors(
         unfocusedContainerColor = colors.surfaceContainerLowest,
-        focusedContainerColor = colors.surfaceContainerLowest,
+        focusedContainerColor = colors.focusFill,
         disabledContainerColor = colors.surfaceContainerLow,
         errorContainerColor = colors.surfaceContainerLowest,
         unfocusedBorderColor = colors.outlineVariant,
-        focusedBorderColor = colors.primary,
+        focusedBorderColor = colors.outlineVariant,
         disabledBorderColor = colors.outlineVariant,
         errorBorderColor = colors.error,
         unfocusedLabelColor = colors.onSurfaceVariant,

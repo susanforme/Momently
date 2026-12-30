@@ -1,10 +1,17 @@
 package app.momently
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -12,9 +19,38 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class StitchActionsTest {
+    @Test
+    fun focusUsesAStateLayerWithoutDarkInnerOrOuterRings() = runDesktopComposeUiTest(320, 280) {
+        setContent {
+            MaterialTheme(colorScheme = StitchStyle.light, shapes = StitchStyle.shapes) {
+                Column(Modifier.background(Color.White)) {
+                    Box(Modifier.testTag("actionArea").padding(6.dp)) {
+                        StitchOutlinedButton({}, Modifier.testTag("action")) { Text("Open") }
+                    }
+                    Box(Modifier.testTag("iconArea").padding(6.dp)) {
+                        StitchIconButton({}, Modifier.testTag("icon")) { StitchIcon(Glyph.Back) }
+                    }
+                    Box(Modifier.testTag("searchArea").padding(6.dp)) {
+                        StitchSearch(rememberTextFieldState(), "Search", Modifier.testTag("search"))
+                    }
+                }
+            }
+        }
+        for (tag in listOf("action", "icon", "search")) {
+            onNodeWithTag(tag).requestFocus().assertIsFocused()
+            val pixels = onNodeWithTag(tag + "Area").captureToImage().toPixelMap()
+            // Sample the 6 dp margin and the first 4 dp inside the control, away from the text and icon.
+            val edge = with(density) { 10.dp.roundToPx() }
+            val strip = (0 until edge).map { pixels[it, pixels.height / 2].luminance() }
+            assertTrue(strip.all { it > .50f }, "$tag has a dark focus ring")
+            if (tag != "action") assertTrue(strip.last() < .95f, "$tag has no visible focus fill")
+        }
+    }
+
     @Test
     fun disabledActionsIgnoreTouchesAndTheDialogRequiresConfirmation() = runDesktopComposeUiTest(390, 620) {
         var confirms = 0

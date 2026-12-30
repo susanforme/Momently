@@ -31,6 +31,7 @@ internal fun Modifier.controlInput(
     val opacity = when {
         !enabled -> 0f
         pressed -> .14f
+        focused -> .12f
         hovered -> .08f
         else -> 0f
     }
@@ -38,7 +39,6 @@ internal fun Modifier.controlInput(
         else Modifier.selectable(selected, source, null, enabled, role, onClick)
     return this.clip(shape)
         .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-        .then(if (enabled && focused) Modifier.border(2.dp, accent, shape) else Modifier)
         .drawWithContent {
             drawContent()
             if (opacity > 0f) drawRect(accent.copy(alpha = opacity))

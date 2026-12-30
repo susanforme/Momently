@@ -8,11 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -60,7 +55,6 @@ private fun ActionButton(
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    val focused by source.collectIsFocusedAsState()
     val pressed by source.collectIsPressedAsState()
     val palette = MaterialTheme.colorScheme
     val hot = enabled && (hovered || pressed)
@@ -81,14 +75,8 @@ private fun ActionButton(
         containerColor = fill, contentColor = ink,
         disabledContainerColor = fill, disabledContentColor = ink,
     )
-    val focusRing = if (!enabled || !focused) Modifier else Modifier.drawBehind {
-        // Leave a 2 dp gap between the button and the keyboard focus indicator.
-        val outset = 3.dp.toPx()
-        val outline = shape.createOutline(Size(size.width + 2 * outset, size.height + 2 * outset), layoutDirection, this)
-        translate(-outset, -outset) { drawOutline(outline, palette.primary, style = Stroke(2.dp.toPx())) }
-    }
     Button(
-        onClick, modifier.then(focusRing).then(if (!enabled && colors == null) Modifier.alpha(.4f) else Modifier)
+        onClick, modifier.then(if (!enabled && colors == null) Modifier.alpha(.4f) else Modifier)
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default),
         enabled = enabled, shape = shape, colors = actionColors, elevation = elevation, border = border,
         contentPadding = contentPadding, interactionSource = source, content = content,

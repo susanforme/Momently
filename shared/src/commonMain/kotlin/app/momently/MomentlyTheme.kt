@@ -18,6 +18,8 @@ import org.jetbrains.compose.resources.Font
 
 internal val Gutter = 20.dp
 internal val Gap = 12.dp
+// Keep keyboard feedback inside controls without drawing a ring over artwork or adjacent content.
+internal val ColorScheme.focusFill: Color get() = surfaceContainerHigh
 internal val PanelShape @Composable get() = MaterialTheme.shapes.large
 
 // A style owns both palettes. Device brightness and a user's override are independent of the style.
