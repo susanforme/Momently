@@ -29,14 +29,19 @@ class DesktopVaultTest {
             val second = UUID.randomUUID().toString()
             assertTrue(vault.read(profile) == null)
             try {
+                vault.saveTmdbToken(first)
+                assertEquals(first, platformVault().tmdbToken())
                 vault.write(profile, first)
                 assertTrue(platformVault().read(profile.copy(name = "Renamed")) == first)
                 assertTrue(vault.read(profile.copy(baseUrl = "https://other.invalid")) == null)
                 vault.write(profile, second)
                 assertTrue(vault.read(profile) == second)
+                assertEquals(first, platformVault().tmdbToken())
             } finally {
+                vault.removeTmdbToken()
                 vault.delete(profile)
             }
+            assertNull(platformVault().tmdbToken())
             assertTrue(vault.read(profile) == null)
             vault.delete(profile)
         }
