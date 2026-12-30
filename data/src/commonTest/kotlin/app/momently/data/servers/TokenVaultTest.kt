@@ -19,6 +19,24 @@ class TokenVaultTest {
     }
 
     @Test
+    fun tmdbSurvivesReopenAndCannotBeSwappedWithServerAccounts() = runTest {
+        val store = MemoryStore()
+        val vault = BoundVault { store }
+        val token = "a".repeat(120)
+        vault.saveTmdbToken(token)
+        val key = store.values.keys.single()
+        vault.write(profile, "b".repeat(64))
+        assertEquals(token, BoundVault { store }.tmdbToken())
+        assertFailsWith<IllegalStateException> { vault.saveTmdbToken("bad") }
+        assertEquals(token, vault.tmdbToken())
+        store.values[key] = store.values.filterKeys { it != key }.values.single()
+        assertFailsWith<IllegalStateException> { vault.tmdbToken() }
+        vault.removeTmdbToken()
+        assertNull(vault.tmdbToken())
+        assertEquals("b".repeat(64), vault.read(profile))
+    }
+
+    @Test
     fun isolatesIdentityAndAddressWhileAllowingDisplayNameChanges() = runTest {
         val store = MemoryStore()
         val vault = BoundVault { store }

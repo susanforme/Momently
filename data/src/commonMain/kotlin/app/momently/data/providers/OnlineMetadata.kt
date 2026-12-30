@@ -1,5 +1,6 @@
 package app.momently.data.providers
 
+import app.momently.data.servers.TokenVault
 import app.momently.data.DownloadedImage
 import app.momently.data.imageExpiry
 import app.momently.data.privateHttpClient
@@ -41,15 +42,17 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
         return DownloadedImage(bytes, deadline)
     }
 
-    suspend fun tmdb(kind: MediaKind, params: Map<String, String>, token: String): String {
+    suspend fun tmdb(kind: MediaKind, params: Map<String, String>, token: String, id: String? = null): String {
         val path = when (kind) {
             MediaKind.MOVIE -> "movie"
             MediaKind.SERIES -> "tv"
             else -> throw IllegalArgumentException("Invalid catalog")
         }
         if (!token.matches(Regex("[a-zA-Z0-9._~-]{32,4096}"))) throw ProviderAccessException()
+        require(id == null || id.matches(Regex("[1-9][0-9]{0,17}")))
+        val route = if (id == null) "search/$path" else "$path/$id"
         return fetch(
-            "https://api.themoviedb.org/3/search/$path", params, MAX_METADATA_BYTES, image = false, bearer = token,
+            "https://api.themoviedb.org/3/$route", params, MAX_METADATA_BYTES, image = false, bearer = token,
         ).decodeToString(throwOnInvalidSequence = true)
     }
 
@@ -117,6 +120,7 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
     val host = url.host.lowercase()
     require(host.matches(Regex("[a-z0-9-]+(?:[.][a-z0-9-]+)*[.][a-z]{2,}")))
     require(!host.endsWith(".local") && !host.endsWith(".localhost") && !host.endsWith(".internal"))
+    if (source == ArtworkSource.TMDB) require(tmdbPoster.matches(address))
     if (source == ArtworkSource.TVMAZE) require(host == "static.tvmaze.com")
     if (source == ArtworkSource.FREETOGAME) require(gameThumbnail.matches(address))
     if (source == ArtworkSource.COVER_ART_ARCHIVE) archiveReleaseId(address)
@@ -124,11 +128,15 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
 }
 
 /** Opening a local library does not initialize an HTTP engine or contact a provider. */
-class OnlineMetadata : MetadataService {
-    private val client = lazy { defaultClient() }
+class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService {
+    constructor(vault: TokenVault? = null) : this(vault, ::defaultClient)
+
+    private val client = lazy(create)
+    private val tmdb by lazy { TmdbProvider(transport) { vault?.tmdbToken() ?: throw ProviderAccessException() } }
     private val transport by lazy { ProviderTransport(client.value) }
     private val providers by lazy {
         listOf(
+            tmdb,
             WikidataProvider(transport), TvMazeProvider(transport), MusicBrainzProvider(transport), FreeToGameProvider(transport),
         ).associateBy { it.id }
     }
@@ -173,6 +181,22 @@ class OnlineMetadata : MetadataService {
     override suspend fun releaseCovers(recordingId: String) = withContext(Dispatchers.Default) {
         availableReleases(transport, recordingId)
     }
+
+    override suspend fun hasTmdbToken() = vault?.tmdbToken() != null
+
+    override suspend fun connectTmdb(token: String) {
+        // Validate the replacement before touching the previous keyring entry.
+        if (token.length !in 32..1024) throw ProviderAccessException()
+        withContext(Dispatchers.Default) {
+            tmdbResults(transport, MediaKind.MOVIE, "Ocean", "en", token)
+        }
+        checkNotNull(vault).saveTmdbToken(token)
+    }
+
+    override suspend fun disconnectTmdb() = checkNotNull(vault).removeTmdbToken()
+
+    override suspend fun tmdbDetails(kind: MediaKind, selected: MetadataCandidate) =
+        withContext(Dispatchers.Default) { tmdb.details(kind, selected) }
 
     override suspend fun previewTmdb(kind: MediaKind, query: String, language: String, readToken: String) =
         withContext(Dispatchers.Default) { tmdbResults(transport, kind, query.trim(), language, readToken.trim()) }

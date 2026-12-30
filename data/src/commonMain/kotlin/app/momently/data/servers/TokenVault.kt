@@ -11,6 +11,9 @@ import okio.ByteString.Companion.encodeUtf8
 
 /** Local secure storage. Only an absent entry returns null. Failures never expose backend diagnostics. */
 interface TokenVault {
+    suspend fun tmdbToken(): String? = null
+    suspend fun saveTmdbToken(token: String): Unit = error("Secure storage unavailable")
+    suspend fun removeTmdbToken(): Unit = error("Secure storage unavailable")
     suspend fun read(profile: ServerProfile): String?
     suspend fun write(profile: ServerProfile, token: String)
     suspend fun delete(profile: ServerProfile)
@@ -40,11 +43,11 @@ private fun ServerProfile.vaultKey(): String = buildString {
 internal class BoundVault(create: () -> VaultStore) : TokenVault {
     private val backend by lazy(create)
 
-    private suspend fun <T> access(profile: ServerProfile, action: VaultStore.(String) -> T): T =
+    private suspend fun <T> access(key: () -> String, action: VaultStore.(String) -> T): T =
         withContext(Dispatchers.IO) {
             storageLock.withLock {
                 try {
-                    backend.action(profile.vaultKey())
+                    backend.action(key())
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
@@ -54,17 +57,33 @@ internal class BoundVault(create: () -> VaultStore) : TokenVault {
             }
         }
 
-    override suspend fun read(profile: ServerProfile): String? = access(profile) { key ->
+    private fun tmdbKey() = "app.momently.tmdb.api.themoviedb.org.v1".encodeUtf8().sha256().hex()
+    private val tmdbFormat = Regex("[A-Za-z0-9._~-]{32,1024}")
+
+    override suspend fun tmdbToken() = access(::tmdbKey) { key ->
+        val stored = read(key) ?: return@access null
+        check(stored.startsWith("$key:"))
+        stored.substringAfter(':').also { check(tmdbFormat.matches(it)) }
+    }
+
+    override suspend fun saveTmdbToken(token: String) = access(::tmdbKey) { key ->
+        require(tmdbFormat.matches(token))
+        write(key, "$key:$token")
+    }
+
+    override suspend fun removeTmdbToken() = access(::tmdbKey) { key -> delete(key) }
+
+    override suspend fun read(profile: ServerProfile): String? = access(profile::vaultKey) { key ->
         val value = read(key) ?: return@access null
         // Verify the origin inside the protected payload even if the backend returned a wrong entry.
         check(value.startsWith("$key:"))
         value.substring(key.length + 1).also { check(tokenFormat.matches(it)) }
     }
 
-    override suspend fun write(profile: ServerProfile, token: String) = access(profile) { key ->
+    override suspend fun write(profile: ServerProfile, token: String) = access(profile::vaultKey) { key ->
         require(tokenFormat.matches(token))
         write(key, "$key:$token")
     }
 
-    override suspend fun delete(profile: ServerProfile) = access(profile) { key -> delete(key) }
+    override suspend fun delete(profile: ServerProfile) = access(profile::vaultKey) { key -> delete(key) }
 }

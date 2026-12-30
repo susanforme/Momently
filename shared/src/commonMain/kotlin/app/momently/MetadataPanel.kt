@@ -266,6 +266,7 @@ private fun SourceDialog(
 }
 
 internal val ProviderId.label get() = when (this) {
+    ProviderId.TMDB -> "TMDB"
     ProviderId.WIKIDATA -> "Wikidata"
     ProviderId.TVMAZE -> "TVmaze"
     ProviderId.MUSICBRAINZ -> "MusicBrainz"
@@ -274,6 +275,7 @@ internal val ProviderId.label get() = when (this) {
 }
 
 private val ProviderId.coverSource get() = when (this) {
+    ProviderId.TMDB -> ArtworkSource.TMDB
     ProviderId.TVMAZE -> ArtworkSource.TVMAZE
     ProviderId.FREETOGAME -> ArtworkSource.FREETOGAME
     ProviderId.MUSICBRAINZ -> ArtworkSource.COVER_ART_ARCHIVE
@@ -642,6 +644,7 @@ private fun Candidate(item: MetadataCandidate, actions: Actions, button: @Compos
 private fun artworkLabel(cover: Artwork) = when (cover.source) {
     ArtworkSource.SERVER -> stringResource(Res.string.art_server)
     ArtworkSource.FILE -> stringResource(Res.string.metadata_label_file)
+    ArtworkSource.TMDB -> ProviderId.TMDB.label
     ArtworkSource.TVMAZE -> ProviderId.TVMAZE.label
     ArtworkSource.FREETOGAME -> ProviderId.FREETOGAME.label
     ArtworkSource.COVER_ART_ARCHIVE -> "Cover Art Archive"

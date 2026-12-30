@@ -6,7 +6,7 @@ const val MAX_ARTWORK_BYTES = 5 * 1024 * 1024
 
 data class MediaRef(val kind: MediaKind, val id: String)
 
-enum class ProviderId { WIKIDATA, TVMAZE, MUSICBRAINZ, FREETOGAME, STEAM, IGDB, STEAMGRIDDB }
+enum class ProviderId { WIKIDATA, TVMAZE, MUSICBRAINZ, FREETOGAME, STEAM, IGDB, STEAMGRIDDB, TMDB }
 
 data class MetadataCandidate(
     val provider: ProviderId,
@@ -16,6 +16,7 @@ data class MetadataCandidate(
     val language: String,
     val sourceUrl: String,
     val imageUrl: String? = null,
+    val screen: ScreenInfo? = null,
 )
 
 /** Typed search hints stay separate from persistent public snapshots. */
@@ -33,7 +34,7 @@ interface MetadataProvider {
     suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate>
 }
 
-enum class ArtworkSource { FILE, URL, TVMAZE, FREETOGAME, COVER_ART_ARCHIVE, SERVER }
+enum class ArtworkSource { FILE, URL, TVMAZE, FREETOGAME, COVER_ART_ARCHIVE, SERVER, TMDB }
 
 enum class ArtworkRole { COVER, BACKDROP, LOGO, SCREENSHOT, ARTIST }
 
@@ -65,6 +66,10 @@ class ProviderAccessException : Exception()
 data class ScreenPreview(val title: String, val date: String, val overview: String, val sourceUrl: String)
 
 interface MetadataService {
+    suspend fun hasTmdbToken(): Boolean = false
+    suspend fun connectTmdb(token: String): Unit = throw ProviderAccessException()
+    suspend fun disconnectTmdb(): Unit = throw ProviderAccessException()
+    suspend fun tmdbDetails(kind: MediaKind, selected: MetadataCandidate): MetadataCandidate = throw ProviderAccessException()
     suspend fun suggestions(provider: ProviderId, kind: MediaKind, query: String, language: String) =
         search(provider, kind, query, language).map { EntrySuggestion(it) }
 

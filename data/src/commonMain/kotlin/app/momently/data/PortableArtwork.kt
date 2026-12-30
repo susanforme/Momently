@@ -23,6 +23,7 @@ internal data class PortableLink(
     fun validate() {
         require(title.isNotBlank() && id.isNotBlank())
         when (ProviderId.valueOf(provider)) {
+            ProviderId.TMDB -> error("TMDB snapshots cannot be imported")
             ProviderId.STEAM, ProviderId.IGDB, ProviderId.STEAMGRIDDB -> {
                 val page = requireNotNull(GamePage.forProvider(ProviderId.valueOf(provider)))
                 val expected = requireNotNull(page.resolve(id))
@@ -57,7 +58,7 @@ internal data class PortableCover(
 ) {
     fun validate(links: Map<Triple<String, String, String>, PortableLink>, requireDigest: Boolean) {
         val type = ArtworkSource.valueOf(source)
-        require(type != ArtworkSource.SERVER)
+        require(type != ArtworkSource.SERVER && type != ArtworkSource.TMDB)
         require(ArtworkRole.valueOf(role) == ArtworkRole.COVER || type == ArtworkSource.FILE || type == ArtworkSource.URL)
         require(width in 1..4096 && height in 1..4096 && width * height <= 8_000_000)
         if (type == ArtworkSource.FILE) {

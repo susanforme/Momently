@@ -29,7 +29,7 @@ private const val RESULT_LIMIT = 12
 
 // Shared across adapters and windows. Serialize requests and space their starts,
 // even when the previous HTTP call failed or the waiting screen went away.
-private class RequestGate(private val intervalMs: Long) {
+internal class RequestGate(private val intervalMs: Long) {
     private val mutex = Mutex()
     private var started: TimeMark? = null
 
@@ -53,18 +53,18 @@ internal suspend fun wikiSearch(http: MetadataHttp, parameters: Map<String, Stri
 private val tvGate = RequestGate(550)
 private val musicGate = RequestGate(1100)
 
-private fun JsonElement.results(key: String? = null): Sequence<JsonObject> {
+internal fun JsonElement.results(key: String? = null): Sequence<JsonObject> {
     val rows = if (key == null) this else (this as? JsonObject)?.get(key)
     check(rows is JsonArray) { "Invalid metadata response" }
     return rows.asSequence().filterIsInstance<JsonObject>()
 }
 
-private fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+internal fun JsonObject.field(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 
 private val tags = Regex("<[^<>]*>")
 private val spaces = Regex("\\s+")
 
-private fun String.plain(): String = take(2048)
+internal fun String.plain(): String = take(2048)
     .replace("&lt;", "<").replace("&gt;", ">")
     .replace(tags, " ").replace("&amp;", "&").replace("&#39;", "'")
     .replace("&quot;", "\"").replace("&nbsp;", " ")
@@ -269,7 +269,7 @@ internal fun archiveReleaseId(url: String): String {
     return id
 }
 
-private val tmdbGate = RequestGate(150)
+internal val tmdbGate = RequestGate(150)
 
 internal suspend fun tmdbResults(
     transport: ProviderTransport, kind: MediaKind, query: String, language: String, readToken: String,

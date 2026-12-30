@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.multiplatform)
     alias(libs.plugins.library)
+    alias(libs.plugins.serialization)
 }
 
 kotlin {
@@ -21,6 +22,7 @@ kotlin {
         commonMain.dependencies {
             api(libs.coroutines.core)
             api(libs.datetime)
+            implementation(libs.serialization.json)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
