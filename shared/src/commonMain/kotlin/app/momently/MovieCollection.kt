@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -81,11 +82,11 @@ internal fun EmptyMovieShelf(onAdd: () -> Unit) {
 }
 
 @Composable
-internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit) {
+internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    Column(Modifier.fillMaxWidth().testTag("movieCard").clickable(
+    Column(modifier.fillMaxWidth().testTag("movieCard").clickable(
         interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick,
     )) {
         Box {
@@ -97,6 +98,18 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit) {
                     StitchIcon(Glyph.Heart, Modifier.padding(6.dp).size(16.dp).semantics { contentDescription = favorite })
                 }
             }
+        }
+        if (LocalDensity.current.fontScale > 1.25f) {
+            Text(movie.title, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("moviePosterTitle"),
+                style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(movie.year, movieDate(movie)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            movie.rating?.let {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CollectionScore(it)
+                }
+            }
+            return@Column
         }
         Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -169,12 +182,14 @@ internal fun MovieTableHeader(dateWidth: Dp) {
 }
 
 @Composable
-internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick: () -> Unit, onWatch: () -> Unit) {
+internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick: () -> Unit, modifier: Modifier, onWatch: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val score = movie.rating?.let { ratingText(it) + if (it % 2 == 0) ".0" else "" }
+    val stackScore = compact && LocalDensity.current.fontScale > 1.25f
     Column {
-        Row(Modifier.fillMaxWidth().testTag("movieCard").clip(MovieCorner)
+        Row(modifier.fillMaxWidth().testTag("movieCard").clip(MovieCorner)
             .background(if (hovered) colors.surfaceContainerLow else colors.surfaceContainerLowest)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 12.dp),
@@ -185,8 +200,10 @@ internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick
                 Column(Modifier.weight(1f)) {
                     Text(movie.title, maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleMedium)
-                    if (compact) NumberLabel(listOfNotNull(movie.year, movieDate(movie)).joinToString(" · "))
-                    else if (movie.watches.isNotEmpty()) Text(
+                    if (compact) {
+                        NumberLabel(listOfNotNull(movie.year, movieDate(movie)).joinToString(" · "))
+                        if (stackScore && score != null) NumberLabel("$score / 10")
+                    } else if (movie.watches.isNotEmpty()) Text(
                         stringResource(Res.string.history_label) + " · " + stringResource(Res.string.film_watch_count, movie.watches.size),
                         Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
@@ -197,8 +214,7 @@ internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick
                 NumberLabel(movie.year?.toString() ?: "—", Modifier.width(72.dp))
                 Text(movieDate(movie), Modifier.width(dateWidth), style = MaterialTheme.typography.bodyMedium)
             }
-            val score = movie.rating?.let { ratingText(it) + if (it % 2 == 0) ".0" else "" }
-            Text(score?.let { "$it / 10" } ?: "—", if (compact) Modifier else Modifier.width(88.dp),
+            if (!stackScore) Text(score?.let { "$it / 10" } ?: "—", if (compact) Modifier else Modifier.width(88.dp),
                 style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
             Row(if (compact) Modifier else Modifier.width(132.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {

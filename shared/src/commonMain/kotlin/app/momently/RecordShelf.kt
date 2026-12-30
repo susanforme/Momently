@@ -94,10 +94,11 @@ internal fun <T : Any> RecordShelf(
     var grid by rememberSaveable { mutableStateOf(true) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val search = remember { FocusRequester() }
+    val returning = remember { ShelfReturnFocus() }
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     val gutter = if (compact) 16.dp else 24.dp
-    val close = { selectedId = null }
+    val close = { returning.returnTo(selectedId); selectedId = null }
     val reset = browsing::reset
     val state = rememberLazyGridState()
     LaunchedEffect(field) {
@@ -130,6 +131,7 @@ internal fun <T : Any> RecordShelf(
             }
         }
         val selected = selectedId?.let { key -> entries.firstOrNull { id(it) == key } }
+        returning.Fallback(search, entries.isNotEmpty()) { key -> filtered.any { id(it) == key } }
         ShelfSearchTarget(search, selected == null && entries.isNotEmpty())
         LaunchedEffect(selectedId, filtered) {
             val key = selectedId ?: return@LaunchedEffect
@@ -146,7 +148,11 @@ internal fun <T : Any> RecordShelf(
             Modifier.fillMaxSize().background(colors.surfaceContainerLowest).onPreviewKeyEvent { event ->
                 when {
                     event.type != KeyEventType.KeyDown -> false
-                    event.key == Key.Escape && selected != null -> { close(); true }
+                    event.key == Key.Escape && selected != null -> {
+                        returning.returnTo(selectedId, keyboard = true)
+                        selectedId = null
+                        true
+                    }
                     selected == null && entries.isNotEmpty() && event.key == Key.F &&
                         (event.isCtrlPressed || event.isMetaPressed) -> { search.requestFocus(); true }
                     else -> false
@@ -221,7 +227,8 @@ internal fun <T : Any> RecordShelf(
                         items(filtered, key = id) { entry ->
                             val date = remember(entry) { activity(entry) }
                             Column {
-                                ShelfTile(MediaRef(kind, id(entry)), title(entry), caption(entry, date), grid) {
+                                ShelfTile(MediaRef(kind, id(entry)), title(entry), caption(entry, date), grid,
+                                    returning.item(id(entry))) {
                                     selectedId = id(entry)
                                 }
                                 if (!grid) HorizontalDivider()

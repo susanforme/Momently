@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
@@ -66,12 +67,11 @@ internal fun MovieDetails(
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("movieDetails"),
             contentPadding = PaddingValues(start = space, end = space, top = if (compact) 4.dp else space, bottom = 24.dp)) {
             item {
-                Row(Modifier.fillMaxWidth()) {
-                    MovieArt(movie, Modifier.width(80.dp))
-                    Spacer(Modifier.width(if (compact) 12.dp else 16.dp))
-                    Column(Modifier.weight(1f).padding(top = 2.dp, end = 4.dp)) {
+                val stackTitle = LocalDensity.current.fontScale > 1.25f
+                val titleAndRating = @Composable { modifier: Modifier ->
+                    Column(modifier.padding(top = 2.dp, end = 4.dp)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(movie.title, Modifier.alignByBaseline().semantics { heading() },
+                            Text(movie.title, Modifier.alignByBaseline().testTag("movieHeading").semantics { heading() },
                                 style = MaterialTheme.typography.headlineLarge)
                             movie.year?.let {
                                 Text(it.toString(), Modifier.alignByBaseline(), style = MaterialTheme.typography.labelMedium,
@@ -96,6 +96,11 @@ internal fun MovieDetails(
                                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                         }
                     }
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    MovieArt(movie, Modifier.width(80.dp))
+                    Spacer(Modifier.width(if (compact) 12.dp else 16.dp))
+                    if (stackTitle) Spacer(Modifier.weight(1f)) else titleAndRating(Modifier.weight(1f))
                     val moreLabel = stringResource(Res.string.film_more)
                     val backLabel = stringResource(Res.string.back_library)
                     val controlSize = if (compact) 40.dp else 32.dp
@@ -123,8 +128,9 @@ internal fun MovieDetails(
                         )) { StitchIcon(Glyph.Close) }
                     LaunchedEffect(Unit) { close.requestFocus() }
                 }
+                if (stackTitle) titleAndRating(Modifier.fillMaxWidth())
                 if (filteredOut) {
-                    Text(stringResource(Res.string.filtered_out), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(Res.string.filtered_out), Modifier.testTag("movieFilteredOut"), style = MaterialTheme.typography.bodyMedium)
                     TextButton(clearFilters) { Text(stringResource(Res.string.clear_filters)) }
                 }
                 Spacer(Modifier.height(space))

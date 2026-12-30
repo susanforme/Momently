@@ -78,9 +78,11 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
     }
     val listState = rememberLazyGridState()
     val search = remember { FocusRequester() }
+    val returning = remember { ShelfReturnFocus() }
     val compact = LocalShellCompact.current
     val selected = movies.firstOrNull { it.id == selectedId }
     fun reset() = browsing.reset()
+    returning.Fallback(search, movies.isNotEmpty()) { key -> filtered.any { it.id == key } }
     ShelfSearchTarget(search, !timeline && selected == null && movies.isNotEmpty() && editor == null)
     LaunchedEffect(field) {
         var previous = field.text.toString()
@@ -114,7 +116,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             editor = Editor.Edit
         }
     } else {
-        val close = { selectedId = null }
+        val close = { returning.returnTo(selectedId); selectedId = null }
         if (LocalNavigationEventDispatcherOwner.current != null) {
             NavigationBackHandler(
                 state = rememberNavigationEventState(MoviePage),
@@ -126,7 +128,11 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || editor != null) return@onPreviewKeyEvent false
                 when {
-                    event.key == Key.Escape && selected != null -> { close(); true }
+                    event.key == Key.Escape && selected != null -> {
+                        returning.returnTo(selectedId, keyboard = true)
+                        selectedId = null
+                        true
+                    }
                     selected == null && movies.isNotEmpty() && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.F -> {
                         search.requestFocus()
                         true
@@ -188,8 +194,9 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                             if (!grid && !compact) item(key = "head") { MovieTableHeader(dateWidth) }
                             items(filtered, key = { it.id }) { movie ->
                                 val open = { selectedId = movie.id }
-                                if (grid) MoviePoster(movie, compact, open)
-                                else MovieListRow(movie, compact, dateWidth, open) {
+                                val focus = returning.item(movie.id)
+                                if (grid) MoviePoster(movie, compact, open, focus)
+                                else MovieListRow(movie, compact, dateWidth, open, focus) {
                                     selectedId = movie.id
                                     editor = Editor.Watch
                                 }
