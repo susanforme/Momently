@@ -259,13 +259,13 @@ internal fun <T : Any> RecordShelf(
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(horizontal = gutter, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ShelfIdentity(MediaRef(kind, id(selected)), name, caption(selected, remember(selected) { activity(selected) }))
+                        ShelfIdentity(MediaRef(kind, id(selected)), name, caption(selected, null))
                         if (filtered.none { id(it) == id(selected) }) {
                             Text(stringResource(Res.string.filtered_out))
                             TextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
                         }
-                        if (kind == MediaKind.SERIES) TmdbRecord(MediaRef(kind, id(selected)))
                         details(selected, entries) { selectedId = id(it) }
+                        if (kind == MediaKind.SERIES) TmdbRecord(MediaRef(kind, id(selected)))
                         HorizontalDivider()
                         EntryMetadata(kind, id(selected), name)
                     }

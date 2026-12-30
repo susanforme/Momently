@@ -3,6 +3,7 @@ package app.momently
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
@@ -11,6 +12,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import app.momently.media.Game
 import app.momently.media.GameDraft
@@ -102,13 +106,48 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     val details = game.details
+    var history by rememberSaveable { mutableStateOf(true) }
+    ExperienceCard(MediaKind.GAME, game.sessions.size, game.sessions.firstOrNull()?.date, "gameLog") { logging = true }
+    ExperienceHistory(MediaKind.GAME, game.sessions.size, "gameHistory", history) { history = !history }
+    if (history && game.sessions.isNotEmpty()) {
+        var limit by rememberSaveable { mutableIntStateOf(3) }
+        ShelfRows {
+            game.sessions.take(limit).forEachIndexed { index, session ->
+                key(session.id) {
+                    if (index > 0) HorizontalDivider()
+                    val duration = durationLabel(session.minutes.toLong())
+                    val edit = stringResource(Res.string.game_edit_session_action, session.date.toString(), duration)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("gameSession-" + session.id)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(session.date.toString(), style = MaterialTheme.typography.labelLarge)
+                                Text(duration, style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton({ editingSessionId = session.id }, Modifier.heightIn(min = 48.dp)
+                                .testTag("gameSessionEdit").semantics { contentDescription = edit }) {
+                                Text(stringResource(Res.string.game_edit_session))
+                            }
+                        }
+                        if (session.note.isNotBlank()) Text(session.note, Modifier.padding(bottom = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (limit < game.sessions.size) TextButton({ limit += 20 }, Modifier.testTag("gameMoreHistory")) {
+                Text(stringResource(Res.string.record_more))
+            }
+        }
+    }
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GameTimeBreakdown(library, game, games)
-            ShelfActions(stringResource(Res.string.game_log), "gameLog", { logging = true },
-                stringResource(Res.string.game_edit), { editing = true }, editTag = "gameEdit")
+            if (details.priorMinutes > 0) {
+                Text(stringResource(Res.string.game_prior) + " · " + details.priorMinutes,
+                    style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
+    TextButton({ editing = true }, Modifier.testTag("gameEdit")) { Text(stringResource(Res.string.game_edit)) }
     if (details.notes.isNotBlank()) {
         Text(stringResource(Res.string.game_notes), style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -134,28 +173,6 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
     }
     GameCatalogPanel(library, game)
     GameLinks(library, game, games, open)
-    HorizontalDivider()
-    Text(stringResource(Res.string.game_history) + "  ·  " + game.sessions.size,
-        style = MaterialTheme.typography.titleMedium)
-    if (details.priorMinutes > 0) {
-        Text(stringResource(Res.string.game_prior) + " · " + details.priorMinutes)
-    }
-    if (game.sessions.isEmpty()) Text(stringResource(Res.string.game_no_sessions))
-    game.sessions.forEach { session ->
-        key(session.id) {
-            TextButton(
-                onClick = { editingSessionId = session.id },
-                modifier = Modifier.testTag("gameSessionEdit"),
-            ) {
-                Text(stringResource(
-                    Res.string.game_edit_session_action,
-                    session.date.toString(),
-                    durationLabel(session.minutes.toLong()),
-                ))
-            }
-            if (session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
     if (editing) GameEditor(library, game) { editing = false }
     if (logging) SessionEditor(library, game, null) { logging = false }
     editingSessionId?.let { id ->
@@ -326,7 +343,7 @@ internal fun SessionEditor(
     val date = runCatching { LocalDate.parse(day.trim()) }.getOrNull()?.takeIf { isValidEventDate(it, today) }
     val minutes = duration.toIntOrNull()?.takeIf { it > 0 }
     EntryDialog(
-        title = stringResource(if (session == null) Res.string.game_log else Res.string.game_edit_session),
+        title = stringResource(if (session == null) Res.string.record_play else Res.string.game_edit_session),
         dirty = duration != initialDuration || day != initialDay || note != session?.note.orEmpty(),
         valid = date != null && minutes != null,
         onDismiss = dismiss,
@@ -353,6 +370,6 @@ internal fun SessionEditor(
             Text(stringResource(Res.string.game_positive), color = MaterialTheme.colorScheme.error)
         }
         OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().testTag("gameSessionNote"),
-            label = { Text(stringResource(Res.string.game_session_note)) }, minLines = 2, maxLines = 5)
+            label = { Text(stringResource(Res.string.record_note)) }, minLines = 2, maxLines = 5)
     }
 }

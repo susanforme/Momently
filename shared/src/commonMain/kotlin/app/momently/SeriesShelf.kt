@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.catch
 import app.momently.media.SeriesDraft
 import app.momently.media.SeriesEntry
 import app.momently.media.SeriesLibrary
+import app.momently.media.SeriesSeason
 import app.momently.media.Watch
 import app.momently.media.WatchDraft
 import app.momently.media.isValidEventDate
@@ -120,6 +121,61 @@ private fun NextEpisode(entry: SeriesEntry, library: SeriesLibrary) {
     if (episode != 0) EpisodeEditor(library, entry, season, episode) { episode = 0 }
 }
 
+private fun SeriesEntry.displaySeason(selected: Int?): SeriesSeason? {
+    seasons.firstOrNull { it.number == selected }?.let { return it }
+    return seasons.firstOrNull { season ->
+        season.number > 0 && (season.nextUnwatched != null || season.episodes.any { it.progressMinutes > 0 })
+    } ?: seasons.lastOrNull { it.number > 0 } ?: seasons.firstOrNull()
+}
+
+internal fun suggestedEpisode(show: SeriesEntry, selectedSeason: Int? = null): Pair<Int, Int> {
+    val group = show.displaySeason(selectedSeason) ?: return 1 to 1
+    val resume = group.episodes.firstOrNull { it.progressMinutes > 0 }
+    val last = group.episodes.lastOrNull()?.number ?: 0
+    val episode = resume?.number ?: group.nextUnwatched ?: if (last == Int.MAX_VALUE) last else last + 1
+    return group.number to episode
+}
+
+private data class EpisodeViewing(val season: Int, val episode: Int, val watch: Watch)
+
+@Composable
+private fun EpisodeHistory(
+    viewings: List<EpisodeViewing>, edit: (String) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    ExperienceHistory(MediaKind.SERIES, viewings.size, "seriesHistory", expanded) { expanded = !expanded }
+    if (!expanded || viewings.isEmpty()) return
+    var limit by rememberSaveable { mutableIntStateOf(3) }
+    ShelfRows {
+        viewings.take(limit).forEachIndexed { index, (season, episode, watch) ->
+            key(watch.id) {
+                if (index > 0) HorizontalDivider()
+                val label = if (season == 0) stringResource(Res.string.series_special_label, episode)
+                    else stringResource(Res.string.series_label, season, episode)
+                val date = watch.date?.toString() ?: stringResource(Res.string.unknown_date)
+                val action = label + " · " + stringResource(Res.string.series_edit_watch_action, date)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("episodeWatch-" + watch.id)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(date, style = MaterialTheme.typography.labelLarge)
+                            Text(label, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton({ edit(watch.id) }, Modifier.heightIn(min = 48.dp)
+                            .testTag("episodeWatchEdit").semantics { contentDescription = action }) {
+                            Text(stringResource(Res.string.log_update))
+                        }
+                    }
+                    if (watch.note.isNotBlank()) Text(watch.note, Modifier.padding(bottom = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (limit < viewings.size) TextButton({ limit += 20 }, Modifier.testTag("seriesMoreHistory")) {
+            Text(stringResource(Res.string.record_more))
+        }
+    }
+}
+
 @Composable
 private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -133,9 +189,7 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
     var openSeason by rememberSaveable { mutableStateOf<Int?>(null) }
     var managing by remember { mutableStateOf(false) }
     var marksSaved by remember { mutableStateOf(false) }
-    val regular = entry.seasons.filter { it.number != 0 }
-    val nextSeason = regular.firstOrNull { group -> group.nextUnwatched != null || group.episodes.any { it.progressMinutes > 0 } }
-    val group = entry.seasons.firstOrNull { it.number == openSeason } ?: nextSeason ?: regular.lastOrNull() ?: entry.seasons.firstOrNull()
+    val group = entry.displaySeason(openSeason)
     val details = entry.details
     val mappingStore = library.mappings
     var mappingError by remember(entry.id) { mutableStateOf(false) }
@@ -146,15 +200,26 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
         links.flatMap { link -> link.localEpisodeIds.map { it to link.candidate } }
             .groupBy({ it.first }, { it.second })
     }
-    if (mappingError) Text(stringResource(Res.string.emap_error), color = MaterialTheme.colorScheme.error)
-    ShelfActions(stringResource(Res.string.series_log), "seriesLog", {
-        season = group?.number ?: 1
-        val next = group?.episodes?.firstOrNull { it.progressMinutes > 0 }
-        val last = group?.episodes?.lastOrNull()?.number ?: 0
-        episode = next?.number ?: group?.nextUnwatched ?: if (last == Int.MAX_VALUE) last else last + 1
+    val viewings = remember(entry.seasons) {
+        entry.seasons.flatMap { section ->
+            section.episodes.flatMap { item -> item.watches.map { EpisodeViewing(section.number, item.number, it) } }
+        }.sortedByDescending { it.watch.date }
+    }
+    ExperienceCard(MediaKind.SERIES, viewings.size, viewings.firstOrNull()?.watch?.date, "seriesLog") {
+        val target = suggestedEpisode(entry, openSeason)
+        season = target.first
+        episode = target.second
         recording = true
-    }, stringResource(Res.string.series_edit), { editing = true })
+    }
+    EpisodeHistory(viewings) { correctingId = it }
+    correctingId?.let { id ->
+        viewings.firstOrNull { it.watch.id == id }?.let { (section, number, watch) ->
+            key(id) { EpisodeEditor(library, entry, section, number, watch) { correctingId = null } }
+        }
+    }
+    if (mappingError) Text(stringResource(Res.string.emap_error), color = MaterialTheme.colorScheme.error)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton({ editing = true }, Modifier.testTag("seriesEdit")) { Text(stringResource(Res.string.series_edit)) }
         TextButton({ managing = true; marksSaved = false }, Modifier.testTag("seriesBatch")) {
             Text(stringResource(Res.string.series_batch))
         }
@@ -251,12 +316,13 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
                         season = group.number
                         episode = item.number
                         recording = true
-                    }, Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    }, Modifier.weight(1f).heightIn(min = 48.dp).testTag("seriesRecord-${group.number}-${item.number}")) {
                         StitchIcon(if (item.watched) Glyph.Check else Glyph.Play, Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(label, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
                             if (item.title.isNotEmpty()) Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                            if (item.watched) Text(stringResource(Res.string.rewatch), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     if (!item.watched && item.progressMinutes == 0) {
@@ -281,19 +347,6 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 if (item.seenWithoutHistory && item.watches.isEmpty()) {
                     key(item.id) { ImportedMark(label) { library.clearSeenFlag(item.id) } }
-                }
-                item.watches.forEach { watch ->
-                    key(watch.id) {
-                        val date = watch.date?.toString() ?: stringResource(Res.string.unknown_date)
-                        TextButton({ correctingId = watch.id }, Modifier.testTag("episodeWatchEdit")) {
-                            Text(stringResource(Res.string.series_edit_watch_action, date))
-                        }
-                        if (watch.note.isNotBlank()) Text(watch.note, Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (correctingId == watch.id) {
-                            EpisodeEditor(library, entry, group.number, item.number, watch) { correctingId = null }
-                        }
-                    }
                 }
             }
         }
@@ -394,7 +447,7 @@ internal fun EpisodeEditor(
     val validDate = unknown || (date != null && isValidEventDate(date, today))
     val validEpisode = seasonNo >= 0 && episodeNo >= 1
     EntryDialog(
-        title = stringResource(if (original == null) Res.string.series_log else Res.string.series_edit_watch),
+        title = stringResource(if (original == null) Res.string.record_watch else Res.string.series_edit_watch),
         dirty = seasonNo != initialSeason || episodeNo != initialEpisode || !complete ||
             unknown != initialUnknown || dateText != initialDate || note != original?.note.orEmpty() || minutes != start,
         valid = validEpisode && (if (complete) validDate else position >= 0),
@@ -416,7 +469,7 @@ internal fun EpisodeEditor(
             )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                OutlinedTextField(season, { season = it }, Modifier.weight(1f),
+                OutlinedTextField(season, { season = it }, Modifier.weight(1f).testTag("seriesSeason"),
                     label = { Text(stringResource(Res.string.series_season)) }, singleLine = true)
                 OutlinedTextField(episode, { episode = it }, Modifier.weight(1f).testTag("seriesEpisode"),
                     label = { Text(stringResource(Res.string.series_number)) }, singleLine = true)
@@ -424,7 +477,8 @@ internal fun EpisodeEditor(
             Text(stringResource(if (validEpisode) Res.string.series_special else Res.string.series_bad_number))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 FilterChip(complete, { complete = true }, { Text(stringResource(Res.string.series_complete)) })
-                FilterChip(!complete, { complete = false }, { Text(stringResource(Res.string.series_progress)) })
+                FilterChip(!complete, { complete = false }, { Text(stringResource(Res.string.series_progress)) },
+                    Modifier.testTag("seriesProgress"))
             }
         }
         if (complete) {
@@ -439,9 +493,9 @@ internal fun EpisodeEditor(
             }
             FilterChip(unknown, { unknown = !unknown }, { Text(stringResource(Res.string.unknown_date)) })
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().testTag("episodeWatchNote"),
-                label = { Text(stringResource(Res.string.watch_note)) }, maxLines = 5)
+                label = { Text(stringResource(Res.string.record_note)) }, maxLines = 5)
         } else {
-            OutlinedTextField(minutes, { minutes = it }, Modifier.fillMaxWidth(),
+            OutlinedTextField(minutes, { minutes = it }, Modifier.fillMaxWidth().testTag("seriesPosition"),
                 label = { Text(stringResource(Res.string.series_position)) }, singleLine = true)
             if (position < 0) Text(stringResource(Res.string.series_bad_minutes))
         }
