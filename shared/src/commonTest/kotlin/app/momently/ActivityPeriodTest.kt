@@ -70,4 +70,36 @@ class ActivityPeriodTest {
         assertEquals("s1", selected.days.single().value.single().id)
         assertEquals(14L, selected.minutes)
     }
+
+    @Test
+    fun scopedDurationsUseTheWatchedCutThenValidRuntimeAndOnlyCountUnknowns() {
+        val day = LocalDate(2025, 3, 2)
+        val film = MediaHit(MediaKind.MOVIE, "id", "Reef", "")
+        val series = MediaHit(MediaKind.SERIES, "id", "Reef", "S1E1")
+        val song = MediaHit(MediaKind.MUSIC, "id", "Reef", "")
+        val rows = listOf(
+            ActivityEntry("cut", day, film, edition = "Extended", runtime = 123),
+            ActivityEntry("first", day, film),
+            ActivityEntry("second", day, film, edition = "Unlisted"),
+            ActivityEntry("episode", day, series),
+            ActivityEntry("song", day, song),
+            ActivityEntry("undated", null, film),
+        )
+        val groups = rows.groupBy { it.date }.entries.toList()
+        val period = ActivityPeriod(2025, 3)
+        val runtimes = mapOf(rows[0].ref to 100, rows[3].ref to 48)
+        val summary = activitySummary(groups, period, runtimes = runtimes)
+        assertEquals(371L, summary.totalMinutes)
+        assertEquals(1, summary.unknownCount)
+        assertEquals(48L, summary.durations[MediaKind.SERIES])
+        assertEquals(3, summary.totals.screenings)
+        val filmOnly = ActivityFilter(rows.first().ref)
+        val scoped = activitySummary(groups, period, filmOnly, runtimes = runtimes)
+        assertEquals(323L, scoped.totalMinutes)
+        assertEquals(0, scoped.unknownCount)
+        val missing = activitySummary(groups, period, filmOnly, runtimes = mapOf(rows.first().ref to 0))
+        assertEquals(123L, missing.totalMinutes)
+        assertEquals(2, missing.unknownCount)
+        assertEquals(3, missing.totals.screenings)
+    }
 }

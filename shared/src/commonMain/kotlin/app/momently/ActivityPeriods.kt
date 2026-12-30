@@ -36,6 +36,14 @@ internal data class ActivityFilter(val work: MediaRef? = null, val platform: Str
         (work == null || event.work == work) && (platform == null || event.platform == platform)
 }
 
+/** Resolve one logged experience from the same unexpired snapshot used by the dashboard. */
+internal fun ActivityEntry.durationMinutes(runtimes: Map<MediaRef, Int>): Long? = when (hit.kind) {
+    MediaKind.GAME -> minutes
+    MediaKind.MOVIE -> runtime?.takeIf { it > 0 } ?: runtimes[ref]
+    MediaKind.SERIES -> runtimes[ref]
+    MediaKind.MUSIC -> null
+}?.takeIf { it > 0 }?.toLong()
+
 internal data class ActivityTotals(
     val films: Int, val screenings: Int, val episodes: Int, val rewatches: Int,
     val albums: Int, val albumPlays: Int, val songs: Int, val songPlays: Int,

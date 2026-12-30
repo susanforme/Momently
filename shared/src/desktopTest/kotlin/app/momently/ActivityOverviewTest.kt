@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.momently.data.openMediaLibrary
 import app.momently.media.*
@@ -12,6 +13,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 
@@ -66,7 +68,7 @@ class ActivityOverviewTest {
                 }
                 await("libraryRecords").performClick()
                 await("logStats").performClick()
-                await("statsTime").assertTextContains("85", substring = true)
+                await("statsTime").assertTextContains("1.4", substring = true)
                 await("statsYear").performClick()
                 await("statsYear-2025").performClick()
                 await("statsMonth").performClick()
@@ -85,6 +87,55 @@ class ActivityOverviewTest {
         } finally {
             library.close()
             directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun movieTimelineShowsEachCutAndRefreshesWhenCatalogRuntimeIsUnlinked() {
+        val folder = Files.createTempDirectory("movie-timeline")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val day = LocalDate(2025, 1, 8)
+            val movie = runBlocking {
+                val id = library.movies.addMovie("Inland", null, null, WatchDraft(day),
+                    MetadataCandidate(ProviderId.TMDB, "52", "Inland", "", "en-US", "https://www.themoviedb.org/movie/52",
+                        screen = ScreenInfo(minutes = 100, complete = true)))
+                val cut = library.movies.saveEdition(id, null, EditionDraft("Extended", 144))
+                library.movies.addEditionWatch(id, cut, WatchDraft(day))
+                library.movies.entries.first().single()
+            }
+            val catalog = movie.watches.single { it.editionId == null }.id
+            val extended = movie.watches.single { it.editionId != null }.id
+            runDesktopComposeUiTest(1280, 920) {
+                setContent { App(library, NoDocuments) }
+                fun node(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                node("libraryRecords").performClick()
+                node("logStats").performClick()
+                node("logFilter-MOVIE").performClick()
+                node("statsTime").assertTextContains("4.1", substring = true)
+                node("statsTotal").assertTextContains("2", substring = true)
+                node("logDay-$day").assertExists()
+                node("activity-film-$catalog").assertTextContains("40", substring = true)
+                node("activity-film-$extended").assertTextContains("Extended", substring = true)
+                    .assertTextContains("24", substring = true)
+                node("removeActivity-$extended").performClick()
+                node("cancelActivityRemoval").performClick()
+                runBlocking { library.enrichment.unlink(MediaRef(MediaKind.MOVIE, movie.id), ProviderId.TMDB) }
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodes(hasTestTag("statsTime") and hasText("2.4", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                }
+                node("activity-film-$catalog").assert(!hasText("40", substring = true))
+                node("activity-film-$extended").assertTextContains("24", substring = true)
+                node("statsTotal").assertTextContains("2", substring = true)
+            }
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
         }
     }
 }

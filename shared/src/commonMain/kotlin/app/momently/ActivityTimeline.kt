@@ -95,7 +95,11 @@ internal fun ActivityTimeline(
     showStats: (() -> Unit)? = null,
     open: (MediaHit) -> Unit,
 ) {
-    val days = remember(library) { library.eventDays() }
+    val days = remember(library) {
+        library.eventDays().combine(library.enrichment.screenRuntimes) { ledgers, runtimes ->
+            listOf(ledgers.single() to runtimes)
+        }
+    }
     val compact = LocalShellCompact.current
     var filter by remember(library, kind, initialFilter) { mutableStateOf(initialFilter) }
     var picking by remember { mutableStateOf(false) }
@@ -206,7 +210,7 @@ internal fun ActivityTimeline(
                                 Text(row.title, style = MaterialTheme.typography.titleMedium)
                                 val summary = listOfNotNull(
                                     row.ref.resultLabel(), row.date?.toString() ?: stringResource(Res.string.unknown_date),
-                                    row.minutes?.let { stringResource(Res.string.shell_play_time, it) },
+                                    row.minutes?.let { mediaDuration(it.toLong(), DurationStyle.Exact) },
                                     if (row.season != null && row.episode != null) "S${row.season}E${row.episode}" else null,
                                     row.note.takeIf { it.isNotBlank() },
                                 )
@@ -223,7 +227,8 @@ internal fun ActivityTimeline(
                 }
             }
         } else RecordFeed(days) { snapshots ->
-            val (groups, baselines) = snapshots.single()
+            val (ledger, runtimes) = snapshots.single()
+            val (groups, baselines) = ledger
             if (groups.isEmpty() && baselines.isEmpty() && !stats) {
                 Text(stringResource(Res.string.shell_no_events), Modifier.padding(gutter),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -233,7 +238,7 @@ internal fun ActivityTimeline(
                         date to rows.filter { it.ref.kind == kind }
                     }.filterValues { it.isNotEmpty() }.entries.toList()
                     activitySummary(selected, period, filter,
-                        if (kind == null || kind == MediaKind.GAME) baselines else emptyList())
+                        if (kind == null || kind == MediaKind.GAME) baselines else emptyList(), runtimes)
                 }
                 key(kind) {
                     LazyColumn(Modifier.widthIn(max = 944.dp).fillMaxSize().testTag("activityRows"),
@@ -256,13 +261,18 @@ internal fun ActivityTimeline(
                                 }
                             }
                             itemsIndexed(events, key = { _, entry -> entry.key }, contentType = { _, _ -> "event" }) { index, event ->
-                                LogRow(event, index == 0, index == events.lastIndex, busy, open,
+                                LogRow(event, event.durationMinutes(runtimes), index == 0, index == events.lastIndex, busy, open,
                                     edit = { editing = LogTarget(event.ref, event.id) },
                                     remove = { failed = false; confirm = event })
                             }
                         }
                     }
                 }
+            }
+            confirm?.let { event ->
+                ConfirmActivityRemoval(event, event.durationMinutes(runtimes), busy, failed,
+                    dismiss = { confirm = null; failed = false },
+                    remove = { change(event.ref, event.id, event) })
             }
         }
     }
@@ -271,36 +281,41 @@ internal fun ActivityTimeline(
         picking = false
     }
     editing?.let { target -> ActivityEditor(library, target) { editing = null } }
-    confirm?.let { event ->
-        fun cancel() { if (!busy) { confirm = null; failed = false } }
-        AlertDialog(
-            onDismissRequest = ::cancel,
-            title = { Text(stringResource(Res.string.manage_event_remove)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(event.hit.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                    Text(listOf(event.ref.resultLabel(), event.date?.toString() ?: stringResource(Res.string.unknown_date),
-                        event.hit.subtitle, event.note, event.minutes?.let { stringResource(Res.string.shell_play_time, it) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "), maxLines = 4)
-                    Text(stringResource(Res.string.manage_event_notice))
-                    if (failed) Text(stringResource(Res.string.manage_failed), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            confirmButton = {
-                Button({ change(event.ref, event.id, event) }, Modifier.testTag("confirmActivityRemoval"),
-                    enabled = !busy, shape = PanelShape) { Text(stringResource(Res.string.manage_move)) }
-            },
-            dismissButton = {
-                TextButton(::cancel, Modifier.testTag("cancelActivityRemoval"), enabled = !busy) {
-                    Text(stringResource(Res.string.cancel_label))
-                }
-            },
-        )
-    }
+}
+
+@Composable
+private fun ConfirmActivityRemoval(
+    event: ActivityEntry, duration: Long?, busy: Boolean, failed: Boolean, dismiss: () -> Unit, remove: () -> Unit,
+) {
+    fun cancel() { if (!busy) dismiss() }
+    AlertDialog(
+        onDismissRequest = ::cancel,
+        title = { Text(stringResource(Res.string.manage_event_remove)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(event.hit.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                Text(listOf(event.ref.resultLabel(), event.date?.toString() ?: stringResource(Res.string.unknown_date),
+                    event.hit.subtitle, duration?.let { mediaDuration(it, DurationStyle.Exact) }.orEmpty(), event.note)
+                    .filter { it.isNotBlank() }.joinToString(" · "), maxLines = 4)
+                Text(stringResource(Res.string.manage_event_notice))
+                if (failed) Text(stringResource(Res.string.manage_failed), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            Button(remove, Modifier.testTag("confirmActivityRemoval"),
+                enabled = !busy, shape = PanelShape) { Text(stringResource(Res.string.manage_move)) }
+        },
+        dismissButton = {
+            TextButton(::cancel, Modifier.testTag("cancelActivityRemoval"), enabled = !busy) {
+                Text(stringResource(Res.string.cancel_label))
+            }
+        },
+    )
 }
 
 @Composable
 private fun LogRow(
-    event: ActivityEntry, first: Boolean, last: Boolean, busy: Boolean,
+    event: ActivityEntry, duration: Long?, first: Boolean, last: Boolean, busy: Boolean,
     open: (MediaHit) -> Unit, edit: () -> Unit, remove: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -329,11 +344,11 @@ private fun LogRow(
                     if (event.album) stringResource(Res.string.stats_album_event) else null,
                     if (event.external) stringResource(Res.string.stats_external) else null,
                     hit.subtitle.takeIf { it.isNotBlank() },
-                    event.minutes?.let { stringResource(Res.string.shell_play_time, it) },
+                    duration?.let { mediaDuration(it, DurationStyle.Exact) },
                     hit.rating?.let { stringResource(Res.string.my_rating) + " " + ratingText(it) + "/10" },
                 )
                 if (line.isNotEmpty()) Text(line.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    color = colors.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (event.note.isNotBlank()) Text(event.note,
                     Modifier.fillMaxWidth().background(colors.surfaceContainerLow, MaterialTheme.shapes.small).padding(8.dp),
                     style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)

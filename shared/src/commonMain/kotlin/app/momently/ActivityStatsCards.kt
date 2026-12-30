@@ -17,16 +17,6 @@ import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToLong
-
-@Composable
-internal fun displayDuration(minutes: Long, short: Boolean = false): String {
-    if (minutes == 0L) return "—"
-    if (minutes < 6) return stringResource(Res.string.overview_minutes, minutes.toString())
-    val tenths = (minutes / 6.0).roundToLong()
-    val text = "${tenths / 10}.${tenths % 10}"
-    return if (short) "$text h" else stringResource(Res.string.overview_hours, text)
-}
 
 @Composable
 internal fun StatsHero(period: ActivityPeriod, data: DashboardData, wide: Boolean, onClick: () -> Unit) {
@@ -46,8 +36,8 @@ internal fun StatsHero(period: ActivityPeriod, data: DashboardData, wide: Boolea
                 FlowRow(Modifier.fillMaxWidth(),
                     horizontalArrangement = if (wide) Arrangement.spacedBy(16.dp) else Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text(if (data.total == 0L) stringResource(Res.string.overview_no_time) else displayDuration(data.total),
-                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text(if (data.total == 0L) stringResource(Res.string.overview_no_time) else mediaDuration(data.total),
+                        style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
                     data.comparison?.let { change ->
                         val sign = if (change > 0) "+" else ""
                         Text(stringResource(when (period.span) {
@@ -64,11 +54,11 @@ internal fun StatsHero(period: ActivityPeriod, data: DashboardData, wide: Boolea
                 )
                 if (notes.isNotEmpty()) Text(notes.joinToString(" "), style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = .8f))
             }
-            if (wide && data.months.any { it.count > 0 }) {
-                val max = data.months.maxOf { it.count }
+            if (wide && data.months.any { it.minutes > 0 }) {
+                val max = data.months.maxOf { it.minutes }
                 Row(Modifier.height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Bottom) {
-                    for (point in data.months) Box(Modifier.width(12.dp).fillMaxHeight(point.count.toFloat() / max)
+                    for (point in data.months) Box(Modifier.width(12.dp).fillMaxHeight(point.minutes.toFloat() / max)
                         .background(ink.copy(alpha = .25f), RoundedCornerShape(2.dp)))
                 }
             }
@@ -101,14 +91,15 @@ internal fun StatsCategories(data: DashboardData, wide: Boolean, select: (MediaK
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(kind.label(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                val minutes = data.durations[kind] ?: 0L.takeUnless { kind in data.summary.counts }
+                                Text(mediaDuration(minutes), style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold, color = if (minutes == null) colors.onSurfaceVariant else colors.onSurface)
                                 Text(when (kind) {
                                     MediaKind.GAME -> stringResource(Res.string.overview_games, data.games, data.summary.counts[kind] ?: 0)
                                     MediaKind.MOVIE -> stringResource(Res.string.overview_movies, count.films, count.screenings)
                                     MediaKind.SERIES -> stringResource(Res.string.overview_series, count.episodes, count.rewatches)
                                     MediaKind.MUSIC -> stringResource(Res.string.overview_music, count.albums, count.songs)
-                                }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text(displayDuration(data.durations[kind] ?: 0), style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+                                }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                             }
                         }
                     }
@@ -119,14 +110,11 @@ internal fun StatsCategories(data: DashboardData, wide: Boolean, select: (MediaK
 }
 
 @Composable
-internal fun StatsPanel(title: String, modifier: Modifier, star: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun StatsPanel(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.border(1.dp, colors.outlineVariant, RoundedCornerShape(8.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (star) StitchIcon(Glyph.Star, Modifier.size(18.dp), colors.secondary)
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         content()
     }
 }
@@ -140,29 +128,75 @@ private fun WorkImage(item: StatsWork, width: Int) {
 }
 
 @Composable
-internal fun StatsFavorites(period: ActivityPeriod, data: DashboardData, modifier: Modifier, open: (MediaHit) -> Unit) {
-    StatsPanel(stringResource(when (period.span) {
+internal fun StatsFavorites(period: ActivityPeriod, data: DashboardData, modifier: Modifier, open: (MediaHit) -> Unit, stacked: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val compact = LocalShellCompact.current
+    val title = stringResource(when (period.span) {
         StatsSpan.Month -> Res.string.overview_fav_month
         StatsSpan.Week -> Res.string.overview_fav_week
         StatsSpan.Year -> Res.string.overview_fav_year
         StatsSpan.All -> Res.string.overview_favorites
-    }), modifier, star = true) {
+    })
+    val timed = data.favorites.any { it.minutes > 0L }
+    val shape = RoundedCornerShape(10.dp)
+    val border = BorderStroke(1.dp, colors.outlineVariant)
+    Column(modifier.background(colors.surfaceContainerLow, shape).border(border, shape).padding(if (compact) 12.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(shape = RoundedCornerShape(6.dp), color = colors.surfaceContainerLowest, border = border) {
+                StitchIcon(Glyph.Crown, Modifier.padding(5.dp).size(if (compact) 16.dp else 18.dp))
+            }
+            Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold)
+            if (data.favorites.isNotEmpty()) {
+                Surface(shape = RoundedCornerShape(50), color = colors.surfaceContainerLowest, border = border) {
+                    Text(stringResource(if (timed) Res.string.overview_top_time else Res.string.overview_top_count),
+                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
         if (data.favorites.isEmpty()) Text(stringResource(Res.string.overview_favorite_hint),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (layoutFontScale > 1.25f) 1 else 2,
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (item in data.favorites) {
-                Row(Modifier.weight(1f).testTag("overviewFavorite-" + item.hit.id)
-                    .clickable(role = Role.Button) { open(item.hit) }.padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WorkImage(item, if (LocalShellCompact.current) 44 else 52)
-                    Column(Modifier.weight(1f)) {
-                        Text(item.hit.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                        Text(item.hit.kind.label(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (item.minutes > 0) displayDuration(item.minutes, true) else stringResource(Res.string.overview_count, item.count),
-                            style = MaterialTheme.typography.labelMedium)
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        else {
+            // The calendar row measures intrinsic height. Explicit rows keep both cards visible.
+            val columns = if (stacked || layoutFontScale > 1.2f) 1 else 2
+            for (group in data.favorites.withIndex().toList().chunked(columns)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+                    for ((index, item) in group) {
+                        RankedFavorite(item, index + 1, timed, Modifier.weight(1f)) { open(item.hit) }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RankedFavorite(item: StatsWork, rank: Int, timed: Boolean, modifier: Modifier, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val compact = LocalShellCompact.current
+    val platform = item.hit.subtitle.takeIf { item.hit.kind == MediaKind.GAME && it.isNotBlank() }
+    Surface(open, modifier.testTag("overviewFavorite-" + item.hit.id),
+        shape = RoundedCornerShape(8.dp), color = colors.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 1.dp) {
+        Row(Modifier.padding(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WorkImage(item, if (compact) 44 else 68)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(Res.string.overview_rank, rank),
+                    Modifier.background(if (rank == 1) colors.primary else colors.surfaceContainerLow,
+                        RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    color = if (rank == 1) colors.onPrimary else colors.onSurfaceVariant,
+                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                Text(item.hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(platform ?: item.hit.kind.label(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(if (timed) mediaDuration(item.minutes.takeIf { it > 0 })
+                    else stringResource(Res.string.overview_count, item.count),
+                    style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -204,9 +238,13 @@ internal fun StatsRecent(data: DashboardData, wide: Boolean, drill: (MediaRef?) 
                         Text((listOf(item.hit.kind.label()) + detail).joinToString(" · "),
                             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(if (item.minutes > 0L) displayDuration(item.minutes, !wide)
-                        else item.latest?.toString() ?: stringResource(Res.string.unknown_date),
-                        style = MaterialTheme.typography.labelMedium)
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(mediaDuration(item.minutes.takeIf { it > 0 }),
+                            style = if (wide) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold, color = if (item.minutes > 0) colors.onSurface else colors.onSurfaceVariant)
+                        Text(item.latest?.let { CollectionDate(it) } ?: stringResource(Res.string.unknown_date),
+                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
                 }
             }
         }

@@ -61,6 +61,7 @@ internal fun ActivityStats(
         val compact = LocalShellCompact.current
         BoxWithConstraints(Modifier.fillMaxSize().testTag("statsDashboard")) {
             val wide = maxWidth >= 760.dp && layoutFontScale <= 1.25f
+            val stackFavorites = maxWidth < 360.dp
             val gutter = if (compact) 16.dp else 24.dp
             Column(Modifier.fillMaxSize()) {
                 StatsHeader(range, dashboard, onPeriodChange, wide, back)
@@ -79,7 +80,7 @@ internal fun ActivityStats(
                     }
                     if (range.undated) {
                         StatsDistribution(dashboard, Modifier.fillMaxWidth()) { drill = Drill(it, ActivityFilter()) }
-                        StatsFavorites(range, dashboard, Modifier.fillMaxWidth(), open)
+                        StatsFavorites(range, dashboard, Modifier.fillMaxWidth(), open, stacked = stackFavorites)
                     } else if (wide) {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -94,7 +95,7 @@ internal fun ActivityStats(
                     } else {
                         StatsDistribution(dashboard, Modifier.fillMaxWidth()) { drill = Drill(it, ActivityFilter()) }
                         StatsTrend(dashboard, Modifier.fillMaxWidth(), onPeriodChange)
-                        StatsFavorites(range, dashboard, Modifier.fillMaxWidth(), open)
+                        StatsFavorites(range, dashboard, Modifier.fillMaxWidth(), open, stacked = stackFavorites)
                     }
                     StatsRecent(dashboard, wide) { work ->
                         drill = Drill(work?.kind, ActivityFilter(work))

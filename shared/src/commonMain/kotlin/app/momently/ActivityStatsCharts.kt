@@ -45,7 +45,7 @@ internal fun StatsDistribution(data: DashboardData, modifier: Modifier, select: 
                     }
                 }
                 if (!huge) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (time) displayDuration(total, true) else total.toString(),
+                    Text(if (time) mediaDuration(total, DurationStyle.Compact) else total.toString(),
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(if (time) Res.string.overview_total else Res.string.overview_entries),
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
@@ -58,10 +58,16 @@ internal fun StatsDistribution(data: DashboardData, modifier: Modifier, select: 
                         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(9.dp).background(paints[index], RoundedCornerShape(2.dp)))
                         Text(kind.label(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                        val percent = (ratios[index] * 100).roundToInt()
-                        Text(if (total == 0L || time && amount(kind) == 0L && kind in data.summary.counts) "—" else "$percent%", style = MaterialTheme.typography.labelMedium)
-                        Text(if (time) displayDuration(amount(kind), true) else amount(kind).toString(),
-                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        val value = amount(kind)
+                        val missing = time && value == 0L && kind in data.summary.counts
+                        if (missing) {
+                            Text(mediaDuration(null), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        } else {
+                            val percent = (ratios[index] * 100).roundToInt()
+                            Text(if (total == 0L) "—" else "$percent%", style = MaterialTheme.typography.labelMedium)
+                            Text(if (time) mediaDuration(value, DurationStyle.Compact) else value.toString(),
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -80,12 +86,12 @@ internal fun StatsTrend(data: DashboardData, modifier: Modifier, select: (Activi
     StatsPanel(stringResource(if (time) Res.string.overview_trend else Res.string.overview_count_trend),
         modifier.testTag("overviewTrend")) {
         Row(Modifier.fillMaxWidth().semantics { contentDescription = trendLabel }
-            .height(if (compact) 148.dp else 166.dp),
+            .height(if (compact) 176.dp else 184.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for ((index, point) in data.months.withIndex()) {
                 val last = index == data.months.lastIndex
                 val number = value(point)
-                val label = if (time) displayDuration(number, true) else number.toString()
+                val label = if (time) mediaDuration(number.takeUnless { it == 0L && point.count > 0 }, DurationStyle.Compact) else number.toString()
                 val name = point.period.overviewLabel() + " · " + label
                 Column(Modifier.weight(1f).fillMaxHeight().testTag("overviewBar-$index")
                     .semantics { contentDescription = name }.clickable(role = Role.Button) { select(point.period) },

@@ -4,7 +4,7 @@
     <string name="stats_months">全部月份</string>
     <string name="stats_month">%1$d 月</string>
     <string name="stats_total">记录 · %1$d 次</string>
-    <string name="stats_game_time">游玩 · %1$s 分钟</string>
+    <string name="stats_duration">总时长 · %1$s</string>
     <string name="stats_trend">每月记录 · %1$d 年</string>
     <string name="stats_month_count">%1$d 月，%2$d 次记录</string>
     <string name="stats_top">记录最多的作品</string>

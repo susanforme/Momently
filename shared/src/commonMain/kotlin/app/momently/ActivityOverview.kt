@@ -28,7 +28,8 @@ internal data class ActivitySummary(
     val years: List<Int>,
     val counts: Map<MediaKind, Int>,
     val undated: Int,
-    val minutes: Long,
+    val durations: Map<MediaKind, Long>,
+    val unknownCount: Int,
     val top: List<Pair<MediaHit, Int>>,
     val chartYear: Int?,
     val months: List<Int>,
@@ -37,11 +38,15 @@ internal data class ActivitySummary(
     val works: List<Pair<MediaRef, MediaHit>>,
     val platforms: List<PlatformTime>,
     val topIds: List<MediaRef>,
-)
+) {
+    val minutes get() = durations[MediaKind.GAME] ?: 0L
+    val totalMinutes = durations.values.sum()
+}
 
 internal fun activitySummary(
     groups: List<ActivityDay>, period: ActivityPeriod, filter: ActivityFilter = ActivityFilter(),
     baselines: List<PlatformBaseline> = emptyList(),
+    runtimes: Map<MediaRef, Int> = emptyMap(),
 ): ActivitySummary {
     val scoped = if (filter == ActivityFilter()) groups else groups.associate { (date, entries) ->
         date to entries.filter(filter::includes)
@@ -55,7 +60,8 @@ internal fun activitySummary(
     for ((date, entries) in scoped) {
         if (date != null && date.year == chartYear) months[date.month.ordinal] += entries.size
     }
-    var minutes = 0L
+    val durations = mutableMapOf<MediaKind, Long>()
+    var unknownCount = 0
     val counts = mutableMapOf<MediaKind, Int>()
     val frequency = mutableMapOf<MediaRef, Int>()
     val titles = mutableMapOf<MediaRef, MediaHit>()
@@ -67,14 +73,16 @@ internal fun activitySummary(
         val key = row.work
         if (row.album) { albums++; albumIds.add(key) }
         if (row.hit.kind == MediaKind.SERIES) episodes.add(key to (row.episodeId ?: row.hit.subtitle))
+        val duration = row.durationMinutes(runtimes)
+        if (duration == null) unknownCount++
+        else durations[key.kind] = (durations[key.kind] ?: 0L) + duration
         if (row.hit.kind == MediaKind.GAME) {
             val platform = row.platform.orEmpty()
-            byPlatform[platform] = (byPlatform[platform] ?: 0L) + (row.minutes ?: 0)
+            byPlatform[platform] = (byPlatform[platform] ?: 0L) + (duration ?: 0L)
         }
         counts[key.kind] = counts.getOrElse(key.kind) { 0 } + 1
         frequency[key] = frequency.getOrElse(key) { 0 } + 1
         titles[key] = row.hit
-        if (key.kind == MediaKind.GAME) minutes += row.minutes ?: 0
     }
     val topIds = frequency.entries.sortedWith(
         compareByDescending<Map.Entry<MediaRef, Int>> { it.value }.thenBy { titles.getValue(it.key).title }
@@ -96,7 +104,7 @@ internal fun activitySummary(
             prior.mapNotNull { it.lifetime }.takeIf { it.isNotEmpty() }?.sum())
     }
     return ActivitySummary(days, years, counts, scoped.firstOrNull { it.key == null }?.value?.size ?: 0,
-        minutes, top, chartYear, months, weeks, totals, titles.toList(), platforms, topIds)
+        durations, unknownCount, top, chartYear, months, weeks, totals, titles.toList(), platforms, topIds)
 }
 
 @Composable
@@ -139,19 +147,27 @@ internal fun ActivityOverview(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(Res.string.stats_total, summary.counts.values.sum()), Modifier.testTag("statsTotal"),
                     style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(Res.string.stats_game_time, summary.minutes.toString()), Modifier.testTag("statsTime"),
+                Text(stringResource(Res.string.stats_duration, mediaDuration(summary.totalMinutes.takeIf { it > 0L })),
+                    Modifier.testTag("statsTime"),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 if (period == ActivityPeriod() && summary.undated > 0) {
                     Text(stringResource(Res.string.stats_missing, summary.undated),
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             }
+            val notes = listOfNotNull(
+                if (summary.totalMinutes > summary.minutes) stringResource(Res.string.overview_estimate) else null,
+                if (summary.unknownCount > 0) stringResource(Res.string.overview_omitted, summary.unknownCount) else null,
+            )
+            if (notes.isNotEmpty()) Text(notes.joinToString(" "), Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             ActivityDrillDown(summary, period, select, filter, onFilter, expanded)
             if (expanded) {
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (kind in MediaKind.entries) {
-                        Text(kind.label() + " · " + (summary.counts[kind] ?: 0),
+                        val duration = summary.durations[kind]?.let { mediaDuration(it) }
+                        Text(listOfNotNull(kind.label(), (summary.counts[kind] ?: 0).toString(), duration).joinToString(" · "),
                             Modifier.testTag("stats-" + kind.name), style = MaterialTheme.typography.labelLarge)
                     }
                 }

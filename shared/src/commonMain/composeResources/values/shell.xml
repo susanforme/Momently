@@ -8,6 +8,5 @@
     <string name="shell_clear">Clear search</string>
     <string name="shell_results">Results · %1$d</string>
     <string name="shell_no_events">Your movie viewings, game sessions, episodes and listens will appear here as you log them.</string>
-    <string name="shell_play_time">%1$d min</string>
     <string name="shell_reset">Reset filters</string>
 </resources>

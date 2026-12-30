@@ -15,9 +15,6 @@
     <string name="overview_change_week">较上周 %1$s</string>
     <string name="overview_change_month">较上月 %1$s</string>
     <string name="overview_change_year">较上年 %1$s</string>
-    <string name="overview_hours">%1$s 小时</string>
-    <string name="overview_minutes">%1$s 分钟</string>
-    <string name="overview_unknown">时长未知</string>
     <string name="overview_estimate">影视按版本片长或资料时长估算。</string>
     <string name="overview_omitted">%1$d 次记录缺少时长，仅计次数。</string>
     <string name="overview_games">%1$d 部 / %2$d 次</string>
@@ -49,4 +46,7 @@
     <string name="overview_no_time">暂无时长</string>
     <string name="overview_trend_hint">每月统计截至 %1$s</string>
     <string name="overview_no_dates">暂无已知日期的记录</string>
+    <string name="overview_top_time">投入最多</string>
+    <string name="overview_top_count">记录最多</string>
+    <string name="overview_rank">#%1$d</string>
 </resources>

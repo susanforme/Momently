@@ -15,9 +15,6 @@
     <string name="overview_change_week">%1$s vs. prior week</string>
     <string name="overview_change_month">%1$s vs. prior month</string>
     <string name="overview_change_year">%1$s vs. prior year</string>
-    <string name="overview_hours">%1$s hours</string>
-    <string name="overview_minutes">%1$s min</string>
-    <string name="overview_unknown">Unknown</string>
     <string name="overview_estimate">Screen time uses edition or catalog running times.</string>
     <string name="overview_omitted">%1$d entries without a duration count toward activity only.</string>
     <string name="overview_games">%1$d games / %2$d plays</string>
@@ -49,4 +46,7 @@
     <string name="overview_no_time">No duration</string>
     <string name="overview_trend_hint">Monthly totals through %1$s</string>
     <string name="overview_no_dates">No dated entries</string>
+    <string name="overview_top_time">Most time spent</string>
+    <string name="overview_top_count">Most entries</string>
+    <string name="overview_rank">#%1$d</string>
 </resources>

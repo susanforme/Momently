@@ -4,7 +4,7 @@
     <string name="stats_months">All months</string>
     <string name="stats_month">Month %1$d</string>
     <string name="stats_total">Records · %1$d</string>
-    <string name="stats_game_time">Play time · %1$s min</string>
+    <string name="stats_duration">Total time · %1$s</string>
     <string name="stats_trend">Monthly activity · %1$d</string>
     <string name="stats_month_count">Month %1$d · %2$d records</string>
     <string name="stats_top">Most frequent</string>

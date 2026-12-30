@@ -56,9 +56,9 @@ internal fun ActivityDrillDown(
     if (expanded || filter.platform != null) for (item in summary.platforms) {
         val label = item.platform.ifBlank { stringResource(Res.string.stats_unknown_platform) }
         val lines = listOfNotNull(
-            stringResource(Res.string.stats_platform_time, label, item.minutes.toString()),
-            item.prior.takeIf { it > 0 }?.let { stringResource(Res.string.stats_prior, it.toString()) },
-            item.lifetime?.let { stringResource(Res.string.stats_lifetime, it.toString()) },
+            stringResource(Res.string.stats_platform_time, label, mediaDuration(item.minutes)),
+            item.prior.takeIf { it > 0 }?.let { stringResource(Res.string.stats_prior, mediaDuration(it)) },
+            item.lifetime?.let { stringResource(Res.string.stats_lifetime, mediaDuration(it)) },
         )
         TextButton({ onFilter(filter.copy(platform = item.platform.takeUnless { filter.platform == it })) },
             Modifier.testTag("statsPlatform-" + item.platform)) {

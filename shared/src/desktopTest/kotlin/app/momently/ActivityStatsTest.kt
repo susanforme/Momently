@@ -76,15 +76,37 @@ class ActivityStatsTest {
         assertEquals(80L, dashboardData(ledger, emptyMap(), ActivityPeriod(undated = true), monday).total)
     }
 
+    @Test fun favoritesRankByAccumulatedTimeThenFrequencyAndIgnoreUnstarredWorks() {
+        val film = MediaHit(MediaKind.MOVIE, "film", "Coast", "", favorite = true)
+        val game = MediaHit(MediaKind.GAME, "game", "Lake", "Switch", favorite = true)
+        val song = MediaHit(MediaKind.MUSIC, "song", "River", "", favorite = true)
+        val events = buildList {
+            add(ActivityEntry("cut", today, film, runtime = 150))
+            add(ActivityEntry("other", today, game.copy(id = "other", favorite = false), 400))
+            repeat(2) { add(ActivityEntry("play-$it", today, game, 45)) }
+            repeat(5) { add(ActivityEntry("song-$it", today, song)) }
+        }
+        fun ranked(rows: List<ActivityEntry>): List<StatsWork> {
+            val ledger = ActivityLedger(rows.groupBy { it.date }.entries.toList(), emptyList())
+            return dashboardData(ledger, emptyMap(), currentStatsMonth(), today).favorites
+        }
+        assertEquals(listOf("film", "game"), ranked(events).map { it.hit.id })
+        assertEquals(listOf(150L, 90L), ranked(events).map { it.minutes })
+        assertEquals(listOf("song", "game"), ranked(events.map { it.copy(runtime = null, minutes = null) }).map { it.hit.id })
+    }
+
     @Test fun wideDashboardDrillsDownFromRecords() = dashboardFlow(1366, 920)
     @Test fun compactDashboardReturnsFromFilteredTimeline() = dashboardFlow(390, 844)
 
     private fun dashboardFlow(width: Int, height: Int) = libraryTest { db ->
-        val game = runBlocking {
+        val (game, film) = runBlocking {
             val game = db.games.saveGame(null, GameDraft("Lake", "Switch", favorite = true))
             db.games.logSession(game, today, 120)
-            db.movies.addMovie("Crossing", null, null, WatchDraft(today))
-            game
+            val film = db.movies.addMovie("Crossing", null, null, null)
+            db.movies.setFavorite(film, true)
+            val cut = db.movies.saveEdition(film, null, EditionDraft("Extended", 90))
+            repeat(2) { db.movies.addEditionWatch(film, cut, WatchDraft(today)) }
+            game to film
         }
         runDesktopComposeUiTest(width, height) {
             setContent { App(db, NoDocuments) }
@@ -98,7 +120,11 @@ class ActivityStatsTest {
                 node("libraryRecords").performClick()
                 node("activityDashboard").performClick()
             }
-            node("overviewHero").assertTextContains("2.0", substring = true)
+            node("overviewHero").assertTextContains("5.0", substring = true)
+            node("overviewKind-MOVIE").assertTextContains("3.0", substring = true)
+            node("overviewFavorite-$film").performScrollTo().assertIsDisplayed().assertTextContains("#1").assertTextContains("3.0", substring = true)
+            node("overviewFavorite-$game").performScrollTo().assertIsDisplayed().assertTextContains("#2")
+            node("overviewRecent-MOVIE-$film").assertTextContains("3.0", substring = true)
             node("overviewDistribution")
             if (width >= 840) node("overviewCalendar")
             node("overviewWeek").performClick()
