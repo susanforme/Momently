@@ -1,0 +1,30 @@
+<resources>
+    <string name="font_title">字体与字号</string>
+    <string name="font_done">关闭字体设置</string>
+    <string name="font_sample">山海之间 · Land and Sea</string>
+    <string name="font_sample_body">看潮水慢慢退去 · 9.5 / 10</string>
+    <string name="font_warning">请检查字体设置</string>
+    <string name="font_size">字号</string>
+    <string name="font_family">字体</string>
+    <string name="font_stitch">Stitch</string>
+    <string name="font_system">系统字体</string>
+    <string name="font_serif">衬线字体</string>
+    <string name="font_monospace">等宽字体</string>
+    <string name="font_imported">导入的字体</string>
+    <string name="font_reset">恢复 Stitch 和 100% 字号，保留字体文件</string>
+    <string name="font_file">本机字体文件</string>
+    <string name="font_file_hint">请选择来源可信且有权使用的 TTF 或 OTF 文件，最大 32 MiB。字体副本仅保存在本机。缺失字符的显示方式因设备而异。</string>
+    <string name="font_import">导入字体</string>
+    <string name="font_replace">替换字体</string>
+    <string name="font_remove">移除字体</string>
+    <string name="font_choose">选择文件</string>
+    <string name="font_replace_question">替换已导入的字体？</string>
+    <string name="font_replace_hint">成功导入后，Momently 将替换本机字体副本。取消选择文件会保留现有副本。</string>
+    <string name="font_remove_question">移除已导入的字体？</string>
+    <string name="font_remove_hint">将删除 Momently 在本机保存的字体副本，原始文件会保留。</string>
+    <string name="font_error_load">本机字体加载失败，请重试或选择其他字体。</string>
+    <string name="font_error_import">字体导入失败，请换用不超过 32 MiB 的 TTF 或 OTF 文件。</string>
+    <string name="font_error_remove">字体移除失败，请再次尝试移除。</string>
+    <string name="font_error_preference">字体偏好未能保存。请重试，以便下次启动时沿用这些设置。</string>
+    <string name="font_retry">重试</string>
+</resources>

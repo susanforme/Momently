@@ -29,6 +29,7 @@ kotlin {
             api(project(":media"))
             implementation(project(":data"))
             implementation(libs.material3)
+            implementation("com.squareup.okio:okio:3.17.0")
             implementation(libs.foundation)
             implementation(libs.navigationevent)
             implementation(libs.resources)

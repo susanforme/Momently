@@ -1,0 +1,30 @@
+<resources>
+    <string name="font_title">Font and size</string>
+    <string name="font_done">Close font settings</string>
+    <string name="font_sample">山海之间 · Land and Sea</string>
+    <string name="font_sample_body">Watching the tide turn · 9.5 / 10</string>
+    <string name="font_warning">Check font settings</string>
+    <string name="font_size">Text size</string>
+    <string name="font_family">Typeface</string>
+    <string name="font_stitch">Stitch</string>
+    <string name="font_system">System</string>
+    <string name="font_serif">Serif</string>
+    <string name="font_monospace">Monospace</string>
+    <string name="font_imported">Imported</string>
+    <string name="font_reset">Reset to Stitch at 100% · keep file</string>
+    <string name="font_file">Local font</string>
+    <string name="font_file_hint">Choose a trusted TTF or OTF file up to 32 MiB that you have permission to use. Momently keeps a copy on this device only. Missing characters may look different across devices.</string>
+    <string name="font_import">Import font</string>
+    <string name="font_replace">Replace font</string>
+    <string name="font_remove">Remove font</string>
+    <string name="font_choose">Choose file</string>
+    <string name="font_replace_question">Replace the imported font?</string>
+    <string name="font_replace_hint">A successful import replaces the copy in Momently. Cancel the file picker to keep the existing copy.</string>
+    <string name="font_remove_question">Remove the imported font?</string>
+    <string name="font_remove_hint">This deletes the copy in Momently on this device. Your original file stays where it is.</string>
+    <string name="font_error_load">The local font could not be loaded. Retry or choose a different font.</string>
+    <string name="font_error_import">The font could not be imported. Try another TTF or OTF file up to 32 MiB.</string>
+    <string name="font_error_remove">The font could not be removed. Try removing it again.</string>
+    <string name="font_error_preference">Font preferences could not be saved. Retry to keep these settings after reopening.</string>
+    <string name="font_retry">Retry</string>
+</resources>

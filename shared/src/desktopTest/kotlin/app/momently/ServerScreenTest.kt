@@ -1111,7 +1111,7 @@ class ServerScreenTest {
                     writes += artwork
                 }
             }
-            val files = object : BackupFiles {
+            val files = object : BackupFiles, FontFiles by NoFontFiles {
                 override suspend fun save(text: String, format: ExportFormat) = false
                 override suspend fun open(): String? = null
                 override suspend fun saveImage(bytes: ByteArray): Boolean = error("Unexpected image export")

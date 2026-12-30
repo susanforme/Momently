@@ -12,7 +12,7 @@ import kotlin.test.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 
-internal object NoDocuments : BackupFiles {
+internal object NoDocuments : BackupFiles, FontFiles by NoFontFiles {
     override suspend fun saveImage(bytes: ByteArray): Boolean = error("Unexpected image export")
     override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
     override suspend fun save(text: String, format: ExportFormat): Boolean = error("Unexpected document save")
@@ -55,6 +55,54 @@ class DesktopBackupFilesTest {
             assertFailsWith<IllegalArgumentException> {
                 saveDesktopOriginal(bytes) { fail("Invalid input should not open the picker") }
             }
+        }
+    }
+
+    @Test
+    fun fontSurvivesRestartAndInterruptedReplacementAndCanBeRemovedTwice() {
+        val directory = Files.createTempDirectory("momently-font")
+        try {
+            val folder = directory.resolve("appearance")
+            val font = DesktopFontFile(folder)
+            assertNull(font.read())
+            assertFalse(Files.exists(folder))
+            val first = byteArrayOf(0, 1, 2, 3)
+            val second = byteArrayOf(4, 5, 6, 7)
+            font.replace(first)
+            assertContentEquals(first, DesktopFontFile(folder).read())
+            assertFailsWith<CancellationException> {
+                font.replace(second) {
+                    assertContentEquals(first, font.read())
+                    throw CancellationException()
+                }
+            }
+            assertFailsWith<IllegalArgumentException> { font.replace(ByteArray(0)) }
+            assertContentEquals(first, font.read())
+            assertEquals(1L, Files.list(folder).use { it.count() })
+            font.replace(second)
+            assertContentEquals(second, DesktopFontFile(folder).read())
+            font.remove()
+            font.remove()
+            assertNull(font.read())
+            assertEquals(0L, Files.list(folder).use { it.count() })
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun oversizedPrivateFontIsRejectedBeforeReadingAndRemainsRemovable() {
+        val directory = Files.createTempDirectory("momently-large-font")
+        try {
+            val font = DesktopFontFile(directory)
+            font.replace(byteArrayOf(1))
+            val file = Files.list(directory).use { it.findFirst().get() }
+            RandomAccessFile(file.toFile(), "rw").use { it.setLength(MAX_FONT_BYTES + 1L) }
+            assertFailsWith<IllegalArgumentException> { font.read() }
+            font.remove()
+            assertNull(font.read())
+        } finally {
+            directory.toFile().deleteRecursively()
         }
     }
 

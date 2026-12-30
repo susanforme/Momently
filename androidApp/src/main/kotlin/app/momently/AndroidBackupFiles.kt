@@ -10,8 +10,13 @@ import app.momently.media.MAX_ARTWORK_BYTES
 import app.momently.media.MAX_BACKUP_BYTES
 import app.momently.media.inspectArtwork
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -20,6 +25,7 @@ import kotlinx.coroutines.withContext
 
 /** One set of launchers per activity, registered before the activity starts. */
 internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
+    private val app = activity.applicationContext
     private val resolver = activity.contentResolver
     private val requests = DocumentRequests()
 
@@ -81,6 +87,56 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
             inspectArtwork(bytes)
             bytes
         }
+
+    // Some document providers expose TTF/OTF as generic binary data. The shared
+    // loader verifies the bytes before allowing replacement of the private copy.
+    override suspend fun openFont(): ByteArray? =
+        read(
+            arrayOf(
+                "font/ttf", "font/otf", "font/sfnt", "application/font-sfnt",
+                "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype",
+                "application/octet-stream",
+            ),
+            MAX_FONT_BYTES,
+        ) { it }
+
+    private val fontPath get() = app.noBackupFilesDir.toPath().resolve("interface.font")
+
+    override suspend fun readFont(): ByteArray? = withContext(Dispatchers.IO) {
+        val path = fontPath
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return@withContext null
+        check(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+        DataInputStream(Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)).use { input ->
+            val size = Files.size(path)
+            require(size in 1L..MAX_FONT_BYTES.toLong())
+            ByteArray(size.toInt()).also {
+                input.readFully(it)
+                check(input.read() == -1)
+            }
+        }
+    }
+
+    override suspend fun replaceFont(bytes: ByteArray) = withContext(Dispatchers.IO) {
+        require(bytes.size in 1..MAX_FONT_BYTES)
+        val target = fontPath
+        val temp = Files.createTempFile(target.parent, "font-", ".part")
+        try {
+            FileOutputStream(temp.toFile()).use {
+                it.write(bytes)
+                it.fd.sync()
+            }
+            ensureActive()
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            Unit
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+    }
+
+    override suspend fun removeFont() = withContext(Dispatchers.IO) {
+        Files.deleteIfExists(fontPath)
+        Unit
+    }
 
     private suspend fun <T> read(types: Array<String>, limit: Int, decode: (ByteArray) -> T): T? {
         val uri = requests.pick { choose.launch(types) } ?: return null

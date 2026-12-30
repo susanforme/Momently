@@ -6,6 +6,8 @@ A local-first personal media journal for Android, iOS, macOS, Windows and Linux.
 
 Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. Under **Settings → Language**, choose Chinese, English or the system default. Set a separate metadata language or follow the interface. Individual searches can override that preference. Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. Turn on **Reduce motion** for instant Material transitions and static loading feedback. A zero animation duration scale also enables reduced motion. On desktop, Momently follows the macOS and Windows motion preferences and the Linux desktop animation preference when available. Display preferences stay on the device and are independent of library backups.
 
+Open **Settings → Appearance → Font and size** to choose Stitch, system, serif, monospace or one trusted, licensed TTF/OTF file up to 32 MiB. Preview text in both languages and choose a size from 90% to 150%. Reset keeps your imported file. Remove deletes only the app copy. Font files are excluded from library backups. See [font behavior and platform limits](docs/research/fonts.md).
+
 | Collection | What you can record |
 | --- | --- |
 | Movies | Title, original title, release year or premiere date, genres, synopsis, directors, cast, personal review, watchlist, resume position, dated or undated viewings, rewatches and notes. Timeline shows viewings across films. |

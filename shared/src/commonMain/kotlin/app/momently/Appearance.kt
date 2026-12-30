@@ -33,7 +33,7 @@ internal interface AppearanceStore {
 internal expect fun rememberAppearanceStore(): AppearanceStore
 
 @Stable
-internal class AppearanceState(private val store: AppearanceStore) {
+internal class AppearanceState(internal val store: AppearanceStore) {
     private fun saved(key: String) = runCatching { store.read(key) }.getOrNull()
 
     var mode by mutableStateOf(AppearanceMode.parse(saved(AppearanceKey)))

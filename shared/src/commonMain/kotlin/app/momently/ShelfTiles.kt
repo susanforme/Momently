@@ -10,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -114,7 +113,7 @@ private fun ShelfText(
 internal fun ShelfIdentity(ref: MediaRef, title: String, caption: ShelfCaption) {
     val artwork = Modifier.width(if (ref.kind == MediaKind.MUSIC) 96.dp else 80.dp)
         .aspectRatio(ref.ratio).shadow(2.dp, TileCorner).clip(TileCorner)
-    if (LocalDensity.current.fontScale > 1.25f) {
+    if (layoutFontScale > 1.25f) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             MediaArtwork(ref, title, artwork)
             ShelfText(title, caption, true, Modifier.fillMaxWidth())

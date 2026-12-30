@@ -11,7 +11,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSNumber
+import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
@@ -23,20 +28,28 @@ import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIPresentationController
 import platform.UIKit.UIViewController
 import platform.UIKit.presentationController
+import platform.UniformTypeIdentifiers.UTTypeFont
 import platform.UniformTypeIdentifiers.UTTypeJPEG
 import platform.UniformTypeIdentifiers.UTTypeJSON
 import platform.UniformTypeIdentifiers.UTTypeCommaSeparatedText
 import platform.UniformTypeIdentifiers.UTTypePNG
 import platform.darwin.NSObject
+import platform.posix.ENOENT
 import platform.posix.SEEK_END
 import platform.posix.SEEK_SET
+import platform.posix.errno
 import platform.posix.fclose
+import platform.posix.fflush
+import platform.posix.fileno
+import platform.posix.fsync
 import platform.posix.fopen
 import platform.posix.fread
 import platform.posix.fseek
 import platform.posix.ftell
 import platform.posix.fwrite
 import platform.posix.remove
+import platform.posix.rename
+import platform.posix.unlink
 
 internal class IosBackupFiles(private val presenter: UIViewController) : BackupFiles {
     // UIKit stores its document picker delegate weakly.
@@ -44,7 +57,7 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
 
     private suspend fun pick(create: () -> UIDocumentPickerViewController): NSURL? =
         withContext(Dispatchers.Main.immediate) {
-            check(activeDelegate == null && presenter.presentedViewController == null && presenter.view?.window != null)
+            check(activeDelegate == null && presenter.presentedViewController == null && presenter.view.window != null)
             val picker = create()
             val delegate = PickerDelegate()
             activeDelegate = delegate
@@ -82,14 +95,7 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
     private suspend fun saveDocument(bytes: ByteArray, suffix: String): Boolean {
         val path = NSTemporaryDirectory().trimEnd('/') + "/Momently-${NSUUID().UUIDString}.$suffix"
         try {
-            val file = checkNotNull(fopen(path, "wb"))
-            try {
-                bytes.usePinned {
-                    check(fwrite(it.addressOf(0), 1uL, bytes.size.toULong(), file) == bytes.size.toULong())
-                }
-            } finally {
-                check(fclose(file) == 0)
-            }
+            writeBytes(path, bytes)
             return pick {
                 UIDocumentPickerViewController(
                     forExportingURLs = listOf(NSURL.fileURLWithPath(path)),
@@ -111,6 +117,71 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
             UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypePNG, UTTypeJPEG), asCopy = true)
         }
 
+    override suspend fun openFont(): ByteArray? =
+        read(MAX_FONT_BYTES, { it }) {
+            UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeFont), asCopy = true)
+        }
+
+    private val fontFolder get() = NSHomeDirectory() + "/Library/Application Support/Momently/appearance"
+    private val fontPath get() = "$fontFolder/interface.font"
+
+    override suspend fun readFont(): ByteArray? = withContext(Dispatchers.IO) {
+        readBytes(fontPath, MAX_FONT_BYTES)
+    }
+
+    override suspend fun replaceFont(bytes: ByteArray) = withContext(Dispatchers.IO) {
+        require(bytes.size in 1..MAX_FONT_BYTES)
+        val folder = fontFolder
+        check(NSFileManager.defaultManager.createDirectoryAtPath(folder, true, null, null))
+        check(NSURL.fileURLWithPath(folder).setResourceValue(
+            NSNumber(bool = true), NSURLIsExcludedFromBackupKey, null,
+        ))
+        val temp = "$folder/${NSUUID().UUIDString}.part"
+        try {
+            writeBytes(temp, bytes)
+            currentCoroutineContext().ensureActive()
+            check(rename(temp, fontPath) == 0)
+        } finally {
+            unlink(temp)
+        }
+    }
+
+    override suspend fun removeFont() = withContext(Dispatchers.IO) {
+        check(unlink(fontPath) == 0 || errno == ENOENT)
+    }
+
+    private fun writeBytes(path: String, bytes: ByteArray) {
+        val file = checkNotNull(fopen(path, "wb"))
+        try {
+            bytes.usePinned {
+                check(fwrite(it.addressOf(0), 1uL, bytes.size.toULong(), file) == bytes.size.toULong())
+            }
+            check(fflush(file) == 0 && fsync(fileno(file)) == 0)
+        } finally {
+            check(fclose(file) == 0)
+        }
+    }
+
+    private fun readBytes(path: String, limit: Int): ByteArray? {
+        val file = fopen(path, "rb") ?: run {
+            check(errno == ENOENT)
+            return null
+        }
+        try {
+            check(fseek(file, 0L, SEEK_END) == 0)
+            val size = ftell(file)
+            require(size in 1L..limit.toLong())
+            check(fseek(file, 0L, SEEK_SET) == 0)
+            val bytes = ByteArray(size.toInt())
+            bytes.usePinned {
+                check(fread(it.addressOf(0), 1uL, size.toULong(), file) == size.toULong())
+            }
+            return bytes
+        } finally {
+            fclose(file)
+        }
+    }
+
     private suspend fun <T> read(
         limit: Int,
         decode: (ByteArray) -> T,
@@ -122,20 +193,7 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
         val path = checkNotNull(copy.path)
         try {
             return withContext(Dispatchers.IO) {
-                val file = checkNotNull(fopen(path, "rb"))
-                try {
-                    check(fseek(file, 0L, SEEK_END) == 0)
-                    val size = ftell(file)
-                    require(size in 1L..limit.toLong())
-                    check(fseek(file, 0L, SEEK_SET) == 0)
-                    val bytes = ByteArray(size.toInt())
-                    bytes.usePinned {
-                        check(fread(it.addressOf(0), 1uL, size.toULong(), file) == size.toULong())
-                    }
-                    decode(bytes)
-                } finally {
-                    fclose(file)
-                }
+                decode(checkNotNull(readBytes(path, limit)))
             }
         } finally {
             // Only clean up known app-owned import locations.

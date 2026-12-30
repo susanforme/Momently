@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -99,7 +98,7 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
                 }
             }
         }
-        if (LocalDensity.current.fontScale > 1.25f) {
+        if (layoutFontScale > 1.25f) {
             Text(movie.title, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("moviePosterTitle"),
                 style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(movie.year, movieDate(movie)).joinToString(" · "),
@@ -187,7 +186,7 @@ internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val score = movie.rating?.let { ratingText(it) + if (it % 2 == 0) ".0" else "" }
-    val stackScore = compact && LocalDensity.current.fontScale > 1.25f
+    val stackScore = compact && layoutFontScale > 1.25f
     Column {
         Row(modifier.fillMaxWidth().testTag("movieCard").clip(MovieCorner)
             .background(if (hovered) colors.surfaceContainerLow else colors.surfaceContainerLowest)

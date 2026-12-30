@@ -42,7 +42,11 @@ internal fun WithMetadata(store: EnrichmentStore, files: BackupFiles, content: @
     val service = remember { OnlineMetadata() }
     DisposableEffect(service) { onDispose { service.close() } }
     val sources = remember(store, files, service) { EntrySources(store, service, files) }
-    CompositionLocalProvider(LocalSources provides sources) { MomentlyTheme(content = content) }
+    val appearance = LocalAppearance.current ?: rememberAppearance()
+    val fonts = rememberFontSettings(appearance.store, files)
+    CompositionLocalProvider(LocalSources provides sources, LocalAppearance provides appearance, LocalFonts provides fonts) {
+        MomentlyTheme(content = content)
+    }
 }
 
 @Composable

@@ -5,8 +5,14 @@ import app.momently.media.MAX_BACKUP_BYTES
 import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
+import java.io.DataInputStream
+import java.io.FileOutputStream
+import java.nio.channels.Channels
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +21,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
-    private suspend fun select(mode: Int, extension: String = ExportFormat.JSON.extension): Path? = suspendCancellableCoroutine { continuation ->
+    private suspend fun select(
+        mode: Int,
+        extension: String = ExportFormat.JSON.extension,
+        fontsOnly: Boolean = false,
+    ): Path? = suspendCancellableCoroutine { continuation ->
         // Enter the modal AWT loop after Compose has released the current input dispatch.
         EventQueue.invokeLater {
             if (!continuation.isActive) return@invokeLater
@@ -32,6 +42,9 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
                         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
                         dialog.file = "Momently-$stamp.$extension"
                     }
+                    if (fontsOnly) {
+                        dialog.setFilenameFilter { _, name -> isFontName(name) }
+                    }
                     dialog.isVisible = true
                     dialog.files.singleOrNull()?.toPath()
                 } finally {
@@ -39,6 +52,27 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
                 }
             })
         }
+    }
+
+    override suspend fun openFont(): ByteArray? {
+        val path = select(FileDialog.LOAD, fontsOnly = true) ?: return null
+        return withContext(Dispatchers.IO) {
+            // The Windows native dialog may ignore the AWT filename filter.
+            require(isFontName(path.fileName.toString()))
+            readFontBytes(path)
+        }
+    }
+
+    override suspend fun readFont(): ByteArray? = withContext(Dispatchers.IO) {
+        DesktopFontFile(fontFolder()).read()
+    }
+
+    override suspend fun replaceFont(bytes: ByteArray) = withContext(Dispatchers.IO) {
+        DesktopFontFile(fontFolder()).replace(bytes) { ensureActive() }
+    }
+
+    override suspend fun removeFont() = withContext(Dispatchers.IO) {
+        DesktopFontFile(fontFolder()).remove()
     }
 
     override suspend fun saveImage(bytes: ByteArray): Boolean =
@@ -98,5 +132,77 @@ private fun writeDocument(path: Path, bytes: ByteArray, limit: Int, checkActive:
         Files.move(temp, path)
     } finally {
         Files.deleteIfExists(temp)
+    }
+}
+
+private fun isFontName(name: String): Boolean =
+    name.endsWith(".ttf", ignoreCase = true) || name.endsWith(".otf", ignoreCase = true)
+
+private fun fontFolder(): Path {
+    val home = Path.of(System.getProperty("user.home"))
+    val os = System.getProperty("os.name")
+    fun envPath(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?.let { Path.of(it) }?.takeIf { it.isAbsolute }
+    val app = when {
+        os.startsWith("Mac") -> home.resolve("Library/Application Support/Momently")
+        os.startsWith("Windows") ->
+            (envPath("LOCALAPPDATA") ?: home.resolve("AppData/Local")).resolve("Momently")
+        else -> (envPath("XDG_DATA_HOME") ?: home.resolve(".local/share")).resolve("momently")
+    }
+    return app.resolve("appearance")
+}
+
+private fun readFontBytes(path: Path): ByteArray {
+    require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+    return Files.newByteChannel(path, LinkOption.NOFOLLOW_LINKS).use { channel ->
+        val size = channel.size()
+        require(size in 1L..MAX_FONT_BYTES.toLong())
+        val input = DataInputStream(Channels.newInputStream(channel))
+        ByteArray(size.toInt()).also {
+            input.readFully(it)
+            check(input.read() == -1)
+        }
+    }
+}
+
+/** Only the validated bytes are persisted, separate from the database and original media. */
+internal class DesktopFontFile(private val folder: Path) {
+    private val target = folder.resolve("interface.font")
+
+    private fun checkFolder() {
+        check(!Files.isSymbolicLink(folder.parent) && !Files.isSymbolicLink(folder))
+    }
+
+    fun read(): ByteArray? {
+        checkFolder()
+        if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) return null
+        return readFontBytes(target)
+    }
+
+    fun replace(bytes: ByteArray, checkActive: () -> Unit = {}) {
+        require(bytes.size in 1..MAX_FONT_BYTES)
+        checkFolder()
+        if ("posix" in folder.fileSystem.supportedFileAttributeViews()) {
+            val permissions = PosixFilePermissions.fromString("rwx------")
+            Files.createDirectories(folder, PosixFilePermissions.asFileAttribute(permissions))
+        } else {
+            Files.createDirectories(folder)
+        }
+        val temp = Files.createTempFile(folder, ".font-", ".part")
+        try {
+            FileOutputStream(temp.toFile()).use {
+                it.write(bytes)
+                it.fd.sync()
+            }
+            checkActive()
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temp)
+        }
+    }
+
+    fun remove() {
+        checkFolder()
+        Files.deleteIfExists(target)
     }
 }

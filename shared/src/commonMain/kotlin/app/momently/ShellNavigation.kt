@@ -25,7 +25,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
@@ -162,7 +161,7 @@ internal fun CategoryStrip(current: MediaKind, select: (MediaKind) -> Unit) {
     val shape = MaterialTheme.shapes.medium
     BoxWithConstraints(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainerLow)) {
         // Keep the selected category visible at 320 dp, even after navigating from a search hit.
-        val columns = if (maxWidth < 252.dp * LocalDensity.current.fontScale) 2 else 4
+        val columns = if (maxWidth < 252.dp * layoutFontScale) 2 else 4
         Column(Modifier.fillMaxWidth().padding(4.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (line in categories.chunked(columns)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),

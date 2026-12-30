@@ -20,7 +20,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -38,7 +37,7 @@ internal fun CollectionAdd(label: String, tag: String, onAdd: () -> Unit, modifi
     val size = if (compact) 44.dp else 32.dp
     Button(
         onClick = onAdd,
-        modifier = modifier.testTag(tag).then(if (LocalDensity.current.fontScale > 1f) Modifier.heightIn(min = size) else Modifier.height(size)),
+        modifier = modifier.testTag(tag).then(if (layoutFontScale > 1f) Modifier.heightIn(min = size) else Modifier.height(size)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (compact) 12.dp else 8.dp),
         shape = ControlShape,
     ) {
@@ -61,7 +60,7 @@ internal fun CollectionBar(
     onAdd: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val scale = LocalDensity.current.fontScale
+    val scale = layoutFontScale
     val controlSize = if (scale > 1f) 48.dp else if (compact) 36.dp else 32.dp
     FlowRow(
         Modifier.fillMaxWidth(),
@@ -181,7 +180,7 @@ internal fun CollectionSearch(
         val label = stringResource(Res.string.shelves_filter)
         val menuTag = searchTag + "Filter"
         val description = stringResource(Res.string.shelf_filter_count, filter.size)
-        val iconsOnly = directFilters || LocalDensity.current.fontScale > 1.25f
+        val iconsOnly = directFilters || layoutFontScale > 1.25f
         var chooseFilter by remember { mutableStateOf(false) }
         var chooseOrder by remember { mutableStateOf(false) }
         // Only the chip strip scrolls. Filter and sort remain reachable with long labels.
@@ -272,7 +271,7 @@ internal fun CollectionSearch(
     }
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (compact || maxWidth < 580.dp || LocalDensity.current.fontScale > 1.25f) {
+            if (compact || maxWidth < 580.dp || layoutFontScale > 1.25f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     field(Modifier.fillMaxWidth())
                     filters(Modifier.fillMaxWidth())

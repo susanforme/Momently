@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -32,7 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 private fun ReleaseRow(content: @Composable () -> Unit, action: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth < 240.dp * LocalDensity.current.fontScale) {
+        if (maxWidth < 240.dp * layoutFontScale) {
             Column(Modifier.fillMaxWidth()) {
                 content()
                 action()

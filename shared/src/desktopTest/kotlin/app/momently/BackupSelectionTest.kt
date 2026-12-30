@@ -37,7 +37,7 @@ class BackupSelectionTest {
             override suspend fun preview(json: String) = error("Unexpected preview")
             override suspend fun restore(json: String) = error("Unexpected restore")
         }
-        val files = object : BackupFiles {
+        val files = object : BackupFiles, FontFiles by NoFontFiles {
             override suspend fun saveImage(bytes: ByteArray): Boolean = error("Unexpected image export")
             override suspend fun openImage() = error("Unexpected image picker")
             override suspend fun open() = error("Unexpected import")

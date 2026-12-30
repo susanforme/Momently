@@ -6,7 +6,7 @@ enum class ExportFormat(val extension: String, val mimeType: String) {
 }
 
 /** User-selected documents. Cancellation is distinct from I/O failure. */
-interface BackupFiles {
+interface BackupFiles : FontFiles {
     suspend fun save(text: String, format: ExportFormat = ExportFormat.JSON): Boolean
     suspend fun open(): String?
     suspend fun openImage(): ByteArray?

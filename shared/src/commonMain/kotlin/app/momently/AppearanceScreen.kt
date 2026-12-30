@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -43,7 +42,7 @@ internal fun AppearanceScreen(
             verticalArrangement = Arrangement.spacedBy(28.dp)) {
             SettingsGroup(Res.string.appearance_display) {
                 BoxWithConstraints(Modifier.padding(16.dp)) {
-                    val scale = LocalDensity.current.fontScale
+                    val scale = layoutFontScale
                     val horizontal = maxWidth.value >= 490 * scale
                     val label = @Composable {
                         Text(stringResource(Res.string.appearance_theme), style = MaterialTheme.typography.labelLarge)
@@ -81,6 +80,7 @@ internal fun AppearanceScreen(
                 )
                 if (state.motionTemporary) Text(stringResource(Res.string.motion_temporary),
                     Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+                FontSettings()
             }
             SettingsGroup(Res.string.appearance_local) {
                 SettingsLink(Glyph.Backup, Res.string.appearance_files, Res.string.appearance_files_detail,

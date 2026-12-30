@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
@@ -67,7 +66,7 @@ internal fun MovieDetails(
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("movieDetails"),
             contentPadding = PaddingValues(start = space, end = space, top = if (compact) 4.dp else space, bottom = 24.dp)) {
             item {
-                val stackTitle = LocalDensity.current.fontScale > 1.25f
+                val stackTitle = layoutFontScale > 1.25f
                 val titleAndRating = @Composable { modifier: Modifier ->
                     Column(modifier.padding(top = 2.dp, end = 4.dp)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
