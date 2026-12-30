@@ -34,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.TimeSource
 
 internal class OpenEntry(val id: String, val consumed: () -> Unit)
 
@@ -102,6 +103,7 @@ internal fun LibrarySearch(library: MediaLibrary, session: LibrarySearchSession)
     val gutter = if (compact) 12.dp else 16.dp
     val history = session.history
     val colors = MaterialTheme.colorScheme
+    var elapsed by remember(input.trim(), filter) { mutableStateOf<Long?>(null) }
     var count by remember(input.trim(), filter) { mutableStateOf<Pair<Int, Boolean>?>(null) }
     val term = input.trim()
     val scope = term to filter
@@ -112,17 +114,13 @@ internal fun LibrarySearch(library: MediaLibrary, session: LibrarySearchSession)
         session.limit = SEARCH_BATCH
         session.matches = emptyList()
     }
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxWidth().imePadding()) {
         Column(Modifier.padding(horizontal = gutter)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ShellButton(Glyph.Back, stringResource(Res.string.shell_back), "shellBack", session::close)
                 if (compact) GlobalSearchInput(session, Modifier.weight(1f), desktop = false)
                 else {
-                    count?.let { (size, more) ->
-                        Text(stringResource(if (more) Res.string.search_showing else Res.string.shell_results, size),
-                            Modifier.testTag("searchCount").semantics { liveRegion = LiveRegionMode.Polite },
-                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                    }
+                    Text(stringResource(Res.string.index_label), style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.weight(1f))
                     if (filter.active) TextButton({ session.filter = SearchFilter() }, Modifier.testTag("resetSearchFilters")) {
                         Text(stringResource(Res.string.shell_reset))
@@ -130,24 +128,39 @@ internal fun LibrarySearch(library: MediaLibrary, session: LibrarySearchSession)
                 }
                 SearchHistoryButtons(history, input) { query.setTextAndPlaceCursorAtEnd(it) }
             }
-            if (compact) count?.let { (size, more) ->
-                Text(stringResource(if (more) Res.string.search_showing else Res.string.shell_results, size),
-                    Modifier.testTag("searchCount").semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            }
             history.feedback?.let { SearchHistoryNotice(it) }
             SearchFilterBar(filter, library.searchTags) { session.filter = it }
         }
         HorizontalDivider()
+        count?.let { (size, more) ->
+            Row(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(Res.string.index_results), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                val duration = if (compact) null else elapsed?.let { stringResource(Res.string.index_elapsed, it.toInt()) }
+                Text(listOfNotNull(stringResource(if (more) Res.string.search_showing else Res.string.shell_results, size),
+                    duration).joinToString(" · "), Modifier.testTag("searchCount").semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
+            }
+        }
         if (term.isEmpty() && !filter.active) {
             Text(stringResource(Res.string.query_start), Modifier.padding(gutter), color = colors.onSurfaceVariant)
         } else {
             val allKinds = filter.copy(kinds = emptySet())
             var complete by remember(library, term, allKinds) { mutableStateOf(false) }
             val criteria = if (complete) allKinds else filter
-            key(library, term, criteria) {
-                SearchResults(library, term, criteria, filter.kinds, session::choose,
-                    { size, more -> count = size to more }, session = session) { complete = it }
+            Box(Modifier.weight(1f, fill = false)) {
+                key(library, term, criteria) {
+                    SearchResults(library, term, criteria, filter.kinds, session::choose,
+                        { size, more, ms -> count = size to more; elapsed = ms }, session = session) { complete = it }
+                }
+            }
+        }
+        if (!compact) {
+            FlowRow(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(12.dp).testTag("indexShortcuts"),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(Res.string.index_shortcuts), style = MaterialTheme.typography.labelSmall)
+                if (LocalShelfSession.current?.focus != null) Text(stringResource(Res.string.index_filter),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
         }
     }
@@ -162,7 +175,7 @@ internal fun SearchResults(
     criteria: SearchFilter,
     kinds: Set<MediaKind>,
     open: (MediaHit) -> Unit,
-    onCount: (Int, Boolean) -> Unit = { _, _ -> },
+    onCount: (Int, Boolean, Long) -> Unit = { _, _, _ -> },
     picker: Boolean = false,
     session: LibrarySearchSession? = null,
     onCompleteFirstPage: (Boolean) -> Unit = {},
@@ -171,6 +184,7 @@ internal fun SearchResults(
     val scroll = session?.list ?: androidx.compose.foundation.lazy.rememberLazyListState()
     var attempt by remember { mutableIntStateOf(0) }
     var page by remember { mutableStateOf<SearchPage?>(null) }
+    var latency by remember { mutableLongStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(limit, attempt) {
@@ -178,6 +192,7 @@ internal fun SearchResults(
         loading = true
         try {
             if (term.isNotEmpty() && page == null && attempt == 0) delay(150)
+            val start = TimeSource.Monotonic.markNow()
             val prefix = page?.hits.orEmpty().take(limit - SEARCH_BATCH)
             val cursor = prefix.lastOrNull()
             val results = if (cursor == null) library.searchPage(term, criteria, limit)
@@ -191,6 +206,7 @@ internal fun SearchResults(
                     !firstBatch -> library.searchPage(term, criteria, limit).first()
                     else -> SearchPage((prefix + batch.hits).distinctBy { it.kind to it.id }, batch.hasMore)
                 }
+                if (firstBatch) latency = start.elapsedNow().inWholeMilliseconds
                 firstBatch = false
                 if (criteria.kinds.isEmpty()) onCompleteFirstPage(limit == SEARCH_BATCH && !value.hasMore)
                 page = value
@@ -204,9 +220,9 @@ internal fun SearchResults(
         }
     }
 
-    val gutter = if (picker) 0.dp else if (LocalShellCompact.current) 16.dp else 24.dp
+    val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.padding(horizontal = gutter, vertical = 16.dp).widthIn(max = 896.dp).fillMaxSize()) {
+    Column(Modifier.widthIn(max = 896.dp).fillMaxWidth()) {
         if (failed) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.search_page_error), Modifier.weight(1f), color = colors.error)
@@ -221,7 +237,7 @@ internal fun SearchResults(
         SideEffect {
             session?.matches = visible
             session?.limit = limit
-            onCount(visible.size, current.hasMore)
+            onCount(visible.size, current.hasMore, latency)
         }
         val selected = session?.selected ?: -1
         LaunchedEffect(selected, visible) {
@@ -231,17 +247,16 @@ internal fun SearchResults(
         }
         if (visible.isEmpty()) Text(stringResource(
             if (picker && term.isEmpty()) Res.string.log_empty else Res.string.shelf_no_results,
-        ), color = colors.onSurfaceVariant)
+        ), Modifier.padding(16.dp), color = colors.onSurfaceVariant)
         else key(kinds) {
             LazyColumn(
-                Modifier.fillMaxWidth().weight(1f, fill = false).clip(MaterialTheme.shapes.small)
-                    .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small).testTag("searchResults"),
+                Modifier.fillMaxWidth().weight(1f, fill = false).testTag("searchResults"),
                 state = scroll,
             ) {
                 items(visible, key = { "${it.kind}-${it.id}" }) { hit ->
-                    val highlighted = visible.getOrNull(selected) == hit
-                    Box(if (highlighted) Modifier.background(colors.secondaryContainer).semantics { this.selected = true } else Modifier) {
-                        MediaResult(hit, (if (picker) "logTitle-" else "hit-") + hit.id, open)
+                    val highlighted = !picker && (!compact || selected >= 0) && visible.getOrNull(selected.coerceAtLeast(0)) == hit
+                    Box(if (highlighted) Modifier.background(colors.surfaceContainerLow).semantics { this.selected = true } else Modifier) {
+                        MediaResult(hit, (if (picker) "logTitle-" else "hit-") + hit.id, open, highlighted)
                     }
                 }
                 if (current.hasMore) item(key = "searchLoadMore") {
@@ -265,17 +280,18 @@ internal fun MediaRef.resultLabel(): String = when {
 }
 
 @Composable
-internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
+internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, highlighted: Boolean = false) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val compact = LocalShellCompact.current
     val ref = MediaRef(hit.kind, hit.id)
     val category = ref.resultLabel()
     Row(
-        Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Button) { open(hit) }.padding(if (compact) 14.dp else 16.dp),
+        Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Button) { open(hit) }
+            .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val width = if (compact) 44.dp else 48.dp
-        val artworkHeight = if (hit.kind == MediaKind.MUSIC) width else if (compact) 64.dp else 72.dp
+        val width = if (compact) 44.dp else 36.dp
+        val artworkHeight = if (hit.kind == MediaKind.MUSIC) width else if (compact) 64.dp else 48.dp
         MediaArtwork(
             ref, hit.title,
             Modifier.size(width, artworkHeight).clip(MaterialTheme.shapes.small),
@@ -307,8 +323,9 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
                 CollectionScore(rating)
             }
         }
-        if (hit.rating == null) Text(stringResource(Res.string.unrated_label),
-            style = MaterialTheme.typography.labelMedium, color = muted)
+        if (compact) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), muted)
+        else if (highlighted && hit.rating == null) Text(stringResource(Res.string.index_enter),
+            style = MaterialTheme.typography.labelSmall, color = muted)
     }
     HorizontalDivider()
 }

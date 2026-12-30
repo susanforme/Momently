@@ -53,7 +53,7 @@ internal fun DesktopBar(page: ShellPage, search: (() -> Unit)?) {
         }
         val right = if (windows) 0.dp else 16.dp
         val reserve = if (mac) 212.dp else 158.dp
-        val fieldWidth = (width - reserve * 2).coerceIn(40.dp, 448.dp)
+        val fieldWidth = (width - reserve * 2).coerceIn(40.dp, 576.dp)
         if (width >= 400.dp) {
             Text("Momently", Modifier.align(Alignment.CenterStart).padding(start = left),
                 style = MaterialTheme.typography.headlineMedium, maxLines = 1)

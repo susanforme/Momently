@@ -39,6 +39,7 @@ internal class LibrarySearchSession(val history: SearchHistoryActions) {
     var matches: List<MediaHit> = emptyList()
     private var revision = 0L
     var displayed: Pair<String, SearchFilter>? = null
+    var returnTarget: FocusRequester? = null
     var restore by mutableStateOf(false)
     var limit by mutableIntStateOf(50)
     var list = LazyListState()
@@ -55,14 +56,18 @@ internal class LibrarySearchSession(val history: SearchHistoryActions) {
         visible = false
         hit = null
     }
+    fun preview(item: MediaHit) {
+        if (!visible) origin.saveFocusedChild()
+        visible = false
+        hit = item
+    }
     fun choose(item: MediaHit) {
         val text = query.text.toString().trim()
         val criteria = filter
         val selection = ++revision
         history.confirm(text) {
             if (visible && revision == selection && filter == criteria && text == query.text.toString().trim()) {
-                visible = false
-                hit = item
+                preview(item)
             }
         }
     }
@@ -95,7 +100,10 @@ internal fun BoxScope.SearchLayer(library: MediaLibrary, session: LibrarySearchS
     if (session.restore) LaunchedEffect(session) {
         manager.clearFocus()
         withFrameNanos { }
-        if (!session.visible && session.hit == null) session.origin.restoreFocusedChild()
+        if (!session.visible && session.hit == null) {
+            session.returnTarget?.requestFocus() ?: session.origin.restoreFocusedChild()
+        }
+        session.returnTarget = null
         session.restore = false
     }
     val hit = session.hit
@@ -109,10 +117,11 @@ internal fun BoxScope.SearchLayer(library: MediaLibrary, session: LibrarySearchS
         onClick = session::close).clearAndSetSemantics {})
     val frame = if (compact) Modifier.fillMaxSize()
         else Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 4.dp)
-            .widthIn(max = 784.dp).heightIn(max = 580.dp).fillMaxSize()
+            .widthIn(max = 576.dp).heightIn(max = 580.dp).fillMaxWidth()
     Surface(frame.testTag("searchLayer").semantics { paneTitle = label },
         shape = if (compact) androidx.compose.ui.graphics.RectangleShape else PanelShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 10.dp) {
+        color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 10.dp,
+        border = if (compact) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         LibrarySearch(library, session)
     }
     LaunchedEffect(session, compact) {

@@ -1,0 +1,10 @@
+<resources>
+    <string name="nav_stats">Stats</string>
+    <string name="nav_records_stats">Log and stats</string>
+    <string name="index_label">Local index</string>
+    <string name="index_elapsed">%1$d ms</string>
+    <string name="index_shortcuts">↑↓ Select    Enter Open    Esc Close</string>
+    <string name="index_filter">Ctrl/⌘ F · Filter this page</string>
+    <string name="index_enter">Enter to open</string>
+    <string name="index_results">Results</string>
+</resources>
