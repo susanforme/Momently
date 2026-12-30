@@ -27,10 +27,15 @@ When reviewing TVmaze episodes, compare changed titles, moved episodes, conflict
 
 In a series, **Next** uses gaps in a season with a consistent expected count. Otherwise it opens the first known unwatched regular episode. **Manage episodes** starts with nothing selected. Choose a season and mark or unmark specific episodes. To fill gaps, enter a last episode number (1–1000) and select the missing episodes to create. Changing the scope resets the selection. This only changes independent watched marks. Existing viewings and resume positions are protected.
 
+### Records and statistics
+
+On phones, use the **Activity** and **Stats** tabs. On desktop, open the records view and switch to statistics. Select a week, month, year or the whole library, then choose a category to inspect the underlying entries. Counts include repeat experiences. Duration totals use dated sessions and known running times. A watched cut takes precedence over catalog data. Music listens count even when their length is unknown.
+
 ### Find and organize entries
 
 - Optional search history is off by default. Turn it on in Search to keep up to 15 confirmed queries on this device. Turning it off clears them. History is excluded from backups.
 - Search includes saved translated descriptions, credits, alternate releases, episode titles and TVmaze episode IDs. For cast or directors you can omit Chinese or Japanese middle dots. Type an ISO date to find a premiere, release or broadcast. Activity filters use the dates of personal events.
+- Open search in the current page header on phones. The desktop search panel shows local query time and highlights the first result. Use the arrow keys and Enter to open a match.
 - Global search shows 50 matches at a time. Use **Load more results** below the list to expand the selection.
 - Open **Search** with Cmd/Ctrl+K. Type a title, tag, game platform, edition, developer, publisher, genre, artist or album, or apply filters without a keyword. Choose any combination of media types, favorites, a personal rating range, release years, activity dates, statuses and tags. A date filter requires a real, dated event in range. Selected statuses are alternatives. All selected tags must match. A rating range excludes unrated entries. Years apply only to movies and games with known release years. Search terms, filters and the selected activity period stay in memory while switching tabs. They reset when the library closes.
 - Use Cmd/Ctrl+F within a collection list or the media manager. Combine shelf filters with search and sort rated entries in either direction. Esc closes the current detail or backs out of the current selection. Wide windows use a sidebar and detail drawer. Narrow windows use bottom navigation and a separate detail view.
@@ -58,6 +63,7 @@ Open **Cover** and pick a role before previewing and applying an image. Each ent
 
 - Choose a local file or a direct public HTTPS URL without credentials, query parameters, redirects or a fragment. Images must be JPEG or PNG, up to 5 MiB, 4096 pixels per side and 8 megapixels.
 - Provider images are cover options after linking. For a private server poster, use **Servers → Linked media**. Review and confirm it in the same signed-in session. A changed session or failed confirmation requires a fresh preview.
+- In the phone data source settings, enable original covers and posters for new versioned backups. The preference stays on this device. Existing plans are unchanged. To transfer original game screenshots, choose a ZIP archive on the backup screen.
 - **Settings → Image storage** shows imported originals, downloads and thumbnails separately. Refresh the storage totals or confirm clearing the cache for all collections. Imported files and links survive. Remote images expire after at most seven days. The app declines images that forbid storage, require revalidation or disallow transformations. Download public images again from the entry and preview private posters again through their server account. See [artwork storage and limits](docs/research/artwork-storage.md).
 
 ### Keep a separate original
