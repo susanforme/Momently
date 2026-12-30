@@ -1,0 +1,8 @@
+<resources>
+    <string name="watch_enable">Check for sync changes automatically</string>
+    <string name="watch_disable">Stop automatic sync checks</string>
+    <string name="watch_info">Use saved credentials to read the sync version about once a minute while the app is active and during scheduled backups when allowed by the system. Checks never upload or apply records. Review changes here before syncing. Replacing or disabling the backup schedule also stops these checks.</string>
+    <string name="watch_changed">The saved sync version changed. Sync with the saved location to review differences.</string>
+    <string name="watch_checked">Last sync check · %1$s</string>
+    <string name="watch_retry">Sync check failed. Automatic checks can resume from %1$s.</string>
+</resources>

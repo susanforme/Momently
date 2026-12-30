@@ -1,0 +1,8 @@
+<resources>
+    <string name="watch_enable">自动检查同步变更</string>
+    <string name="watch_disable">停止自动检查同步变更</string>
+    <string name="watch_info">使用已保存的凭据读取同步版本。应用在前台时约每分钟检查一次，系统允许时也会在定时备份时检查。检查不会上传或应用记录。可在此预览差异并确认同步。替换或停用定时备份也会停止检查。</string>
+    <string name="watch_changed">已保存位置的同步版本有变化。选择与该位置同步可预览差异。</string>
+    <string name="watch_checked">上次检查同步变更 · %1$s</string>
+    <string name="watch_retry">检查同步变更失败。%1$s 后可自动重试。</string>
+</resources>

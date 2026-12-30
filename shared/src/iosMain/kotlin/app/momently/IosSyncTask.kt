@@ -45,7 +45,7 @@ class IosSyncTask {
                             val backupDone = async {
                                 attempt {
                                     val vault = library.backup.vault
-                                    if (vault != null) vault.runIfDue()
+                                    if (vault != null) vault.runScheduledChecks()
                                     backup = IosBackupPlan(vault?.status() ?: VaultSchedule())
                                 }
                             }

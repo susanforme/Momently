@@ -66,7 +66,7 @@ internal fun rememberVaultTimer(vault: BackupVault): (VaultSchedule) -> Unit {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (isActive) {
                 try {
-                    vault.runIfDue()
+                    vault.runScheduledChecks()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -84,7 +84,7 @@ internal fun vaultDate(millis: Long): String {
     return date.date.toString() + " " + date.time.toString().take(8)
 }
 
-internal enum class VaultAction { Snapshot, Schedule, Disable, Connect, Merge, Recover }
+internal enum class VaultAction { Snapshot, Schedule, Disable, Connect, Watch, Merge, Recover }
 
 private class RecoveryPreview(val version: VaultVersion, val recovery: VaultRecovery)
 private class SyncPreview(val review: VaultReview, val destination: VaultDestination)
@@ -228,6 +228,26 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                 }
                 created?.let { VersionLabel(it) }
                 if (comparison == null && history == null && !statusFailed && (schedule?.hours ?: 0) > 0) {
+                    if (vault is DeviceWatch) {
+                        val info = stringResource(Res.string.watch_info)
+                        DeviceWatchSettings(vault, refresh, idle) { enable ->
+                            launchVault {
+                                if (enable) {
+                                    val saved = vault.savedDestination()
+                                    prompt = VaultPrompt(VaultAction.Watch, info, saved) {
+                                        launchVault {
+                                            vault.watchDestination(saved)
+                                            refresh++
+                                            vault.checkSavedSync()
+                                        }
+                                    }
+                                } else {
+                                    vault.watchDestination(null)
+                                    refresh++
+                                }
+                            }
+                        }
+                    }
                     val explanation = stringResource(Res.string.vault_connect_info)
                     OutlinedButton({
                         launchVault {
@@ -437,6 +457,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         VaultAction.Schedule -> Res.string.vault_enable
                         VaultAction.Disable -> Res.string.vault_disable
                         VaultAction.Connect -> Res.string.vault_connect
+                        VaultAction.Watch -> Res.string.watch_enable
                         VaultAction.Recover -> Res.string.vault_recover_apply
                         VaultAction.Merge -> Res.string.vault_sync_apply
                     }

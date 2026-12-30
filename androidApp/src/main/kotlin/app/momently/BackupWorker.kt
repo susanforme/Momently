@@ -37,7 +37,7 @@ class BackupWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 if (vault == null || vault.status().hours == 0) {
                     WorkManager.getInstance(applicationContext).cancelWorkById(id)
                 } else {
-                    vault.runIfDue()
+                    vault.runScheduledChecks()
                 }
             } finally {
                 library.close()

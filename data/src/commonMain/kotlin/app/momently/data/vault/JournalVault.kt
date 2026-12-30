@@ -22,7 +22,12 @@ private class Plan(
 }
 
 @Serializable
-private class Schedule(val hours: Int, val sealed: String, val last: Long?, val failure: Long?)
+private class Schedule(
+    val hours: Int, val sealed: String, val last: Long?, val failure: Long?,
+    val watch: PointerWatch = PointerWatch(),
+) {
+    fun withWatch(value: PointerWatch) = Schedule(hours, sealed, last, failure, value)
+}
 
 private class SavedDestination(plan: Plan, val sealed: String) :
     VaultDestination(plan.target, plan.location.trim(), plan.encrypted)
@@ -31,7 +36,7 @@ internal class JournalVault(
     private val library: SqlLibraryBackup,
     private val home: VaultHome,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-) : BackupVault, OriginalExchange, VaultRetention {
+) : BackupVault, OriginalExchange, VaultRetention, DeviceWatch {
     override val absoluteDirectories get() = home.lock != null
 
     private suspend fun <T> exclusive(block: suspend () -> T) =
@@ -108,6 +113,34 @@ internal class JournalVault(
     }
 
     private suspend fun currentSchedule() = home.state.read("schedule")?.let(::plan) ?: throw VaultChanged()
+
+    override suspend fun watchStatus() = exclusive {
+        home.state.read("schedule")?.let { plan(it).watch.status(home.state) } ?: DeviceWatchStatus()
+    }
+
+    override suspend fun watchDestination(destination: VaultDestination?): Unit = exclusive {
+        val bytes = home.state.read("schedule") ?: throw VaultChanged()
+        val schedule = plan(bytes)
+        if (destination != null && (destination !is SavedDestination || destination.sealed != schedule.sealed))
+            throw VaultChanged()
+        save(schedule.withWatch(PointerWatch(enabled = destination != null)), bytes)
+    }
+
+    override suspend fun checkSavedSync(): Unit = exclusive {
+        val bytes = home.state.read("schedule") ?: return@exclusive
+        val schedule = plan(bytes)
+        if (!schedule.watch.due(now())) return@exclusive
+        val next = try {
+            val settings = unlock(schedule).settings()
+            val versions = Versions.open(SyncPointerStore(home.connect(settings)), settings, "sync")
+            schedule.watch.checked(now(), versions, home.state)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            schedule.watch.failed(now())
+        }
+        save(schedule.withWatch(next), bytes)
+    }
 
     override suspend fun savedDestination(): VaultDestination = exclusive {
         val schedule = currentSchedule()
@@ -209,11 +242,11 @@ internal class JournalVault(
         if (schedule.failure != null && now() - schedule.failure in 0 until 900_000L) return@exclusive
         try {
             takeSnapshot(unlock(schedule).settings())
-            save(Schedule(schedule.hours, schedule.sealed, now(), null), bytes)
+            save(Schedule(schedule.hours, schedule.sealed, now(), null, schedule.watch), bytes)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {
-            save(Schedule(schedule.hours, schedule.sealed, schedule.last, now()), bytes)
+            save(Schedule(schedule.hours, schedule.sealed, schedule.last, now(), schedule.watch), bytes)
             throw failure
         }
     }
