@@ -54,6 +54,24 @@ internal class JournalVault(
 
     override suspend fun history(settings: VaultSettings) = exclusive { open(settings).history(settings.historyLimit()) }
 
+    internal suspend fun verifyRecovery(
+        settings: VaultSettings, version: VaultVersion, expectedHead: String,
+        verify: suspend (String) -> BackupSummary,
+    ): BackupSummary = exclusive {
+        if (!settings.encrypted) throw VaultLocked()
+        val versions = Versions.open(RetentionSource(home.connect(settings)), settings, "head")
+        if (versions.current != expectedHead) throw VaultChanged()
+        val selection = versions.history(settings.historyLimit()).firstOrNull { it.id == version.id }
+        if (selection == null || selection.millis != version.millis || selection.artwork != version.artwork) {
+            throw VaultChanged()
+        }
+        val document = versions.read(version.id)
+        versions.verify()
+        val summary = verify(document)
+        versions.verify()
+        summary
+    }
+
     override suspend fun localArchives() = exclusive { home.localArchives() }
 
     override suspend fun openRetention(settings: VaultSettings, history: List<VaultVersion>): RetentionEditor {
