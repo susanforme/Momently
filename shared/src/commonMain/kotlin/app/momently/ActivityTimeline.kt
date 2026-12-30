@@ -92,7 +92,6 @@ internal fun ActivityTimeline(
     kind: MediaKind? = null,
     selectKind: (MediaKind?) -> Unit = {},
     initialFilter: ActivityFilter = ActivityFilter(),
-    showStats: (() -> Unit)? = null,
     open: (MediaHit) -> Unit,
 ) {
     val days = remember(library) {
@@ -140,13 +139,6 @@ internal fun ActivityTimeline(
             SectionTitle(stringResource(Res.string.shell_records), back, Modifier.weight(1f))
             CompactDetailSearch()
             if (!removed) {
-                if (!compact && showStats != null) {
-                    OutlinedButton(showStats, Modifier.testTag("activityDashboard"), shape = PanelShape) {
-                        StitchIcon(Glyph.Stats, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.overview_dashboard))
-                    }
-                }
                 ShellButton(Glyph.Calendar, stringResource(Res.string.log_summary), "logStats") {
                     stats = !stats
                     if (!stats) { filter = ActivityFilter(); onPeriodChange(ActivityPeriod()) }

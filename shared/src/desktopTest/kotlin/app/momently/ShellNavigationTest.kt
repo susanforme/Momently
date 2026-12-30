@@ -56,7 +56,12 @@ class ShellNavigationTest {
                     Box(Modifier.width(390.dp)) { App(library, NoDocuments) }
                 }
             }
-            await("libraryRecords").performClick()
+            await("libraryStats").performClick()
+            await("overviewAll").performClick()
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodes(hasTestTag("overviewAll") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+            await("overviewHero").performClick()
             val event = await("activity-song-${listen.id}")
             onNodeWithTag("logDay-2024-01-15").assertIsDisplayed()
             onNodeWithText("Status only").assertDoesNotExist()
@@ -64,6 +69,12 @@ class ShellNavigationTest {
             await("musicListen")
             onNodeWithText("Song with history").assertIsDisplayed()
             await("entryBack").performClick()
+            await("activity-song-${listen.id}").assertIsDisplayed()
+            await("shellBack").performClick()
+            await("overviewAll").assertIsSelected()
+            await("libraryModules").performClick()
+            await("categoryMusic").performClick()
+            await("musicSongs").performClick()
             await("entrySearch")
             await("musicSongs").assertIsSelected()
             onNodeWithText("Newer song").assertIsDisplayed()
@@ -71,12 +82,13 @@ class ShellNavigationTest {
     }
 
     @Test
-    fun searchFiltersAreReversibleAndBackReturnsToActivity() = withLibrary { library ->
+    fun searchFiltersAreReversibleAndBackReturnsToOverview() = withLibrary { library ->
         val game = runBlocking { library.games.saveGame(null, GameDraft("Ocean Road")) }
         val song = runBlocking { library.music.addSong(SongDraft("Ocean Air", "Pacific")) }
         runComposeUiTest {
             setContent { App(library, NoDocuments) }
-            await("libraryRecords").performClick()
+            await("libraryStats").performClick()
+            await("statsDashboard")
             await("librarySearch").performClick()
             await("libraryQuery").performTextInput("ocean")
             await("hit-$song")
@@ -87,7 +99,9 @@ class ShellNavigationTest {
             await("searchFilter-GAME").performClick().assertIsOff()
             await("hit-$song").assertIsDisplayed()
             await("shellBack").performClick()
-            await("libraryRecords").assertIsSelected()
+            await("libraryStats").assertIsSelected()
+            await("overviewHero").assertIsDisplayed()
+            onNodeWithTag("overviewBack").assertDoesNotExist()
             onNodeWithTag("libraryQuery").assertDoesNotExist()
         }
     }

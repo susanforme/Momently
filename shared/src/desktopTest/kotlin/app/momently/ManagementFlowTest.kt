@@ -47,7 +47,7 @@ class ManagementFlowTest {
                     }
                     await("activity-song-$other").assertExists()
                 }
-                await("libraryRecords").performClick()
+                openAllActivityDetails()
                 await("removeActivity-$event").performClick()
                 await("cancelActivityRemoval").performClick()
                 remove()

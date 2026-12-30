@@ -18,6 +18,24 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 
 @OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.openAllActivityDetails() {
+    waitUntil(conditionDescription = "stats navigation", timeoutMillis = 10_000) {
+        onAllNodesWithTag("libraryStats").fetchSemanticsNodes().isNotEmpty()
+    }
+    onNodeWithTag("libraryStats").performClick()
+    waitUntil(conditionDescription = "overview periods", timeoutMillis = 10_000) {
+        onAllNodesWithTag("overviewAll").fetchSemanticsNodes().isNotEmpty()
+    }
+    onNodeWithTag("overviewBack").assertDoesNotExist()
+    onNodeWithTag("overviewAll").performClick()
+    // The dashboard derives its selected period from the asynchronously refreshed activity feed.
+    waitUntil(conditionDescription = "all activity loaded", timeoutMillis = 10_000) {
+        onAllNodes(hasTestTag("overviewAll") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+    }
+    onNodeWithTag("overviewHero").performClick()
+}
+
+@OptIn(ExperimentalTestApi::class)
 class ActivityOverviewTest {
     @Test
     fun countsEachEventAndDoesNotAssignDatesOrMergeNames() {
@@ -66,7 +84,7 @@ class ActivityOverviewTest {
                     }
                     return onNodeWithTag(tag)
                 }
-                await("libraryRecords").performClick()
+                openAllActivityDetails()
                 await("logStats").performClick()
                 await("statsTime").assertTextContains("1.4", substring = true)
                 await("statsYear").performClick()
@@ -114,7 +132,7 @@ class ActivityOverviewTest {
                     }
                     return onNodeWithTag(tag)
                 }
-                node("libraryRecords").performClick()
+                openAllActivityDetails()
                 node("logStats").performClick()
                 node("logFilter-MOVIE").performClick()
                 node("statsTime").assertTextContains("4.1", substring = true)

@@ -35,7 +35,7 @@ class QuickLogTest {
                     }
                     return onNodeWithTag(tag)
                 }
-                await("libraryRecords").performClick()
+                openAllActivityDetails()
                 await("logFilter-MOVIE").performClick()
                 await("logNew").performClick()
                 await("logQuery").performTextInput("North")
@@ -93,7 +93,7 @@ class QuickLogTest {
                     await("saveEntry").performScrollTo().performClick()
                     waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("saveEntry").fetchSemanticsNodes().isEmpty() }
                 }
-                await("libraryRecords").performClick()
+                openAllActivityDetails()
                 await("logFilter-MUSIC").performScrollTo().performClick()
                 for (note in listOf("First", "Second")) {
                     await("logNew").performClick()
