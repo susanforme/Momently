@@ -57,8 +57,8 @@ internal fun MovieForm(
 
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
-    val horizontal = if (compact) 20.dp else 24.dp
-    val gap = if (compact) 16.dp else 20.dp
+    val horizontal = if (compact) 16.dp else 24.dp
+    val gap = 16.dp
     val title = stringResource(Res.string.add_movie)
     val close = stringResource(Res.string.film_add_close)
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("movieForm").semantics { paneTitle = title }) {
@@ -141,9 +141,10 @@ internal fun MovieAddFields(
     val showFields = showIdentity || invalidTitle || invalidYear
     val titleFocus = remember { FocusRequester() }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stack = maxWidth < 272.dp * layoutFontScale || (compact && LocalAddDraft.current?.source != null)
+        val stack = maxWidth < 272.dp * layoutFontScale
+        val stackStatus = compact || stack
         val yearWidth = if (compact) 96.dp else 116.dp
-        val gap = if (compact) 16.dp else 20.dp
+        val gap = 16.dp
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             // Keep each field's identity and current editing selection across window resizing.
             if (showFields) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
@@ -157,14 +158,14 @@ internal fun MovieAddFields(
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(gap)) {
-                Column(if (stack) Modifier.fillMaxWidth() else Modifier.widthIn(max = if (compact) 164.dp else 196.dp),
+                Column(if (stackStatus) Modifier.fillMaxWidth() else Modifier.widthIn(max = 196.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(Res.string.choose_status), style = MaterialTheme.typography.labelMedium)
                     MovieStatusChoice(watched, enabled, choose = choose)
                 }
                 MovieInput(rating, stringResource(Res.string.film_rating_optional), "0 – 10",
                     "movieRating", enabled, invalidRating, KeyboardType.Decimal,
-                    if (stack) Modifier.fillMaxWidth() else Modifier.weight(1f))
+                    if (stackStatus) Modifier.fillMaxWidth() else Modifier.weight(1f))
             }
         }
     }
@@ -181,7 +182,7 @@ internal fun MovieStatusChoice(watched: Boolean, enabled: Boolean, inDetails: Bo
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     val shape = MaterialTheme.shapes.small
-    val stretch = inDetails || compact && LocalAddDraft.current?.source != null
+    val stretch = inDetails || compact
     Row(Modifier.selectableGroup().background(colors.surfaceContainerLow, PanelShape).padding(2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         for (seen in listOf(false, true)) {

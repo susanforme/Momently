@@ -66,16 +66,16 @@ internal fun MusicRelease.trackLabel(): String {
 internal fun MusicTabs(active: MusicView, switch: (MusicView) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
-    Row(Modifier.widthIn(max = 440.dp).fillMaxWidth().clip(PanelShape).background(colors.surfaceContainerLow)
+    Row(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(PanelShape).background(colors.surfaceContainerLow)
         .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         MusicView.entries.forEach { view ->
             val selected = view == active
             Box(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
                 .background(if (selected) colors.surfaceContainerLowest else colors.surfaceContainerLow)
                 .testTag("music" + view.name).selectable(selected, role = Role.Tab) { switch(view) }
-                .heightIn(min = if (compact) 48.dp else 32.dp), contentAlignment = Alignment.Center) {
+                .heightIn(min = if (compact) 44.dp else 28.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(view.label), color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelLarge)
+                    style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -333,7 +333,6 @@ private fun ArtistDirectory(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(MediaKind.MUSIC.label(), Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() },
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
-            CompactDetailSearch()
         }
         if (compact) Box(Modifier.padding(bottom = 12.dp)) { ShellCategories() }
         tabs()

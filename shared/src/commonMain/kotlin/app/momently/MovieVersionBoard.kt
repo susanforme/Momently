@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -43,12 +44,13 @@ internal fun MovieVersionBoard(
     val title = stringResource(Res.string.board_movie, movie.title)
     val back = { if (!busy) close() }
     Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.widthIn(max = 1080.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .92f)
+        Surface(Modifier.widthIn(max = 1024.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .92f)
             .testTag("movieVersionBoard").semantics { paneTitle = title }, shape = BoardShape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column {
                 BoardHeader(title, "versionsBack", back) {
-                    Button({ edit(null) }, Modifier.testTag("addEdition"), enabled = !busy, shape = BoardShape,
+                    Button({ edit(null) }, Modifier.then(if (compact || layoutFontScale > 1f) Modifier else Modifier.height(32.dp))
+                        .testTag("addEdition"), enabled = !busy, shape = BoardShape,
                         contentPadding = PaddingValues(horizontal = 12.dp)) {
                         StitchIcon(Glyph.Plus, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -57,9 +59,10 @@ internal fun MovieVersionBoard(
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(if (compact) 16.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        MediaArtwork(ref, movie.title, Modifier.width(68.dp).aspectRatio(.67f).clip(BoardShape))
+                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MovieCorner)
+                        .padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MediaArtwork(ref, movie.title, Modifier.size(48.dp, 64.dp).clip(MaterialTheme.shapes.small))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(movie.title, style = MaterialTheme.typography.titleLarge)
                             val detail = listOfNotNull(movie.details.originalTitle.ifBlank { source?.screen?.original.orEmpty() }
@@ -74,28 +77,37 @@ internal fun MovieVersionBoard(
                     }
                     BoardHeading(stringResource(Res.string.board_cuts, movie.editions.size))
                     if (movie.editions.isEmpty()) Text(stringResource(Res.string.board_no_cuts))
-                    else BoardCard(Modifier.fillMaxWidth()) {
-                        movie.editions.forEachIndexed { index, cut ->
-                            if (index > 0) HorizontalDivider()
-                            val plays = watches[cut.id].orEmpty()
-                            val binding = cut.details.binding
-                            val profile = binding?.let { link -> profiles.find { it.id == link.profileId } }
-                            val server = if (binding == null) null else profile?.name ?: stringResource(Res.string.sources_failed)
-                            Row(Modifier.fillMaxWidth().testTag("version-" + cut.id),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(cut.details.name, style = MaterialTheme.typography.titleMedium)
-                                    Text(listOfNotNull(
-                                        cut.details.runtimeMinutes?.let { mediaDuration(it.toLong(), DurationStyle.Exact) },
-                                        stringResource(Res.string.film_watch_count, plays.size),
-                                        plays.mapNotNull { it.date }.maxOrNull()?.toString(),
-                                    ).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-                                    val refs = listOfNotNull(server, cut.details.fileRef)
-                                    if (refs.isNotEmpty()) Text(refs.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                TextButton({ edit(cut) }, Modifier.testTag("editEdition-" + cut.id), enabled = !busy) {
-                                    Text(stringResource(Res.string.edit_label))
+                    else BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val columns = if (!compact && maxWidth >= 660.dp * layoutFontScale) 2 else 1
+                        val width = if (columns == 1) maxWidth else (maxWidth - 12.dp) / 2
+                        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = columns,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            for (cut in movie.editions) {
+                                val plays = watches[cut.id].orEmpty()
+                                val binding = cut.details.binding
+                                val profile = binding?.let { link -> profiles.find { it.id == link.profileId } }
+                                val server = if (binding == null) null else profile?.name ?: stringResource(Res.string.sources_failed)
+                                Surface(Modifier.width(width).testTag("version-" + cut.id),
+                                    shape = MovieCorner, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                                    Row(Modifier.fillMaxWidth().padding(if (compact) 12.dp else 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(cut.details.name, style = MaterialTheme.typography.titleMedium)
+                                            Text(listOfNotNull(
+                                                cut.details.runtimeMinutes?.let { mediaDuration(it.toLong(), DurationStyle.Exact) },
+                                                stringResource(Res.string.film_watch_count, plays.size),
+                                                plays.mapNotNull { it.date }.maxOrNull()?.toString(),
+                                            ).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                                            val refs = listOfNotNull(server, cut.details.fileRef)
+                                            if (refs.isNotEmpty()) Text(refs.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        TextButton({ edit(cut) }, Modifier.testTag("editEdition-" + cut.id), enabled = !busy) {
+                                            Text(stringResource(Res.string.edit_label))
+                                        }
+                                    }
                                 }
                             }
                         }

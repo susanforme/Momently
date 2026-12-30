@@ -126,15 +126,18 @@ internal fun EpisodeMappingDialog(
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val title = stringResource(Res.string.board_map_title, entry.details.title)
-        Surface(Modifier.widthIn(max = 1080.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .9f)
+        Surface(Modifier.widthIn(max = 1024.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .9f)
             .imePadding().testTag("mappingBoard").semantics { paneTitle = title }, shape = BoardShape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column {
-                BoardHeader(title, "mappingBack", ::back)
-                Column(Modifier.weight(1f).padding(horizontal = if (compact) 16.dp else 24.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (target == null) MappingOrders(order) { order = it }
-                    else BoardHeading(stringResource(Res.string.board_map_review))
+                val inlineOrders = !compact && layoutFontScale <= 1.15f
+                BoardHeader(title, "mappingBack", ::back) {
+                    if (inlineOrders && target == null) MappingOrders(order) { order = it }
+                }
+                Column(Modifier.weight(1f).padding(horizontal = if (compact) 16.dp else 24.dp,
+                    vertical = if (compact) 12.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (target != null) BoardHeading(stringResource(Res.string.board_map_review))
+                    else if (!inlineOrders) MappingOrders(order) { order = it }
                     val matching = remember(order, links) { links.filter { it.candidate.key.order == order } }
                     key(target?.key, order) {
                         MappingRows(Modifier.weight(1f), store, target, comparison, selected) {
@@ -250,9 +253,10 @@ private fun MappingOrders(order: EpisodeOrder, select: (EpisodeOrder) -> Unit) {
                 Surface(shape = BoardShape, color = if (chosen) colors.surfaceContainerLowest else colors.surfaceContainerLow,
                     border = if (chosen) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant) else null) {
                     Box(Modifier.testTag("mapOrder-" + item.name).selectable(chosen, role = Role.RadioButton) { select(item) }
-                        .heightIn(min = if (LocalShellCompact.current) 48.dp else 36.dp).padding(horizontal = 12.dp),
+                        .heightIn(min = if (LocalShellCompact.current) 48.dp else 24.dp).padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center) {
-                        Text(item.label(), style = MaterialTheme.typography.labelLarge,
+                        Text(item.label(), style = if (LocalShellCompact.current) MaterialTheme.typography.labelMedium
+                            else MaterialTheme.typography.labelSmall,
                             color = if (chosen) colors.onSurface else colors.onSurfaceVariant)
                     }
                 }
@@ -294,7 +298,7 @@ private fun MappingRows(
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val split = target != null && maxWidth >= 640.dp * layoutFontScale
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val list = @Composable {
                 LazyColumn(Modifier.fillMaxWidth().testTag("mappingRows"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!split && target != null) item {

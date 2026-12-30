@@ -95,19 +95,13 @@ internal fun MovieDetails(
                             horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             movie.rating?.let {
-                                Text(stringResource(Res.string.film_score), style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(Res.string.film_score), style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace)
                                 Text(personalRatingScale.label(it), style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace)
                             }
                             Text(stringResource(if (movie.rating == null) Res.string.add_rating else Res.string.edit_label),
                                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                        }
-                        if (watches.isNotEmpty()) {
-                            Row(Modifier.testTag("movieWatchedStatus"), verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                StitchIcon(Glyph.Check, Modifier.size(16.dp), colors.primary)
-                                Text(stringResource(Res.string.filter_watched), style = MaterialTheme.typography.labelLarge)
-                            }
                         }
                     }
                 }
@@ -115,14 +109,20 @@ internal fun MovieDetails(
                     MovieArt(movie, Modifier.width(80.dp))
                     Spacer(Modifier.width(if (compact) 12.dp else 16.dp))
                     if (stackTitle) Spacer(Modifier.weight(1f)) else titleAndRating(Modifier.weight(1f))
-                    CompactDetailSearch()
                     val moreLabel = stringResource(Res.string.film_more)
                     val backLabel = stringResource(Res.string.back_library)
                     val controlSize = if (compact) 40.dp else 32.dp
                     Box {
                         IconButton({ more = true }, Modifier.size(controlSize).testTag("movieMore")
                             .semantics { contentDescription = moreLabel }) { StitchIcon(Glyph.More, tint = colors.onSurfaceVariant) }
+                        val search = LocalLibrarySearch.current
+                        val showSearch = compact && LocalDesktopWindow.current == null && !LocalSearchPreview.current
                         DropdownMenu(more, { more = false }) {
+                            if (showSearch && search != null) DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.library_search)) },
+                                onClick = { more = false; search.show() },
+                                leadingIcon = { StitchIcon(Glyph.Search) }, modifier = Modifier.testTag("detailSearch"),
+                            )
                             DropdownMenuItem(text = { Text(stringResource(Res.string.edit_movie)) },
                                 onClick = { more = false; onEdit(Editor.Metadata, null) },
                                 leadingIcon = { StitchIcon(Glyph.Edit) }, modifier = Modifier.testTag("editMovie"))
@@ -158,11 +158,12 @@ internal fun MovieDetails(
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
                 Spacer(Modifier.height(space))
                 ExperienceCard(MediaKind.MOVIE, watches.size, latest, "logWatch") { onEdit(Editor.Watch, null) }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.drawer_review), Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                     val label = stringResource(Res.string.drawer_edit_review)
-                    TextButton({ editReview = true }, Modifier.testTag("editShortReview")
+                    TextButton({ editReview = true }, Modifier.heightIn(min = if (compact) 44.dp else 32.dp)
+                        .testTag("editShortReview")
                         .semantics { contentDescription = label }, enabled = !saving,
                         contentPadding = PaddingValues(horizontal = 8.dp)) {
                         Text(stringResource(Res.string.edit_label), style = MaterialTheme.typography.labelMedium,

@@ -46,23 +46,25 @@ internal fun MusicArtistBoard(
             }
             LazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxSize().testTag("artistScroll"),
                 contentPadding = PaddingValues(if (compact) 16.dp else 24.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
+                verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp)) {
                 item {
                     val content = @Composable {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            val portrait = Modifier.size(if (compact) 52.dp else 72.dp).clip(CircleShape)
+                            val portrait = Modifier.size(if (compact) 56.dp else 64.dp).clip(CircleShape)
                             if (person.avatar != null) ArtistPortrait(person, portrait)
                             else ArtworkFallback(MediaKind.MUSIC, person.name, portrait)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     itemVerticalAlignment = Alignment.CenterVertically) {
-                                    Text(person.name, style = MaterialTheme.typography.titleLarge)
+                                    Text(person.name, style = if (compact) MaterialTheme.typography.titleMedium
+                                        else MaterialTheme.typography.headlineMedium)
                                     BoardLabel("#" + person.id.take(8), mono = true)
                                     if (person.source.isNotBlank()) BoardLabel(person.source)
                                 }
                                 if (person.aliases.isNotEmpty()) Text(stringResource(Res.string.board_aliases,
-                                    person.aliases.joinToString(" · ")), style = MaterialTheme.typography.bodyMedium)
+                                    person.aliases.joinToString(" · ")), style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant)
                                 if (person.bio.isNotBlank()) Text(person.bio, style = MaterialTheme.typography.bodyMedium)
                                 Text(stringResource(Res.string.board_totals, songs.size,
                                     songs.sumOf { it.listens.size }, albums.sumOf { requireNotNull(it.album).listens.size }),
@@ -75,7 +77,7 @@ internal fun MusicArtistBoard(
                             }
                         }
                     }
-                    if (compact) content() else BoardCard(Modifier.fillMaxWidth(), muted = true) { content() }
+                    if (compact) content() else BoardCard(Modifier.fillMaxWidth()) { content() }
                 }
                 if (correcting) item {
                     Text(stringResource(Res.string.board_correct_help), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -132,12 +134,13 @@ private fun ArtistReleaseCard(
             Row(returning.item(row.key).then(modifier).testTag(row.key).clip(BoardShape).clickable(role = Role.Button) {
                 open(album.id)
             }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val art = Modifier.size(if (compact) 64.dp else 92.dp).clip(BoardShape)
+                val art = Modifier.size(if (compact) 80.dp else 96.dp).clip(BoardShape)
                 if (row.representative?.albumId == album.id) MediaArtwork(row.coverRef, album.title, art)
                 else ArtworkFallback(MediaKind.MUSIC, album.title, art)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                        Text(album.title, style = MaterialTheme.typography.titleMedium)
+                        Text(album.title, style = if (compact) MaterialTheme.typography.titleMedium
+                            else MaterialTheme.typography.titleLarge)
                         if (row.songs.isEmpty()) BoardLabel(stringResource(Res.string.board_no_tracks))
                     }
                     val credits = remember(row) {
@@ -148,6 +151,7 @@ private fun ArtistReleaseCard(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
+                        if (album.rating != null) StitchIcon(Glyph.Star, Modifier.size(14.dp), MaterialTheme.colorScheme.secondary)
                         BoardLabel(album.rating?.let { stringResource(Res.string.board_album_rating, personalRatingScale.label(it)) }
                             ?: stringResource(Res.string.shelf_unrated), mono = true)
                         Text(stringResource(Res.string.board_album_plays, album.listens.size),

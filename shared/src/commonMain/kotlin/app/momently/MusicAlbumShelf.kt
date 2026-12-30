@@ -97,7 +97,8 @@ internal fun MusicAlbumShelf(
         }
         Column {
             Column(Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
-                .padding(horizontal = gutter, vertical = if (compact) 12.dp else 16.dp),
+                .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
+                    bottom = if (compact && groups.isNotEmpty()) 4.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CollectionBar(MediaKind.MUSIC.label(), compact, groups.isEmpty(), grid, { grid = it }, null,
                     label, "addEntry", add, gridLabel = stringResource(Res.string.stitch_album_wall))

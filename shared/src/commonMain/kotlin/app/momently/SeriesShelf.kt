@@ -51,8 +51,11 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
                 count == 0 -> stringResource(Res.string.series_count, entry.watchedCount)
                 else -> stringResource(Res.string.shelves_episode_progress, entry.watchedCount, count)
             }
+            // Only a dated premiere can supply the year. Imported later seasons can be incomplete.
+            val premiere = entry.seasons.firstOrNull { it.number == 1 }?.episodes
+                ?.firstOrNull { it.number == 1 }?.airedOn
             ShelfCaption(label, entry.details.rating, entry.details.favorite, date,
-                entry.expectedCount?.let { entry.watchedCount.toFloat() / it })
+                entry.expectedCount?.let { entry.watchedCount.toFloat() / it }, year = premiere?.year)
         },
         rating = { it.details.rating },
         metricLabel = stringResource(Res.string.shelf_episode_count), metric = { it.watchedCount.toLong() },
