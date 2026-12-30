@@ -62,7 +62,11 @@ class BatchCoverReviewTest {
             "https://www.freetogame.com/linked", "https://www.freetogame.com/g/7/thumbnail.jpg"))
         val review = CoverReview(batch, provider)
         review.scan()
-        assertEquals(3, review.offers.size)
+        assertEquals(4, review.offers.size)
+        val locked = review.offers.single { it.ref == manual }
+        assertEquals(CoverIssue.Protected, locked.issue)
+        assertNull(locked.provider)
+        assertFailsWith<IllegalArgumentException> { review.preview(locked) }
         assertEquals(CoverIssue.NotLinked, review.offers.single { it.title == "Unknown" }.issue)
         val grid = review.offers.single { it.title == "Steam page" }
         assertEquals(CoverIssue.Unsupported, grid.issue)

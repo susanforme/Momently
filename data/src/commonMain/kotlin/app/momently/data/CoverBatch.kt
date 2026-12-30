@@ -7,7 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
-enum class CoverIssue { NotLinked, NoImage, Expired, Unsupported, Invalid }
+enum class CoverIssue { NotLinked, NoImage, Expired, Unsupported, Invalid, Protected }
 
 class CoverOffer internal constructor(
     val ref: MediaRef,
@@ -38,6 +38,8 @@ class CoverBatch internal constructor(
     private val files: ArtworkFiles,
     private val commit: suspend (CoverOffer, Artwork) -> Unit,
 ) {
+    private val replaceable = setOf(ArtworkSource.TMDB.name, ArtworkSource.TVMAZE.name, ArtworkSource.FREETOGAME.name)
+
     suspend fun scan(): List<CoverOffer> = withContext(Dispatchers.IO) {
         options(null).sortedBy { it.issue != null }
     }
@@ -47,6 +49,9 @@ class CoverBatch internal constructor(
         val rows = db.batchCoversQueries.coverOptions(ref?.kind?.name.orEmpty(), ref?.id.orEmpty()).executeAsList()
         return rows.groupBy { MediaRef(MediaKind.valueOf(it.kind), it.id) }.mapNotNull { (owner, links) ->
             val first = links.first()
+            if (first.art_source != null && first.art_source !in replaceable) {
+                return@mapNotNull CoverOffer(owner, first.title, null, CoverIssue.Protected, null, null, null)
+            }
             val key = first.file_key
             if (key != null && (first.expires_at ?: 0L) > now && files.hasDownload(key)) return@mapNotNull null
             links.map { link ->

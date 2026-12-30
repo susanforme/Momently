@@ -1,0 +1,8 @@
+<resources>
+    <string name="fill_review_title">Review covers and posters</string>
+    <string name="fill_protected">Existing artwork is protected</string>
+    <string name="fill_skipped">Skipped</string>
+    <string name="fill_ready">Ready</string>
+    <string name="fill_permission">Needs permission</string>
+    <string name="fill_single_retry">Retry</string>
+</resources>

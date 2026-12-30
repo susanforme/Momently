@@ -1,0 +1,8 @@
+<resources>
+    <string name="fill_review_title">批量补齐封面与海报</string>
+    <string name="fill_protected">已有封面受保护</string>
+    <string name="fill_skipped">已跳过</string>
+    <string name="fill_ready">候选就绪</string>
+    <string name="fill_permission">待授权</string>
+    <string name="fill_single_retry">重试</string>
+</resources>

@@ -13,5 +13,4 @@ LEFT JOIN artwork_cache c ON c.file_key = a.file_key
 LEFT JOIN metadata_link l ON m.kind = l.media_kind AND m.id = l.media_id
 WHERE (:kind = '' OR m.kind = :kind) AND (:owner = '' OR m.id = :owner)
 AND NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = m.kind AND t.media_id = m.id)
-AND (a.art_source IS NULL OR a.art_source IN ('TMDB', 'TVMAZE', 'FREETOGAME'))
 ORDER BY m.title COLLATE NOCASE, m.kind, m.id, l.provider;
