@@ -5,10 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import app.momently.data.openMediaLibrary
 import app.momently.data.servers.platformVault
 import java.awt.CheckboxMenuItem
@@ -23,7 +21,7 @@ import java.awt.image.BufferedImage
 import java.util.ResourceBundle
 
 fun main() = application {
-    val state = rememberWindowState(width = 1160.dp, height = 760.dp)
+    val state = rememberMomentlyWindowState()
     val vault = remember { platformVault() }
     var scheduled by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
