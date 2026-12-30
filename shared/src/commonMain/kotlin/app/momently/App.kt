@@ -54,6 +54,7 @@ fun App(
     // Keep private browsing state across tab switches, outside saved state and scoped to this library.
     val query = remember(library) { TextFieldState() }
     var filter by remember(library) { mutableStateOf(SearchFilter()) }
+    var logKind by remember(library) { mutableStateOf<MediaKind?>(null) }
     var period by remember(library) { mutableStateOf(ActivityPeriod()) }
     val shelves = remember(library) { ShelfSession() }
     val searchFocus = remember { FocusRequester() }
@@ -154,7 +155,7 @@ fun App(
                                         else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
                                     }
                                     ShellPage.Records -> ActivityTimeline(
-                                        library, period, { period = it }, ::back,
+                                        library, period, { period = it }, ::back, logKind, { logKind = it },
                                     ) { select(it.kind, it.id) }
                                     ShellPage.Search -> LibrarySearch(
                                         library, query, filter, { filter = it }, searchFocus, ::back,

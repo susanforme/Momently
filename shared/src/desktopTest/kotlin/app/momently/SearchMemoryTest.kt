@@ -92,6 +92,7 @@ class SearchMemoryTest {
         runComposeUiTest {
             setContent { Box(Modifier.width(390.dp)) { App(library, NoDocuments) } }
             await("libraryRecords").performClick()
+            await("logStats").performClick()
             await("statsYear").performClick()
             await("statsYear-2025").performClick()
             await("statsMonth").performClick()
@@ -101,13 +102,13 @@ class SearchMemoryTest {
             await("libraryRecords").performClick()
             await("statsMonth").assertExists()
             await("activity-film-$event").assertIsDisplayed()
-            onNodeWithText("2025-02-04").assertDoesNotExist()
+            onNodeWithTag("logDay-2025-02-04").assertDoesNotExist()
 
             await("librarySearch").performClick()
             await("shellBack").performClick()
             await("statsMonth").performClick()
             await("statsMonth-all").performClick()
-            onNodeWithText("2025-02-04").assertExists()
+            onNodeWithTag("logDay-2025-02-04").assertExists()
         }
     }
 }

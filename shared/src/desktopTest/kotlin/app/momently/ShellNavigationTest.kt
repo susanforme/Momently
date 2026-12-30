@@ -58,13 +58,14 @@ class ShellNavigationTest {
             }
             await("libraryRecords").performClick()
             val event = await("activity-song-${listen.id}")
-            onNodeWithText("2024-01-15").assertIsDisplayed()
+            onNodeWithTag("logDay-2024-01-15").assertIsDisplayed()
             onNodeWithText("Status only").assertDoesNotExist()
             event.performClick()
             await("musicListen")
             onNodeWithText("Song with history").assertIsDisplayed()
             await("entryBack").performClick()
             await("entrySearch")
+            await("musicSongs").assertIsSelected()
             onNodeWithText("Newer song").assertIsDisplayed()
         }
     }
