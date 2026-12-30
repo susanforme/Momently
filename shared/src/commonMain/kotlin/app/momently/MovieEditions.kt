@@ -4,11 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
@@ -35,25 +32,8 @@ internal fun MovieEditions(movie: Movie, library: MovieLibrary) = key(movie.id) 
     var editing by remember { mutableStateOf<MovieEdition?>(null) }
     MovieDetailRow(stringResource(Res.string.film_editions), movie.editions.size.toString(),
         "movieEditions", expanded) { expanded = !expanded }
-    if (expanded) {
-        Text(stringResource(Res.string.edition_shared), style = MaterialTheme.typography.bodySmall)
-        for (cut in movie.editions) key(cut.id) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(cut.details.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
-                    val count = movie.watches.count { it.editionId == cut.id }
-                    Text(listOfNotNull(
-                        cut.details.runtimeMinutes?.let { stringResource(Res.string.tmdb_minutes, it.toString()) },
-                        stringResource(Res.string.film_watch_count, count),
-                    ).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                }
-                TextButton({ editing = cut }, Modifier.testTag("editEdition-" + cut.id)) {
-                    Text(stringResource(Res.string.edit_label))
-                }
-            }
-            HorizontalDivider()
-        }
-        TextButton({ adding = true }, Modifier.testTag("addEdition")) { Text(stringResource(Res.string.edition_add)) }
+    if (expanded) MovieVersionBoard(movie, library, { expanded = false }) { expected ->
+        if (expected == null) adding = true else editing = expected
     }
     if (adding || editing != null) {
         EditionDialog(movie, library, editing) { adding = false; editing = null }

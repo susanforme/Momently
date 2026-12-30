@@ -1,0 +1,17 @@
+<resources>
+    <string name="board_movie">%1$s · 版本管理与 TMDB 核对</string>
+    <string name="board_movie_add">新增剪辑版本</string>
+    <string name="board_cuts">本机保留版本 (%1$d)</string>
+    <string name="board_movie_rating">作品评分 %1$s / 10</string>
+    <string name="board_no_cuts">新增剪辑版本后，可分别管理时长、文件和观看记录。</string>
+    <string name="board_movie_diff">TMDB 更新差异预览</string>
+    <string name="board_movie_no_link">这部电影还没有关联 TMDB 资料。</string>
+    <string name="board_movie_same">已保存的 TMDB 资料暂无新内容。</string>
+    <string name="board_movie_protected">已保护</string>
+    <string name="board_movie_update">可更新</string>
+    <string name="board_movie_rules">从已保存的 TMDB 资料补齐所选空白字段。保留本机已有资料、评分、影评和海报。</string>
+    <string name="board_movie_ignore">忽略本次差异</string>
+    <string name="board_movie_apply">确认应用所选更新</string>
+    <string name="board_movie_reopen">重新核对差异</string>
+    <string name="board_movie_saved">所选资料已更新。</string>
+</resources>
