@@ -16,6 +16,7 @@ internal sealed interface SourceShortcut {
 // One-shot navigation only. Never persist a private server identity in saved UI state.
 internal class SettingsHome(val servers: ServerManager, val backup: LibraryBackup) {
     var quickBackup = false
+    var storageShortcut = false
     var sourceShortcut: SourceShortcut? = null
 
     fun review(profile: ServerProfile, binding: ServerBinding) {

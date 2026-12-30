@@ -104,8 +104,8 @@ class LibraryBackupFlowTest {
                         onNodeWithTag("backupConfirm").performScrollTo().performClick()
                         awaitTag("backupResult")
                         onNodeWithTag("backupBack").performScrollTo().performClick()
-                        awaitTag("appearanceBack")
-                        onNodeWithTag("appearanceBack").performClick()
+                        awaitTag("appearanceTitle")
+                        onNodeWithTag("libraryModules").performClick()
 
                         awaitTag("categoryGames")
                         onNodeWithTag("categoryGames").performClick()

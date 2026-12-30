@@ -63,6 +63,9 @@ private enum class Operation(val label: StringResource, val error: StringResourc
 internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () -> Unit) {
     val bundles = files as? CompleteFiles
     var archive by remember(backup) { mutableStateOf<(() -> ArchiveInput)?>(null) }
+    val home = LocalSettingsHome.current
+    val fromSettings = remember(backup) { home?.backup === backup && home.storageShortcut }
+    var storage by remember(backup) { mutableStateOf(fromSettings) }
     var vaultOpen by remember(backup) { mutableStateOf(false) }
     var exporting by remember(backup) { mutableStateOf<Operation?>(null) }
     var sealedFile by remember(backup) { mutableStateOf<String?>(null) }
@@ -83,6 +86,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     val desktop = LocalDesktopWindow.current != null
     var previousSelection by remember(backup) { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    val storageScroll = rememberScrollState()
 
     fun cancelSelection() {
         if (busy != null) return
@@ -109,7 +113,12 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             fullPreview = null
             error = null
         } else if (choosing && restored == null) cancelSelection()
-        else onBack()
+        else if (storage && !fromSettings && restored == null) {
+            storage = false
+            encrypted = true
+            notice = null
+            error = null
+        } else onBack()
     }
 
     fun start(operation: Operation, subset: Set<MediaRef> = emptySet(), password: String? = null) {
@@ -244,9 +253,9 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         }
     }
     val vault = backup.vault
-    val home = LocalSettingsHome.current
     LaunchedEffect(home, backup) {
         if (home == null || home.backup !== backup) return@LaunchedEffect
+        home.storageShortcut = false
         if (home.quickBackup) {
             home.quickBackup = false
             export(if (files is LocalBackupFiles) Operation.Local else Operation.Export)
@@ -276,7 +285,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             start(operation, password = password)
         }
     }
-    LaunchedEffect(pending, result, idle, choosing, reviewing) {
+    LaunchedEffect(pending, result, idle, choosing, reviewing, storage) {
         if (idle) {
             // Both the responsive header and the action rows subcompose during measurement.
             withFrameNanos { }
@@ -308,6 +317,11 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         }
         val actions = BackupActions(
             scheduler = vault,
+            openStorage = if (home == null && bundles == null && vault == null) null else ({
+                resetFeedback()
+                encrypted = true
+                storage = true
+            }),
             back = ::back,
             vault = if (vault == null) null else ({
                 resetFeedback()
@@ -324,9 +338,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             archive = bundles?.let { { export(Operation.Archive) } },
             restoreArchive = bundles?.let { { encrypted = true; start(Operation.ReadArchive) } },
         )
-        BackupHome(screen, scroll, actions, backFocus, selectionFocus, includeArtwork, encrypted, idle,
+        BackupHome(screen, if (storage) storageScroll else scroll, actions, backFocus, selectionFocus,
+            includeArtwork, encrypted, idle,
             busy?.label ?: error ?: notice, error = error != null, completed = notice != Res.string.backup_cancelled,
-            busy = busy != null)
+            busy = busy != null, storage = storage)
         return
     }
     Column(screen.verticalScroll(scroll)) {

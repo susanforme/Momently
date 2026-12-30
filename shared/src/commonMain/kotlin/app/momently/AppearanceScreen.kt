@@ -31,18 +31,22 @@ internal fun AppearanceScreen(
     val home = LocalSettingsHome.current
     val compact = LocalShellCompact.current
     val inset = if (compact) 16.dp else 24.dp
-    fun openBackup(quick: Boolean = false) {
+    fun openBackup(quick: Boolean = false, storage: Boolean = false) {
         home?.quickBackup = quick
+        home?.storageShortcut = storage
         backup()
     }
     fun openSources(shortcut: SourceShortcut?) {
         home?.sourceShortcut = shortcut
         servers()
     }
-    Column(Modifier.fillMaxSize().testTag("appearance").background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (compact) 4.dp else 16.dp),
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().testTag("appearance")
+        .background(if (compact) colors.surface else colors.surfaceContainerLowest)) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(horizontal = inset, vertical = if (compact) 3.dp else 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (compact) {
+            if (compact && home == null) {
                 val back = stringResource(Res.string.server_up)
                 StitchIconButton(onBack, Modifier.testTag("appearanceBack").semantics { contentDescription = back }) {
                     StitchIcon(Glyph.Back)
@@ -51,8 +55,9 @@ internal fun AppearanceScreen(
             Text(stringResource(Res.string.appearance_title), Modifier.weight(1f).testTag("appearanceTitle")
                 .semantics { heading() },
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
-            SettingsAction(stringResource(if (compact) Res.string.stitch_settings_backup else Res.string.stitch_settings_backup_now),
-                "appearanceQuickBackup", Glyph.Backup, condensed = true) { openBackup(quick = true) }
+            SettingsButton(stringResource(if (compact) Res.string.stitch_settings_backup else Res.string.stitch_settings_backup_now),
+                "appearanceQuickBackup", { openBackup(quick = true) }, small = true,
+                leading = { BackupIcon(BackupGlyph.Upload, Modifier.size(16.dp)) })
         }
         HorizontalDivider()
         Column(Modifier.widthIn(max = DesktopSettingsMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -64,7 +69,9 @@ internal fun AppearanceScreen(
                 HorizontalDivider()
                 RecordPreferences(enabled = true)
             }
-            SettingsSection(Res.string.appearance_local) {
+            SettingsSection(Res.string.appearance_local, action = if (compact || home == null) null else ({
+                SettingsAction(stringResource(Res.string.storage_title), "appearanceStorage") { openBackup(storage = true) }
+            })) {
                 if (!compact && home != null) ArchiveLocation(home.backup)
                 BackupManagementRow(compact) { openBackup() }
             }
@@ -187,11 +194,13 @@ private fun ProviderLink(compact: Boolean, open: () -> Unit) {
         vertical = if (compact) 12.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (!compact) Box(Modifier.size(36.dp).background(colors.surfaceContainerLow, PanelShape),
-            contentAlignment = Alignment.Center) { StitchIcon(Glyph.Grid, Modifier.size(20.dp)) }
+            contentAlignment = Alignment.Center) { SourceIcon(SourceMark.Database, 20.dp) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(Res.string.stitch_settings_sources), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(Res.string.home_provider_title), style = MaterialTheme.typography.labelLarge)
             val data = LocalAppearance.current?.data
-            val names = MediaKind.entries.flatMap { data?.get(it).orEmpty() }.distinct().joinToString(" · ") { it.label }
+            val sources = if (compact) MediaKind.entries.mapNotNull { data?.get(it)?.firstOrNull() }
+                else MediaKind.entries.flatMap { data?.get(it).orEmpty() }
+            val names = sources.distinct().joinToString(" · ") { it.label }
             Text(names.ifEmpty { stringResource(Res.string.data_local) },
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                 fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)

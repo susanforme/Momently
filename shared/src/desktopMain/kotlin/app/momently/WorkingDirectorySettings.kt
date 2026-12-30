@@ -105,6 +105,12 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
                         if (expanded) SelectionContainer {
                             Text(it.current.toString(), Modifier.testTag("folderPath"),
                                 fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            // Keep the account and parent directory private until details are requested.
+                            it.current.fileName?.let { folder ->
+                                Text("…${it.current.fileSystem.separator}$folder", Modifier.testTag("folderName"),
+                                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         Text(stringResource(Res.string.folder_usage, bytes(it.databaseBytes), bytes(it.originalBytes)),
                             Modifier.testTag("folderUsage"), style = MaterialTheme.typography.bodySmall,
@@ -264,9 +270,11 @@ internal actual fun ArchiveLocation(backup: LibraryBackup, scheduled: Boolean) {
         itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).widthIn(min = 260.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(Res.string.home_backup_path), style = MaterialTheme.typography.labelLarge)
-            Text(stringResource(if (scheduled) Res.string.rolling_policy else Res.string.local_policy),
-                style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.home_backup_path), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(if (scheduled) Res.string.rolling_policy else Res.string.local_policy),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             SelectionContainer {
                 Text(path ?: "—", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
