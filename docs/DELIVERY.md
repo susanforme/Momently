@@ -25,6 +25,19 @@
 
 选择 Wikidata 后可分别用中文和英文查询。同一 QID 的不同语言快照一同保留，按资料语言优先展示。更新同一语言前核对原文。更换 QID 或解绑时，提示所有关联语言会一起移除，个人标题、笔记和历史保持原样。全局搜索应覆盖已保存的译名和外部标识。用户未点搜索时不向外部服务发送资料。
 
+## 2026-12-30 手动发布与历史恢复
+
+[发布说明](RELEASE.md)和[跨设备操作](VAULT.md)给出了复现步骤。发布流程与日常验证独立，以下自动打包演练均选择 `artifacts`，未对外发布。
+
+|项目|实测结果|边界|
+|---|---|---|
+|手动打包|[单选 Linux](https://github.com/susanforme/Momently/actions/runs/52660318299)完成汇总，重新下载后 SHA-256 一致，DEB 为 0.1.0-3 amd64。五个平台共 32 种选择组合已做计划测试|草稿、预发布、正式版、同名标签或草稿、摘要不匹配和本地文件损坏共 7 条发布路径使用模拟 API，未写入真实 Release|
+|原生任务|[首轮](https://github.com/susanforme/Momently/actions/runs/52659938072)产出 Windows MSI、Android APK 和 AAB、Linux DEB。iOS 优化链接时 3 GB Java 堆耗尽。Intel Mac DMG 也已通过检查。[调整后重新构建](https://github.com/susanforme/Momently/actions/runs/52661303674)使用 Intel Mac 交叉归档 arm64、7 GB 堆、两个 worker|本地 Android Release 签名测试使用临时密钥。iOS 设备归档与模拟器证据分开，Apple 签名、商店及真机另验|
+|Linux 桌面回归|[c170fd5](https://github.com/susanforme/Momently/tree/c170fd5) 的媒体 7 项、数据 272 项、共享界面 147 项和桌面宿主 3 项，合计 429 项通过，0 失败，0 跳过。真实 560×280 中文窗口键盘勾选、确认和 Esc 取消正常|按模块 XML 统计。一次并行构建覆盖了测试目录，随后在源码相同、目录独立的副本重跑共享界面全套。数据测试在隔离的 Linux Secret Service 中运行|
+|预览与合并|两份 SQLite 加密备份到临时 HTTPS WebDAV。仅恢复评分和核对同步共读取 24 次，服务器 21 个文件逐一比对未改。确认后双方收敛，保留原有两条观看记录的 ID、收藏、评价和两个历史版本|两份测试库运行在 JVM 上。未使用个人远端账号。GitHub 公开仓库元数据实取后离线回放，读写均在请求 Contents 前拒绝|
+|备份交互|Linux 发行目录运行，重启后核对已保存的加密目标，确认 20 项变更并停用计划。历史版本对比四处差异，只恢复两项，数据库核对未选字段不变。Android [API 35 模拟器](https://github.com/susanforme/Momently/actions/runs/52660191734/job/162966297289)检查默认加密、关闭加密后的警告和返回路径|[更新后的截图任务](https://github.com/susanforme/Momently/actions/runs/52661295103/job/162970007548)在 320×640 上展示完整的明文警告。移动设备系统调度仍受后台限制。自动备份和人工确认的同步使用不同指针|
+|桌面自定义目录|Linux 发行镜像在默认位置启动一次，自定义目录连续两次启动。确认重开原文件，默认库的摘要和修改时间均未改变|进程启动参数通过环境变量传入。不会迁移数据或自动检测所有云盘镜像|
+
 ## 2026-12-30 版本备份与设备同步
 
 代码基线为 [110751b](https://github.com/susanforme/Momently/tree/110751b)。[五端工作流](https://github.com/susanforme/Momently/actions/runs/52658777833)的各项结果分开查看。详细步骤、加密格式、实际验证方式及多端边界见[版本库指南](VAULT.md)。
