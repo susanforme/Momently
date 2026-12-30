@@ -294,52 +294,77 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         history != null -> {
                             Text(stringResource(Res.string.vault_history_hint))
                             if (history.isEmpty()) Text(stringResource(Res.string.vault_empty), Modifier.testTag("vaultEmpty"))
-                            var inspect by remember(history) { mutableStateOf(false) }
+                            var editor by remember(history) { mutableStateOf<RetentionEditor?>(null) }
                             var keep by remember(history) { mutableIntStateOf(5) }
                             var pins by remember(history) { mutableStateOf(emptySet<String>()) }
-                            var audit by remember(history) { mutableStateOf<List<RetainedVersion>?>(null) }
+                            var audit by remember(history) { mutableStateOf<RetentionReview?>(null) }
+                            fun togglePin(id: String) {
+                                pins = if (id in pins) pins - id else pins + id
+                                audit = null
+                            }
+                            val selection = editor
                             if (vault is VaultRetention && history.isNotEmpty()) {
-                                FilterChip(inspect, { inspect = !inspect }, enabled = idle, label = {
+                                FilterChip(selection != null, {
+                                    audit = null
+                                    if (selection != null) editor = null
+                                    else launchVault {
+                                        val saved = vault.openRetention(form.settings(), history)
+                                        keep = saved.keepRecent
+                                        pins = saved.pinned
+                                        editor = saved
+                                    }
+                                }, modifier = Modifier.testTag("vaultRetentionOpen"), enabled = idle, label = {
                                     Text(stringResource(Res.string.retention_open))
                                 })
-                                if (inspect) {
+                                if (selection != null) {
                                     Text(stringResource(Res.string.retention_hint), style = MaterialTheme.typography.bodySmall)
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                        for (count in listOf(5, 10, 30)) {
-                                            FilterChip(keep == count, { keep = count; audit = null }, enabled = idle, label = {
-                                                Text(stringResource(Res.string.retention_recent, count))
+                                        for (count in (listOf(5, 10, 30) + selection.keepRecent).distinct().sorted()) {
+                                            FilterChip(keep == count, { keep = count; audit = null },
+                                                modifier = Modifier.testTag("vaultKeep-$count"), enabled = idle, label = {
+                                                    Text(stringResource(Res.string.retention_recent, count))
+                                                })
+                                        }
+                                        // Keep older pins editable even after they leave the history page.
+                                        for (id in selection.pinned - history.map { it.id }.toSet()) {
+                                            FilterChip(id in pins, { togglePin(id) }, enabled = idle, label = {
+                                                Text(stringResource(Res.string.retention_older, id.take(12)))
                                             })
                                         }
                                     }
                                     OutlinedButton({
                                         audit = null
-                                        launchVault {
-                                            val result = vault.previewRetention(form.settings(), keep, pins)
-                                            if (result.firstOrNull()?.version?.id != history.first().id) throw VaultChanged()
-                                            audit = result
-                                        }
+                                        launchVault { audit = selection.preview(keep, pins) }
                                     }, Modifier.testTag("vaultRetention"), enabled = idle) {
                                         Text(stringResource(Res.string.retention_check))
                                     }
-                                    audit?.let { report ->
+                                    audit?.let { checked ->
+                                        val report = checked.versions
                                         Text(stringResource(Res.string.retention_summary, report.size,
                                             report.count { it.recent }, report.count { it.pinned },
                                             report.count { it.referencedByChild }),
                                             Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                        Button({
+                                            audit = null
+                                            launchVault {
+                                                checked.save()
+                                                editor = null
+                                                notice = Res.string.retention_saved
+                                            }
+                                        }, Modifier.testTag("vaultRetentionSave"), enabled = idle) {
+                                            Text(stringResource(Res.string.retention_save))
+                                        }
                                     }
                                 }
                             }
                             for (version in history) {
                                 HorizontalDivider()
                                 VersionLabel(version)
-                                if (inspect) {
-                                    val pinned = version.id in pins
-                                    FilterChip(pinned, {
-                                        pins = if (pinned) pins - version.id else pins + version.id
-                                        audit = null
-                                    }, enabled = idle, label = {
-                                        Text(stringResource(Res.string.retention_pin, vaultDate(version.millis)))
-                                    })
+                                if (selection != null) {
+                                    FilterChip(version.id in pins, { togglePin(version.id) },
+                                        modifier = Modifier.testTag("vaultPin-" + version.id), enabled = idle, label = {
+                                            Text(stringResource(Res.string.retention_pin, vaultDate(version.millis)))
+                                        })
                                 }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                                     OutlinedButton({

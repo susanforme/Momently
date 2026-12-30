@@ -41,7 +41,7 @@ internal class VaultHome(
     }
 }
 
-private val safePath = Regex("head|sync|images|config|schedule|status|(?:objects|versions|anchors)/[a-f0-9]{64}")
+private val safePath = Regex("head|sync|images|config|schedule|status|(?:objects|versions|anchors|retention)/[a-f0-9]{64}")
 
 internal class LocalStore(
     private val root: Path,

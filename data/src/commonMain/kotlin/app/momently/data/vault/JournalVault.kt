@@ -49,6 +49,31 @@ internal class JournalVault(
 
     override suspend fun history(settings: VaultSettings) = exclusive { open(settings).history() }
 
+    override suspend fun openRetention(settings: VaultSettings, history: List<VaultVersion>): RetentionEditor {
+        val page = history.toList()
+        return exclusive {
+            val versions = open(settings)
+            if (page.isEmpty() || versions.current != page.first().id) throw VaultChanged()
+            val path = retentionPath(settings, versions.namespace)
+            val previous = home.state.read(path)
+            val policy = RetentionPolicy.read(previous)
+            RetentionEditor(policy.keepRecent, policy.pins.toSet()) { count, pins ->
+                val selection = RetentionPolicy(1, count, pins.sorted())
+                exclusive {
+                    if (!previous.contentEquals(home.state.read(path))) throw VaultChanged()
+                    val report = versions.previewRetention(selection.keepRecent, selection.pins.toSet())
+                    if (report.take(page.size).map { it.version } != page) throw VaultChanged()
+                    RetentionReview(report) {
+                        exclusive {
+                            versions.verify()
+                            home.state.write(path, selection.encode(), previous)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override suspend fun previewRetention(
         settings: VaultSettings, keepRecent: Int, pinned: Set<String>,
     ): List<RetainedVersion> {

@@ -1,8 +1,11 @@
 <resources>
-    <string name="retention_open">预览版本保留计划</string>
-    <string name="retention_hint">将读取备份链并校验文件，可能消耗最多 512 MiB 备份流量及额外的清单流量。选择仅对本次预览有效，不会删除版本。</string>
+    <string name="retention_open">版本保留设置</string>
+    <string name="retention_hint">先检查备份链，再将此目标的设置保存到本机。检查可能读取最多 512 MiB 的备份数据及额外的清单数据，不会修改或删除备份。</string>
     <string name="retention_recent">保留最近 %1$d 个版本</string>
-    <string name="retention_pin">本次预览保护 %1$s</string>
+    <string name="retention_pin">固定 %1$s</string>
+    <string name="retention_older">固定早期版本 %1$s</string>
     <string name="retention_check">检查备份链</string>
-    <string name="retention_summary">已校验 %1$d 个版本。最近 %2$d 个，手选 %3$d 个，后续版本依赖 %4$d 个。各项可重叠，请保留整条备份链。</string>
+    <string name="retention_summary">已校验 %1$d 个版本。最近 %2$d 个，固定 %3$d 个，后续版本依赖 %4$d 个。各项可重叠，请保留整条备份链。</string>
+    <string name="retention_save">保存到本机</string>
+    <string name="retention_saved">此目标的保留设置和固定版本选择已保存到本机。</string>
 </resources>

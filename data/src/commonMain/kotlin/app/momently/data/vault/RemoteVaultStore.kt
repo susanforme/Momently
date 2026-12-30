@@ -199,7 +199,7 @@ private class GithubStore(private val http: RemoteHttp, private val repo: String
     }
 }
 
-private fun davRoot(location: String): String {
+internal fun davRoot(location: String): String {
     val match = Regex("https://([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?(/[^?#]*)?").matchEntire(location)
     requireNotNull(match)
     val host = match.groupValues[1].lowercase()
