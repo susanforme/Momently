@@ -16,7 +16,7 @@
     <string name="stitch_settings_snapshot">Scheduled backups</string>
     <string name="stitch_settings_snapshot_off">Off</string>
     <string name="stitch_settings_storage">Images and cache</string>
-    <string name="stitch_settings_sources">Metadata providers</string>
+    <string name="stitch_settings_sources">Online sources</string>
     <string name="stitch_settings_add">Add</string>
     <string name="stitch_settings_server_add">Add media server</string>
     <string name="stitch_settings_review">Review</string>

@@ -1,0 +1,464 @@
+package app.momently
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.momently.media.*
+import app.momently.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.ensureActive
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+internal data class AddMatch(val id: String, val title: String, val detail: String)
+
+/** The editor owns validation and unsaved changes. Navigation must go through its close handler. */
+internal class AddDraft(
+    val kind: MediaKind, val title: String, val source: MetadataCandidate?,
+    val facts: WikiFacts, val artist: String, val partial: Boolean,
+) {
+    var close: (() -> Unit)? = null
+    var afterClose: (() -> Unit)? = null
+    fun finish(fallback: () -> Unit) {
+        val next = afterClose
+        afterClose = null
+        (next ?: fallback)()
+    }
+    fun leave(next: () -> Unit) {
+        afterClose = next
+        close?.invoke() ?: next()
+    }
+}
+
+internal val LocalAddDraft = staticCompositionLocalOf<AddDraft?> { null }
+
+/** Online candidates open in reading mode. Missing required fields stay editable. */
+@Composable
+internal fun EditCandidateDetails(): Boolean {
+    if (LocalAddDraft.current?.source == null) return true
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    TextButton({ expanded = !expanded }, Modifier.testTag("editAddDetails")) {
+        Text(stringResource(if (expanded) Res.string.add_collapse else Res.string.add_change))
+        StitchIcon(if (expanded) Glyph.Close else Glyph.ChevronRight, Modifier.size(16.dp))
+    }
+    return expanded
+}
+
+@Composable
+internal fun EditorSurface(
+    dismiss: () -> Unit, modifier: Modifier, movie: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val draft = LocalAddDraft.current
+    if (draft != null) {
+        SideEffect { draft.close = dismiss }
+        Box(Modifier.fillMaxSize()) { content() }
+    } else Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = !movie)) {
+        Surface(modifier, shape = if (movie) MaterialTheme.shapes.extraLarge else PanelShape,
+            border = if (movie) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            color = if (movie) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surface,
+            content = content)
+    }
+}
+
+@Composable
+internal fun AddForm(
+    draft: AddDraft, valid: Boolean, saving: Boolean, tag: String,
+    cancel: () -> Unit, save: () -> Unit, content: @Composable ColumnScope.() -> Unit,
+) {
+    val compact = LocalShellCompact.current
+    val gutter = if (compact) 16.dp else 24.dp
+    // A cancelled switch must never be replayed by a later cancel action.
+    SideEffect { draft.afterClose = null }
+    val colors = MaterialTheme.colorScheme
+    val scroll = rememberScrollState()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val pin = maxHeight >= 260.dp * layoutFontScale
+        val frame = if (pin) Modifier.height(maxHeight) else Modifier
+        Column(Modifier.verticalScroll(if (pin) rememberScrollState() else scroll).then(frame)) {
+            Column((if (pin) Modifier.weight(1f).verticalScroll(scroll) else Modifier)
+                .fillMaxWidth().padding(gutter), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                draft.source?.let { source ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        CandidateImage(draft.kind, source, Modifier.width(if (compact) 80.dp else 96.dp).aspectRatio(if (draft.kind == MediaKind.MUSIC) 1f else .7f).clip(PanelShape))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            val handler = LocalUriHandler.current
+                            var unavailable by remember { mutableStateOf(false) }
+                            val label = stringResource(Res.string.metadata_source, source.provider.label)
+                            Text(stringResource(Res.string.add_note, source.provider.label), style = MaterialTheme.typography.labelSmall,
+                                color = colors.primary, modifier = Modifier.testTag("entrySource")
+                                    .clickable(onClickLabel = label) {
+                                        unavailable = runCatching {
+                                            require(source.sourceUrl.startsWith("https://"))
+                                            handler.openUri(source.sourceUrl)
+                                        }.isFailure
+                                    })
+                            if (unavailable) Hint(Res.string.metadata_browse_failed)
+                            Text(source.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+                            val info = draft.facts
+                            val caption = listOfNotNull(info.originalTitles.firstOrNull(), info.dates.minOrNull()?.year?.toString(),
+                                draft.artist.ifBlank { null })
+                            if (caption.isNotEmpty()) Text(caption.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                            if (info.genres.isNotEmpty()) Text(info.genres.joinToString(" / "), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (draft.facts.directors.isNotEmpty()) {
+                        Text(stringResource(Res.string.movie_directors) + "  " + draft.facts.directors.joinToString(),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (source.description.isNotBlank()) {
+                        var more by remember { mutableStateOf(false) }
+                        Text(source.description, Modifier.clickable { more = !more }, maxLines = if (more) Int.MAX_VALUE else 4,
+                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
+                    if (draft.partial) Text(stringResource(Res.string.add_partial), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                }
+                content()
+            }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                if (!compact || draft.source == null) OutlinedButton(cancel, Modifier.testTag("cancelEntry").heightIn(min = 48.dp), enabled = !saving, shape = PanelShape) {
+                    Text(stringResource(Res.string.cancel_label))
+                }
+                Button(save, (if (compact) Modifier.weight(1f) else Modifier).testTag(tag).heightIn(min = 48.dp),
+                    enabled = valid && !saving, shape = PanelShape) {
+                    Text(stringResource(Res.string.add_join))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CandidateImage(kind: MediaKind, source: MetadataCandidate, modifier: Modifier) {
+    // TVmaze allows poster previews. No file is persisted as a side effect of choosing a match.
+    val url = source.imageUrl
+    val service = LocalSources.current.service
+    val art by produceState<Artwork?>(null, source) {
+        if (source.provider == ProviderId.TVMAZE && url != null) {
+            try { value = service.download(ArtworkSource.TVMAZE, url) }
+            catch (c: CancellationException) { throw c } catch (_: Exception) { value = null }
+        }
+    }
+    art?.let { CoverImage(it, source.title, modifier) } ?: ArtworkFallback(kind, source.title, modifier)
+}
+
+@Composable
+internal fun UnifiedAdd(
+    kind: MediaKind, label: StringResource, dismiss: () -> Unit, open: (String) -> Unit,
+    local: (String) -> List<AddMatch>, onCreated: (String) -> Unit = open,
+    editor: @Composable (created: (String) -> Unit, close: () -> Unit) -> Unit,
+) {
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    val data = LocalAppearance.current?.data
+    val provider = data?.get(kind)
+    val language = preferredMetadataLanguage()
+    val sources = LocalSources.current
+    val field = rememberTextFieldState()
+    val query = field.text.toString().trim()
+    val composing = field.composition != null
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var previous by rememberSaveable { mutableStateOf("") }
+    var attempts by remember(query, provider, language, settings, composing) { mutableIntStateOf(0) }
+    val send = provider != null && query.length in 1..256 && !composing && !settings &&
+        (attempts > 0 || (data.automatic && query != previous))
+    var rows by remember(query, provider, language, send, attempts) { mutableStateOf<List<EntrySuggestion>?>(null) }
+    var error by remember(query, provider, language, send, attempts) { mutableStateOf<StringResource?>(null) }
+    val listScroll = rememberScrollState()
+    val selected = rememberDraftSource()
+    var manual by rememberSaveable { mutableStateOf<String?>(null) }
+    var suggestion by remember { mutableStateOf<EntrySuggestion?>(null) }
+    var waiting by remember { mutableStateOf(false) }
+    var partial by remember { mutableStateOf(false) }
+    val chosen = selected.value
+    val confirming = manual != null || chosen != null
+    val draft = remember(chosen, manual, suggestion, partial) {
+        val facts = suggestion?.facts ?: WikiFacts()
+        val dates = facts.dates.filter { it.year in 1..9999 }
+        AddDraft(kind, chosen?.title ?: manual.orEmpty(), chosen, facts.copy(dates = dates),
+            suggestion?.artist.orEmpty(), partial || dates.size != facts.dates.size)
+    }
+    val receipt = LocalAddReceipt.current
+    fun configure() {
+        previous = query
+        settings = true
+    }
+    fun reset() {
+        manual = null
+        selected.value = null
+        suggestion = null
+        waiting = false
+        partial = false
+    }
+    fun navigate(next: () -> Unit) {
+        if (confirming && !waiting) draft.leave(next) else next()
+    }
+    fun back() {
+        when {
+            settings -> settings = false
+            confirming -> navigate(::reset)
+            else -> dismiss()
+        }
+    }
+    fun select(item: EntrySuggestion) = navigate {
+        reset()
+        suggestion = item
+        selected.value = item.candidate
+        waiting = item.candidate.provider == ProviderId.WIKIDATA && (kind == MediaKind.MOVIE || kind == MediaKind.GAME)
+    }
+
+    LaunchedEffect(query, provider, language, send, attempts) {
+        if (!send) return@LaunchedEffect
+        if (attempts == 0) delay(400)
+        try {
+            val result = sources.service.suggestions(provider, kind, query, language)
+            ensureActive()
+            rows = result
+        } catch (c: CancellationException) { throw c }
+        catch (_: ProviderBusyException) { error = Res.string.metadata_busy }
+        catch (_: Exception) { error = Res.string.metadata_search_failed }
+    }
+    LaunchedEffect(chosen, waiting) {
+        if (!waiting || chosen == null) return@LaunchedEffect
+        try {
+            val facts = sources.service.wikiFacts(kind, chosen.externalId, language)
+            ensureActive()
+            suggestion = EntrySuggestion(chosen, facts = facts)
+        } catch (c: CancellationException) { throw c }
+        catch (_: Exception) { ensureActive(); partial = true }
+        waiting = false
+    }
+    LaunchedEffect(query) {
+        if (query != previous) previous = ""
+        listScroll.scrollTo(0)
+    }
+    val ids = rows.orEmpty().map { it.candidate.externalId }
+    val owners = if (provider == null || ids.isEmpty()) emptyList() else key(provider, ids) {
+        val linked by remember(kind, sources, attempts) {
+            sources.store.owners(kind, provider, ids).catch { error = Res.string.shelf_load_error }
+        }.collectAsState(null)
+        linked
+    }
+    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val frame = if (compact) Modifier.fillMaxSize() else Modifier.padding(24.dp).widthIn(max = 900.dp)
+            .heightIn(max = 640.dp).fillMaxSize()
+        Surface(frame.safeDrawingPadding().imePadding().testTag("unifiedAdd"),
+            shape = RoundedCornerShape(if (compact) 0.dp else 16.dp), color = colors.surfaceContainerLowest,
+            border = if (compact) null else BorderStroke(1.dp, colors.outlineVariant)) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 12.dp else 20.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (compact || settings || confirming) IconButton(::back, Modifier.testTag("addBack")) {
+                        val description = stringResource(if (confirming) Res.string.add_back else Res.string.server_up)
+                        StitchIcon(Glyph.Back, Modifier.semantics { contentDescription = description })
+                    }
+                    Text(stringResource(if (settings) Res.string.add_setup else label), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge)
+                    if (!settings && !confirming && data != null) {
+                        val action = stringResource(Res.string.add_source_hint)
+                        TextButton(::configure, Modifier.testTag("addSettings").semantics { contentDescription = action }) {
+                            StitchIcon(Glyph.Settings, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(provider?.let { if (compact) it.label else it.label + " · " + stringResource(Res.string.add_source_ready) }
+                                ?: stringResource(Res.string.data_local))
+                        }
+                    }
+                    if (!compact && !settings) IconButton({ navigate(dismiss) }, Modifier.testTag("closeAddMovie")) {
+                        val close = stringResource(Res.string.metadata_close)
+                        StitchIcon(Glyph.Close, Modifier.semantics { contentDescription = close })
+                    }
+                }
+                HorizontalDivider()
+                if (settings) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gutter),
+                        verticalArrangement = Arrangement.spacedBy(Gap)) {
+                        DataSettings()
+                        LocalAppearance.current?.let { MetadataLanguagePicker(it) }
+                    }
+                } else Row(Modifier.weight(1f)) {
+                    if (!compact || !confirming) {
+                        SearchPane(kind, field, listScroll, confirming, provider, send, error, rows, owners, chosen,
+                            local, setup = if (data != null && !confirming) ::configure else null,
+                            search = { attempts++ }, select = ::select,
+                            show = { id -> navigate { open(id); dismiss() } },
+                            manual = { navigate { reset(); manual = query } })
+                        if (!compact) VerticalDivider()
+                    }
+                    if (!compact || confirming) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        when {
+                            waiting -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                BusySpinner(Modifier.size(28.dp))
+                                Hint(Res.string.add_loading)
+                                TextButton({ waiting = false; partial = true }) { Text(stringResource(Res.string.add_skip)) }
+                            }
+                            confirming -> key(chosen, manual) {
+                                CompositionLocalProvider(LocalAddDraft provides draft) {
+                                    editor({ id ->
+                                        receipt?.added(MediaRef(kind, id))
+                                        onCreated(id)
+                                        dismiss()
+                                    }, { draft.finish(::reset) })
+                                }
+                            }
+                            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                StitchIcon(Glyph.Search, Modifier.size(36.dp), colors.outline)
+                                Spacer(Modifier.height(12.dp))
+                                Hint(Res.string.add_help)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchPane(
+    kind: MediaKind, field: TextFieldState, listScroll: ScrollState, confirming: Boolean,
+    provider: ProviderId?, send: Boolean, error: StringResource?, rows: List<EntrySuggestion>?,
+    owners: List<CandidateOwner>?, chosen: MetadataCandidate?, local: (String) -> List<AddMatch>,
+    setup: (() -> Unit)?, search: () -> Unit, select: (EntrySuggestion) -> Unit,
+    show: (String) -> Unit, manual: () -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    val query = field.text.toString().trim()
+    val composing = field.composition != null
+    val panel = if (compact) Modifier.fillMaxWidth() else Modifier.width(360.dp).background(colors.surfaceContainerLow)
+    BoxWithConstraints(panel.fillMaxHeight()) {
+        val pinned = maxHeight >= 260.dp * layoutFontScale
+        val frame = if (pinned) Modifier.height(maxHeight) else Modifier
+        Column(Modifier.verticalScroll(rememberScrollState()).then(frame)) {
+            OutlinedTextField(field, Modifier.padding(16.dp).fillMaxWidth().testTag("addQuery").focusRequester(focus),
+                placeholder = { Text(stringResource(Res.string.add_hint, kind.label()), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                lineLimits = TextFieldLineLimits.SingleLine, shape = PanelShape,
+                leadingIcon = { StitchIcon(Glyph.Search) })
+            LaunchedEffect(confirming) {
+                if (!confirming) { withFrameNanos { }; focus.requestFocus() }
+            }
+            Column((if (pinned) Modifier.weight(1f).verticalScroll(listScroll) else Modifier).fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+
+                if (query.isNotBlank()) {
+                    val found = remember(local, query) { local(query) }
+                    SectionLabel(Res.string.add_here, found.size.toString())
+                    if (found.isEmpty()) Hint(Res.string.add_none)
+                    var limit by remember(query) { mutableIntStateOf(8) }
+                    found.take(limit).forEach { match ->
+                        key(match.id) {
+                            MatchRow(kind, match.title, match.detail, localId = match.id) { show(match.id) }
+                        }
+                    }
+                    if (found.size > limit) TextButton({ limit += 8 }) { Hint(Res.string.add_more) }
+                }
+                SectionLabel(Res.string.add_remote, provider?.label.orEmpty())
+                when {
+                    provider == null -> {
+                        Hint(Res.string.add_off)
+                        if (setup != null) TextButton(setup) {
+                            Text(stringResource(Res.string.add_setup))
+                        }
+                    }
+                    query.isEmpty() -> Hint(Res.string.add_start)
+                    query.length > 256 -> Hint(Res.string.add_length)
+                    !send || error != null -> {
+                        error?.let { Hint(it) }
+                        Button(search, Modifier.testTag("addSearchNow"), enabled = !composing && query.length <= 256) {
+                            Text(stringResource(if (error != null) Res.string.server_retry else Res.string.add_search_current))
+                        }
+                    }
+                    rows == null || owners == null -> BusyBar(Modifier.fillMaxWidth())
+                    rows.isEmpty() -> Hint(Res.string.metadata_none)
+                    else -> {
+                        if (provider == ProviderId.WIKIDATA) Hint(Res.string.metadata_unfiltered)
+                        if (provider == ProviderId.TVMAZE) Hint(Res.string.metadata_tv_license)
+                        rows.forEach { item ->
+                            val c = item.candidate
+                            val linked = owners.filter { it.externalId == c.externalId }
+                            val active = linked.firstOrNull { !it.trashed }
+                            val trashed = linked.isNotEmpty() && active == null
+                            key(c.provider, c.externalId) {
+                                MatchRow(kind, c.title, c.description, selected = chosen == c,
+                                    localId = active?.id, source = c, trashed = trashed) {
+                                    if (active != null) show(active.id) else select(item)
+                                }
+                                if (linked.isNotEmpty() && kind == MediaKind.GAME) {
+                                    TextButton({ select(item) }) { Text(stringResource(Res.string.add_game_version)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider()
+            TextButton(manual, Modifier.fillMaxWidth().padding(6.dp)
+                .heightIn(min = 48.dp).testTag("addManual")) {
+                StitchIcon(Glyph.Plus)
+                Text(stringResource(Res.string.add_hand))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: StringResource) {
+    Text(stringResource(text), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+@Composable
+private fun SectionLabel(text: StringResource, extra: String) {
+    Text(stringResource(text) + if (extra.isEmpty()) "" else "  ·  $extra",
+        Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun MatchRow(
+    kind: MediaKind, title: String, detail: String, localId: String? = null,
+    source: MetadataCandidate? = null, selected: Boolean = false, trashed: Boolean = false, action: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val fill = if (selected) colors.surfaceContainerHigh else colors.surfaceContainerLowest
+    Surface(action, Modifier.fillMaxWidth().testTag(if (source == null) "addExisting-$localId" else "addResult-${source.externalId}"),
+        enabled = !trashed, color = fill, shape = PanelShape,
+        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val cover = Modifier.width(44.dp).height(if (kind == MediaKind.MUSIC) 44.dp else 62.dp).clip(MaterialTheme.shapes.small)
+            if (localId != null) MediaArtwork(MediaRef(kind, localId), title, cover)
+            else ArtworkFallback(kind, title, cover)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
+                if (localId != null || trashed) Text(stringResource(if (trashed) Res.string.add_trash else Res.string.add_in),
+                    color = colors.primary, style = MaterialTheme.typography.labelSmall)
+            }
+            StitchIcon(if (selected) Glyph.Check else Glyph.ChevronRight, Modifier.size(18.dp))
+        }
+    }
+}

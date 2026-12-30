@@ -72,7 +72,14 @@ private fun SongShelf(library: MusicLibrary, request: OpenEntry?, tabs: @Composa
         matches = { song, term -> song.matches(term) },
         addLabel = stringResource(Res.string.music_add),
         onAdd = { adding = true },
-        addDialog = { entries, created -> if (adding) MusicEditor(library, null, entries, created) { adding = false } },
+        addDialog = { entries, created ->
+            if (adding) UnifiedAdd(MediaKind.MUSIC, Res.string.music_add, { adding = false }, created,
+                local = { term ->
+                    entries.filter { it.matches(term) }.map {
+                        AddMatch(it.id, it.details.title, it.details.artist + " · " + it.details.album)
+                    }
+                }) { saved, close -> MusicEditor(library, null, entries, saved, onDismiss = close) }
+        },
     ) { song, entries, select ->
         // RecordShelf keys details by song. Carry the chosen release across one track jump
         // without changing which album opens on subsequent independent visits.
@@ -180,8 +187,10 @@ internal fun MusicEditor(
     release: MusicRelease? = null,
     onDismiss: () -> Unit,
 ) {
-    val source = rememberDraftSource()
-    val original = song?.details ?: SongDraft("", release?.artist.orEmpty(), release?.album.orEmpty())
+    val add = LocalAddDraft.current
+    val source = rememberDraftSource(add?.source)
+    val original = song?.details ?: SongDraft(add?.title.orEmpty(),
+        release?.artist ?: add?.artist.orEmpty(), release?.album.orEmpty())
     var title by rememberSaveable { mutableStateOf(original.title) }
     var artist by rememberSaveable { mutableStateOf(original.artist) }
     var album by rememberSaveable { mutableStateOf(original.album) }
@@ -211,7 +220,7 @@ internal fun MusicEditor(
             song == null -> Res.string.music_add
             else -> Res.string.music_edit
         }),
-        dirty = draft != original || badTrack || badRating || badDisc || source.value != null,
+        dirty = draft != original || badTrack || badRating || badDisc || source.value != add?.source,
         valid = title.isNotBlank() && artist.isNotBlank() && (!requireAlbum || album.isNotBlank()) &&
             !badTrack && !badRating && !badDisc && !badGuests && !badGenre && !releaseConflict,
         onDismiss = onDismiss,
@@ -226,13 +235,14 @@ internal fun MusicEditor(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (song == null) DraftSource(MediaKind.MUSIC, title, source) { title = it }
+        if (song == null && add?.source == null) DraftSource(MediaKind.MUSIC, title, source) { title = it }
+        val edit = EditCandidateDetails()
         OutlinedTextField(
             album, { album = it }, Modifier.fillMaxWidth().testTag("musicAlbum"), singleLine = true,
             readOnly = release != null,
             label = { Text(stringResource(if (requireAlbum) Res.string.stitch_album_name else Res.string.music_album)) },
         )
-        OutlinedTextField(
+        if (edit || title.isBlank()) OutlinedTextField(
             title, { title = it }, Modifier.fillMaxWidth().testTag("musicTitle"),
             singleLine = true, label = { Text(stringResource(Res.string.music_title)) },
         )
@@ -240,29 +250,31 @@ internal fun MusicEditor(
             artist, { artist = it }, Modifier.fillMaxWidth().testTag("musicArtist"),
             singleLine = true, readOnly = release != null, label = { Text(stringResource(Res.string.music_main_artist)) },
         )
-        OutlinedTextField(
-            credits, { credits = it }, Modifier.fillMaxWidth().testTag("musicGuests"), minLines = 2, maxLines = 6,
-            isError = badGuests, label = { Text(stringResource(Res.string.music_guests)) },
-            supportingText = {
-                Text(if (badGuests) stringResource(Res.string.music_guests_invalid, MAX_MUSIC_CREDITS, MAX_MUSIC_LABEL)
-                    else stringResource(Res.string.music_guests_hint))
-            },
-        )
-        OutlinedTextField(
-            genre, { genre = it }, Modifier.fillMaxWidth().testTag("musicGenre"), singleLine = true,
-            label = { Text(stringResource(Res.string.music_genre)) }, isError = badGenre,
-        )
-        if (badGenre) Text(stringResource(Res.string.music_genre_invalid, MAX_MUSIC_LABEL), color = MaterialTheme.colorScheme.error)
-        OutlinedTextField(
-            disc, { disc = it }, Modifier.fillMaxWidth().testTag("musicDisc"), singleLine = true, isError = badDisc,
-            label = { Text(stringResource(Res.string.music_disc)) },
-        )
-        if (badDisc) Text(stringResource(Res.string.music_disc_error), color = MaterialTheme.colorScheme.error)
-        OutlinedTextField(
-            track, { track = it }, Modifier.fillMaxWidth().testTag("musicTrack"), singleLine = true, isError = badTrack,
-            label = { Text(stringResource(Res.string.music_track)) },
-        )
-        if (badTrack) Text(stringResource(Res.string.music_track_error), color = MaterialTheme.colorScheme.error)
+        if (edit || badGuests || badDisc || badGenre || badTrack) {
+            OutlinedTextField(
+                credits, { credits = it }, Modifier.fillMaxWidth().testTag("musicGuests"), minLines = 2, maxLines = 6,
+                isError = badGuests, label = { Text(stringResource(Res.string.music_guests)) },
+                supportingText = {
+                    Text(if (badGuests) stringResource(Res.string.music_guests_invalid, MAX_MUSIC_CREDITS, MAX_MUSIC_LABEL)
+                        else stringResource(Res.string.music_guests_hint))
+                },
+            )
+            OutlinedTextField(
+                genre, { genre = it }, Modifier.fillMaxWidth().testTag("musicGenre"), singleLine = true,
+                label = { Text(stringResource(Res.string.music_genre)) }, isError = badGenre,
+            )
+            if (badGenre) Text(stringResource(Res.string.music_genre_invalid, MAX_MUSIC_LABEL), color = MaterialTheme.colorScheme.error)
+            OutlinedTextField(
+                disc, { disc = it }, Modifier.fillMaxWidth().testTag("musicDisc"), singleLine = true, isError = badDisc,
+                label = { Text(stringResource(Res.string.music_disc)) },
+            )
+            if (badDisc) Text(stringResource(Res.string.music_disc_error), color = MaterialTheme.colorScheme.error)
+            OutlinedTextField(
+                track, { track = it }, Modifier.fillMaxWidth().testTag("musicTrack"), singleLine = true, isError = badTrack,
+                label = { Text(stringResource(Res.string.music_track)) },
+            )
+            if (badTrack) Text(stringResource(Res.string.music_track_error), color = MaterialTheme.colorScheme.error)
+        }
         RatingField(rating) { rating = it }
         FavoriteField(favorite) { favorite = it }
         OutlinedTextField(

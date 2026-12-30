@@ -33,14 +33,15 @@ class MovieAddTest {
             runComposeUiTest {
                 setContent { Box(Modifier.width(390.dp)) { App(library, NoDocuments) } }
                 await("addMovie").performClick()
-                await("movieForm").assertWidthIsEqualTo(358.dp)
+                await("addManual").performClick()
+                await("unifiedAdd").assertIsDisplayed()
                 await("movieWatchlist").assertIsSelected()
                 await("movieTitle").performTextInput("Snowfall")
                 await("movieYear").performTextInput("1999")
                 await("movieRating").performTextInput("0")
                 await("movieWatched").performScrollTo().performClick()
                 await("watchNote").performScrollTo().performTextInput("Do not save")
-                await("closeAddMovie").performScrollTo().performClick()
+                await("addBack").performClick()
                 await("draftKeepEditing").performClick()
                 await("watchNote").assertTextContains("Do not save")
                 await("movieWatchlist").performScrollTo().performClick()

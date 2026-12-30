@@ -38,6 +38,7 @@ class MovieFlowTest {
 
                     awaitNode(hasTestTag("addMovie"))
                     onNodeWithTag("addMovie").performClick()
+                    onNodeWithTag("addManual").performClick()
                     onNodeWithTag("movieTitle").performTextInput("Northern Light")
                     saveAndClose()
 

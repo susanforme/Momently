@@ -37,6 +37,7 @@ class ManualDraftFlowTest {
             runComposeUiTest {
                 setContent { Box(Modifier.width(360.dp)) { App(library, NoDocuments) } }
                 await("addMovie").performClick()
+                await("addManual").performClick()
                 await("movieTitle").performTextInput("North")
                 click("cancelEntry")
                 await("draftKeepEditing").assertIsFocused().performKeyInput { pressKey(Key.Escape) }
@@ -79,6 +80,7 @@ class ManualDraftFlowTest {
                 await("categoryGames").performClick()
                 await("entry-$old")
                 await("addEntry").performClick()
+                await("addManual").performClick()
                 await("gameTitle").performTextInput("New")
                 click("cancelEntry")
                 await("draftKeepEditing").assertIsFocused().performClick()

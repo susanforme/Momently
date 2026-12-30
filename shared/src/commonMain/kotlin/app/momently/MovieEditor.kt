@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -19,8 +18,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.ProviderId
@@ -65,14 +62,24 @@ internal fun MovieEditor(
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val isNew = mode == Editor.New
     val showMetadata = isNew || mode == Editor.Metadata
-    val initialTitle = if (mode == Editor.Metadata) movie?.title.orEmpty() else ""
-    val initialYear = if (mode == Editor.Metadata) movie?.year?.toString()?.padStart(4, '0').orEmpty() else ""
-    val initialInfo = if (mode == Editor.Metadata) movie?.details ?: MovieInfo() else MovieInfo()
+    val add = LocalAddDraft.current
+    val facts = add?.facts
+    val initialTitle = if (mode == Editor.Metadata) movie?.title.orEmpty() else add?.title.orEmpty()
+    val initialYear = if (mode == Editor.Metadata) movie?.year?.toString()?.padStart(4, '0').orEmpty()
+        else facts?.dates?.minOrNull()?.year?.toString()?.padStart(4, '0').orEmpty()
+    val initialInfo = when {
+        mode == Editor.Metadata -> movie?.details ?: MovieInfo()
+        facts != null -> MovieInfo(originalTitle = facts.originalTitles.firstOrNull().orEmpty(),
+            premiereDate = facts.dates.minOrNull(), genres = facts.genres.joinToString(),
+            directors = facts.directors.joinToString(), cast = facts.cast.joinToString())
+        else -> MovieInfo()
+    }
     val showRating = isNew || mode == Editor.Rating
     val initialRating = if (isNew) "" else movie?.rating?.let(::ratingText).orEmpty()
     val initialDate = if (mode == Editor.Edit) original?.date else today
+    var linked by remember { mutableStateOf(false) }
     var lookup by remember { mutableStateOf(false) }
-    var source by rememberSaveable(stateSaver = wikiDraftSaver) { mutableStateOf<MetadataCandidate?>(null) }
+    var source by rememberSaveable(stateSaver = wikiDraftSaver) { mutableStateOf(add?.source) }
     val titleField = rememberTextFieldState(initialTitle)
     val title = titleField.text.toString()
     val yearField = rememberTextFieldState(initialYear)
@@ -111,7 +118,7 @@ internal fun MovieEditor(
     val info = MovieInfo(originalTitle, premiereDate, genres, synopsis, directors, cast, review)
     val badRating = showRating && rating.isNotBlank() && score == null
     val badDate = showWatch && !unknown && (date == null || !isValidEventDate(date, today))
-    val dirty = source != null || title != initialTitle || year != initialYear || rating != initialRating ||
+    val dirty = source != add?.source || title != initialTitle || year != initialYear || rating != initialRating ||
         info != initialInfo || premiere != initialInfo.premiereDate?.toString().orEmpty() ||
         watched != !isNew || dateText != (initialDate ?: today).toString() ||
         unknown != (initialDate == null) || note != original?.note.orEmpty()
@@ -129,7 +136,7 @@ internal fun MovieEditor(
         if (saving) return
         validated = true
         if (badTitle || badYear || badRating || badDate || badPremiere || yearConflict) return
-        val sameMovie = showMetadata && title.trim() != initialTitle && movies.any {
+        val sameMovie = showMetadata && (isNew || title.trim() != initialTitle) && movies.any {
             (isNew || it.id != movie?.id) && it.title.equals(title.trim(), ignoreCase = true)
         }
         val sameDay = mode == Editor.Watch && date != null && movie?.watches?.any { it.date == date } == true
@@ -139,6 +146,7 @@ internal fun MovieEditor(
         }
         duplicate = false
         failed = false
+        linked = false
         saving = true
         scope.launch {
             try {
@@ -153,6 +161,8 @@ internal fun MovieEditor(
                     Editor.Rating -> requireNotNull(movie).id.also { library.setRating(it, score) }
                 }
                 onSaved(id)
+            } catch (_: app.momently.media.AlreadyLinked) {
+                linked = true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -172,93 +182,89 @@ internal fun MovieEditor(
     }
     if (lookup) return
     val compact = LocalShellCompact.current
-    Dialog(onDismissRequest = ::dismiss, properties = DialogProperties(usePlatformDefaultWidth = !isNew)) {
-        val frame = if (isNew) Modifier.safeDrawingPadding().padding(if (compact) 16.dp else 24.dp)
-            .widthIn(max = if (compact) 358.dp else 460.dp).fillMaxWidth().testTag("addMovieDialog")
-        else Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding()
-        Surface(
-            modifier = frame,
-            border = if (isNew) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        ) {
-            val scroll = rememberScrollState()
-            if (discard || duplicate) {
-                DraftDecision(
-                    stringResource(when {
-                        discard -> Res.string.confirm_discard
-                        isNew -> Res.string.confirm_duplicate
-                        mode == Editor.Metadata -> Res.string.same_title
-                        else -> Res.string.repeat_watch
-                    }),
-                    stringResource(when {
-                        discard -> Res.string.discard
-                        mode == Editor.Metadata -> Res.string.save_local
-                        else -> Res.string.save_anyway
-                    }),
-                    edit = ::dismiss, confirm = if (discard) onDismiss else ::save,
+    val frame = if (isNew) Modifier.safeDrawingPadding().padding(if (compact) 16.dp else 24.dp)
+        .widthIn(max = if (compact) 358.dp else 460.dp).fillMaxWidth().testTag("addMovieDialog")
+    else Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding()
+    EditorSurface(::dismiss, frame, movie = isNew) {
+        val scroll = rememberScrollState()
+        if (discard || duplicate) {
+            DraftDecision(
+                stringResource(when {
+                    discard -> Res.string.confirm_discard
+                    isNew -> Res.string.confirm_duplicate
+                    mode == Editor.Metadata -> Res.string.same_title
+                    else -> Res.string.repeat_watch
+                }),
+                stringResource(when {
+                    discard -> Res.string.discard
+                    mode == Editor.Metadata -> Res.string.save_local
+                    else -> Res.string.save_anyway
+                }),
+                edit = ::dismiss, confirm = if (discard) onDismiss else ::save,
+            )
+        } else MovieForm(isNew, scroll, saving, !saving && !badPremiere && !yearConflict, ::dismiss, ::save) {
+            if (!isNew) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (movie != null && !isNew) MovieArt(movie, Modifier.width(48.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(when (mode) {
+                            Editor.New -> Res.string.add_movie
+                            Editor.Metadata -> Res.string.edit_movie
+                            Editor.Watch -> if (movie?.watched != true) Res.string.first_viewing else Res.string.rewatch
+                            Editor.Edit -> Res.string.edit_watch
+                            Editor.Rating -> Res.string.edit_rating
+                        }),
+                        Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
+                    )
+                    if (!showMetadata) Text(movie?.title.orEmpty(), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (!isNew) HorizontalDivider()
+            if (isNew && add?.source == null) {
+                MovieAddRow(lookup = true, enabled = !saving) { lookup = true }
+                source?.let { match ->
+                    Text(stringResource(Res.string.metadata_draft_source, match.title, match.externalId),
+                        style = MaterialTheme.typography.bodySmall)
+                    TextButton({ source = null }, enabled = !saving) {
+                        Text(stringResource(Res.string.metadata_unlink))
+                    }
+                }
+            }
+            val identity = !isNew || EditCandidateDetails()
+            if (isNew) {
+                MovieAddFields(titleField, yearField, ratingField, validated && badTitle,
+                    (validated && badYear) || yearConflict, validated && badRating,
+                    watched, { watched = it }, !saving, identity)
+                if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
+            } else if (showMetadata) {
+                OutlinedTextField(
+                    titleField, Modifier.fillMaxWidth().testTag("movieTitle"),
+                    enabled = !saving, label = { Text(stringResource(Res.string.movie_title)) },
+                    lineLimits = TextFieldLineLimits.SingleLine, isError = validated && badTitle,
                 )
-            } else MovieForm(isNew, scroll, saving, !saving && !badPremiere && !yearConflict, ::dismiss, ::save) {
-                if (!isNew) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (movie != null && !isNew) MovieArt(movie, Modifier.width(48.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(when (mode) {
-                                Editor.New -> Res.string.add_movie
-                                Editor.Metadata -> Res.string.edit_movie
-                                Editor.Watch -> if (movie?.watched != true) Res.string.first_viewing else Res.string.rewatch
-                                Editor.Edit -> Res.string.edit_watch
-                                Editor.Rating -> Res.string.edit_rating
-                            }),
-                            Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
-                        )
-                        if (!showMetadata) Text(movie?.title.orEmpty(), style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (!isNew) HorizontalDivider()
-                if (isNew) {
-                    MovieAddRow(lookup = true, enabled = !saving) { lookup = true }
-                    source?.let { match ->
-                        Text(stringResource(Res.string.metadata_draft_source, match.title, match.externalId),
-                            style = MaterialTheme.typography.bodySmall)
-                        TextButton({ source = null }, enabled = !saving) {
-                            Text(stringResource(Res.string.metadata_unlink))
-                        }
-                    }
-                }
-                if (isNew) {
-                    MovieAddFields(titleField, yearField, ratingField, validated && badTitle,
-                        (validated && badYear) || yearConflict, validated && badRating,
-                        watched, { watched = it }, !saving)
-                    if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
-                } else if (showMetadata) {
-                    OutlinedTextField(
-                        titleField, Modifier.fillMaxWidth().testTag("movieTitle"),
-                        enabled = !saving, label = { Text(stringResource(Res.string.movie_title)) },
-                        lineLimits = TextFieldLineLimits.SingleLine, isError = validated && badTitle,
-                    )
-                    OutlinedTextField(
-                        yearField, Modifier.fillMaxWidth().testTag("movieYear"), enabled = !saving,
-                        label = { Text(stringResource(Res.string.release_year)) },
-                        lineLimits = TextFieldLineLimits.SingleLine, isError = (validated && badYear) || yearConflict,
-                    )
-                }
-                if (showMetadata) {
-                    if (validated && badTitle) ErrorLabel(stringResource(Res.string.title_error))
-                    if (validated && badYear) ErrorLabel(stringResource(Res.string.year_error))
-                    if (yearConflict) ErrorLabel(stringResource(Res.string.movie_year_conflict, checkNotNull(premiereDate).year))
-                    WikiFieldPicker(
-                        kind = MediaKind.MOVIE, owner = if (isNew) null else movie?.id, draft = source,
-                        enabled = !saving, year = year,
-                        targets = listOf(
-                            WikiTarget(WikiField.Original, { originalTitle }) { originalTitle = it },
-                            WikiTarget(WikiField.Premiere, { premiere }) { premiere = it },
-                            WikiTarget(WikiField.Genres, { genres }) { genres = it },
-                            WikiTarget(WikiField.Directors, { directors }) { directors = it },
-                            WikiTarget(WikiField.Cast, { cast }) { cast = it },
-                        ),
-                    ) { expanded = true }
+                OutlinedTextField(
+                    yearField, Modifier.fillMaxWidth().testTag("movieYear"), enabled = !saving,
+                    label = { Text(stringResource(Res.string.release_year)) },
+                    lineLimits = TextFieldLineLimits.SingleLine, isError = (validated && badYear) || yearConflict,
+                )
+            }
+            if (showMetadata) {
+                if (validated && badTitle) ErrorLabel(stringResource(Res.string.title_error))
+                if (validated && badYear) ErrorLabel(stringResource(Res.string.year_error))
+                if (yearConflict) ErrorLabel(stringResource(Res.string.movie_year_conflict, checkNotNull(premiereDate).year))
+                if (identity) WikiFieldPicker(
+                    kind = MediaKind.MOVIE, owner = if (isNew) null else movie?.id, draft = source,
+                    enabled = !saving, year = year,
+                    targets = listOf(
+                        WikiTarget(WikiField.Original, { originalTitle }) { originalTitle = it },
+                        WikiTarget(WikiField.Premiere, { premiere }) { premiere = it },
+                        WikiTarget(WikiField.Genres, { genres }) { genres = it },
+                        WikiTarget(WikiField.Directors, { directors }) { directors = it },
+                        WikiTarget(WikiField.Cast, { cast }) { cast = it },
+                    ),
+                ) { expanded = true }
+                if (add?.source == null) {
                     if (isNew) MovieAddRow(lookup = false, enabled = !saving, expanded = expanded) {
                         expanded = !expanded
                     } else TextButton(
@@ -267,63 +273,64 @@ internal fun MovieEditor(
                         Text(stringResource(if (expanded) Res.string.movie_hide_details else Res.string.movie_show_details))
                         StitchIcon(Glyph.ChevronRight, Modifier.rotate(if (expanded) 90f else 0f))
                     }
-                    if (expanded) {
-                        MovieTextField(originalTitle, { originalTitle = it }, "movieOriginalTitle",
-                            stringResource(Res.string.movie_original_title), !saving)
-                        OutlinedTextField(
-                            premiere, { premiere = it }, Modifier.fillMaxWidth().testTag("moviePremiere"),
-                            enabled = !saving, singleLine = true, isError = badPremiere || yearConflict,
-                            label = { Text(stringResource(Res.string.movie_premiere)) },
-                            placeholder = { Text(stringResource(Res.string.date_hint)) },
-                            supportingText = {
-                                Text(stringResource(if (badPremiere) Res.string.movie_premiere_error
-                                    else Res.string.movie_premiere_hint))
-                            },
-                        )
-                        MovieTextField(genres, { genres = it }, "movieGenres", stringResource(Res.string.movie_genres), !saving)
-                        MovieTextField(directors, { directors = it }, "movieDirectors",
-                            stringResource(Res.string.movie_directors), !saving)
-                        MovieTextField(cast, { cast = it }, "movieCast", stringResource(Res.string.movie_cast), !saving, 2)
-                        MovieTextField(synopsis, { synopsis = it }, "movieSynopsis",
-                            stringResource(Res.string.movie_synopsis), !saving, 3)
-                        MovieTextField(review, { review = it }, "movieReview",
-                            stringResource(Res.string.movie_review), !saving, 3)
-                        Text(stringResource(Res.string.movie_review_hint), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else if (badPremiere) ErrorLabel(stringResource(Res.string.movie_premiere_error))
                 }
-                if (showRating && !isNew) {
+                val showDetails = if (add?.source == null) expanded else identity
+                if (showDetails) {
+                    MovieTextField(originalTitle, { originalTitle = it }, "movieOriginalTitle",
+                        stringResource(Res.string.movie_original_title), !saving)
                     OutlinedTextField(
-                        ratingField, Modifier.fillMaxWidth().testTag("movieRating"),
-                        enabled = !saving, label = { Text(stringResource(Res.string.rating_range)) },
-                        leadingIcon = { StitchIcon(Glyph.Star, tint = MaterialTheme.colorScheme.secondary) },
-                        lineLimits = TextFieldLineLimits.SingleLine, isError = validated && badRating,
+                        premiere, { premiere = it }, Modifier.fillMaxWidth().testTag("moviePremiere"),
+                        enabled = !saving, singleLine = true, isError = badPremiere || yearConflict,
+                        label = { Text(stringResource(Res.string.movie_premiere)) },
+                        placeholder = { Text(stringResource(Res.string.date_hint)) },
+                        supportingText = {
+                            Text(stringResource(if (badPremiere) Res.string.movie_premiere_error
+                                else Res.string.movie_premiere_hint))
+                        },
                     )
-                    if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
-                }
-                if (showWatch) {
-                    if (!unknown) {
-                        OutlinedTextField(
-                            dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("watchDate"),
-                            enabled = !saving, label = { Text(stringResource(Res.string.watched_on)) },
-                            placeholder = { Text(stringResource(Res.string.date_hint)) },
-                            leadingIcon = { StitchIcon(Glyph.Calendar) },
-                            isError = validated && badDate, singleLine = true,
-                        )
-                        if (validated && badDate) ErrorLabel(stringResource(Res.string.date_error))
-                    }
-                    FilterChip(unknown, { unknown = !unknown }, {
-                        Text(stringResource(Res.string.unknown_date))
-                    }, enabled = !saving)
-                    OutlinedTextField(
-                        note, { note = it }, Modifier.fillMaxWidth().testTag("watchNote"),
-                        enabled = !saving, label = { Text(stringResource(Res.string.watch_note)) },
-                        minLines = 2, maxLines = 5,
-                    )
-                }
-                if (failed) ErrorLabel(stringResource(Res.string.save_error))
-                if (saving) BusyBar(Modifier.fillMaxWidth())
+                    MovieTextField(genres, { genres = it }, "movieGenres", stringResource(Res.string.movie_genres), !saving)
+                    MovieTextField(directors, { directors = it }, "movieDirectors",
+                        stringResource(Res.string.movie_directors), !saving)
+                    MovieTextField(cast, { cast = it }, "movieCast", stringResource(Res.string.movie_cast), !saving, 2)
+                    MovieTextField(synopsis, { synopsis = it }, "movieSynopsis",
+                        stringResource(Res.string.movie_synopsis), !saving, 3)
+                    MovieTextField(review, { review = it }, "movieReview",
+                        stringResource(Res.string.movie_review), !saving, 3)
+                    Text(stringResource(Res.string.movie_review_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (badPremiere) ErrorLabel(stringResource(Res.string.movie_premiere_error))
             }
+            if (showRating && !isNew) {
+                OutlinedTextField(
+                    ratingField, Modifier.fillMaxWidth().testTag("movieRating"),
+                    enabled = !saving, label = { Text(stringResource(Res.string.rating_range)) },
+                    leadingIcon = { StitchIcon(Glyph.Star, tint = MaterialTheme.colorScheme.secondary) },
+                    lineLimits = TextFieldLineLimits.SingleLine, isError = validated && badRating,
+                )
+                if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
+            }
+            if (showWatch) {
+                if (!unknown) {
+                    OutlinedTextField(
+                        dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("watchDate"),
+                        enabled = !saving, label = { Text(stringResource(Res.string.watched_on)) },
+                        placeholder = { Text(stringResource(Res.string.date_hint)) },
+                        leadingIcon = { StitchIcon(Glyph.Calendar) },
+                        isError = validated && badDate, singleLine = true,
+                    )
+                    if (validated && badDate) ErrorLabel(stringResource(Res.string.date_error))
+                }
+                FilterChip(unknown, { unknown = !unknown }, {
+                    Text(stringResource(Res.string.unknown_date))
+                }, enabled = !saving)
+                OutlinedTextField(
+                    note, { note = it }, Modifier.fillMaxWidth().testTag("watchNote"),
+                    enabled = !saving, label = { Text(stringResource(Res.string.watch_note)) },
+                    minLines = 2, maxLines = 5,
+                )
+            }
+            if (failed || linked) ErrorLabel(stringResource(if (linked) Res.string.add_linked else Res.string.save_error))
+            if (saving) BusyBar(Modifier.fillMaxWidth())
         }
     }
 }

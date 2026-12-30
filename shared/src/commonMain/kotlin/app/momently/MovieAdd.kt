@@ -37,6 +37,11 @@ internal fun MovieForm(
     adding: Boolean, scroll: ScrollState, saving: Boolean, canSave: Boolean,
     dismiss: () -> Unit, save: () -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) {
+    val add = LocalAddDraft.current
+    if (add != null) {
+        AddForm(add, canSave, saving, "save", dismiss, save, content)
+        return
+    }
     if (!adding) {
         Column(Modifier.verticalScroll(scroll).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
             content()
@@ -129,17 +134,18 @@ internal fun MovieAddRow(lookup: Boolean, enabled: Boolean, expanded: Boolean = 
 internal fun MovieAddFields(
     title: TextFieldState, year: TextFieldState, rating: TextFieldState,
     invalidTitle: Boolean, invalidYear: Boolean, invalidRating: Boolean,
-    watched: Boolean, choose: (Boolean) -> Unit, enabled: Boolean,
+    watched: Boolean, choose: (Boolean) -> Unit, enabled: Boolean, showIdentity: Boolean,
 ) {
     val compact = LocalShellCompact.current
+    val showFields = showIdentity || invalidTitle || invalidYear
     val titleFocus = remember { FocusRequester() }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stack = maxWidth < 272.dp * layoutFontScale
+        val stack = maxWidth < 272.dp * layoutFontScale || (compact && LocalAddDraft.current?.source != null)
         val yearWidth = if (compact) 96.dp else 116.dp
         val gap = if (compact) 16.dp else 20.dp
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             // Keep each field's identity and current editing selection across window resizing.
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
+            if (showFields) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(gap)) {
                 MovieInput(title, stringResource(Res.string.movie_title), stringResource(Res.string.film_enter_title),
                     "movieTitle", enabled, invalidTitle, KeyboardType.Text,
@@ -161,7 +167,7 @@ internal fun MovieAddFields(
             }
         }
     }
-    if (!compact) LaunchedEffect(Unit) {
+    if (!compact && showFields) LaunchedEffect(Unit) {
         withFrameNanos { }
         titleFocus.requestFocus()
     }
@@ -173,15 +179,16 @@ private fun StatusChoice(watched: Boolean, enabled: Boolean, choose: (Boolean) -
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     val shape = MaterialTheme.shapes.small
+    val stretch = compact && LocalAddDraft.current?.source != null
     Row(Modifier.selectableGroup().background(colors.surfaceContainerLow, PanelShape).padding(2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         for (seen in listOf(false, true)) {
             val active = watched == seen
             val fill = if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest) else Modifier
-            Box(Modifier.weight(1f, fill = false).then(fill).clip(shape)
+            Box(Modifier.weight(1f, fill = stretch).then(fill).clip(shape)
                 .testTag(if (seen) "movieWatched" else "movieWatchlist")
                 .selectable(active, enabled, role = Role.RadioButton) { choose(seen) }
-                .heightIn(min = if (compact) 44.dp else 36.dp)
+                .heightIn(min = if (compact) 48.dp else 36.dp)
                 .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center) {
                 Text(stringResource(if (seen) Res.string.filter_watched else Res.string.filter_later),

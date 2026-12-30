@@ -41,6 +41,7 @@ class MediaFlowTest {
 
                     click("categoryGames")
                     click("addEntry")
+                    click("addManual")
                     onNodeWithTag("gameTitle").performTextInput("Ocean Road")
                     save()
                     click("gameLog")
@@ -55,6 +56,7 @@ class MediaFlowTest {
                     click("entryBack")
                     click("categorySeries")
                     click("addEntry")
+                    click("addManual")
                     onNodeWithTag("seriesTitle").performTextInput("Ocean Tales")
                     save()
                     click("seriesLog")
@@ -70,6 +72,7 @@ class MediaFlowTest {
                     click("categoryMusic")
                     click("musicSongs")
                     click("addEntry")
+                    click("addManual")
                     onNodeWithTag("musicTitle").performTextInput("Ocean Air")
                     onNodeWithTag("musicArtist").performTextInput("Pacific")
                     save()

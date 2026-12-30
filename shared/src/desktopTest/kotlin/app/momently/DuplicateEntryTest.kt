@@ -57,6 +57,7 @@ class DuplicateEntryTest {
                 fun add(category: String) {
                     await(category).performClick()
                     await("addEntry").performClick()
+                    await("addManual").performClick()
                 }
 
                 add("categoryGames")

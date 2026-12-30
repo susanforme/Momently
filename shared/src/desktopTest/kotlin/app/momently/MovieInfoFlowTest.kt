@@ -36,6 +36,7 @@ class MovieInfoFlowTest {
                     waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("save").fetchSemanticsNodes().isEmpty() }
                 }
                 await("addMovie").performClick()
+                await("addManual").performClick()
                 enter("movieTitle", "Crossing")
                 enter("movieYear", "2022")
                 await("movieInfoToggle").performScrollTo().performClick()

@@ -69,6 +69,7 @@ class DraftSourceTest {
                 }
 
                 await("addEntry").performClick()
+                await("addManual").performClick()
                 click("entryLookup")
                 click("metadataProvider-STEAM")
                 await("gamePageReference").performTextInput("9876")
@@ -89,6 +90,7 @@ class DraftSourceTest {
 
                 runOnIdle { category = MediaKind.SERIES }
                 await("addEntry").performClick()
+                await("addManual").performClick()
                 await("seriesTitle").performTextInput("Personal title")
                 click("entryLookup")
                 onNodeWithTag("metadataTMDB").assertDoesNotExist()
@@ -106,6 +108,7 @@ class DraftSourceTest {
                 runOnIdle { category = MediaKind.MUSIC }
                 await("musicSongs").performClick()
                 await("addEntry").performClick()
+                await("addManual").performClick()
                 await("musicArtist").performTextInput("My artist")
                 click("entryLookup")
                 await("metadataQuery").performTextInput("Night")

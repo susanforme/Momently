@@ -286,7 +286,7 @@ internal fun ServerScreen(
                     Step.Providers -> item {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             SourceTabs(manager, null, flow.idle) { if (it != null) flow.navigate(Step.Settings(it)) }
-                            ProviderOverview()
+                            DataSettings()
                             LocalAppearance.current?.let { state ->
                                 SettingsSection(Res.string.language_title) { LanguageSettings(state) }
                             }

@@ -37,8 +37,8 @@ private val sourceSaver = listSaver<MetadataCandidate?, String>(
 )
 
 @Composable
-internal fun rememberDraftSource(): MutableState<MetadataCandidate?> =
-    rememberSaveable(stateSaver = sourceSaver) { mutableStateOf<MetadataCandidate?>(null) }
+internal fun rememberDraftSource(initial: MetadataCandidate? = null): MutableState<MetadataCandidate?> =
+    rememberSaveable(stateSaver = sourceSaver) { mutableStateOf(initial) }
 
 @Composable
 internal fun DraftSource(

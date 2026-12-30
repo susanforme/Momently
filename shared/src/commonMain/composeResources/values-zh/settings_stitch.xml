@@ -16,7 +16,7 @@
     <string name="stitch_settings_snapshot">自动备份</string>
     <string name="stitch_settings_snapshot_off">未启用</string>
     <string name="stitch_settings_storage">图片与缓存</string>
-    <string name="stitch_settings_sources">元数据 Provider</string>
+    <string name="stitch_settings_sources">在线资料源</string>
     <string name="stitch_settings_add">添加</string>
     <string name="stitch_settings_server_add">添加媒体服务器</string>
     <string name="stitch_settings_review">核对</string>

@@ -86,6 +86,7 @@ fun App(
     }
 
     WithMetadata(library.enrichment, files) {
+        val receipt = remember(library) { AddReceipt() }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val compact = maxWidth < 840.dp
@@ -101,6 +102,7 @@ fun App(
                 }
                 CompositionLocalProvider(
                     LocalSettingsHome provides settingsHome,
+                    LocalAddReceipt provides receipt,
                     LocalShelfOverlay provides overlay,
                     LocalMovieSources provides library.servers,
                     LocalOpenReview provides { profile, binding ->
@@ -146,32 +148,35 @@ fun App(
                                     if (page == ShellPage.Library && pendingId == null) firstTab.requestFocus()
                                 }
                             }
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                when (page) {
-                                    ShellPage.Settings -> when (utility) {
-                                        Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
-                                        Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
-                                        Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
-                                        else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
-                                    }
-                                    ShellPage.Records -> ActivityTimeline(
-                                        library, period, { period = it }, ::back, logKind, { logKind = it },
-                                    ) { select(it.kind, it.id) }
-                                    ShellPage.Search -> LibrarySearch(
-                                        library, query, filter, { filter = it }, searchFocus, ::back,
-                                    ) { select(it.kind, it.id) }
-                                    ShellPage.Library -> pages.SaveableStateProvider(category.name) {
-                                        val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
-                                        when (category) {
-                                            MediaKind.MOVIE -> RecordFeed(library.movies.entries) {
-                                                MovieShelf(library.movies, it, request)
+                            Column(Modifier.weight(1f).fillMaxHeight()) {
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    when (page) {
+                                        ShellPage.Settings -> when (utility) {
+                                            Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
+                                            Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
+                                            Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
+                                            else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
+                                        }
+                                        ShellPage.Records -> ActivityTimeline(
+                                            library, period, { period = it }, ::back, logKind, { logKind = it },
+                                        ) { select(it.kind, it.id) }
+                                        ShellPage.Search -> LibrarySearch(
+                                            library, query, filter, { filter = it }, searchFocus, ::back,
+                                        ) { select(it.kind, it.id) }
+                                        ShellPage.Library -> pages.SaveableStateProvider(category.name) {
+                                            val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
+                                            when (category) {
+                                                MediaKind.MOVIE -> RecordFeed(library.movies.entries) {
+                                                    MovieShelf(library.movies, it, request)
+                                                }
+                                                MediaKind.GAME -> GameShelf(library.games, request)
+                                                MediaKind.SERIES -> SeriesShelf(library.series, request)
+                                                MediaKind.MUSIC -> MusicShelf(library.music, request)
                                             }
-                                            MediaKind.GAME -> GameShelf(library.games, request)
-                                            MediaKind.SERIES -> SeriesShelf(library.series, request)
-                                            MediaKind.MUSIC -> MusicShelf(library.music, request)
                                         }
                                     }
                                 }
+                                AddNotice(library, receipt, Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally)) { select(it.kind, it.id) }
                             }
                         }
                         if (compact && overlay.close == null) {

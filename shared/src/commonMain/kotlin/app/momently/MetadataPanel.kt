@@ -476,7 +476,8 @@ private fun SearchSources(
         MediaKind.GAME -> listOf(ProviderId.FREETOGAME, ProviderId.WIKIDATA) + GamePage.entries.map { it.provider }
         else -> listOf(ProviderId.WIKIDATA)
     }
-    var provider by remember { mutableStateOf(providers.first()) }
+    val defaultProvider = LocalAppearance.current?.data?.get(kind)
+    var provider by remember(defaultProvider) { mutableStateOf(defaultProvider ?: providers.first()) }
     // A per-search override never changes the saved default or a linked snapshot.
     val preferred = preferredMetadataLanguage()
     var language by remember(preferred) { mutableStateOf(preferred) }

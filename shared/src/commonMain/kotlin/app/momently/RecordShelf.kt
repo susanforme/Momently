@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -329,6 +328,7 @@ internal fun EntryDialog(
     var discard by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var linked by remember { mutableStateOf(false) }
     var duplicate by remember { mutableStateOf<DuplicateEntry?>(null) }
     val scope = rememberCoroutineScope()
     fun close() {
@@ -340,6 +340,7 @@ internal fun EntryDialog(
             else -> onDismiss()
         }
     }
+    val add = LocalAddDraft.current
     fun save(confirmed: DuplicateEntry? = null) {
         if (saving || !valid) return
         val current = findDuplicate()
@@ -352,8 +353,11 @@ internal fun EntryDialog(
         failed = false
         scope.launch {
             try {
+                linked = false
                 onSave()
-                onDismiss()
+                if (add == null) onDismiss()
+            } catch (_: app.momently.media.AlreadyLinked) {
+                linked = true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -363,34 +367,39 @@ internal fun EntryDialog(
             }
         }
     }
-    Dialog(onDismissRequest = ::close) {
-        Surface(Modifier.widthIn(max = 500.dp).imePadding(), shape = PanelShape) {
-            val formScroll = rememberScrollState()
-            val match = duplicate
-            // Keep one dialog and one focus owner. The editor holds the draft while the prompt is visible.
-            if (match != null) {
-                DuplicateConfirmation(match, { duplicate = null }, { save(match) })
-            } else if (discard) {
-                DraftDecision(
-                    stringResource(Res.string.confirm_discard), stringResource(Res.string.discard),
-                    edit = { discard = false }, confirm = onDismiss,
-                )
-            } else {
-                Column(Modifier.verticalScroll(formScroll).padding(Gutter),
-                    verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
-                    content()
-                    if (failed) Text(stringResource(Res.string.save_error),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
-                    if (saving) BusyBar(Modifier.fillMaxWidth())
-                    Button(
-                        onClick = { save() },
-                        enabled = valid && !saving,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(saveTag),
-                    ) { Text(stringResource(Res.string.save_local)) }
-                    TextButton(::close, Modifier.fillMaxWidth().testTag("cancelEntry"), enabled = !saving) {
-                        Text(stringResource(Res.string.cancel_label))
-                    }
+    EditorSurface(::close, Modifier.widthIn(max = 500.dp).imePadding()) {
+        val formScroll = rememberScrollState()
+        val match = duplicate
+        // Keep one dialog and one focus owner. The editor holds the draft while the prompt is visible.
+        if (match != null) {
+            DuplicateConfirmation(match, { duplicate = null }, { save(match) })
+        } else if (discard) {
+            DraftDecision(
+                stringResource(Res.string.confirm_discard), stringResource(Res.string.discard),
+                edit = { discard = false }, confirm = onDismiss,
+            )
+        } else if (add != null) {
+            AddForm(add, valid, saving, saveTag, ::close, { save() }) {
+                content()
+                if (failed || linked) Text(stringResource(if (linked) Res.string.add_linked else Res.string.save_error),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                if (saving) BusyBar(Modifier.fillMaxWidth())
+            }
+        } else {
+            Column(Modifier.verticalScroll(formScroll).padding(Gutter),
+                verticalArrangement = Arrangement.spacedBy(Gap)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                content()
+                if (failed) Text(stringResource(Res.string.save_error),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+                if (saving) BusyBar(Modifier.fillMaxWidth())
+                Button(
+                    onClick = { save() },
+                    enabled = valid && !saving,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(saveTag),
+                ) { Text(stringResource(Res.string.save_local)) }
+                TextButton(::close, Modifier.fillMaxWidth().testTag("cancelEntry"), enabled = !saving) {
+                    Text(stringResource(Res.string.cancel_label))
                 }
             }
         }

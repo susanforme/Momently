@@ -32,6 +32,7 @@ class GameDetailsFlowTest {
                 }
                 await("categoryGames").performClick()
                 await("addEntry").performClick()
+                await("addManual").performClick()
                 fill("gameTitle", "Hidden Lake")
                 await("gameInfo").performScrollTo().performClick()
                 fill("gameDeveloper", "Studio")

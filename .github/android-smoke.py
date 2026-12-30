@@ -168,11 +168,15 @@ def verify_library():
     wait_for(*first_movie)
     capture("movies")
     tap(wait_for(*first_movie))
+    wait_for(*labels("data_add", "add_remote"))
+    capture("add-movie-search")
+    tap(wait_for(*labels("data_add", "add_hand")))
     wait_for(*labels("movies", "movie_title"))
-    wait_for(*labels("movies", "save_local"))
-    close = wait_for(*labels("movie_stitch", "film_add_close"))
+    wait_for(*labels("data_add", "add_join"))
     capture("add-movie")
-    tap(close)
+    tap(wait_for(*labels("data_add", "add_back")))
+    wait_for(*labels("data_add", "add_hand"))
+    tap(wait_for(*labels("servers", "server_up")))
     wait_for(*first_movie)
 
     # Verify that each tab opens its own collection, even when all four are empty.

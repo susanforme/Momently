@@ -9,7 +9,7 @@
     <string name="appearance_local">本机数据库与备份</string>
     <string name="appearance_files">备份与恢复</string>
     <string name="appearance_files_detail">管理版本备份、恢复媒体库或导出表格。</string>
-    <string name="appearance_sync">数据源与同步</string>
+    <string name="appearance_sync">数据</string>
     <string name="appearance_servers_detail">管理 Emby 和 Jellyfin，导入媒体或核对同步变更。</string>
     <string name="window_search">搜索…</string>
     <string name="window_minimize">最小化</string>

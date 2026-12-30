@@ -259,7 +259,17 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             listWatchId = null
             editor = null
         }
-        MovieEditor(
+        if (mode == Editor.New) {
+            UnifiedAdd(MediaKind.MOVIE, Res.string.add_movie, { finish(null) }, { reset(); finish(it) },
+                local = { term ->
+                    movies.filter { it.matchesShelf(term) }.map {
+                        AddMatch(it.id, it.title, listOfNotNull(it.year, it.details.originalTitle.takeIf(String::isNotBlank),
+                            it.rating?.let { score -> ratingText(score) + " / 10" }).joinToString(" · "))
+                    }
+                }) { created, cancel ->
+                MovieEditor(library, movies, mode, null, null, cancel, created)
+            }
+        } else MovieEditor(
             library, movies, mode, if (inlineId != null) movies.firstOrNull { it.id == inlineId } else selected, watchId,
             onDismiss = { finish(null) }, onSaved = { finish(it) },
         )

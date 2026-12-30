@@ -83,7 +83,14 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
         },
         addLabel = stringResource(Res.string.series_add),
         onAdd = { adding = true },
-        addDialog = { entries, created -> if (adding) SeriesEditor(library, null, entries, created) { adding = false } },
+        addDialog = { entries, created ->
+            if (adding) UnifiedAdd(MediaKind.SERIES, Res.string.series_add, { adding = false }, created,
+                local = { term ->
+                    entries.filter { it.details.title.contains(term, true) }.map {
+                        AddMatch(it.id, it.details.title, it.watchedCount.toString() + " / " + (it.expectedCount?.toString() ?: "–"))
+                    }
+                }) { saved, close -> SeriesEditor(library, null, entries, saved, dismiss = close) }
+        },
         detailFooter = { entry -> NextEpisode(entry, library) },
         details = { entry, _, _ -> SeriesDetails(entry, library) },
     )
@@ -308,8 +315,9 @@ private fun SeriesEditor(
     library: SeriesLibrary, entry: SeriesEntry?, known: List<SeriesEntry> = emptyList(),
     created: (String) -> Unit = {}, dismiss: () -> Unit,
 ) {
-    val source = rememberDraftSource()
-    val original = entry?.details ?: SeriesDraft("")
+    val add = LocalAddDraft.current
+    val source = rememberDraftSource(add?.source)
+    val original = entry?.details ?: SeriesDraft(add?.title.orEmpty())
     val initialRating = original.rating?.let(::ratingText).orEmpty()
     var name by rememberSaveable { mutableStateOf(original.title) }
     var rating by rememberSaveable { mutableStateOf(initialRating) }
@@ -318,7 +326,7 @@ private fun SeriesEditor(
     val draft = SeriesDraft(name, parseRating(rating.trim()), favorite, note)
     EntryDialog(
         title = stringResource(if (entry == null) Res.string.series_add else Res.string.series_edit),
-        dirty = original != draft || rating != initialRating || source.value != null,
+        dirty = original != draft || rating != initialRating || source.value != add?.source,
         valid = name.isNotBlank() && (rating.isBlank() || draft.rating != null),
         onDismiss = dismiss,
         findDuplicate = { duplicateSeries(known, name) },
@@ -327,8 +335,8 @@ private fun SeriesEditor(
             else library.editSeries(entry.id, draft)
         },
     ) {
-        if (entry == null) DraftSource(MediaKind.SERIES, name, source) { name = it }
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("seriesTitle"),
+        if (entry == null && add?.source == null) DraftSource(MediaKind.SERIES, name, source) { name = it }
+        if (EditCandidateDetails() || name.isBlank()) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("seriesTitle"),
             label = { Text(stringResource(Res.string.series_name)) }, singleLine = true)
         RatingField(rating) { rating = it }
         FavoriteField(favorite) { favorite = it }

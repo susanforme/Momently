@@ -29,6 +29,12 @@ internal fun LanguageSettings(state: AppearanceState) {
         "uiLanguage", state.uiLanguage, state.uiTemporary, state::selectUiLanguage,
     )
     HorizontalDivider()
+    MetadataLanguagePicker(state)
+}
+
+@Composable
+internal fun MetadataLanguagePicker(state: AppearanceState) {
+    val compact = LocalShellCompact.current
     LanguagePicker(
         if (compact) Res.string.stitch_settings_metadata_short else Res.string.stitch_settings_metadata_language,
         if (compact) Res.string.stitch_settings_app else Res.string.language_follow_app,

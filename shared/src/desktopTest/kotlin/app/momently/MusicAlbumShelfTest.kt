@@ -88,6 +88,7 @@ class MusicAlbumShelfTest {
                 setContent { Box(Modifier.width(360.dp)) { App(library, NoDocuments) } }
                 await("categoryMusic").performClick()
                 await("addEntry").performClick()
+                await("addManual").performClick()
                 await("musicAlbum").performScrollTo().performTextInput("Tides")
                 await("musicArtist").performScrollTo().performTextInput("River")
                 await("saveEntry").assertIsNotEnabled()
@@ -98,6 +99,7 @@ class MusicAlbumShelfTest {
                 await("listenDay")
                 await("cancelEntry").performScrollTo().performClick()
                 await("albumAddTrack").performScrollTo().performClick()
+                await("addManual").performClick()
                 await("musicAlbum").assertTextContains("Tides")
                 await("musicArtist").assertTextContains("River")
                 await("musicTitle").performScrollTo().performTextInput("Night")

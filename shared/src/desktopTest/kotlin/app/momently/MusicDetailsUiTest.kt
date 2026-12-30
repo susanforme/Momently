@@ -36,6 +36,7 @@ class MusicDetailsUiTest {
                 await("categoryMusic").performClick()
                 await("musicSongs").performClick()
                 await("addEntry").performClick()
+                await("addManual").performClick()
                 input("musicTitle", "Two")
                 input("musicArtist", "River")
                 input("musicGuests", "River")

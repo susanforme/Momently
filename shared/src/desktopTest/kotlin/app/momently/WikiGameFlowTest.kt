@@ -71,6 +71,7 @@ class WikiGameFlowTest {
                     }
                 }
                 ready("addEntry").performClick()
+                ready("addManual").performClick()
                 ready("gameTitle").performTextInput("My edition")
                 ready("gamePlatform").performTextInput("Handheld")
                 click("entryLookup")

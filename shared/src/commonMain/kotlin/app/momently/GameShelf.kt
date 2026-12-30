@@ -80,7 +80,14 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
         },
         addLabel = stringResource(Res.string.game_add),
         onAdd = { adding = true },
-        addDialog = { entries, created -> if (adding) GameEditor(library, null, entries, created) { adding = false } },
+        addDialog = { entries, created ->
+            if (adding) UnifiedAdd(MediaKind.GAME, Res.string.game_add, { adding = false }, created,
+                local = { term ->
+                    entries.filter { it.matches(term) }.map {
+                        AddMatch(it.id, it.details.title, listOf(it.details.platform, it.details.edition).filter { part -> part.isNotBlank() }.joinToString(" · "))
+                    }
+                }) { saved, close -> GameEditor(library, null, entries, saved, dismiss = close) }
+        },
         details = { game, games, open -> GameDetails(library, game, games, open) },
     )
 }
@@ -160,8 +167,14 @@ private fun GameEditor(
     library: GameLibrary, game: Game?, known: List<Game> = emptyList(),
     created: (String) -> Unit = {}, dismiss: () -> Unit,
 ) {
-    val source = rememberDraftSource()
-    val initial = game?.details
+    val add = LocalAddDraft.current
+    val source = rememberDraftSource(add?.source)
+    val facts = add?.facts
+    val initial = game?.details ?: add?.title?.takeIf(String::isNotBlank)?.let {
+        GameDraft(it, platform = facts?.platforms?.singleOrNull().orEmpty(), developer = facts?.developers?.joinToString().orEmpty(),
+            publisher = facts?.publishers?.joinToString().orEmpty(), genre = facts?.genres?.joinToString().orEmpty(),
+            releaseDate = facts?.dates?.minOrNull())
+    }
     val initialRating = initial?.rating?.let(::ratingText).orEmpty()
     val initialPrior = initial?.priorMinutes?.takeIf { it != 0 }?.toString().orEmpty()
     var title by rememberSaveable { mutableStateOf(initial?.title.orEmpty()) }
@@ -204,7 +217,7 @@ private fun GameEditor(
 
     EntryDialog(
         title = stringResource(if (game == null) Res.string.game_add else Res.string.game_edit),
-        dirty = dirty || source.value != null,
+        dirty = dirty || source.value != add?.source,
         valid = title.isNotBlank() && datesValid && minutes != null && (rating.isBlank() || score != null),
         onDismiss = dismiss,
         findDuplicate = { duplicateGame(known, title, platform, edition) },
@@ -221,8 +234,9 @@ private fun GameEditor(
             if (game == null) created(savedId)
         },
     ) {
-        if (game == null) DraftSource(MediaKind.GAME, title, source) { title = it }
-        OutlinedTextField(
+        if (game == null && add?.source == null) DraftSource(MediaKind.GAME, title, source) { title = it }
+        val edit = EditCandidateDetails()
+        if (edit || title.isBlank()) OutlinedTextField(
             title, { title = it }, Modifier.fillMaxWidth().testTag("gameTitle"), singleLine = true,
             label = { Text(stringResource(Res.string.game_title)) },
             isError = dirty && title.isBlank(),
@@ -236,7 +250,7 @@ private fun GameEditor(
             edition, { edition = it }, Modifier.fillMaxWidth().testTag("gameEdition"), singleLine = true,
             label = { Text(stringResource(Res.string.game_edition)) },
         )
-        WikiFieldPicker(
+        if (edit) WikiFieldPicker(
             kind = MediaKind.GAME, owner = game?.id, draft = source.value,
             targets = listOf(
                 WikiTarget(WikiField.Platform, { platform }) { platform = it },

@@ -158,10 +158,16 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Compo
         ShelfSearchTarget(searchFocus, searchable)
         val destination = index.albums.firstOrNull { it.id == addingTo }
         if (adding || destination != null) {
-            MusicEditor(library, null, entries, created = { created = it }, requireAlbum = true,
-                release = destination?.let { it.representative.onAlbum(it.id) }) {
-                adding = false
-                addingTo = null
+            val release = destination?.let { it.representative.onAlbum(it.id) }
+            UnifiedAdd(MediaKind.MUSIC, if (release == null) Res.string.stitch_album_add else Res.string.stitch_album_track,
+                dismiss = { adding = false; addingTo = null },
+                open = { songId = it }, onCreated = { created = it },
+                local = { term ->
+                    entries.filter { it.matches(term) }.map {
+                        AddMatch(it.id, it.details.title, it.details.artist + " · " + it.details.album)
+                    }
+                }) { saved, close ->
+                MusicEditor(library, null, entries, saved, requireAlbum = true, release = release, onDismiss = close)
             }
         } else if (addingTo != null) LaunchedEffect(addingTo) { addingTo = null }
         LaunchedEffect(entries, created) {
