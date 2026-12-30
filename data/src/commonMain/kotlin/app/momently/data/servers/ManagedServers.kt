@@ -37,6 +37,7 @@ private class Connection(val api: ServerApi, val session: ServerSession) {
     var review: FavoriteReview? = null
     var episodes: EpisodeReview? = null
     var watchedToken: String? = null
+    var embyPosition: Boolean? = null
 }
 
 private class PendingEpisodeLinks(binding: ServerBinding, rows: List<EpisodeIdentity>) : SavedEpisodeLinks(binding, rows) {
@@ -458,10 +459,26 @@ class ManagedServers internal constructor(
         store.setArtwork(expected.ref, artwork.copy(bytes = consent.original))
     }
 
+    private suspend fun Connection.canWriteEmbyPosition(): Boolean {
+        // Cache only the UI hint for this login. A write always checks the live version and account.
+        if (embyPosition == null) {
+            embyPosition = try {
+                api.supportsEmbyPosition(session)
+            } catch (failure: ServerFailure) {
+                if (failure.reason == ServerError.ACCOUNT || failure.reason == ServerError.AUTH) throw failure
+                false
+            }
+        }
+        return embyPosition == true
+    }
+
     private suspend fun Connection.read(expected: ServerBinding): FavoriteReview {
         val remote = verifyItem(expected)
         val favorite = remote.favorite ?: throw ServerFailure(ServerError.UNSUPPORTED)
-        return FavoriteReview(expected, favorite, remote.played, remote.positionTicks, remote.rating, remote.ratingUnsupported)
+        val eligible = session.profile.kind == ServerKind.EMBY && expected.ref.kind == MediaKind.MOVIE &&
+            !expected.conflict && remote.played != null && remote.positionTicks != null
+        return FavoriteReview(expected, favorite, remote.played, remote.positionTicks, remote.rating,
+            remote.ratingUnsupported, embyPositionWrite = eligible && canWriteEmbyPosition())
     }
 
     override suspend fun compare(profile: ServerProfile, expected: ServerBinding) = online(profile) {
@@ -549,7 +566,7 @@ class ManagedServers internal constructor(
             this.review = null
             val binding = review.binding
             val pull = direction == SyncDirection.PULL
-            if ((!pull || field == PlaybackField.RATING) && profile.kind != ServerKind.JELLYFIN) unsupported()
+            if (profile.kind == ServerKind.EMBY && (field == PlaybackField.RATING || !pull && !review.embyPositionWrite)) unsupported()
             if (field == PlaybackField.RATING && review.ratingUnsupported) unsupported()
             if (read(binding) != review) stale()
             when (field) {
@@ -558,8 +575,12 @@ class ManagedServers internal constructor(
                     val local = binding.localPositionTicks ?: unsupported()
                     val remote = review.positionTicks ?: unsupported()
                     if (!pull && remote != local) {
-                        api.updateField(session, binding.remoteId, field, local)
-                        if (read(binding) != review.copy(positionTicks = local)) stale()
+                        if (profile.kind == ServerKind.EMBY) {
+                            api.updateEmbyPosition(session, review) { fresh -> store.verifyBinding(binding, fresh) }
+                        } else {
+                            api.updateField(session, binding.remoteId, field, local)
+                            if (read(binding) != review.copy(positionTicks = local)) stale()
+                        }
                     }
                     store.commitPosition(binding, if (pull) remote else local, pull)
                 }
@@ -609,9 +630,13 @@ class ManagedServers internal constructor(
                     if (ticks / 600_000_000L == local.progressMinutes.toLong()) unsupported()
                     if (pull) store.commitEpisode(review.binding, identity, field, ticks)
                     else {
-                        if (profile.kind != ServerKind.JELLYFIN) unsupported()
                         val target = local.progressMinutes * 600_000_000L
-                        api.updateField(session, remoteId, field, target)
+                        if (profile.kind == ServerKind.EMBY) {
+                            if (!review.embyPositionWrite || row.played == null) unsupported()
+                            api.updateEmbyEpisode(session, review.binding, row, target) {
+                                store.verifyEpisode(review.binding, identity)
+                            }
+                        } else api.updateField(session, remoteId, field, target)
                         if (current() != row.copy(positionTicks = target)) stale()
                     }
                 }
@@ -632,7 +657,8 @@ class ManagedServers internal constructor(
     override suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int) = online(profile) {
         episodes = null
         val page = episodePage(expected, offset)
-        EpisodeReview(expected, offset, page, store.episodeIdentities(expected)).also { episodes = it }
+        val allowPosition = profile.kind == ServerKind.EMBY && !expected.conflict && canWriteEmbyPosition()
+        EpisodeReview(expected, offset, page, store.episodeIdentities(expected), allowPosition).also { episodes = it }
     }
 
     // This review is available while signed out. Never infer remote deletion from paging or a 404.

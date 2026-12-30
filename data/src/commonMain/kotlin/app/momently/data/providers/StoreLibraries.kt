@@ -17,18 +17,11 @@ private val steamGate = RequestGate(500)
 private const val MAX_BODY = 16 * 1024 * 1024
 
 internal class SteamLibrary(private val client: HttpClient, private val vault: TokenVault?) {
-    suspend fun load(account: String, key: String, remember: Boolean): StoreBatch {
-        require(steamId.matches(account))
-        val secret = key.ifBlank {
-            vault?.steamLogin()?.takeIf { it.first == account }?.second ?: throw ProviderAccessException()
-        }
-        if (!secret.matches(Regex("[0-9A-Fa-f]{32}"))) throw ProviderAccessException()
-        val payload = steamGate.read {
-            client.prepareGet("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/") {
+    private suspend fun call(path: String, secret: String, arguments: Map<String, String>): JsonObject =
+        steamGate.read {
+            client.prepareGet("https://api.steampowered.com/$path") {
                 header("x-webapi-key", secret)
-                parameter("steamid", account)
-                parameter("include_appinfo", "true")
-                parameter("include_played_free_games", "true")
+                arguments.forEach { (name, value) -> parameter(name, value) }
                 parameter("format", "json")
             }.execute { response ->
                 when (response.status.value) {
@@ -42,11 +35,31 @@ internal class SteamLibrary(private val client: HttpClient, private val vault: T
                 require(bytes.size in 1..MAX_BODY)
                 bytes.decodeToString(throwOnInvalidSequence = true)
             }
+        }.jsonObject
+
+    suspend fun load(account: String, key: String, remember: Boolean): StoreBatch {
+        // A pasted address supplies identity only. Never send a secret to a user-supplied URL.
+        val supplied = account.removeSuffix("/")
+        val profile = supplied.removePrefix("https://steamcommunity.com/profiles/")
+        val secret = key.ifBlank {
+            vault?.steamLogin()?.takeIf { it.first == profile }?.second ?: throw ProviderAccessException()
         }
-        val result = ownedGames(account, payload.jsonObject)
+        if (!secret.matches(Regex("[0-9A-Fa-f]{32}"))) throw ProviderAccessException()
+        val id = if (steamId.matches(profile)) profile else {
+            val vanity = Regex("https://steamcommunity[.]com/id/([A-Za-z0-9_-]{2,64})")
+                .matchEntire(supplied)?.groupValues?.get(1) ?: throw ProviderAccessException()
+            val response = call("ISteamUser/ResolveVanityURL/v1/", secret, mapOf("vanityurl" to vanity))
+                .get("response") as? JsonObject ?: throw ProviderAccessException()
+            response.field("steamid").takeIf { response.field("success") == "1" && steamId.matches(it) }
+                ?: throw ProviderAccessException()
+        }
+        val payload = call("IPlayerService/GetOwnedGames/v1/", secret, mapOf(
+            "steamid" to id, "include_appinfo" to "true", "include_played_free_games" to "true",
+        ))
+        val result = ownedGames(id, payload)
         if (remember && key.isNotBlank()) {
             try {
-                checkNotNull(vault).saveSteamLogin(account, secret)
+                checkNotNull(vault).saveSteamLogin(id, secret)
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { throw StoreCredentialException() }
         }
@@ -91,16 +104,20 @@ private fun epicGame(account: String, row: JsonObject): StoreGame {
 internal fun parseStoreFile(store: GameStore, account: String, text: String): StoreBatch {
     require(text.length in 1..MAX_BODY)
     val source = text.removePrefix("\uFEFF").trim()
-    val label = account.ifBlank { "local" }
+    val profile = account.removeSuffix("/").removePrefix("https://steamcommunity.com/profiles/")
+    val label = if (store == GameStore.STEAM) profile.takeIf(steamId::matches) ?: "local"
+        else account.ifBlank { "local" }
     if (store == GameStore.STEAM && source.startsWith("\"AppState\"")) {
         fun field(name: String) = Regex("""(?im)^\s*"$name"\s*"([^"\r\n]+)"\s*$""")
             .find(source)?.groupValues?.get(1).orEmpty()
         val id = field("appid")
-        require(label == "local" || steamId.matches(label))
         return StoreBatch(listOf(StoreGame(store, label, id, field("name").ifBlank { "Steam · $id" })))
     }
     val root = Json.parseToJsonElement(source)
-    if (store == GameStore.STEAM) return ownedGames(account, root.jsonObject)
+    if (store == GameStore.STEAM) {
+        if (!steamId.matches(profile)) throw ProviderAccessException()
+        return ownedGames(profile, root.jsonObject)
+    }
     return when (root) {
         is JsonArray -> root.batch { epicGame(label, it) }
         is JsonObject -> StoreBatch(listOf(epicGame(label, root)))

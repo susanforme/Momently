@@ -1,0 +1,22 @@
+<resources>
+    <string name="catalog_moby_api">Use your MobyGames v2 API subscription key. Data by MobyGames.com.</string>
+    <string name="catalog_wiki_help">Use the linked Steam or IGDB ID to find a matching Wikidata game without a key.</string>
+    <string name="catalog_icon">Icon</string>
+    <string name="catalog_title">Find game details and artwork</string>
+    <string name="catalog_igdb_help">Use your Twitch Client-ID and an issued IGDB app token. Never enter a client secret.</string>
+    <string name="catalog_moby_help">Paste a licensed MobyGames game object or games response. Processed locally.</string>
+    <string name="catalog_grid_help">Use a personal SteamGridDB key. Check author rights before use. Previews stay in memory.</string>
+    <string name="catalog_rawg_help">Use a personal RAWG key. Keep the credit link with the data. Personal plan for noncommercial use.</string>
+    <string name="catalog_terms">Access and terms</string>
+    <string name="catalog_key">API key or token · this dialog only</string>
+    <string name="catalog_json">MobyGames JSON</string>
+    <string name="catalog_exact">Linked ID · %1$s</string>
+    <string name="catalog_read">Preview JSON</string>
+    <string name="game_catalog_invalid">Check the MobyGames JSON and try again.</string>
+    <string name="catalog_preview">Preview</string>
+    <string name="catalog_denied">Check the access key or token and try again.</string>
+    <string name="catalog_complete">No missing fields to fill for this edition.</string>
+    <string name="catalog_missing">Confirm the game and edition. Only checked missing fields will change.</string>
+    <string name="catalog_save_failed">Cannot save. Reopen the game and check the linked source.</string>
+    <string name="catalog_apply">Confirm selected fields</string>
+</resources>

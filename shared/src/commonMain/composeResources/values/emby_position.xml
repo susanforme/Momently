@@ -1,0 +1,4 @@
+<resources>
+    <string name="emby_position_push">Send position to Emby</string>
+    <string name="emby_position_warning">Experimental on Emby 4.10.3.0. The request must include the current watched flag. Pause other playback first. A concurrent change after the final check could be overwritten.</string>
+</resources>

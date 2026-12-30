@@ -49,7 +49,11 @@ private sealed class Change(val binding: ServerBinding, val label: StringResourc
     class Field(val review: FavoriteReview, val field: PlaybackField, val direction: SyncDirection) : Change(
         review.binding, when (field) {
             PlaybackField.RATING -> if (direction == SyncDirection.PULL) Res.string.comparison_rating_pull else Res.string.comparison_rating_push
-            PlaybackField.POSITION -> if (direction == SyncDirection.PULL) Res.string.comparison_position_pull else Res.string.comparison_position_push
+            PlaybackField.POSITION -> when {
+                direction == SyncDirection.PULL -> Res.string.comparison_position_pull
+                review.embyPositionWrite -> Res.string.emby_position_push
+                else -> Res.string.comparison_position_push
+            }
             PlaybackField.PLAYED -> error("Use the watched status review")
         },
     )
@@ -508,7 +512,9 @@ internal fun ServerSyncScreen(
     }
     flow.pending?.let { change ->
         fun cancel() { flow.pending = null }
-        val experimental = change is Change.Played && change.experimental
+        val embyPosition = change is Change.Field && change.field == PlaybackField.POSITION &&
+            change.direction == SyncDirection.PUSH && profile.kind == ServerKind.EMBY
+        val experimental = change is Change.Played && change.experimental || embyPosition
         var accepted by remember(change) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = ::cancel,
@@ -536,6 +542,8 @@ internal fun ServerSyncScreen(
                     }
                     Text(message)
                     if (change is Change.Field) FieldWarning(change)
+                    if (embyPosition) Text(stringResource(Res.string.emby_position_warning),
+                        color = MaterialTheme.colorScheme.error)
                     if (experimental) {
                         Row(Modifier.testTag("syncEmbyConsent").toggleable(accepted, role = Role.Checkbox) { accepted = it },
                             verticalAlignment = Alignment.CenterVertically) {
@@ -632,7 +640,8 @@ private fun Change.Field.allowed(kind: ServerKind): Boolean {
     if (target == previous) return false
     return when (field) {
         PlaybackField.POSITION -> binding.ref.kind == MediaKind.MOVIE && previous != null && target >= 0 &&
-            (direction == SyncDirection.PULL || kind == ServerKind.JELLYFIN)
+            (direction == SyncDirection.PULL || kind == ServerKind.JELLYFIN ||
+                review.embyPositionWrite && review.played != null && !binding.conflict)
         PlaybackField.RATING -> kind == ServerKind.JELLYFIN && !review.ratingUnsupported && target in 0L..20L &&
             binding.ref.kind in listOf(MediaKind.MOVIE, MediaKind.SERIES)
         PlaybackField.PLAYED -> false

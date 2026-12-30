@@ -38,7 +38,7 @@ private fun GameStatus.label() = stringResource(
 )
 
 @Composable
-private fun durationLabel(minutes: Long) =
+internal fun durationLabel(minutes: Long) =
     stringResource(Res.string.game_time, (minutes / 60).toString(), (minutes % 60).toString())
 
 @Composable
@@ -58,7 +58,7 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
         activity = { game -> game.sessions.firstOrNull()?.date },
         caption = { game, date ->
             val info = game.details
-            val summary = listOf(info.platform, info.edition, info.status.label())
+            val summary = listOf(game.storeLabels(), info.platform, info.edition, info.status.label())
                 .filter(String::isNotBlank).joinToString(" · ")
             ShelfCaption(summary, info.rating, info.favorite, date, year = info.releaseDate?.year)
         },
@@ -82,6 +82,10 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
         onAdd = { adding = true },
         addDialog = { entries, created ->
             if (adding) UnifiedAdd(MediaKind.GAME, Res.string.game_add, { adding = false }, created,
+                introduction = { query ->
+                    if (query.isBlank()) StoreEntry(library) { id -> adding = false; created(id) }
+                    else StoreBrowseLinks(query)
+                },
                 local = { term ->
                     entries.filter { it.matches(term) }.map {
                         AddMatch(it.id, it.details.title, listOf(it.details.platform, it.details.edition).filter { part -> part.isNotBlank() }.joinToString(" · "))
@@ -100,9 +104,7 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
     val details = game.details
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(Res.string.game_total), style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(durationLabel(game.totalMinutes), style = MaterialTheme.typography.headlineSmall)
+            GameTimeBreakdown(library, game, games)
             ShelfActions(stringResource(Res.string.game_log), "gameLog", { logging = true },
                 stringResource(Res.string.game_edit), { editing = true }, editTag = "gameEdit")
         }
@@ -130,6 +132,7 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
             }
         }
     }
+    GameCatalogPanel(library, game)
     GameLinks(library, game, games, open)
     HorizontalDivider()
     Text(stringResource(Res.string.game_history) + "  ·  " + game.sessions.size,

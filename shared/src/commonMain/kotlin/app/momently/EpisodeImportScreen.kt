@@ -193,7 +193,7 @@ internal fun EpisodeImportScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
                                 Text(stringResource(Res.string.episode_review_summary, differences.size, current.unknown),
                                     Modifier.testTag("episodesPositionSummary").semantics { liveRegion = LiveRegionMode.Polite })
-                                if (profile.kind == ServerKind.EMBY) Text(stringResource(Res.string.batch_emby_positions))
+                                if (profile.kind == ServerKind.EMBY && !current.review.embyPositionWrite) Text(stringResource(Res.string.batch_emby_positions))
                                 val skippedCount = current.differences.size - differences.size
                                 if (skippedCount > 0) {
                                     TextButton({ skipped = emptySet() }, Modifier.testTag("episodesRestoreSkipped"), enabled = !saving) {
@@ -203,7 +203,7 @@ internal fun EpisodeImportScreen(
                             }
                         }
                         items(differences, key = { it.first.id }) { pair ->
-                            PositionReviewRow(pair.first, pair.second, profile.kind, editable,
+                            PositionReviewRow(pair.first, pair.second, profile.kind, editable, current.review.embyPositionWrite,
                                 onSkip = { skipped = skipped + pair }, onChange = { pending = it })
                         }
                     } else {
@@ -384,7 +384,7 @@ private fun EpisodeRow(
             }
             if (identity?.matches(episode) == true && local != null && selection.submitted == null) {
                 EpisodeActions(episode, local, kind, editable && selection.selected.isEmpty(),
-                    selection.expanded, onChange)
+                    selection.expanded, selection.review.embyPositionWrite, onChange)
             }
         }
     }
@@ -401,6 +401,7 @@ private fun PositionReviewRow(
     local: LocalEpisode,
     kind: ServerKind,
     editable: Boolean,
+    embyPositionWrite: Boolean,
     onSkip: () -> Unit,
     onChange: (EpisodeChange) -> Unit,
 ) {
@@ -414,7 +415,7 @@ private fun PositionReviewRow(
                 Text(stringResource(Res.string.sync_local, comparisonTime(local.progressMinutes * EpisodeMinute)))
                 Text(stringResource(Res.string.server_remote, comparisonTime(requireNotNull(episode.positionTicks))))
             }
-            EpisodeActions(episode, local, kind, editable, manualWatched = false, onChange = onChange)
+            EpisodeActions(episode, local, kind, editable, false, embyPositionWrite, onChange)
             TextButton(onSkip, Modifier.padding(horizontal = Gap).testTag("episodeSkip-" + episode.id), enabled = editable) {
                 Text(stringResource(Res.string.server_skip))
             }
@@ -437,6 +438,7 @@ private fun EpisodeActions(
     kind: ServerKind,
     enabled: Boolean,
     manualWatched: Boolean,
+    embyPositionWrite: Boolean,
     onChange: (EpisodeChange) -> Unit,
 ) {
     val canChangePosition = episode.differsFrom(local)
@@ -462,6 +464,9 @@ private fun EpisodeActions(
         if (canChangePosition) {
             action(PlaybackField.POSITION, SyncDirection.PULL, Res.string.comparison_position_pull)
             if (jellyfin) action(PlaybackField.POSITION, SyncDirection.PUSH, Res.string.comparison_position_push)
+            else if (embyPositionWrite && episode.played != null) {
+                action(PlaybackField.POSITION, SyncDirection.PUSH, Res.string.emby_position_push)
+            }
         }
     }
 }
@@ -496,6 +501,8 @@ private fun EpisodeConfirm(
                     Text(stringResource(if (pull) Res.string.comparison_local else Res.string.comparison_remote,
                         comparisonTime(previous), comparisonTime(target)))
                     if (pull) Text(stringResource(Res.string.episodes_rounded, comparisonTime(server)))
+                    if (experimental) Text(stringResource(Res.string.emby_position_warning),
+                        color = MaterialTheme.colorScheme.error)
                     if (target < previous) {
                         Text(stringResource(if (target == 0L) Res.string.comparison_clear else Res.string.comparison_rewind),
                             Modifier.testTag("episodeWarning"), color = MaterialTheme.colorScheme.error)

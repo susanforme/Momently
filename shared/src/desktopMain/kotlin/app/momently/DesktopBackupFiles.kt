@@ -22,7 +22,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-class DesktopBackupFiles(private val owner: Frame) : BackupFiles, CompleteFiles, ScreenshotPicker by DesktopScreenshotPicker(owner) {
+class DesktopBackupFiles(private val owner: Frame) :
+    BackupFiles, CompleteFiles, StoreFolderPicker, ScreenshotPicker by DesktopScreenshotPicker(owner) {
+    override suspend fun pickFolder(store: app.momently.media.GameStore, read: suspend (String) -> app.momently.media.StoreBatch) =
+        selectStoreFolder(owner, store, read)
+
     private suspend fun select(
         mode: Int,
         extension: String = ExportFormat.JSON.extension,
