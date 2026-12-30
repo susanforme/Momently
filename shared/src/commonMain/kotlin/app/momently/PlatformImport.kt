@@ -9,19 +9,29 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.input.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -65,10 +75,18 @@ internal fun StoreEntry(library: GameLibrary, banner: Boolean = false, open: (St
         HorizontalDivider()
     }
     fun navigate(id: String) { show = false; open(id) }
-    if (show) StoreSheet(service, sources.files, library, saved, { saved = it }, { show = false }, ::navigate)
+    if (show) key(service, library) {
+        StoreSheet(service, sources.files, library, saved, { saved = it }, { show = false }, ::navigate)
+    }
 }
 
 private data class Preview(val rows: List<StorePreview>, val skipped: Int)
+
+// Each request owns its short-lived challenge. Never save it in a form, URI or navigation state.
+private class SignInAttempt {
+    var qr by mutableStateOf<String?>(null)
+    var job: Job? = null
+}
 
 @Composable
 private fun StoreSheet(
@@ -89,12 +107,13 @@ private fun StoreSheet(
     var review by remember { mutableStateOf<Preview?>(null) }
     var result by remember { mutableStateOf<List<String>?>(null) }
     var removing by remember { mutableStateOf(false) }
+    var login by remember { mutableStateOf<SignInAttempt?>(null) }
     val handler = LocalUriHandler.current
     val account = if (store == GameStore.STEAM) steamId.trim() else epicLabel.trim()
     val steam = store == GameStore.STEAM
 
     fun action(work: suspend () -> Unit) {
-        if (busy) return
+        if (busy || login != null) return
         busy = true
         failure = null
         scope.launch {
@@ -114,28 +133,77 @@ private fun StoreSheet(
         secret.clearText()
         keep = false
         val rows = library.previewStoreGames(batch.games)
+        currentCoroutineContext().ensureActive()
         review = Preview(rows, batch.skipped + batch.games.size - rows.size)
+    }
+    fun signIn() {
+        val target = store
+        if (busy || login != null || !service.supportsSignIn(target)) return
+        secret.clearText()
+        keep = false
+        failure = null
+        val attempt = SignInAttempt()
+        login = attempt
+        attempt.job = scope.launch {
+            try {
+                val batch = service.signIn(target) { value ->
+                    if (target == GameStore.STEAM && isActive && login === attempt) attempt.qr = value
+                }
+                ensureActive()
+                attempt.qr = null
+                if (batch.games.isEmpty()) failure = Res.string.store_sign_in_empty else preview(batch)
+            } catch (error: Exception) {
+                // A provider timeout may itself be a CancellationException. Only a cancelled
+                // screen/request should suppress the retry instructions.
+                ensureActive()
+                failure = when (error) {
+                    is StoreSignInCancelledException -> null
+                    is StoreSignInUnavailableException -> if (steam) Res.string.store_steam_retry else Res.string.store_epic_install
+                    is ProviderBusyException -> Res.string.metadata_busy
+                    else -> if (steam) Res.string.store_steam_retry else Res.string.store_epic_retry
+                }
+            } finally {
+                attempt.qr = null
+                if (login === attempt) login = null
+            }
+        }
     }
     suspend fun read(text: String) = service.readStoreFile(store, account, text)
     fun back() {
         if (committing) return
+        login?.let {
+            login = null
+            it.qr = null
+            it.job?.cancel()
+            return
+        }
         if (review != null && !busy) { review = null; failure = null } else close()
     }
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val compact = LocalShellCompact.current
         val gutter = if (compact) 16.dp else 24.dp
         Surface(Modifier.safeDrawingPadding().imePadding().padding(if (compact) 0.dp else 20.dp).widthIn(max = 1024.dp)
-            .heightIn(max = 860.dp).fillMaxSize().testTag("storeSheet"),
+            .heightIn(max = 860.dp).fillMaxSize().testTag("storeSheet").onPreviewKeyEvent {
+                if (login != null && it.key == Key.Escape) {
+                    if (it.type == KeyEventType.KeyUp) back()
+                    true
+                } else false
+            },
             shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column(Modifier.padding(gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val attempt = login
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val label = stringResource(if (review != null && !busy) Res.string.server_up else Res.string.metadata_close)
+                    val label = stringResource(when {
+                        attempt != null -> Res.string.store_cancel_sign_in
+                        review != null && !busy -> Res.string.server_up
+                        else -> Res.string.metadata_close
+                    })
                     IconButton(::back, Modifier.testTag("storeBack").semantics { contentDescription = label }, enabled = !committing) {
                         StitchIcon(Glyph.Back)
                     }
                     Text(stringResource(Res.string.v2_game_import), Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge)
-                    if (!compact && review == null && result == null) {
+                    if (!compact && review == null && result == null && attempt == null) {
                         OutlinedButton({ action { files.open()?.let { preview(read(it)) } } },
                             Modifier.testTag("storeFile"), enabled = !busy, shape = PanelShape) {
                             StitchIcon(Glyph.Download, Modifier.size(16.dp))
@@ -145,18 +213,19 @@ private fun StoreSheet(
                     }
                 }
                 HorizontalDivider()
-                if (busy) BusyBar(Modifier.fillMaxWidth())
-                failure?.let { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                if (busy || attempt != null) BusyBar(Modifier.fillMaxWidth())
+                failure?.let { Text(stringResource(it), Modifier.testTag("storeFailure").semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 val plan = review
                 val ids = result
                 if (!compact && plan != null) {
-                    StoreChoices(store, saved != null, !busy, plan.rows.size) { option ->
+                    StoreChoices(store, saved != null, !busy, service::supportsSignIn, plan.rows.size) { option ->
                         back()
                         store = option
                     }
                 }
                 when {
+                    attempt != null -> StoreSignInWait(steam, attempt.qr, ::back)
                     ids != null -> {
                         Text(stringResource(Res.string.store_saved_count, ids.size),
                             Modifier.testTag("storeSaved").semantics { liveRegion = LiveRegionMode.Polite })
@@ -172,11 +241,27 @@ private fun StoreSheet(
                     }
                     else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StoreChoices(store, saved != null, !busy) {
+                        StoreChoices(store, saved != null, !busy, service::supportsSignIn) {
+                            if (login != null || busy) return@StoreChoices
                             keep = false
                             store = it
                             failure = null
                             secret.clearText()
+                        }
+                        if (service.supportsSignIn(store)) {
+                            val focus = remember { FocusRequester() }
+                            LaunchedEffect(store) { focus.focusAfterLayout() }
+                            Text(stringResource(if (steam) Res.string.store_steam_sign_in_help else Res.string.store_epic_sign_in_help),
+                                style = MaterialTheme.typography.bodyMedium)
+                            Button(::signIn, Modifier.fillMaxWidth().focusRequester(focus).testTag("storeSignIn"),
+                                enabled = !busy, shape = PanelShape) {
+                                Text(stringResource(if (steam) Res.string.store_steam_sign_in else Res.string.store_epic_sign_in))
+                            }
+                            if (!steam && failure == Res.string.store_epic_install) {
+                                EpicInstallSteps()
+                            }
+                            HorizontalDivider()
+                            Text(stringResource(Res.string.store_other_options), style = MaterialTheme.typography.titleSmall)
                         }
                         Text(stringResource(if (steam) Res.string.store_steam else Res.string.store_epic),
                             style = MaterialTheme.typography.bodyMedium)
@@ -246,8 +331,67 @@ private fun StoreSheet(
 }
 
 @Composable
+private fun EpicInstallSteps() {
+    val handler = LocalUriHandler.current
+    var linkFailed by remember { mutableStateOf(false) }
+    val commands = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    Column(Modifier.fillMaxWidth().testTag("storeEpicSetup"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.store_epic_setup), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(Res.string.store_epic_unix), style = MaterialTheme.typography.labelLarge)
+        SelectionContainer {
+            Text("python3 -m venv ~/.momently/epic\n" +
+                "~/.momently/epic/bin/python -m pip install 'legendary-gl[webview]==0.21.1'", style = commands)
+        }
+        Text(stringResource(Res.string.store_epic_linux), style = MaterialTheme.typography.bodySmall)
+        SelectionContainer {
+            Text("~/.momently/epic/bin/python -m pip install 'pywebview[qt]'", style = commands)
+        }
+        Text(stringResource(Res.string.store_epic_windows), style = MaterialTheme.typography.labelLarge)
+        SelectionContainer {
+            Text("py -3 -m venv \"\$HOME\\.momently\\epic\"\n" +
+                "& \"\$HOME\\.momently\\epic\\Scripts\\python.exe\" -m pip install 'legendary-gl[webview]==0.21.1'",
+                style = commands)
+        }
+        TextButton({
+            try { handler.openUri("https://github.com/derrod/legendary#installation") }
+            catch (_: Exception) { linkFailed = true }
+        }, Modifier.testTag("storeEpicInstall")) { Text(stringResource(Res.string.store_epic_install_link)) }
+        if (linkFailed) Text(stringResource(Res.string.metadata_browse_failed),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun ColumnScope.StoreSignInWait(steam: Boolean, qr: String?, cancel: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.focusAfterLayout() }
+    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(when {
+            !steam -> Res.string.store_epic_wait
+            qr == null -> Res.string.store_steam_connecting
+            else -> Res.string.store_steam_scan
+        }), Modifier.testTag("storeSignInStatus").semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.titleMedium)
+        if (steam && qr != null) {
+            val description = stringResource(Res.string.store_steam_qr)
+            Box(Modifier.background(Color.White).padding(12.dp).testTag("storeSignInQr")
+                .clearAndSetSemantics { role = Role.Image; contentDescription = description }) {
+                SteamSignInQr(qr)
+            }
+        }
+        Text(stringResource(if (steam) Res.string.store_steam_safety else Res.string.store_epic_safety),
+            style = MaterialTheme.typography.bodyMedium)
+    }
+    OutlinedButton(cancel, Modifier.align(Alignment.CenterHorizontally).focusRequester(focus).testTag("storeSignInCancel")) {
+        Text(stringResource(Res.string.store_cancel_sign_in))
+    }
+}
+
+@Composable
 private fun StoreChoices(
-    selected: GameStore, saved: Boolean, idle: Boolean, count: Int? = null, choose: (GameStore) -> Unit,
+    selected: GameStore, saved: Boolean, idle: Boolean, supports: (GameStore) -> Boolean,
+    count: Int? = null, choose: (GameStore) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -267,8 +411,10 @@ private fun StoreChoices(
                         if (current) StitchIcon(Glyph.Check, Modifier.size(16.dp))
                     }
                     Text(stringResource(when {
+                        option == GameStore.EPIC && supports(option) -> Res.string.store_epic_options
                         option == GameStore.EPIC -> Res.string.v2_game_epic
                         saved -> Res.string.v2_game_prepared
+                        supports(option) -> Res.string.store_steam_options
                         else -> Res.string.v2_game_account
                     }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }

@@ -143,6 +143,8 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
     return address
 }
 
+internal expect val epicAccountLogin: (suspend () -> StoreBatch)?
+
 /** Opening a local library does not initialize an HTTP engine or contact a provider. */
 class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService, PlatformLibrary {
     constructor(vault: TokenVault? = null) : this(vault, ::defaultClient)
@@ -196,6 +198,13 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
 
     override suspend fun releaseCovers(recordingId: String) = withContext(Dispatchers.Default) {
         availableReleases(transport, recordingId)
+    }
+
+    override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM || epicAccountLogin != null
+
+    override suspend fun signIn(store: GameStore, showQr: (String) -> Unit): StoreBatch = when (store) {
+        GameStore.STEAM -> steamSignIn(client.value, showQr)
+        GameStore.EPIC -> epicAccountLogin?.invoke() ?: throw StoreSignInUnavailableException()
     }
 
     override suspend fun steamAccount() = vault?.steamLogin()?.first

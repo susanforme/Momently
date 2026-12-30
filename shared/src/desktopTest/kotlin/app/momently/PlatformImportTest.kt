@@ -1,6 +1,7 @@
 package app.momently
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import app.momently.data.openMediaLibrary
@@ -8,12 +9,138 @@ import app.momently.data.providers.OnlineMetadata
 import app.momently.media.*
 import java.nio.file.Files
 import kotlin.test.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalTestApi::class)
 class PlatformImportTest {
     private val manifest = """{"DisplayName":"Test","CatalogItemId":"one","CatalogNamespace":"ns","AppName":"app"}"""
+
+    private fun ComposeUiTest.ready(tag: String): SemanticsNodeInteraction {
+        waitUntil(conditionDescription = tag, timeoutMillis = 15_000) {
+            onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        return onNodeWithTag(tag)
+    }
+
+    private fun loginSheet(
+        supportsEpic: Boolean = true,
+        attempt: suspend (GameStore, (String) -> Unit) -> StoreBatch,
+        test: ComposeUiTest.(MediaLibrary) -> Unit,
+    ) {
+        val root = Files.createTempDirectory("momently-login")
+        val library = openMediaLibrary(root.resolve("sample.db"))
+        val online = OnlineMetadata()
+        val service = object : MetadataService by online, PlatformLibrary by online {
+            override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM || supportsEpic
+            override suspend fun signIn(store: GameStore, showQr: (String) -> Unit) = attempt(store, showQr)
+        }
+        val sources = EntrySources(library.enrichment, service, NoDocuments)
+        try {
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalSources provides sources) {
+                        MomentlyTheme { StoreEntry(library.games, banner = true) {} }
+                    }
+                }
+                ready("platformImport").performClick()
+                test(library)
+            }
+        } finally {
+            online.close()
+            library.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun steamQrIsTransientAndEscapeCancelsBeforeRetryAndExplicitConfirmation() {
+        val challenge = "https://s.team/q/1/000000000000000000"
+        val stopped = CompletableDeferred<Unit>()
+        val game = StoreGame(GameStore.STEAM, "76561198000000001", "42", "Lagoon", 126)
+        var attempts = 0
+        loginSheet(attempt = { store, showQr ->
+            assertEquals(GameStore.STEAM, store)
+            if (++attempts == 1) {
+                showQr(challenge)
+                try { awaitCancellation() } finally { stopped.complete(Unit) }
+            }
+            StoreBatch(listOf(game))
+        }) { library ->
+            ready("storeAccount").performTextReplacement(game.accountId)
+            ready("storeSecret").performScrollTo().performTextInput("temporary-key")
+            ready("storeLoad").assertIsEnabled()
+            ready("storeSignIn").performScrollTo().requestFocus().performKeyInput { pressKey(Key.Enter) }
+            ready("storeSignInQr").assertIsDisplayed().assert(
+                hasContentDescription("Temporary Steam sign-in QR code") or hasContentDescription("本次 Steam 登录二维码"),
+            )
+            onNodeWithText(challenge, useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithTag("storeFile").assertDoesNotExist()
+            ready("storeSignInCancel").requestFocus().performKeyInput { pressKey(Key.Escape) }
+            waitUntil(timeoutMillis = 5_000) { stopped.isCompleted }
+            ready("storeLoad").assertIsNotEnabled()
+            onNodeWithTag("storeSignInQr").assertDoesNotExist()
+            onNodeWithTag("storeFailure").assertDoesNotExist()
+            ready("storeSignIn").performClick()
+            ready("storeRow-42").assertIsOn()
+            assertTrue(runBlocking { library.games.games.first().isEmpty() })
+            ready("storeBack").performClick()
+            assertTrue(runBlocking { library.games.games.first().isEmpty() })
+            ready("storeSignIn").performClick()
+            ready("storeConfirm").performClick()
+            ready("storeSaved")
+            assertEquals(game, runBlocking { library.games.games.first().single().holdings.single().item })
+            val json = runBlocking { library.backup.exportJson() }
+            assertFalse(challenge in json || "temporary-key" in json)
+        }
+    }
+
+    @Test fun epicExplainsMissingDependenciesThenAllowsCancelAndRetry() {
+        var attempts = 0
+        val game = StoreGame(GameStore.EPIC, "test-account", "ns:one", "Ocean", 80)
+        loginSheet(attempt = { store, _ ->
+            assertEquals(GameStore.EPIC, store)
+            when (++attempts) {
+                1 -> throw StoreSignInUnavailableException()
+                2 -> throw StoreSignInCancelledException()
+                else -> StoreBatch(listOf(game))
+            }
+        }) { library ->
+            ready("storeEPIC").performClick()
+            ready("storeSignIn").performClick()
+            ready("storeEpicSetup").assertExists()
+            onAllNodesWithText("legendary-gl[webview]==0.21.1", substring = true).assertCountEquals(2)
+            ready("storeFile").assertIsEnabled()
+            ready("storeSignIn").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("storeFailure").fetchSemanticsNodes().isEmpty() }
+            ready("storeSignIn").performClick()
+            ready("storeRow-ns:one").assertIsOn()
+            assertTrue(runBlocking { library.games.games.first().isEmpty() })
+            ready("storeConfirm").performClick()
+            ready("storeSaved")
+            assertEquals(game, runBlocking { library.games.games.first().single().holdings.single().item })
+        }
+    }
+
+    @Test fun steamErrorsDoNotExposeChallengesAndEpicKeepsFileFallbackWithoutLogin() {
+        val privateDetail = "sensitive-failure"
+        loginSheet(supportsEpic = false, attempt = { _, showQr ->
+            showQr(privateDetail)
+            throw IllegalStateException(privateDetail)
+        }) { library ->
+            ready("storeSignIn").performClick()
+            ready("storeFailure").assertIsDisplayed()
+            onNodeWithText(privateDetail, substring = true, useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithTag("storeSignInQr").assertDoesNotExist()
+            ready("storeSignIn").assertIsEnabled()
+            ready("storeEPIC").performClick()
+            onNodeWithTag("storeSignIn").assertDoesNotExist()
+            onNodeWithTag("storeFailure").assertDoesNotExist()
+            ready("storeFile").assertIsEnabled()
+            assertTrue(runBlocking { library.games.games.first().isEmpty() })
+        }
+    }
 
     @Test fun batchUsesOnlyExactStoreIdentitiesAndPreservesManualValues() = runBlocking {
         val games = listOf("10", "11").map { id ->
@@ -68,12 +195,6 @@ class PlatformImportTest {
                 setContent {
                     WithMetadata(library.enrichment, files) { GameShelf(library.games, library.management, null) }
                 }
-                fun ready(tag: String): SemanticsNodeInteraction {
-                    waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
-                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-                    }
-                    return onNodeWithTag(tag)
-                }
                 ready("platformImport").performClick()
                 ready("storeAccount").performTextReplacement(account)
                 ready("storeFile").performClick()
@@ -101,12 +222,6 @@ class PlatformImportTest {
                     CompositionLocalProvider(LocalSources provides sources) {
                         MomentlyTheme { GameShelf(library.games, library.management, null) }
                     }
-                }
-                fun ready(tag: String): SemanticsNodeInteraction {
-                    waitUntil(conditionDescription = tag, timeoutMillis = 15000) {
-                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-                    }
-                    return onNodeWithTag(tag)
                 }
                 ready("addEntry").performClick()
                 ready("storeEntry").performScrollTo().performClick()

@@ -1,12 +1,45 @@
 # 游戏平台导入与核对
 
-游戏 → 添加 → 从平台导入。保留原有本机和在线搜索、未购买作品与手动入口。Steam 可用个人 Web API Key 和 SteamID64 查询可见游戏，选择记住才在成功校验后保存。断开仅删除本设备凭据。Epic 可选择 Legendary 输出或本机安装清单。桌面选择授权目录后只读取符合名称的清单。安装信息不能证明拥有，也没有可信的游玩时长。没有时长的项目显示未知。
+游戏 → 添加 → 从平台导入。保留原有本机和在线搜索、未购买作品与手动入口。Steam 可用 Steam 令牌扫码，或用个人 Web API Key 和 SteamID64 查询可见游戏，选择记住才在成功校验后保存。断开仅删除本设备凭据。Epic 桌面可用独立的 Legendary 登录窗口。各端也可选择 Legendary 输出或本机安装清单。桌面选择授权目录后只读取符合名称的清单。安装信息不能证明拥有，也没有可信的游玩时长。没有时长的项目显示未知。
 
 读取时可以取消，失败可以重试、改选文件、换账号，拒绝访问或空结果不影响原记录。预览按身份匹配，支持搜索、批量选中安全项、单条跳过和全部取消。时长倒退或与已有场次重叠需逐项明确选中，歧义身份先修正。提交时禁用重复操作并复核，变化后需重读。确认后展示结果，打开详情核对各版本和最近快照，新增可移入回收站。已有时长更新没有整批撤销。
 
 移动端支持系统返回，桌面支持 Esc、Tab、空格。可滚动列表中整行可选，读屏提供来源、状态、时长与选择语义。密钥不出现在 URL、保存状态或日志。
 
 [Steam Web API 授权](https://partner.steamgames.com/doc/webapi_overview/auth) 允许 x-webapi-key 请求头。[GetOwnedGames](https://partner.steamgames.com/doc/webapi/IPlayerService) 仅返回账号可见的内容。[Epic Ecom](https://dev.epicgames.com/docs/epic-games-store/services/ecom/ecom-overview) 无法据此确认可访问他人的整库及累计时长。按 [Legendary list --json](https://github.com/derrod/legendary/blob/master/legendary/cli.py) 的主条目读取，嵌套 DLC 不当成独立本体。禁止读取启动器凭据。
+
+## Steam 扫码登录
+
+在 Steam 手机应用的「Steam 令牌」中扫描另一台设备上由自己发起的二维码，核对设备、账号与位置后确认。二维码在本机生成，请勿转发。当前设备无法扫码时仍可用个人 API Key。扫码与已保存的密钥相互独立，扫码不会读写密钥库。每次同步都需要新授权，适配的是社区客户端使用的接口，平台可能调整或停用。
+
+- 参照 [Playnite 的 Steam 读取路径](https://codeberg.org/CrowIsTaken/PlayniteExtensions/src/branch/main10/source/Libraries/SteamLibrary/Services/PlayerService.cs)和 [SteamKit 的扫码会话](https://github.com/SteamRE/SteamKit/tree/master/SteamKit2/SteamKit2/Steam/Authentication)。在本机向 Steam 发起名为 Momently 的二维码会话。按服务端间隔轮询，等待上限约三分钟，二维码更新后只展示新码。取消或退出时停止等待。过期、需额外协议确认、授权失败时可重试或改用密钥。
+- 仅使用这次授权返回的访问令牌，向固定的 Steam HTTPS 主机请求该账号的 GetOwnedGames。根据 playtime_forever 读取累计分钟。请求禁用重定向，不记录带授权参数的 URL，不保存 Cookie 或刷新令牌。未提供时长的条目保留未知状态。Steam OpenID 只能确认身份，扫码成功后仍需 Steam 授予读取权限。
+
+## Epic 桌面登录
+
+仅在需要 Epic 在线同步的电脑上安装。使用 Python 3.10 或更高版本和用户目录下独立的虚拟环境。Momently 不会自动下载安装依赖。以下命令会从 PyPI 安装第三方软件，请先核对 [Legendary](https://github.com/derrod/legendary) 和 [pywebview](https://pywebview.flowrl.com/) 的来源。
+
+macOS 和 Linux 终端
+
+```sh
+python3 -m venv ~/.momently/epic
+~/.momently/epic/bin/python -m pip install 'legendary-gl[webview]==0.21.1'
+```
+
+Linux 需要可用的 WebKitGTK 或 Qt 后端。需要 Qt 时在同一环境运行 `~/.momently/epic/bin/python -m pip install 'pywebview[qt]'`。
+
+Windows PowerShell，需安装 WebView2
+
+```powershell
+py -3 -m venv "$HOME\.momently\epic"
+& "$HOME\.momently\epic\Scripts\python.exe" -m pip install 'legendary-gl[webview]==0.21.1'
+```
+
+返回导入页，选择 Epic Games 并打开登录窗口。在 Legendary 的 Epic 页面完成授权。关闭窗口或在应用内取消可终止本次同步。等待超过十分钟、网络失败或平台拒绝授权后可重新登录。移动端或不安装依赖时可继续导入清单。
+
+- 本机通过独立进程调用用户安装的 Legendary，使用临时目录，不读取已有启动器会话。进程仅返回账号 ID、作品身份、标题和累计秒数。授权信息不送回 Momently，不传给自建服务，也不加入导出文件。
+- 参照 [Playnite 的 Epic 匹配方式](https://codeberg.org/CrowIsTaken/PlayniteExtensions/src/branch/main10/source/Libraries/EpicLibrary/EpicLibrary.cs)，按 artifactId 与 appName 对应，totalTime 向下取整为分钟。账号 ID 和产品身份用于复查。时长请求失败时整次操作失败，缺少单款游戏的时长时保留未知。平台登录和目录接口的可用性受 Epic 与第三方客户端版本影响。
+- 两个平台返回的都是累计时长。列表预览前不会写库，按 Esc 或返回键可取消，焦点回到登录入口。核对后确认所选项目，已有快照变更不能整批撤销。二维码只向读屏软件提供用途说明。
 
 ## 统计与多端交接
 
