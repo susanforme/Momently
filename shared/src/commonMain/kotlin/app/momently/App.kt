@@ -54,6 +54,7 @@ fun App(
     val query = remember(library) { TextFieldState() }
     var filter by remember(library) { mutableStateOf(SearchFilter()) }
     var period by remember(library) { mutableStateOf(ActivityPeriod()) }
+    val shelves = remember(library) { ShelfSession() }
     val searchFocus = remember { FocusRequester() }
     val firstTab = remember { FocusRequester() }
     val openServers = { utility = Utility.Servers }
@@ -90,12 +91,17 @@ fun App(
                     if (compact) CategoryStrip(category) { select(it) }
                 }
                 CompositionLocalProvider(
+                    LocalShelfSession provides shelves,
                     LocalShellCompact provides compact, LocalCategories provides categories,
                     LocalOrganize provides { all -> utility = if (all) Utility.ManageAll else Utility.Manage },
                 ) {
                     Column(Modifier.fillMaxSize().onPreviewKeyEvent {
                         if (utility != null || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when {
+                            page == ShellPage.Library && it.key == Key.F && (it.isCtrlPressed || it.isMetaPressed) -> {
+                                val target = shelves.focus ?: return@onPreviewKeyEvent false
+                                target.requestFocus()
+                            }
                             it.key == Key.K && (it.isCtrlPressed || it.isMetaPressed) -> visit(ShellPage.Search)
                             it.key == Key.Escape && page != ShellPage.Library -> back()
                             else -> return@onPreviewKeyEvent false

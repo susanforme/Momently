@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +25,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.media.MediaKind
 import app.momently.media.Movie
 import app.momently.media.MovieLibrary
 import app.momently.resources.*
@@ -35,45 +34,54 @@ import org.jetbrains.compose.resources.stringResource
 private object MoviePage : NavigationEventInfo()
 
 internal enum class Editor { New, Watch, Edit, Rating, Metadata }
-internal enum class MovieFilter { All, Watched, Later, Favorites }
-internal enum class MovieOrder { Recent, Title, Year, Rating }
+private fun Movie.matchesShelf(term: String): Boolean = with(details) {
+    title.contains(term, true) || year?.toString()?.contains(term) == true ||
+        originalTitle.contains(term, true) || genres.contains(term, true) ||
+        directors.contains(term, true) || cast.contains(term, true) ||
+        synopsis.contains(term, true) || review.contains(term, true) ||
+        watches.any { it.note.contains(term, true) }
+}
 
 @Composable
 internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: OpenEntry?) {
     var timeline by rememberSaveable { mutableStateOf(false) }
-    val field = rememberTextFieldState()
+    val browsing = rememberShelfBrowsing(MediaKind.MOVIE.name)
+    val field = browsing.field
+    val filter = browsing.selected
+    val order = browsing.order
     val query = field.text.toString()
-    var filter by rememberSaveable { mutableStateOf(MovieFilter.All) }
-    var order by rememberSaveable { mutableStateOf(MovieOrder.Recent) }
+    val filters = listOf(
+        ShelfFilter<Movie>(stringResource(Res.string.filter_watched)) { it.watched },
+        ShelfFilter<Movie>(stringResource(Res.string.filter_later)) { !it.watched },
+        ShelfFilter<Movie>(stringResource(Res.string.filter_favorites), ShelfFacet.Favorite) { it.favorite },
+        ShelfFilter<Movie>(stringResource(Res.string.shelves_rated), ShelfFacet.Rating) { it.rating != null },
+        ShelfFilter<Movie>(stringResource(Res.string.shelf_unrated), ShelfFacet.Rating) { it.rating == null },
+    )
     var grid by rememberSaveable { mutableStateOf(true) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
     var watchId by rememberSaveable { mutableStateOf<String?>(null) }
     val sorted = remember(movies, order) {
         when (order) {
-            MovieOrder.Recent -> movies.map { movie -> movie to movie.watches.mapNotNull { it.date }.maxOrNull() }
+            0 -> movies.map { movie -> movie to movie.watches.mapNotNull { it.date }.maxOrNull() }
                 .sortedByDescending { it.second }.map { it.first }
-            MovieOrder.Title -> movies.sortedBy { it.title.lowercase() }
-            MovieOrder.Year -> movies.sortedByDescending { it.year }
-            MovieOrder.Rating -> movies.sortedByDescending { it.rating }
+            1 -> movies.sortedBy { it.title.lowercase() }
+            2 -> movies.sortedByDescending { it.year }
+            3, 4 -> movies.byRating(order == 3) { it.rating }
+            else -> movies
         }
     }
     val filtered = remember(sorted, query, filter) {
         val term = query.trim()
-        sorted.filter {
-            it.title.contains(term, ignoreCase = true) && when (filter) {
-                MovieFilter.All -> true
-                MovieFilter.Watched -> it.watched
-                MovieFilter.Later -> !it.watched
-                MovieFilter.Favorites -> it.favorite
-            }
-        }
+        val predicates = filter.map { filters[it - 1].accepts }
+        sorted.filter { item -> predicates.all { it(item) } && (term.isEmpty() || item.matchesShelf(term)) }
     }
     val listState = rememberLazyGridState()
     val search = remember { FocusRequester() }
     val compact = LocalShellCompact.current
     val selected = movies.firstOrNull { it.id == selectedId }
-    fun reset() { field.clearText(); filter = MovieFilter.All }
+    fun reset() = browsing.reset()
+    ShelfSearchTarget(search, !timeline && selected == null && movies.isNotEmpty() && editor == null)
     LaunchedEffect(field) {
         var previous = field.text.toString()
         snapshotFlow { field.text.toString() }.collect {
@@ -142,13 +150,13 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                     if (!empty) CollectionSearch(
                         compact, field, search,
                         stringResource(Res.string.film_search), "search",
-                        listOf(Res.string.filter_all, Res.string.filter_watched, Res.string.filter_later, Res.string.filter_favorites)
+                        listOf(stringResource(Res.string.filter_all)) + filters.map { it.label },
+                        listOf("filterAll", "filterWatched", "filterLater", "filterFavorites", "filterRated", "filterUnrated"), filter,
+                        { browsing.toggle(it, filters); listState.requestScrollToItem(0) },
+                        listOf(Res.string.film_recent, Res.string.film_title, Res.string.film_year,
+                            Res.string.shelf_high_rating, Res.string.shelf_low_rating, Res.string.shelves_newest)
                             .map { stringResource(it) },
-                        MovieFilter.entries.map { "filter" + it.name }, filter.ordinal,
-                        { filter = MovieFilter.entries[it]; listState.requestScrollToItem(0) },
-                        listOf(Res.string.film_recent, Res.string.film_title, Res.string.film_year, Res.string.my_rating)
-                            .map { stringResource(it) },
-                        order.ordinal, { order = MovieOrder.entries[it]; listState.requestScrollToItem(0) },
+                        order, { browsing.order = it; listState.requestScrollToItem(0) },
                     )
                 }
                 HorizontalDivider()

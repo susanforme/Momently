@@ -23,8 +23,6 @@ import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
 
-internal class ShelfFilter<T>(val label: String, val accepts: (T) -> Boolean)
-
 internal class ShelfCaption(
     val subtitle: String,
     val rating: Int?,

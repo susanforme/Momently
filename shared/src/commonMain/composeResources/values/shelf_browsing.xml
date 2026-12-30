@@ -1,0 +1,12 @@
+<resources>
+    <string name="shelf_unrated">Unrated</string>
+    <string name="shelf_unplayed">Never listened</string>
+    <string name="shelf_not_started">Not started</string>
+    <string name="shelf_high_rating">Highest rating</string>
+    <string name="shelf_low_rating">Lowest rating</string>
+    <string name="shelf_play_time">Most time played</string>
+    <string name="shelf_listen_count">Most listens</string>
+    <string name="shelf_episode_count">Most episodes watched</string>
+    <string name="shelf_remove_filter">Remove filter · %1$s</string>
+    <string name="shelf_filter_count">Filter · %1$d selected</string>
+</resources>

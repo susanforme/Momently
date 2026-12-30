@@ -7,8 +7,6 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,16 +77,20 @@ internal fun <T : Any> RecordShelf(
     activity: (T) -> LocalDate?,
     caption: @Composable (T, LocalDate?) -> ShelfCaption,
     filters: List<ShelfFilter<T>>,
+    rating: (T) -> Int?,
+    metricLabel: String,
+    metric: (T) -> Long,
     matches: (T, String) -> Boolean,
     addLabel: String,
     onAdd: () -> Unit,
     addDialog: @Composable (List<T>) -> Unit,
     details: @Composable (T, List<T>, (T) -> Unit) -> Unit,
 ) {
-    val field = rememberTextFieldState()
+    val browsing = rememberShelfBrowsing(kind.name)
+    val field = browsing.field
+    val filter = browsing.selected
+    val order = browsing.order
     val query = field.text.toString()
-    var filter by rememberSaveable { mutableIntStateOf(0) }
-    var order by rememberSaveable { mutableIntStateOf(0) }
     var grid by rememberSaveable { mutableStateOf(true) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val search = remember { FocusRequester() }
@@ -96,7 +98,7 @@ internal fun <T : Any> RecordShelf(
     val colors = MaterialTheme.colorScheme
     val gutter = if (compact) 16.dp else 24.dp
     val close = { selectedId = null }
-    val reset = { field.clearText(); filter = 0 }
+    val reset = browsing::reset
     val state = rememberLazyGridState()
     LaunchedEffect(field) {
         snapshotFlow { field.text.toString() }.drop(1).collect { state.requestScrollToItem(0) }
@@ -104,15 +106,19 @@ internal fun <T : Any> RecordShelf(
     RecordFeed(records) { entries ->
         // Creation checks the whole active collection, including items hidden by a filter.
         addDialog(entries)
-        val filtered = remember(entries, query, filter, order) {
-            val term = query.trim()
-            val selected = filters.getOrNull(filter - 1)
-            val rows = entries.filter { selected?.accepts(it) != false && (term.isEmpty() || matches(it, term)) }
+        val sorted = remember(entries, order) {
             when (order) {
-                1 -> rows.sortedBy { title(it).lowercase() }
-                2 -> rows.map { it to activity(it) }.sortedByDescending { it.second }.map { it.first }
-                else -> rows
+                1 -> entries.sortedBy { title(it).lowercase() }
+                2 -> entries.map { it to activity(it) }.sortedByDescending { it.second }.map { it.first }
+                3, 4 -> entries.byRating(order == 3, rating)
+                5 -> entries.map { it to metric(it) }.sortedByDescending { it.second }.map { it.first }
+                else -> entries
             }
+        }
+        val filtered = remember(sorted, query, filter) {
+            val term = query.trim()
+            val predicates = filter.map { filters[it - 1].accepts }
+            sorted.filter { item -> predicates.all { it(item) } && (term.isEmpty() || matches(item, term)) }
         }
         val newest = entries.firstOrNull()?.let(id)
         var previous by rememberSaveable { mutableStateOf(newest) }
@@ -128,6 +134,7 @@ internal fun <T : Any> RecordShelf(
             }
         }
         val selected = selectedId?.let { key -> entries.firstOrNull { id(it) == key } }
+        ShelfSearchTarget(search, selected == null && entries.isNotEmpty())
         LaunchedEffect(selectedId, filtered) {
             val key = selectedId ?: return@LaunchedEffect
             if (state.layoutInfo.visibleItemsInfo.none { it.key == key }) {
@@ -177,10 +184,11 @@ internal fun <T : Any> RecordShelf(
                             compact, field, search,
                             stringResource(placeholder), "entrySearch",
                             listOf(stringResource(Res.string.filter_all)) + filters.map { it.label },
-                            (0..filters.size).map { "entryFilter$it" }, filter, { filter = it; state.requestScrollToItem(0) },
-                            listOf(Res.string.shelves_newest, Res.string.shelves_title, Res.string.shelves_recent)
-                                .map { stringResource(it) },
-                            order, { order = it; state.requestScrollToItem(0) },
+                            (0..filters.size).map { "entryFilter$it" }, filter, { browsing.toggle(it, filters); state.requestScrollToItem(0) },
+                            listOf(Res.string.shelves_newest, Res.string.shelves_title, Res.string.shelves_recent,
+                                Res.string.shelf_high_rating, Res.string.shelf_low_rating)
+                                .map { stringResource(it) } + metricLabel,
+                            order, { browsing.order = it; state.requestScrollToItem(0) },
                             directFilters = kind != MediaKind.GAME,
                         )
                     }

@@ -61,10 +61,14 @@ private fun SongShelf(library: MusicLibrary, request: OpenEntry?) {
             val album = draft.album.ifBlank { stringResource(Res.string.music_single) }
             ShelfCaption(draft.artist + " · " + album, draft.rating, draft.favorite, date)
         },
+        rating = { it.details.rating },
+        metricLabel = stringResource(Res.string.shelf_listen_count), metric = { it.listens.size.toLong() },
         filters = listOf(
             ShelfFilter<Song>(stringResource(Res.string.shelves_listened)) { it.listens.isNotEmpty() },
-            ShelfFilter<Song>(stringResource(Res.string.filter_favorites)) { it.details.favorite },
-            ShelfFilter<Song>(stringResource(Res.string.shelves_rated)) { it.details.rating != null },
+            ShelfFilter<Song>(stringResource(Res.string.filter_favorites), ShelfFacet.Favorite) { it.details.favorite },
+            ShelfFilter<Song>(stringResource(Res.string.shelves_rated), ShelfFacet.Rating) { it.details.rating != null },
+            ShelfFilter<Song>(stringResource(Res.string.shelf_unrated), ShelfFacet.Rating) { it.details.rating == null },
+            ShelfFilter<Song>(stringResource(Res.string.shelf_unplayed)) { it.listens.isEmpty() },
         ),
         matches = { song, term -> song.matches(term) },
         addLabel = stringResource(Res.string.music_add),

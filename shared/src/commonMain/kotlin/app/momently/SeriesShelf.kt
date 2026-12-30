@@ -52,6 +52,8 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
             ShelfCaption(label, entry.details.rating, entry.details.favorite, date,
                 entry.expectedCount?.let { entry.watchedCount.toFloat() / it })
         },
+        rating = { it.details.rating },
+        metricLabel = stringResource(Res.string.shelf_episode_count), metric = { it.watchedCount.toLong() },
         filters = listOf(
             ShelfFilter<SeriesEntry>(stringResource(Res.string.shelves_watching)) { entry ->
                 entry.seasons.any { it.number > 0 && (it.episodes.any { ep -> ep.progressMinutes > 0 } ||
@@ -61,13 +63,23 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
                 entry.watchedCount > 0 && entry.watchedCount.toLong() == entry.expectedCount &&
                     entry.seasons.none { it.number > 0 && it.episodes.any { ep -> ep.progressMinutes > 0 } }
             },
-            ShelfFilter<SeriesEntry>(stringResource(Res.string.filter_favorites)) { it.details.favorite },
-            ShelfFilter<SeriesEntry>(stringResource(Res.string.shelves_rated)) { it.details.rating != null },
+            ShelfFilter<SeriesEntry>(stringResource(Res.string.filter_favorites), ShelfFacet.Favorite) { it.details.favorite },
+            ShelfFilter<SeriesEntry>(stringResource(Res.string.shelves_rated), ShelfFacet.Rating) { it.details.rating != null },
+            ShelfFilter<SeriesEntry>(stringResource(Res.string.shelf_unrated), ShelfFacet.Rating) { it.details.rating == null },
+            ShelfFilter<SeriesEntry>(stringResource(Res.string.shelf_not_started)) { entry ->
+                entry.watchedCount == 0 && entry.seasons.none { season ->
+                    season.number > 0 && season.episodes.any { it.progressMinutes > 0 }
+                }
+            },
         ),
         matches = { series, search ->
             series.details.title.contains(search, ignoreCase = true) ||
                 series.details.note.contains(search, ignoreCase = true) ||
-                series.seasons.any { season -> season.episodes.any { it.title.contains(search, ignoreCase = true) } }
+                series.seasons.any { season ->
+                    season.episodes.any { episode ->
+                        episode.title.contains(search, true) || episode.watches.any { it.note.contains(search, true) }
+                    }
+                }
         },
         addLabel = stringResource(Res.string.series_add),
         onAdd = { adding = true },

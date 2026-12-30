@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -105,11 +106,13 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
     var artistId by rememberSaveable { mutableStateOf<String?>(null) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
+    val field = rememberShelfBrowsing("directory-" + view.name).field
+    val query = field.text.toString()
     val states = rememberSaveableStateHolder()
     val searchFocus = remember { FocusRequester() }
     val backFocus = remember { FocusRequester() }
     val nested = songId != null || albumId != null || artistId != null
+    ShelfSearchTarget(searchFocus, !nested)
     val margin = if (LocalShellCompact.current) 16.dp else 24.dp
     fun back() {
         when {
@@ -144,7 +147,7 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
             }
             LaunchedEffect(artistId, albumId, songId) { backFocus.requestFocus() }
         } else OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().padding(vertical = 12.dp)
+            query, { field.setTextAndPlaceCursorAtEnd(it) }, Modifier.fillMaxWidth().padding(vertical = 12.dp)
                 .focusRequester(searchFocus).testTag("musicDirectorySearch"),
             label = { Text(stringResource(Res.string.music_directory_search)) }, shape = PanelShape, singleLine = true,
             leadingIcon = { StitchIcon(Glyph.Search) },

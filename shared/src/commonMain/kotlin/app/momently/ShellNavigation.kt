@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -26,7 +25,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -160,27 +161,28 @@ internal fun CategoryStrip(current: MediaKind, select: (MediaKind) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     BoxWithConstraints(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainerLow)) {
-        // Four equal segments with a 4 dp inset and gap. Very narrow screens can scroll larger labels.
-        val segment = ((maxWidth - 20.dp) / categories.size).coerceAtLeast(68.dp)
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(4.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (kind in categories) {
-                val active = current == kind
-                Box(
-                    Modifier.widthIn(min = segment)
-                        .then(if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest) else Modifier.clip(shape))
-                        .testTag(kind.tabTag).selectable(active, role = Role.Tab) { select(kind) }
-                        .heightIn(min = 32.dp).padding(horizontal = 4.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (kind == MediaKind.SERIES) stringResource(Res.string.shell_tv) else kind.label(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (active) colors.onSurface else colors.onSurfaceVariant,
-                    )
+        // Keep the selected category visible at 320 dp, even after navigating from a search hit.
+        val columns = if (maxWidth < 252.dp * LocalDensity.current.fontScale) 2 else 4
+        Column(Modifier.fillMaxWidth().padding(4.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (line in categories.chunked(columns)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    for (kind in line) {
+                        val active = current == kind
+                        Box(
+                            Modifier.weight(1f)
+                                .then(if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest) else Modifier.clip(shape))
+                                .testTag(kind.tabTag).selectable(active, role = Role.Tab) { select(kind) }
+                                .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (kind == MediaKind.SERIES) stringResource(Res.string.shell_tv) else kind.label(),
+                                style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                                color = if (active) colors.onSurface else colors.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -216,7 +218,7 @@ internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
             ) {
                 if (page == ShellPage.Library) ModulesIcon(ink)
                 else StitchIcon(page.icon, Modifier.size(22.dp), ink)
-                Text(page.label(), style = MaterialTheme.typography.labelSmall, color = ink)
+                Text(page.label(), style = MaterialTheme.typography.labelSmall, color = ink, textAlign = TextAlign.Center)
             }
         }
     }

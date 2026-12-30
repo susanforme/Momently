@@ -1,0 +1,12 @@
+<resources>
+    <string name="shelf_unrated">未评分</string>
+    <string name="shelf_unplayed">未听过</string>
+    <string name="shelf_not_started">未开始</string>
+    <string name="shelf_high_rating">评分从高到低</string>
+    <string name="shelf_low_rating">评分从低到高</string>
+    <string name="shelf_play_time">游玩时间最多</string>
+    <string name="shelf_listen_count">收听次数最多</string>
+    <string name="shelf_episode_count">已看集数最多</string>
+    <string name="shelf_remove_filter">移除筛选条件 · %1$s</string>
+    <string name="shelf_filter_count">筛选 · 已选 %1$d 项</string>
+</resources>

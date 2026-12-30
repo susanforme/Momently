@@ -60,13 +60,22 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
                 .filter(String::isNotBlank).joinToString(" · ")
             ShelfCaption(summary, info.rating, info.favorite, date)
         },
+        rating = { it.details.rating },
+        metricLabel = stringResource(Res.string.shelf_play_time), metric = { it.totalMinutes },
         filters = listOf(
             ShelfFilter<Game>(GameStatus.PLAYING.label()) { it.details.status == GameStatus.PLAYING },
             ShelfFilter<Game>(GameStatus.COMPLETED.label()) { it.details.status == GameStatus.COMPLETED },
-            ShelfFilter<Game>(stringResource(Res.string.filter_favorites)) { it.details.favorite },
-            ShelfFilter<Game>(stringResource(Res.string.shelves_rated)) { it.details.rating != null },
+            ShelfFilter<Game>(stringResource(Res.string.filter_favorites), ShelfFacet.Favorite) { it.details.favorite },
+            ShelfFilter<Game>(stringResource(Res.string.shelves_rated), ShelfFacet.Rating) { it.details.rating != null },
+            ShelfFilter<Game>(stringResource(Res.string.shelf_unrated), ShelfFacet.Rating) { it.details.rating == null },
+            ShelfFilter<Game>(GameStatus.BACKLOG.label()) { it.details.status == GameStatus.BACKLOG },
+            ShelfFilter<Game>(GameStatus.PAUSED.label()) { it.details.status == GameStatus.PAUSED },
+            ShelfFilter<Game>(GameStatus.DROPPED.label()) { it.details.status == GameStatus.DROPPED },
         ),
-        matches = { game, query -> game.matches(query) },
+        matches = { game, query ->
+            game.matches(query) || game.details.releaseDate?.toString()?.contains(query) == true ||
+                game.sessions.any { it.note.contains(query, true) }
+        },
         addLabel = stringResource(Res.string.game_add),
         onAdd = { adding = true },
         addDialog = { entries -> if (adding) GameEditor(library, null, entries) { adding = false } },
