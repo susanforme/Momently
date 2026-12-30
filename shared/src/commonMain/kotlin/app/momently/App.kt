@@ -1,7 +1,10 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,9 +21,8 @@ import app.momently.data.servers.TokenVault
 import app.momently.data.servers.openServers
 import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
-import app.momently.media.SearchFilter
 
-internal enum class ShellPage { Library, Records, Search, Settings }
+internal enum class ShellPage { Library, Records, Settings }
 private enum class Utility { Backup, Servers, Manage, ManageAll }
 private object ShellBack : NavigationEventInfo()
 
@@ -47,17 +49,15 @@ fun App(
 
     var utility by rememberSaveable { mutableStateOf<Utility?>(null) }
     var page by rememberSaveable { mutableStateOf(ShellPage.Library) }
-    var returnFromSearch by rememberSaveable { mutableStateOf(ShellPage.Library) }
     var category by rememberSaveable { mutableStateOf(MediaKind.MOVIE) }
     var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
     val pages = rememberSaveableStateHolder()
     // Keep private browsing state across tab switches, outside saved state and scoped to this library.
-    val query = remember(library) { TextFieldState() }
-    var filter by remember(library) { mutableStateOf(SearchFilter()) }
+    val history = rememberSearchHistory(library.searchHistory)
+    val search = remember(library) { LibrarySearchSession(history) }
     var logKind by remember(library) { mutableStateOf<MediaKind?>(null) }
     var period by remember(library) { mutableStateOf(ActivityPeriod()) }
     val shelves = remember(library) { ShelfSession() }
-    val searchFocus = remember { FocusRequester() }
     val firstTab = remember { FocusRequester() }
     val openServers = { utility = Utility.Servers }
     val openBackup = { utility = Utility.Backup }
@@ -68,10 +68,7 @@ fun App(
     fun visit(destination: ShellPage) {
         if (!navigation.enabled) return
         utility = null
-        if (destination == ShellPage.Search) {
-            if (page == ShellPage.Search) searchFocus.requestFocus()
-            else returnFromSearch = page
-        }
+        search.close()
         page = destination
     }
     fun select(kind: MediaKind, id: String? = null) {
@@ -82,7 +79,7 @@ fun App(
         page = ShellPage.Library
     }
     fun back() {
-        page = if (page == ShellPage.Search) returnFromSearch else ShellPage.Library
+        page = ShellPage.Library
     }
 
     WithMetadata(library.enrichment, files, vault) {
@@ -101,6 +98,7 @@ fun App(
                     if (compact) CategoryStrip(category) { select(it) }
                 }
                 CompositionLocalProvider(
+                    LocalLibrarySearch provides search,
                     LocalSettingsHome provides settingsHome,
                     LocalAddReceipt provides receipt,
                     LocalShelfOverlay provides overlay,
@@ -117,20 +115,26 @@ fun App(
                     LocalOrganize provides { all -> utility = if (all) Utility.ManageAll else Utility.Manage },
                 ) {
                     Column(Modifier.fillMaxSize().onPreviewKeyEvent {
-                        if (overlay.close != null || utility != null || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        val shortcut = it.isCtrlPressed || it.isMetaPressed
+                        if (it.key == Key.K && shortcut && navigation.enabled && utility != Utility.Manage) {
+                            search.show()
+                            return@onPreviewKeyEvent true
+                        }
+                        if (search.visible) return@onPreviewKeyEvent search.handle(it)
+                        if (search.hit != null || overlay.close != null || utility != null) return@onPreviewKeyEvent false
                         when {
                             page == ShellPage.Library && it.key == Key.F && (it.isCtrlPressed || it.isMetaPressed) -> {
                                 val target = shelves.focus ?: return@onPreviewKeyEvent false
                                 target.requestFocus()
                             }
-                            it.key == Key.K && (it.isCtrlPressed || it.isMetaPressed) -> visit(ShellPage.Search)
                             it.key == Key.Escape && page != ShellPage.Library -> back()
                             else -> return@onPreviewKeyEvent false
                         }
                         true
                     }) {
                         if (showBar) {
-                            DesktopBar(page, search = if (navigation.enabled && overlay.close == null && utility != Utility.Manage) ({ visit(ShellPage.Search) }) else null)
+                            DesktopBar(page, search = if (navigation.enabled && utility != Utility.Manage) search::show else null)
                             HorizontalDivider()
                         }
                         // A selection started inside a shelf remains a full-window task.
@@ -139,49 +143,53 @@ fun App(
                             ManagementScreen(library.management, category) { utility = null }
                             return@Column
                         }
-                        Row(Modifier.weight(1f).fillMaxWidth()) {
-                            if (!compact) {
-                                ModalRail(overlay.close) {
-                                    ShellRail(page, category, firstTab, ::visit) { select(it) }
-                                }
-                                LaunchedEffect(page) {
-                                    if (page == ShellPage.Library && pendingId == null) firstTab.requestFocus()
-                                }
-                            }
-                            Column(Modifier.weight(1f).fillMaxHeight()) {
-                                Box(Modifier.weight(1f).fillMaxWidth()) {
-                                    when (page) {
-                                        ShellPage.Settings -> when (utility) {
-                                            Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
-                                            Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
-                                            Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
-                                            else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            val blocked = search.visible || search.hit != null
+                            val guard = if (blocked) Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false } else Modifier
+                            Column(Modifier.fillMaxSize().focusRequester(search.origin).focusGroup().then(guard)) {
+                                Row(Modifier.weight(1f).fillMaxWidth()) {
+                                    if (!compact) {
+                                        ModalRail(overlay.close) {
+                                            ShellRail(page, category, firstTab, ::visit) { select(it) }
                                         }
-                                        ShellPage.Records -> ActivityTimeline(
-                                            library, period, { period = it }, ::back, logKind, { logKind = it },
-                                        ) { select(it.kind, it.id) }
-                                        ShellPage.Search -> LibrarySearch(
-                                            library, query, filter, { filter = it }, searchFocus, ::back,
-                                        ) { select(it.kind, it.id) }
-                                        ShellPage.Library -> pages.SaveableStateProvider(category.name) {
-                                            val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
-                                            when (category) {
-                                                MediaKind.MOVIE -> RecordFeed(library.movies.entries) {
-                                                    MovieShelf(library.movies, it, request)
-                                                }
-                                                MediaKind.GAME -> GameShelf(library.games, request)
-                                                MediaKind.SERIES -> SeriesShelf(library.series, request)
-                                                MediaKind.MUSIC -> MusicShelf(library.music, request)
-                                            }
+                                        LaunchedEffect(page) {
+                                            if (page == ShellPage.Library && pendingId == null) firstTab.requestFocus()
                                         }
                                     }
+                                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                                            when (page) {
+                                                ShellPage.Settings -> when (utility) {
+                                                    Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
+                                                    Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
+                                                    Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
+                                                    else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
+                                                }
+                                                ShellPage.Records -> ActivityTimeline(
+                                                    library, period, { period = it }, ::back, logKind, { logKind = it },
+                                                ) { select(it.kind, it.id) }
+                                                ShellPage.Library -> pages.SaveableStateProvider(category.name) {
+                                                    val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
+                                                    when (category) {
+                                                        MediaKind.MOVIE -> RecordFeed(library.movies.entries) {
+                                                            MovieShelf(library.movies, it, request)
+                                                        }
+                                                        MediaKind.GAME -> GameShelf(library.games, request)
+                                                        MediaKind.SERIES -> SeriesShelf(library.series, request)
+                                                        MediaKind.MUSIC -> MusicShelf(library.music, request)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        AddNotice(library, receipt, Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally)) { select(it.kind, it.id) }
+                                    }
                                 }
-                                AddNotice(library, receipt, Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally)) { select(it.kind, it.id) }
+                                if (compact && overlay.close == null) {
+                                    HorizontalDivider()
+                                    BottomTabs(page, ::visit)
+                                }
                             }
-                        }
-                        if (compact && overlay.close == null) {
-                            HorizontalDivider()
-                            BottomTabs(page, ::visit)
+                            SearchLayer(library, search)
                         }
                     }
                 }

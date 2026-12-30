@@ -103,6 +103,7 @@ internal fun MovieDetails(
                     MovieArt(movie, Modifier.width(80.dp))
                     Spacer(Modifier.width(if (compact) 12.dp else 16.dp))
                     if (stackTitle) Spacer(Modifier.weight(1f)) else titleAndRating(Modifier.weight(1f))
+                    CompactDetailSearch()
                     val moreLabel = stringResource(Res.string.film_more)
                     val backLabel = stringResource(Res.string.back_library)
                     val controlSize = if (compact) 40.dp else 32.dp
