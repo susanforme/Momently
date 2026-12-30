@@ -13,6 +13,7 @@ data class Movie(
     val seenWithoutHistory: Boolean = false,
     val positionTicks: Long = 0,
     val details: MovieInfo = MovieInfo(),
+    val editions: List<MovieEdition> = emptyList(),
 ) {
     val watched: Boolean get() = seenWithoutHistory || watches.isNotEmpty()
 }
@@ -37,7 +38,7 @@ data class MovieInfo(
     }
 }
 
-data class Watch(val id: String, val date: LocalDate?, val note: String)
+data class Watch(val id: String, val date: LocalDate?, val note: String, val editionId: String? = null)
 
 /** A null date is a real viewing on an unknown day, distinct from a status-only mark. */
 data class WatchDraft(val date: LocalDate?, val note: String = "") {
@@ -53,6 +54,14 @@ interface MovieLibrary {
         title: String, year: Int?, rating: Int?, firstWatch: WatchDraft?, source: MetadataCandidate? = null,
         details: MovieInfo = MovieInfo(),
     ): String
+    suspend fun saveEdition(movieId: String, expected: MovieEdition?, draft: EditionDraft): String =
+        error("Movie editions unavailable")
+    suspend fun setEditionPosition(movieId: String, editionId: String, ticks: Long): Unit =
+        error("Movie editions unavailable")
+    suspend fun addEditionWatch(movieId: String, editionId: String, watch: WatchDraft): Unit =
+        error("Movie editions unavailable")
+    suspend fun assignEdition(watchId: String, editionId: String?): Unit =
+        error("Movie editions unavailable")
     suspend fun addWatch(movieId: String, watch: WatchDraft)
     suspend fun editWatch(watchId: String, watch: WatchDraft)
     /** Omit details to keep existing fields. Pass an empty MovieInfo to clear them. */

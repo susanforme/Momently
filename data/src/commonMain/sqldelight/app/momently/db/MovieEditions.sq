@@ -1,0 +1,55 @@
+-- The work owns the score and review. Each cut has its own local identity.
+CREATE TABLE movie_edition (
+    id TEXT NOT NULL PRIMARY KEY,
+    movie_id TEXT NOT NULL REFERENCES movie(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE CHECK(length(trim(name)) > 0),
+    runtime_minutes INTEGER CHECK(runtime_minutes BETWEEN 1 AND 10080),
+    position_ticks INTEGER NOT NULL DEFAULT 0 CHECK(position_ticks >= 0),
+    file_ref TEXT,
+    service_profile_id TEXT,
+    service_item_id TEXT,
+    CHECK ((service_profile_id IS NULL) = (service_item_id IS NULL)),
+    UNIQUE(movie_id, name),
+    UNIQUE(service_profile_id, service_item_id)
+);
+
+CREATE TABLE viewing_edition (
+    viewing_id TEXT NOT NULL PRIMARY KEY REFERENCES viewing(id) ON DELETE CASCADE,
+    edition_id TEXT NOT NULL REFERENCES movie_edition(id) ON DELETE CASCADE
+);
+
+CREATE INDEX edition_viewings ON viewing_edition(edition_id);
+
+visibleEditions:
+SELECT e.* FROM movie_edition e WHERE NOT EXISTS (
+  SELECT 1 FROM media_trash t WHERE t.media_kind = 'MOVIE' AND t.media_id = e.movie_id
+) ORDER BY e.movie_id, e.name, e.id;
+
+getEdition:
+SELECT * FROM movie_edition WHERE id = ? AND movie_id = ?;
+
+addEdition:
+INSERT INTO movie_edition(id, movie_id, name, runtime_minutes, file_ref, service_profile_id, service_item_id)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+editEdition:
+UPDATE movie_edition SET name = ?, runtime_minutes = ?, file_ref = ?, service_profile_id = ?, service_item_id = ?
+WHERE id = ? AND movie_id = ?;
+
+movePosition:
+UPDATE movie_edition SET position_ticks = ? WHERE id = ? AND movie_id = ?;
+
+assignWatch:
+INSERT INTO viewing_edition(viewing_id, edition_id)
+SELECT v.id, e.id FROM viewing v JOIN movie_edition e ON v.movie_id = e.movie_id
+WHERE v.id = ? AND e.id = ? AND v.trashed_at IS NULL;
+
+unassignWatch:
+DELETE FROM viewing_edition WHERE viewing_id = ?;
+
+watchOwner:
+SELECT movie_id FROM viewing WHERE id = ? AND trashed_at IS NULL;
+
+validBinding:
+SELECT COUNT(*) FROM server_item WHERE media_kind = 'MOVIE' AND local_id = ? AND profile_id = ?
+AND remote_id = ? AND sync_conflict = 0;

@@ -29,10 +29,11 @@ CREATE INDEX viewing_history ON viewing(movie_id, watched_on DESC, sequence DESC
 
 library:
 SELECT m.id AS movieId, m.title, m.release_year, p.rating, p.favorite, p.seen_without_history, p.position_ticks,
-       v.id AS watchId, v.watched_on, v.note
+       v.id AS watchId, v.watched_on, v.note, cut.edition_id
 FROM movie AS m
 JOIN personal_movie AS p ON p.movie_id = m.id
 LEFT JOIN viewing AS v ON v.movie_id = m.id AND v.trashed_at IS NULL
+LEFT JOIN viewing_edition AS cut ON cut.viewing_id = v.id
 WHERE NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MOVIE' AND d.media_id = m.id)
 ORDER BY m.sequence DESC, v.watched_on DESC, v.sequence DESC;
 
