@@ -52,6 +52,15 @@ internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
 }
 
 @Composable
+internal fun Song.songCaption(album: String, date: LocalDate?): ShelfCaption {
+    val release = album.ifBlank { stringResource(Res.string.music_single) }
+    val status = if (date == null) stringResource(
+        if (listens.isEmpty()) Res.string.shelf_unplayed else Res.string.shelves_listened,
+    ) else null
+    return ShelfCaption(listOfNotNull(details.artist, release, status).joinToString(" · "), details.rating, details.favorite, date)
+}
+
+@Composable
 private fun SongShelf(library: MusicLibrary, request: OpenEntry?, tabs: @Composable () -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var nextTrack by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -63,11 +72,7 @@ private fun SongShelf(library: MusicLibrary, request: OpenEntry?, tabs: @Composa
         id = { it.id },
         title = { it.details.title },
         activity = { song -> song.listens.firstOrNull()?.date },
-        caption = { song, date ->
-            val draft = song.details
-            val album = draft.album.ifBlank { stringResource(Res.string.music_single) }
-            ShelfCaption(draft.artist + " · " + album, draft.rating, draft.favorite, date)
-        },
+        caption = { song, date -> song.songCaption(song.details.album, date) },
         rating = { it.details.rating },
         metricLabel = stringResource(Res.string.shelf_listen_count), metric = { it.listens.size.toLong() },
         filters = listOf(
@@ -108,8 +113,37 @@ internal fun MusicDetails(
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingListenId by rememberSaveable { mutableStateOf<String?>(null) }
     val draft = song.details
-    ShelfActions(stringResource(Res.string.music_log), "musicListen", { logging = true },
-        stringResource(Res.string.music_edit), { editing = true }, "musicEdit")
+    val listens = song.listens
+    var history by rememberSaveable { mutableStateOf(true) }
+    ExperienceCard(MediaKind.MUSIC, listens.size, listens.firstOrNull()?.date, "musicListen") { logging = true }
+    ExperienceHistory(MediaKind.MUSIC, listens.size, "musicHistory", history) { history = !history }
+    if (history && listens.isEmpty()) Text(stringResource(Res.string.music_empty),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (history && listens.isNotEmpty()) {
+        var limit by rememberSaveable { mutableIntStateOf(3) }
+        ShelfRows {
+            listens.take(limit).forEachIndexed { index, listen ->
+                key(listen.id) {
+                    if (index > 0) HorizontalDivider()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("listen-" + listen.id)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(listen.date.toString(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                            TextButton({ editingListenId = listen.id }, Modifier.testTag("listenEdit")) {
+                                Text(stringResource(Res.string.music_edit_listen))
+                            }
+                        }
+                        if (listen.note.isNotBlank()) Text(listen.note, Modifier.padding(bottom = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (limit < listens.size) TextButton({ limit += 20 }, Modifier.testTag("musicMoreHistory")) {
+                Text(stringResource(Res.string.record_more))
+            }
+        }
+    }
+    TextButton({ editing = true }, Modifier.testTag("musicEdit")) { Text(stringResource(Res.string.music_edit)) }
+    if (draft.note.isNotBlank()) Text(draft.note, Modifier.testTag("songReview"))
     if (draft.collaborators.isNotEmpty()) {
         Text(stringResource(Res.string.music_guests), style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -119,29 +153,8 @@ internal fun MusicDetails(
         Text(stringResource(Res.string.music_genre) + " · " + draft.genre, Modifier.testTag("musicGenreValue"),
             style = MaterialTheme.typography.bodyMedium)
     }
-    if (draft.note.isNotBlank()) Text(draft.note)
     MusicReleases(library, song, albumContext) { albumId ->
         key(albumId) { AlbumTracks(song, entries, albumId) { select(it, albumId) } }
-    }
-    HorizontalDivider()
-    Text(
-        stringResource(Res.string.music_history) + "  ·  " + song.listens.size,
-        style = MaterialTheme.typography.titleMedium,
-    )
-    if (song.listens.isEmpty()) Text(stringResource(Res.string.music_empty))
-    var limit by rememberSaveable { mutableIntStateOf(25) }
-    song.listens.take(limit).forEach { listen ->
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(listen.date.toString(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            TextButton({ editingListenId = listen.id }, Modifier.testTag("listenEdit")) {
-                Text(stringResource(Res.string.music_edit_listen))
-            }
-        }
-        if (listen.note.isNotBlank()) Text(listen.note)
-    }
-    if (limit < song.listens.size) {
-        TextButton({ limit += 25 }) { Text(stringResource(Res.string.music_more)) }
     }
     if (editing) MusicEditor(library, song) { editing = false }
     if (logging) MusicListenDialog(library, song, null) { logging = false }
@@ -310,7 +323,7 @@ internal fun MusicEditor(
         RatingField(rating) { rating = it }
         FavoriteField(favorite) { favorite = it }
         OutlinedTextField(
-            note, { note = it }, Modifier.fillMaxWidth(), minLines = 2,
+            note, { note = it }, Modifier.fillMaxWidth().testTag("musicReview"), minLines = 2,
             label = { Text(stringResource(Res.string.music_note)) },
         )
     }
@@ -323,34 +336,49 @@ internal fun MusicListenDialog(
     original: Listen?,
     onDismiss: () -> Unit,
 ) {
+    key(song.id, original?.id) {
+        ListenForm(song.details.title, song.details.artist, song.listens, original, false, onDismiss) { date, note ->
+            if (original == null) library.logListen(song.id, date, note)
+            else library.editListen(original.id, date, note)
+        }
+    }
+}
+
+@Composable
+internal fun ListenForm(
+    title: String, subtitle: String, listens: List<Listen>, original: Listen?, album: Boolean,
+    dismiss: () -> Unit, save: suspend (LocalDate, String) -> Unit,
+) {
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-    val initialDate = (original?.date ?: today).toString()
+    val initialDate = rememberSaveable { (original?.date ?: today).toString() }
     var dateText by rememberSaveable { mutableStateOf(initialDate) }
     var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
     val date = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
     val valid = date != null && isValidEventDate(date, today)
     EntryDialog(
-        title = stringResource(if (original == null) Res.string.music_log else Res.string.music_edit_listen),
+        title = stringResource(when {
+            original != null -> Res.string.music_edit_listen
+            album -> Res.string.catalog_log
+            else -> Res.string.record_listen
+        }),
         dirty = note != original?.note.orEmpty() || dateText != initialDate,
         valid = valid,
-        onDismiss = onDismiss,
-        onSave = {
-            if (original == null) library.logListen(song.id, requireNotNull(date), note)
-            else library.editListen(original.id, requireNotNull(date), note)
-        },
+        onDismiss = dismiss,
+        onSave = { save(requireNotNull(date), note) },
     ) {
-        Text(song.details.title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
-            dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("listenDay"), singleLine = true, isError = !valid,
-            label = { Text(stringResource(Res.string.music_date)) },
+            dateText, { dateText = it }, Modifier.fillMaxWidth().testTag(if (album) "albumListenDay" else "listenDay"),
+            singleLine = true, isError = !valid, label = { Text(stringResource(Res.string.music_date)) },
         )
         if (!valid) Text(stringResource(Res.string.date_error), color = MaterialTheme.colorScheme.error)
-        if (original == null && valid && song.listens.any { it.date == date }) {
-            Text(stringResource(Res.string.music_repeat), color = MaterialTheme.colorScheme.primary)
+        if (original == null && valid && listens.any { it.date == date }) {
+            Text(stringResource(Res.string.music_repeat), Modifier.testTag("repeatListen"), color = MaterialTheme.colorScheme.primary)
         }
         OutlinedTextField(
-            note, { note = it }, Modifier.fillMaxWidth().testTag("listenNote"), minLines = 2,
-            label = { Text(stringResource(Res.string.music_listen_note)) },
+            note, { note = it }, Modifier.fillMaxWidth().testTag(if (album) "albumListenNote" else "listenNote"), minLines = 2,
+            label = { Text(stringResource(Res.string.record_note)) },
         )
     }
 }

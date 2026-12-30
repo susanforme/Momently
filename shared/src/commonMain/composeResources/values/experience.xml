@@ -1,0 +1,13 @@
+<resources>
+    <string name="record_watch">Log viewing</string>
+    <string name="record_play">Log play session</string>
+    <string name="record_listen">Log listen</string>
+    <string name="record_viewings">Viewings · %1$d</string>
+    <string name="record_sessions">Sessions · %1$d</string>
+    <string name="record_listens">Listens · %1$d</string>
+    <string name="record_latest">Latest · %1$s</string>
+    <string name="record_expanded">Expanded</string>
+    <string name="record_collapsed">Collapsed</string>
+    <string name="record_note">Note (optional)</string>
+    <string name="record_more">Show more entries</string>
+</resources>

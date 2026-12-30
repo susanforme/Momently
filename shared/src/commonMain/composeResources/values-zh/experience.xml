@@ -1,0 +1,13 @@
+<resources>
+    <string name="record_watch">记录观看</string>
+    <string name="record_play">记录游玩</string>
+    <string name="record_listen">记录收听</string>
+    <string name="record_viewings">观看 %1$d 次</string>
+    <string name="record_sessions">游玩 %1$d 次</string>
+    <string name="record_listens">收听 %1$d 次</string>
+    <string name="record_latest">最近 · %1$s</string>
+    <string name="record_expanded">已展开</string>
+    <string name="record_collapsed">已收起</string>
+    <string name="record_note">本次笔记（可选）</string>
+    <string name="record_more">显示更多记录</string>
+</resources>

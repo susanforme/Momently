@@ -54,7 +54,7 @@ class MusicCatalogUiTest {
                 save()
                 val album = runBlocking { library.music.albums.first().single() }
                 assertEquals("CD", album.edition)
-                click("album-" + album.id)
+                assertTrue(album.listens.isEmpty())
                 click("logAlbum")
                 input("albumListenNote", "Front to back")
                 save()

@@ -10,12 +10,8 @@ import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.flow.catch
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Clock
 
 internal fun MusicArtist.disambiguation() =
     listOf(aliases.firstOrNull() ?: source.ifEmpty { bio.lineSequence().firstOrNull().orEmpty().take(40) }, id.take(8))
@@ -67,6 +63,7 @@ internal fun AlbumChoices(options: List<MusicAlbum>, selected: String?, choose: 
 @Composable
 internal fun MusicCatalogActions(
     library: MusicLibrary, view: MusicView, people: List<MusicArtist>, releases: List<MusicAlbum>, entries: List<Song>,
+    openAlbum: (String) -> Unit,
 ) {
     var add by rememberSaveable { mutableStateOf(false) }
     var removed by rememberSaveable { mutableStateOf(false) }
@@ -83,7 +80,7 @@ internal fun MusicCatalogActions(
     }
     if (add) {
         if (artist) ArtistForm(library, null, entries, { add = false })
-        else AlbumForm(library, null, people, entries) { add = false }
+        else AlbumForm(library, null, people, entries, openAlbum) { add = false }
     }
     if (removed) {
         var choice by rememberSaveable { mutableStateOf<String?>(null) }
@@ -139,7 +136,8 @@ private fun ArtistForm(
 
 @Composable
 private fun AlbumForm(
-    library: MusicLibrary, album: MusicAlbum?, people: List<MusicArtist>, entries: List<Song>, dismiss: () -> Unit,
+    library: MusicLibrary, album: MusicAlbum?, people: List<MusicArtist>, entries: List<Song>,
+    created: (String) -> Unit = {}, dismiss: () -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf(album?.title.orEmpty()) }
     var edition by rememberSaveable { mutableStateOf(album?.edition.orEmpty()) }
@@ -155,7 +153,10 @@ private fun AlbumForm(
     val valid = selected != null && validReleaseLabel(title.trim()) && (edition.isBlank() || validReleaseLabel(edition.trim())) &&
         (rating.isBlank() || next.rating != null)
     EntryDialog(stringResource(if (album == null) Res.string.catalog_add_album else Res.string.catalog_album_edit),
-        original != next, valid, dismiss, { library.saveAlbum(album?.id, next) }) {
+        original != next, valid, dismiss, {
+            val saved = library.saveAlbum(album?.id, next)
+            if (album == null) created(saved)
+        }) {
         CatalogText(title, Res.string.stitch_album_name, "catalogAlbumName") { title = it }
         CatalogText(edition, Res.string.catalog_edition, "catalogEdition") { edition = it }
         if (selected != null) {
@@ -180,7 +181,7 @@ private fun AlbumForm(
 internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entries: List<Song>, group: MusicGroup) {
     var edit by rememberSaveable { mutableStateOf(false) }
     var trash by rememberSaveable { mutableStateOf(false) }
-    var history by rememberSaveable { mutableStateOf(false) }
+    var history by rememberSaveable { mutableStateOf(true) }
     var logging by rememberSaveable { mutableStateOf<String?>(null) }
     val person = group.person
     val album = group.album
@@ -191,26 +192,33 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
         if (edit) ArtistForm(library, person, entries, { edit = false })
     }
     if (album != null) {
-        if (album.review.isNotBlank()) Text(album.review)
-        if (group.songs.isEmpty()) Text(stringResource(Res.string.catalog_empty))
+        ExperienceCard(MediaKind.MUSIC, album.listens.size, album.listens.firstOrNull()?.date, "logAlbum") { logging = "" }
+        ExperienceHistory(MediaKind.MUSIC, album.listens.size, "albumHistory", history) { history = !history }
+        if (history && album.listens.isEmpty() && album.removedListens.isEmpty()) Text(stringResource(Res.string.music_empty),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (history && (album.listens.isNotEmpty() || album.removedListens.isNotEmpty())) {
+            var limit by rememberSaveable { mutableIntStateOf(3) }
+            val events = album.listens + album.removedListens
+            ShelfRows {
+                events.take(limit).forEachIndexed { index, event ->
+                    key(event.id) {
+                        if (index > 0) HorizontalDivider()
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            AlbumEvent(library, event, index >= album.listens.size) { logging = event.id }
+                        }
+                    }
+                }
+                if (events.size > limit) TextButton({ limit += 20 }, Modifier.testTag("albumMoreHistory")) {
+                    Text(stringResource(Res.string.record_more))
+                }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton({ logging = "" }, Modifier.testTag("logAlbum")) { Text(stringResource(Res.string.catalog_log)) }
             TextButton({ edit = true }, Modifier.testTag("editAlbum")) { Text(stringResource(Res.string.catalog_album_edit)) }
             TextButton({ trash = true }, Modifier.testTag("removeAlbum")) { Text(stringResource(Res.string.catalog_trash)) }
         }
-        if (album.listens.isNotEmpty() || album.removedListens.isNotEmpty()) {
-            TextButton({ history = !history }, Modifier.testTag("albumHistory")) {
-                Text(stringResource(Res.string.catalog_count, album.listens.size))
-            }
-        }
-        if (history) {
-            var limit by rememberSaveable { mutableIntStateOf(20) }
-            val events = album.listens + album.removedListens
-            events.take(limit).forEach { event ->
-                key(event.id) { AlbumEvent(library, event, event in album.removedListens) { logging = event.id } }
-            }
-            if (events.size > limit) TextButton({ limit += 20 }) { Text(stringResource(Res.string.catalog_more)) }
-        }
+        if (album.review.isNotBlank()) Text(album.review, Modifier.testTag("albumReview"))
+        if (group.songs.isEmpty()) Text(stringResource(Res.string.catalog_empty))
         if (edit) AlbumForm(library, album, people, entries) { edit = false }
         if (trash) EntryDialog(stringResource(Res.string.catalog_trash), false, true, { trash = false },
             { library.setAlbumTrashed(album.id, true) }) { Text(stringResource(Res.string.catalog_trash_hint)) }
@@ -226,28 +234,22 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
 private fun AlbumEvent(library: MusicLibrary, event: Listen, removed: Boolean, edit: () -> Unit) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     val action = stringResource(if (removed) Res.string.catalog_event_restore else Res.string.catalog_event_remove)
-    Text(event.date.toString() + " · " + event.note)
+    val description = listOf(event.date.toString(), event.note).filter(String::isNotBlank).joinToString(" · ")
+    Text(description, Modifier.testTag("albumListen-" + event.id))
     FlowRow {
-        if (!removed) TextButton(edit) { Text(stringResource(Res.string.edit_label)) }
+        if (!removed) TextButton(edit, Modifier.testTag("albumListenEdit-" + event.id)) { Text(stringResource(Res.string.music_edit_listen)) }
         TextButton({ confirm = true }) { Text(action) }
     }
     if (confirm) EntryDialog(action, false, true, { confirm = false },
-        { library.setAlbumListenTrashed(event.id, !removed) }) { Text(event.date.toString() + " · " + event.note) }
+        { library.setAlbumListenTrashed(event.id, !removed) }) { Text(description) }
 }
 
 @Composable
-private fun AlbumListenForm(library: MusicLibrary, album: MusicAlbum, original: Listen?, dismiss: () -> Unit) {
-    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-    var date by rememberSaveable { mutableStateOf((original?.date ?: today).toString()) }
-    var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
-    val day = runCatching { LocalDate.parse(date.trim()) }.getOrNull()
-    val valid = day != null && isValidEventDate(day, today)
-    EntryDialog(stringResource(Res.string.catalog_log), date != (original?.date ?: today).toString() ||
-        note != original?.note.orEmpty(), valid, dismiss,
-        { library.saveAlbumListen(album.id, original?.id, requireNotNull(day), note) }) {
-        Text(album.title)
-        CatalogText(date, Res.string.music_date, "albumListenDay") { date = it }
-        if (!valid) Text(stringResource(Res.string.date_error), color = MaterialTheme.colorScheme.error)
-        CatalogText(note, Res.string.music_listen_note, "albumListenNote", true) { note = it }
+internal fun AlbumListenForm(library: MusicLibrary, album: MusicAlbum, original: Listen?, dismiss: () -> Unit) {
+    key(album.id, original?.id) {
+        val subtitle = listOf(album.artist, album.edition).filter(String::isNotBlank).joinToString(" · ")
+        ListenForm(album.title, subtitle, album.listens, original, true, dismiss) { date, note ->
+            library.saveAlbumListen(album.id, original?.id, date, note)
+        }
     }
 }

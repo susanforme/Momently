@@ -93,9 +93,9 @@ internal data class MusicGroup(
     val key = (if (artist == null) "artist-" else "album-") + id
     val coverRef get() = MediaRef(MediaKind.MUSIC, representative?.id ?: key)
 
-    fun albumCaption() = ShelfCaption(
-        listOfNotNull(artist, album?.edition?.takeIf(String::isNotBlank)).joinToString(" · "),
-        album?.rating, album?.favorite == true, latest, useArtwork = representative?.albumId == id,
+    fun albumCaption(status: String? = null) = ShelfCaption(
+        listOfNotNull(artist, album?.edition?.takeIf(String::isNotBlank), status).joinToString(" · "),
+        album?.rating, album?.favorite == true, if (status != null) null else latest, useArtwork = representative?.albumId == id,
     )
 }
 
@@ -142,6 +142,7 @@ private fun DirectoryContent(
     var adding by rememberSaveable { mutableStateOf(false) }
     var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
     var created by rememberSaveable { mutableStateOf<String?>(null) }
+    var createdAlbum by rememberSaveable { mutableStateOf<String?>(null) }
     var choosingTrack by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf<String?>(null) }
     val returning = remember { ShelfReturnFocus() }
@@ -182,7 +183,7 @@ private fun DirectoryContent(
     }
     val groupTabs = @Composable {
         tabs()
-        MusicCatalogActions(library, view, people, releases, entries)
+        MusicCatalogActions(library, view, people, releases, entries) { createdAlbum = it }
     }
     Column(Modifier.fillMaxSize()) {
         val index = remember(entries, people, releases) { MusicIndex(entries, releases, people) }
@@ -205,13 +206,14 @@ private fun DirectoryContent(
                 MusicEditor(library, null, entries, saved, requireAlbum = true, release = release, onDismiss = close)
             }
         } else if (addingTo != null) LaunchedEffect(addingTo) { addingTo = null }
-        LaunchedEffect(entries, releases, created) {
-            val id = created ?: return@LaunchedEffect
-            val release = entries.firstOrNull { it.id == id }?.albumId ?: return@LaunchedEffect
+        LaunchedEffect(entries, releases, created, createdAlbum) {
+            val release = createdAlbum ?: created?.let { id -> entries.firstOrNull { it.id == id }?.albumId }
+                ?: return@LaunchedEffect
             if (releases.none { it.id == release }) return@LaunchedEffect
             if (albumId != release) browsing.reset()
             albumId = release
             created = null
+            createdAlbum = null
         }
         Box(Modifier.fillMaxSize().onPreviewKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -236,9 +238,7 @@ private fun DirectoryContent(
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         val info = song.details
                         val album = songAlbum?.let { song.onAlbum(it)?.album } ?: info.album
-                        ShelfIdentity(MediaRef(MediaKind.MUSIC, song.id), info.title,
-                            ShelfCaption(listOf(info.artist, album).filter { it.isNotBlank() }.joinToString(" · "),
-                                info.rating, info.favorite, song.listens.firstOrNull()?.date))
+                        ShelfIdentity(MediaRef(MediaKind.MUSIC, song.id), info.title, song.songCaption(album, null))
                         MusicDetails(library, song, entries, songAlbum) { track, release ->
                             songAlbum = release
                             songId = track.id
@@ -279,7 +279,7 @@ private fun DirectoryContent(
                         }
                         if (group.artist != null && group.songs.isNotEmpty()) {
                             HorizontalDivider()
-                            Button({
+                            OutlinedButton({
                                 if (!choosingTrack && group.songs.size == 1) logging = group.songs.single().id
                                 else choosingTrack = !choosingTrack
                             }, Modifier.fillMaxWidth().padding(horizontal = margin, vertical = 12.dp)
@@ -378,23 +378,28 @@ private fun GroupDetails(
         item {
             Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (group.artist != null) {
-                    ShelfIdentity(group.coverRef, group.title,
-                        group.albumCaption())
+                    val status = stringResource(if (group.album?.listens.isNullOrEmpty()) Res.string.shelf_unplayed
+                        else Res.string.shelves_listened)
+                    ShelfIdentity(group.coverRef, group.title, group.albumCaption(status))
                 } else {
                     Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
                 }
-                Text(stringResource(Res.string.music_collection_counts, group.songs.size, group.listens),
+                if (group.artist == null) Text(stringResource(Res.string.music_collection_counts, group.songs.size, group.listens),
                     Modifier.testTag("musicTotals"), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (!choosingTrack) item {
-            MusicProfile(library, people, entries, group)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MusicProfile(library, people, entries, group)
+            }
         }
         if (albums.isNotEmpty()) {
             item { Text(stringResource(Res.string.music_albums), style = MaterialTheme.typography.titleMedium) }
             items(albums, key = { it.key }) { album -> GroupRow(album, returning) { openAlbum(album.id) } }
         }
         item {
+            if (group.artist != null) Text(stringResource(Res.string.music_collection_counts, group.songs.size, group.listens),
+                Modifier.testTag("musicTotals"), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(stringResource(if (group.artist == null) Res.string.music_songs else Res.string.shelves_tracks),
                     Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
