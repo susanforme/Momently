@@ -75,6 +75,14 @@ internal class SqlLibraryBackup(
         return Json.encodeToString(Snapshot.serializer(), value)
     }
 
+    internal fun validateVersion(json: String, artwork: Boolean) {
+        val snapshot = decode(json, MAX_VERSION_BYTES)
+        require((snapshot.artwork != null) == artwork)
+        // The archive preserves exact payload bytes. Refuse legacy device-only rows
+        // or a noncanonical document instead of copying data that restore would drop.
+        require(Json.encodeToString(Snapshot.serializer(), snapshot) == json)
+    }
+
     internal suspend fun reviewVersion(json: String): ImportReview = review(json, MAX_VERSION_BYTES)
 
     internal suspend fun reviewPersonalFields(json: String): VaultRecovery {

@@ -52,12 +52,14 @@ internal class JournalVault(
 
     override suspend fun backup(settings: VaultSettings) = exclusive { takeSnapshot(settings) }
 
-    override suspend fun history(settings: VaultSettings) = exclusive { open(settings).history() }
+    override suspend fun history(settings: VaultSettings) = exclusive { open(settings).history(settings.historyLimit()) }
+
+    override suspend fun localArchives() = exclusive { home.localArchives() }
 
     override suspend fun openRetention(settings: VaultSettings, history: List<VaultVersion>): RetentionEditor {
         val page = history.toList()
         return exclusive {
-            val versions = open(settings)
+            val versions = Versions.open(RetentionSource(home.connect(settings)), settings, "head")
             if (page.isEmpty() || versions.current != page.first().id) throw VaultChanged()
             val path = retentionPath(settings, versions.namespace)
             val previous = home.state.read(path)
@@ -68,7 +70,21 @@ internal class JournalVault(
                     if (!previous.contentEquals(home.state.read(path))) throw VaultChanged()
                     val report = versions.previewRetention(selection.keepRecent, selection.pins.toSet())
                     if (report.take(page.size).map { it.version } != page) throw VaultChanged()
-                    RetentionReview(report) {
+                    suspend fun archive(): RetentionArchive = exclusive {
+                        suspend fun checkSource() {
+                            if (!previous.contentEquals(home.state.read(path))) throw VaultChanged()
+                            versions.verify()
+                        }
+                        checkSource()
+                        home.createArchive { destination ->
+                            val count = versions.archiveTo(
+                                destination, settings.password, report, library::validateVersion,
+                            )
+                            checkSource()
+                            count
+                        }
+                    }
+                    RetentionReview(report.toList(), if (settings.encrypted) ::archive else null) {
                         exclusive {
                             versions.verify()
                             home.state.write(path, selection.encode(), previous)
