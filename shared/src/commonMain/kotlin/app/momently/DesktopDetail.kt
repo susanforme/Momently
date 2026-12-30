@@ -2,6 +2,11 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -32,7 +37,6 @@ internal fun DesktopDetailHeader(
     action: String, actionTag: String, onAction: () -> Unit, enabled: Boolean = true, kind: MediaKind = MediaKind.MOVIE,
     backModifier: Modifier = Modifier, extra: @Composable RowScope.() -> Unit = {},
 ) {
-    val colors = MaterialTheme.colorScheme
     val back = stringResource(if (kind == MediaKind.MOVIE) Res.string.back_library else Res.string.detail_back_series)
     FlowRow(Modifier.fillMaxWidth().padding(start = 18.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -64,10 +68,14 @@ internal fun DesktopDetailTabs(tabs: List<DetailTab>, selected: Int, onSelect: (
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tabs.forEachIndexed { index, item ->
                 val active = selected == index
-                val ink = if (active) colors.onSurface else colors.onSurfaceVariant
-                Box(Modifier.width(IntrinsicSize.Max).testTag(item.tag)
-                    .selectable(active, role = Role.Tab) { onSelect(index) }) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                val interaction = remember { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                val focused by interaction.collectIsFocusedAsState()
+                val ink = if (active || hovered || focused) colors.onSurface else colors.onSurfaceVariant
+                Box(Modifier.width(IntrinsicSize.Max).testTag(item.tag).pointerHoverIcon(PointerIcon.Hand)
+                    .then(if (focused) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.small) else Modifier)
+                    .selectable(active, interaction, indication = null, role = Role.Tab) { onSelect(index) }) {
+                    Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         StitchIcon(item.icon, Modifier.size(16.dp), ink)
                         Text(item.label, style = MaterialTheme.typography.labelMedium, color = ink)

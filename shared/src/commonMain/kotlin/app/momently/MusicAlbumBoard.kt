@@ -57,15 +57,20 @@ internal fun MusicAlbumBoard(
                 if (!choosing) item("identity") {
                     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                         AlbumIdentity(group, editions.size, compact)
-                        AlbumTabs(page, compact) { page = it }
                     }
-                    Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
+                    // Keep the full 44 dp touch target; its top inset occupies 10 dp of the section gap.
+                    Spacer(Modifier.height(if (compact) 6.dp else gap))
+                    AlbumTabs(page, compact) { page = it }
+                    Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
                 }
                 when {
                     choosing || page == 0 -> {
                         item("releases") {
                             if (!choosing) {
-                                if (!compact) BoardHeading(stringResource(Res.string.album_board_media))
+                                if (!compact) {
+                                    BoardHeading(stringResource(Res.string.album_board_media))
+                                    Spacer(Modifier.height(12.dp))
+                                }
                                 AlbumEditions(group, editions, openEdition)
                             }
                             FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -118,7 +123,7 @@ internal fun MusicAlbumBoard(
                         }
                     }
                     page == 1 -> item("credits") {
-                        BoardCard(Modifier.fillMaxWidth().testTag("albumCredits")) {
+                        BoardCard(Modifier.fillMaxWidth().testTag("albumCredits"), shape = PanelShape) {
                             BoardHeading(stringResource(Res.string.album_board_artist))
                             Text(album.artist)
                             val others = remember(group) {
@@ -159,26 +164,40 @@ private fun AlbumIdentity(group: MusicGroup, count: Int, compact: Boolean) {
         val artwork = Modifier.size(if (compact) 96.dp else 160.dp).shadow(1.dp, PanelShape).clip(PanelShape)
         if (group.representative?.albumId == album.id) MediaArtwork(group.coverRef, group.title, artwork)
         else ArtworkFallback(MediaKind.MUSIC, group.title, artwork)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(group.title, style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOf(album.edition, album.artist).filter(String::isNotBlank).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val title = @Composable {
+                Text(group.title, Modifier.semantics { heading() },
+                    style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            val credits = @Composable {
+                Text(listOf(album.edition, album.artist).filter(String::isNotBlank).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (compact) {
+                title()
+                credits()
+            }
+            FlowRow(Modifier.padding(top = if (compact) 2.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                if (!compact) title()
                 Text(stringResource(if (album.listens.isEmpty()) Res.string.album_not_logged else Res.string.album_logged),
                     Modifier.background(colors.surfaceContainer, CircleShape).border(1.dp, colors.outlineVariant, CircleShape)
                         .padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
                 album.rating?.let { score ->
                     Row(Modifier.background(colors.surfaceContainerLow, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StitchIcon(Glyph.Star, Modifier.size(14.dp), colors.secondary)
-                        Text(personalRatingScale.label(score), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                        CollectionScore(score, showScale = !compact)
                     }
                 }
                 if (album.favorite) StitchIcon(Glyph.Heart, Modifier.size(16.dp), colors.tertiary)
             }
-            if (!compact) AlbumMetrics(album, count, false)
+            if (!compact) {
+                credits()
+                Spacer(Modifier.height(8.dp))
+                AlbumMetrics(album, count, false)
+            }
         }
     }
     if (compact) AlbumMetrics(album, count, true)
@@ -195,7 +214,11 @@ private fun AlbumMetrics(album: MusicAlbum, count: Int, compact: Boolean) {
         Triple(Glyph.Library, Res.string.album_board_versions, stringResource(Res.string.album_board_count, count)),
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (compact || maxWidth < 530.dp * layoutFontScale) 2 else 4
+        val columns = when {
+            maxWidth < 260.dp * layoutFontScale -> 1
+            compact || maxWidth < 530.dp * layoutFontScale -> 2
+            else -> 4
+        }
         val gap = if (compact) 8.dp else 12.dp
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             metrics.chunked(columns).forEach { row ->
@@ -203,12 +226,13 @@ private fun AlbumMetrics(album: MusicAlbum, count: Int, compact: Boolean) {
                     row.forEach { (icon, label, value) ->
                         Column(Modifier.weight(1f).fillMaxHeight().background(colors.surfaceContainerLow, PanelShape)
                             .border(1.dp, colors.outlineVariant, PanelShape).padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!compact) StitchIcon(icon, Modifier.size(16.dp), colors.onSurfaceVariant)
                                 Text(stringResource(label), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                             }
-                            Text(value, style = if (icon == Glyph.Calendar) MaterialTheme.typography.labelMedium
+                            Text(value, Modifier.padding(top = if (!compact && icon == Glyph.Calendar) 6.dp else 0.dp),
+                                style = if (icon == Glyph.Calendar) MaterialTheme.typography.labelMedium
                                 else if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
                                 fontFamily = if (icon == Glyph.Calendar) FontFamily.Monospace else null)
                         }
@@ -225,10 +249,14 @@ private fun AlbumTabs(page: Int, compact: Boolean, select: (Int) -> Unit) {
     val tabs = listOf(Triple("albumTracksTab", Glyph.List, Res.string.album_board_tracks),
         Triple("albumCreditsTab", Glyph.Info, Res.string.album_board_credits),
         Triple("albumProfileTab", Glyph.Library, Res.string.album_board_profile))
+    if (!compact) {
+        DesktopDetailTabs(tabs.map { (tag, icon, label) -> DetailTab(stringResource(label), icon, tag) }, page, select)
+        return
+    }
     Column {
         Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            tabs.forEachIndexed { index, (tag, icon, label) ->
+            tabs.forEachIndexed { index, (tag, _, label) ->
                 val selected = index == page
                 Column(Modifier.testTag(tag).selectable(selected, role = Role.Tab) { select(index) }.drawBehind {
                     if (selected) {
@@ -237,10 +265,9 @@ private fun AlbumTabs(page: Int, compact: Boolean, select: (Int) -> Unit) {
                             androidx.compose.ui.geometry.Size(size.width, stroke))
                     }
                 }) {
-                    Row(Modifier.heightIn(min = if (compact) 44.dp else 40.dp)
-                        .padding(horizontal = if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    Row(Modifier.heightIn(min = 44.dp)
+                        .padding(start = 8.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!compact) StitchIcon(icon, Modifier.size(16.dp), colors.onSurfaceVariant)
                         Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
                             color = if (selected) colors.onSurface else colors.onSurfaceVariant)
                     }
@@ -254,7 +281,8 @@ private fun AlbumTabs(page: Int, compact: Boolean, select: (Int) -> Unit) {
 @Composable
 private fun AlbumEditions(group: MusicGroup, editions: List<MusicGroup>, open: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().border(1.dp, colors.outlineVariant, PanelShape).clip(PanelShape)) {
+    val compact = LocalShellCompact.current
+    Column(Modifier.fillMaxWidth().border(1.dp, colors.outlineVariant, PanelShape).clip(PanelShape).selectableGroup()) {
         editions.forEachIndexed { index, row ->
             if (index != 0) HorizontalDivider()
             val album = requireNotNull(row.album)
@@ -262,11 +290,14 @@ private fun AlbumEditions(group: MusicGroup, editions: List<MusicGroup>, open: (
             Row(Modifier.fillMaxWidth().testTag("albumEdition-" + row.id)
                 .selectable(selected, role = Role.RadioButton) { if (!selected) open(row.id) }
                 .padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StitchIcon(Glyph.Music, Modifier.size(20.dp), colors.onSurfaceVariant)
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+                Box(Modifier.size(if (compact) 36.dp else 40.dp).background(colors.surfaceContainerLow, PanelShape),
+                    contentAlignment = Alignment.Center) {
+                    StitchIcon(Glyph.Music, Modifier.size(if (compact) 18.dp else 20.dp), colors.onSurfaceVariant)
+                }
                 Column(Modifier.weight(1f)) {
                     Text(album.edition.ifBlank { stringResource(Res.string.album_board_edition, "#" + album.id.take(8)) },
-                        style = MaterialTheme.typography.labelLarge)
+                        style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(Res.string.music_collection_counts, row.songs.size, row.listens),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }

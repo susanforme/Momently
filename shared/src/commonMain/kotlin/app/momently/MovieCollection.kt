@@ -122,7 +122,8 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
             }
             return@Column
         }
-        Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp),
+        Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp)
+            .heightIn(min = if (compact) 48.dp else 0.dp),
             verticalAlignment = if (compact) Alignment.Top else Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val lines = if (compact) 2 else 1

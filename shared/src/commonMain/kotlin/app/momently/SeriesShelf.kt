@@ -217,13 +217,16 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
             section.episodes.flatMap { item -> item.watches.map { EpisodeViewing(section.number, item.number, it) } }
         }.sortedByDescending { it.watch.date }
     }
-    group?.episodes?.firstOrNull { it.progressMinutes > 0 }?.let { paused ->
-        val name = if (group.number == 0) stringResource(Res.string.series_special_label, paused.number)
-            else stringResource(Res.string.series_label, group.number, paused.number)
-        Text(name + " · " + episodeProgressLabel(paused.progressMinutes),
-            Modifier.testTag("seriesCurrentProgress"), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val currentProgress: @Composable () -> Unit = {
+        group?.episodes?.firstOrNull { it.progressMinutes > 0 }?.let { paused ->
+            val name = if (group.number == 0) stringResource(Res.string.series_special_label, paused.number)
+                else stringResource(Res.string.series_label, group.number, paused.number)
+            Text(name + " · " + episodeProgressLabel(paused.progressMinutes),
+                Modifier.testTag("seriesCurrentProgress"), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
+    if (!desktop) currentProgress()
     val log = {
         val target = suggestedEpisode(entry, openSeason)
         season = target.first
@@ -285,30 +288,32 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(
-                    Modifier.weight(1f, fill = false)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(12.dp)).padding(2.dp),
-                    state = tabs,
-                ) {
-                    items(entry.seasons, key = { it.number }) { option ->
-                        val selected = option.number == group.number
-                        val count = option.episodes.count { it.watched }
-                        val name = if (option.number == 0) stringResource(Res.string.series_specials)
-                            else stringResource(Res.string.shelves_season, option.number)
-                        Surface(
-                            selected = selected, onClick = { openSeason = option.number },
-                            modifier = Modifier.testTag("season-" + option.number)
-                                .height(if (LocalShellCompact.current) 40.dp else 32.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) MaterialTheme.colorScheme.surfaceContainerLowest
-                                else MaterialTheme.colorScheme.surfaceContainerLow,
-                            contentColor = if (selected) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            shadowElevation = if (selected) 1.dp else 0.dp,
-                        ) {
-                            Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                                Text("$name ($count/${option.usableEstimate ?: "?"})", style = MaterialTheme.typography.labelSmall)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f, fill = desktop)) {
+                    LazyRow(
+                        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, PanelShape).padding(2.dp),
+                        state = tabs,
+                    ) {
+                        items(entry.seasons, key = { it.number }) { option ->
+                            val selected = option.number == group.number
+                            val count = option.episodes.count { it.watched }
+                            val name = if (option.number == 0) stringResource(Res.string.series_specials)
+                                else stringResource(Res.string.shelves_season, option.number)
+                            Surface(
+                                selected = selected, onClick = { openSeason = option.number },
+                                modifier = Modifier.testTag("season-" + option.number)
+                                    .then(if (desktop && layoutFontScale <= 1f) Modifier.height(24.dp)
+                                        else Modifier.heightIn(min = 44.dp)),
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) MaterialTheme.colorScheme.surfaceContainerLowest
+                                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                                contentColor = if (selected) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                shadowElevation = if (selected) 1.dp else 0.dp,
+                            ) {
+                                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                    Text("$name ($count/${option.usableEstimate ?: "?"})", style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }
@@ -328,10 +333,14 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
                         MappingFacts(mappingStore, candidate, season = true)
                     }
             }
-            Text(group.expectedEpisodes?.let {
-                stringResource(Res.string.season_summary, watched, group.episodes.size, it)
-            } ?: stringResource(Res.string.season_unknown, watched, group.episodes.size),
-                Modifier.testTag("seasonSummary"), style = MaterialTheme.typography.bodySmall)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(group.expectedEpisodes?.let {
+                    stringResource(Res.string.season_summary, watched, group.episodes.size, it)
+                } ?: stringResource(Res.string.season_unknown, watched, group.episodes.size),
+                    Modifier.testTag("seasonSummary"), style = MaterialTheme.typography.bodySmall)
+                if (desktop) currentProgress()
+            }
             if (group.expectedEpisodes != null && fraction == null) {
                 Text(stringResource(Res.string.season_outdated), color = MaterialTheme.colorScheme.error)
             }

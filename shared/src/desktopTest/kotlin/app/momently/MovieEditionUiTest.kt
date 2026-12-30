@@ -43,8 +43,8 @@ class MovieEditionUiTest {
                     val cut = film().editions.single { it.details.name == name }
                     val version = "version-" + cut.id
                     node(version).assertExists()
-                    val remainingMinutes = if (name == "Cinema") "30" else "57"
-                    onNode(hasAnyAncestor(hasTestTag(version)) and hasText(remainingMinutes, substring = true)).assertExists()
+                    val totalMinutes = if (name == "Cinema") "90" else "117"
+                    onNode(hasAnyAncestor(hasTestTag(version)) and hasText(totalMinutes, substring = true)).assertExists()
                     node("versionsBack").performClick()
                     node("logWatch").performClick()
                     click("chooseEdition-" + cut.id)

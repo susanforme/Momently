@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.momently.media.MediaKind
 import app.momently.media.Song
@@ -95,18 +97,33 @@ internal fun MusicAlbumShelf(
             maxWidth < 1088.dp -> 4
             else -> 5
         }
+        val title = MediaKind.MUSIC.label()
+        // Reserve three 44 dp tabs plus the menu. Keep full-width controls for longer translations and larger fonts.
+        val inlineTabs = compact && title.length <= 2 && maxWidth >= 390.dp && layoutFontScale <= 1f
         Column {
             Column(Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
                 .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
                     bottom = if (compact && groups.isNotEmpty()) 4.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CollectionBar(MediaKind.MUSIC.label(), compact, groups.isEmpty(), grid, { grid = it }, null,
-                    label, "addEntry", add, gridLabel = stringResource(Res.string.stitch_album_wall),
-                    titleContent = if (compact) null else tabs)
-                if (compact) {
-                    ShellCategories()
-                    tabs()
+                val header: (@Composable () -> Unit)? = when {
+                    !compact -> tabs
+                    inlineTabs -> {
+                        {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                                Box(Modifier.width(200.dp)) { tabs() }
+                            }
+                        }
+                    }
+                    else -> null
                 }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CollectionBar(title, compact, groups.isEmpty(), grid, { grid = it }, null,
+                        label, "addEntry", add, gridLabel = stringResource(Res.string.stitch_album_wall),
+                        titleContent = header)
+                    if (compact) ShellCategories()
+                }
+                if (compact && !inlineTabs) tabs()
                 if (groups.isNotEmpty()) {
                     CollectionSearch(
                         compact, browsing.field, focus,

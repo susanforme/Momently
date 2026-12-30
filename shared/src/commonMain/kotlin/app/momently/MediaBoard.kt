@@ -25,13 +25,15 @@ internal fun BoardHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
-    Row(Modifier.fillMaxWidth().padding(horizontal = if (LocalShellCompact.current) 8.dp else 20.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val compact = LocalShellCompact.current
+    Row(Modifier.fillMaxWidth().padding(start = if (compact) 2.dp else 18.dp, end = if (compact) 16.dp else 24.dp)
+        .heightIn(min = if (compact) 55.dp else 64.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
         val back = stringResource(Res.string.shell_back)
-        StitchIconButton(close, Modifier.focusRequester(focus).testTag(backTag).semantics { contentDescription = back }) {
+        StitchIconButton(close, Modifier.size(if (compact) 48.dp else 32.dp).focusRequester(focus).testTag(backTag).semantics { contentDescription = back }) {
             StitchIcon(Glyph.Back, Modifier.size(20.dp))
         }
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+        Text(title, Modifier.weight(1f).padding(end = if (compact) 8.dp else 0.dp).semantics { heading() }, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (showSearch) CompactDetailSearch()
         actions()
@@ -41,9 +43,12 @@ internal fun BoardHeader(
 }
 
 @Composable
-internal fun BoardCard(modifier: Modifier = Modifier, muted: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun BoardCard(
+    modifier: Modifier = Modifier, muted: Boolean = false, shape: androidx.compose.ui.graphics.Shape = BoardShape,
+    emphasized: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    Surface(modifier, shape = BoardShape, border = BorderStroke(1.dp, colors.outlineVariant),
+    Surface(modifier, shape = shape, border = BorderStroke(1.dp, if (emphasized) colors.primary else colors.outlineVariant),
         color = if (muted) colors.surfaceContainerLow else colors.surfaceContainerLowest) {
         Column(Modifier.padding(if (LocalShellCompact.current) 12.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp), content = content)

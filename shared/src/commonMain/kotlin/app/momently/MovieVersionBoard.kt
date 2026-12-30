@@ -1,6 +1,9 @@
 package app.momently
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -50,11 +53,11 @@ internal fun MovieVersionBoard(
             Column {
                 BoardHeader(title, "versionsBack", back) {
                     StitchButton({ edit(null) }, Modifier.then(if (compact || layoutFontScale > 1f) Modifier else Modifier.height(32.dp))
-                        .testTag("addEdition"), enabled = !busy, shape = BoardShape,
+                        .testTag("addEdition"), enabled = !busy, shape = PanelShape,
                         contentPadding = PaddingValues(horizontal = 12.dp)) {
                         StitchIcon(Glyph.Plus, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(Res.string.board_movie_add))
+                        Text(stringResource(Res.string.board_movie_add), style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(if (compact) 16.dp else 24.dp),
@@ -63,19 +66,22 @@ internal fun MovieVersionBoard(
                         .padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         MediaArtwork(ref, movie.title, Modifier.size(48.dp, 64.dp).clip(MaterialTheme.shapes.small))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(movie.title, style = MaterialTheme.typography.titleLarge)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             val detail = listOfNotNull(movie.details.originalTitle.ifBlank { source?.screen?.original.orEmpty() }
                                 .takeIf { it.isNotBlank() && it != movie.title }, movie.year?.toString())
-                            if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                BoardLabel(movie.rating?.let { stringResource(Res.string.board_movie_rating, personalRatingScale.label(it)) }
-                                    ?: stringResource(Res.string.shelf_unrated), mono = true)
-                                if (source != null) BoardLabel("TMDB #" + source.externalId, mono = true)
-                            }
+                            Text(listOf(movie.title, detail.joinToString(" · ")).filter(String::isNotBlank).joinToString(" · "),
+                                style = MaterialTheme.typography.titleMedium)
+                            Text(movie.rating?.let { stringResource(Res.string.board_movie_rating,
+                                personalRatingScale.label(it, decimal = true)) } ?: stringResource(Res.string.shelf_unrated),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (source != null) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                            Text("TMDB #" + source.externalId, Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
                         }
                     }
-                    BoardHeading(stringResource(Res.string.board_cuts, movie.editions.size))
+                    Box(Modifier.padding(top = 8.dp)) { BoardHeading(stringResource(Res.string.board_cuts, movie.editions.size)) }
                     if (movie.editions.isEmpty()) Text(stringResource(Res.string.board_no_cuts))
                     else BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val columns = if (!compact && maxWidth >= 660.dp * layoutFontScale) 2 else 1
@@ -96,10 +102,11 @@ internal fun MovieVersionBoard(
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(cut.details.name, style = MaterialTheme.typography.titleMedium)
                                             Text(listOfNotNull(
-                                                cut.details.runtimeMinutes?.let { mediaDuration(it.toLong(), DurationStyle.Exact) },
+                                                cut.details.runtimeMinutes?.let { stringResource(Res.string.duration_minutes, it.toString()) },
                                                 stringResource(Res.string.film_watch_count, plays.size),
                                                 plays.mapNotNull { it.date }.maxOrNull()?.toString(),
-                                            ).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                                            ).joinToString(" · "), style = MaterialTheme.typography.labelMedium,
+                                                fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             val refs = listOfNotNull(server, cut.details.fileRef)
                                             if (refs.isNotEmpty()) Text(refs.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -173,7 +180,7 @@ private fun MovieSourceChanges(
         dismissed -> StitchTextButton({ dismissed = false }) { Text(stringResource(Res.string.board_movie_reopen)) }
         else -> {
             Text(stringResource(Res.string.board_movie_rules), style = MaterialTheme.typography.bodyMedium)
-            BoardCard(Modifier.fillMaxWidth()) {
+            BoardCard(Modifier.fillMaxWidth(), shape = PanelShape) {
                 fields.forEachIndexed { index, field ->
                     if (index > 0) HorizontalDivider()
                     val editable = field.local.isBlank()
@@ -196,7 +203,7 @@ private fun MovieSourceChanges(
             if (error) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
             if (busy) BusyBar(Modifier.fillMaxWidth())
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                StitchOutlinedButton({ dismissed = true }, Modifier.testTag("versionIgnore"), enabled = !busy, shape = BoardShape) {
+                StitchOutlinedButton({ dismissed = true }, Modifier.testTag("versionIgnore"), enabled = !busy, shape = PanelShape) {
                     Text(stringResource(Res.string.board_movie_ignore))
                 }
                 StitchButton({
@@ -217,7 +224,7 @@ private fun MovieSourceChanges(
                             finally { setBusy(false) }
                         }
                     }
-                }, Modifier.testTag("versionApply"), enabled = selected.isNotEmpty() && !busy, shape = BoardShape) {
+                }, Modifier.testTag("versionApply"), enabled = selected.isNotEmpty() && !busy, shape = PanelShape) {
                     Text(stringResource(Res.string.board_movie_apply))
                 }
             }

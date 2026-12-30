@@ -127,7 +127,7 @@ internal fun EpisodeMappingDialog(
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val title = stringResource(Res.string.board_map_title, entry.details.title)
         Surface(Modifier.widthIn(max = 1024.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .9f)
-            .imePadding().testTag("mappingBoard").semantics { paneTitle = title }, shape = BoardShape,
+            .imePadding().testTag("mappingBoard").semantics { paneTitle = title }, shape = PanelShape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column {
                 val inlineOrders = !compact && layoutFontScale <= 1.15f
@@ -143,7 +143,7 @@ internal fun EpisodeMappingDialog(
                         MappingRows(Modifier.weight(1f), store, target, comparison, selected) {
                             if (target == null) {
                                 item {
-                                    BoardCard(Modifier.fillMaxWidth()) {
+                                    BoardCard(Modifier.fillMaxWidth(), shape = PanelShape) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             if (order != EpisodeOrder.SPECIAL) StitchTextField(season,
                                                 { season = it.take(9).filter(Char::isDigit) }, Modifier.weight(1f).testTag("mapSeason"),
@@ -170,7 +170,7 @@ internal fun EpisodeMappingDialog(
                                         }
                                         StitchButton({
                                             candidate = EpisodeCandidate(localKey, s, n, episodeInfo.snapshot(), seasonInfo.snapshot())
-                                        }, Modifier.testTag("mapCompare"), shape = BoardShape,
+                                        }, Modifier.testTag("mapCompare"), shape = PanelShape,
                                             enabled = s >= 0 && n > 0 && episodeInfo.valid && seasonInfo.valid) {
                                             Text(stringResource(Res.string.emap_review))
                                         }
@@ -181,7 +181,7 @@ internal fun EpisodeMappingDialog(
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 items(matching) { link ->
                                     val saved = link.localEpisodeIds.mapNotNull { local[it] }
-                                    BoardCard(Modifier.fillMaxWidth().testTag("stableMapping-" + link.candidate.key.id)) {
+                                    BoardCard(Modifier.fillMaxWidth().testTag("stableMapping-" + link.candidate.key.id), shape = PanelShape) {
                                         MappingFacts(store, link.candidate)
                                         HorizontalDivider()
                                         saved.forEach { (seasonNo, episode) ->
@@ -194,7 +194,7 @@ internal fun EpisodeMappingDialog(
                                 }
                             } else if (comparison != null) {
                                 item {
-                                    BoardLabel(stringResource(Res.string.emap_local), selected = true)
+                                    BoardLabel(stringResource(Res.string.emap_local))
                                     if (comparison.matches.isEmpty()) Text(stringResource(Res.string.board_map_none))
                                 }
                                 items(comparison.matches, key = { it.episode.id }) { match ->
@@ -227,12 +227,12 @@ internal fun EpisodeMappingDialog(
                     HorizontalDivider()
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         StitchTextButton(::back, Modifier.testTag("mapCancel"), enabled = !busy) { Text(stringResource(Res.string.cancel_label)) }
-                        if (previous != null) StitchOutlinedButton({ if (unlink) save(emptySet()) else unlink = true }, shape = BoardShape,
+                        if (previous != null) StitchOutlinedButton({ if (unlink) save(emptySet()) else unlink = true }, shape = PanelShape,
                             modifier = Modifier.testTag(if (unlink) "mapUnlinkConfirm" else "mapUnlink"), enabled = !busy) {
                             Text(stringResource(Res.string.emap_unlink))
                         }
                         if (!unlink && target != null) StitchButton({ save(selected) }, Modifier.testTag("mapSave"),
-                            enabled = selected.isNotEmpty() && !busy, shape = BoardShape) {
+                            enabled = selected.isNotEmpty() && !busy, shape = PanelShape) {
                             Text(stringResource(if (selected.size > 1) Res.string.board_map_multi else Res.string.emap_save, selected.size))
                         }
                     }
@@ -246,11 +246,11 @@ internal fun EpisodeMappingDialog(
 @Composable
 private fun MappingOrders(order: EpisodeOrder, select: (EpisodeOrder) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = BoardShape, color = colors.surfaceContainerLow) {
+    Surface(shape = PanelShape, color = colors.surfaceContainerLow) {
         FlowRow(Modifier.padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (item in listOf(EpisodeOrder.BROADCAST, EpisodeOrder.DVD, EpisodeOrder.SPECIAL)) {
                 val chosen = item == order
-                Surface(shape = BoardShape, color = if (chosen) colors.surfaceContainerLowest else colors.surfaceContainerLow,
+                Surface(shape = MaterialTheme.shapes.small, color = if (chosen) colors.surfaceContainerLowest else colors.surfaceContainerLow,
                     border = if (chosen) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant) else null) {
                     Box(Modifier.testTag("mapOrder-" + item.name).selectable(chosen, role = Role.RadioButton) { select(item) }
                         .heightIn(min = if (LocalShellCompact.current) 48.dp else 24.dp).padding(horizontal = 8.dp),
@@ -302,14 +302,14 @@ private fun MappingRows(
             val list = @Composable {
                 LazyColumn(Modifier.fillMaxWidth().testTag("mappingRows"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!split && target != null) item {
-                        BoardCard(Modifier.fillMaxWidth(), muted = true) { MappingSource(store, target, comparison, selected) }
+                        BoardCard(Modifier.fillMaxWidth(), shape = PanelShape, emphasized = true) { MappingSource(store, target, comparison, selected) }
                     }
                     rows()
                 }
             }
             if (split) {
-                BoardCard(Modifier.weight(1f).testTag("mappingLocal")) { list() }
-                BoardCard(Modifier.weight(1f).testTag("mappingSource"), muted = true) {
+                BoardCard(Modifier.weight(1f).testTag("mappingLocal"), shape = PanelShape) { list() }
+                BoardCard(Modifier.weight(1f).testTag("mappingSource"), shape = PanelShape, emphasized = true) {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         MappingSource(store, target, comparison, selected)
                     }
@@ -323,7 +323,7 @@ private fun MappingRows(
 private fun MappingSource(
     store: EpisodeMappings, target: EpisodeCandidate, comparison: EpisodeComparison?, selected: Set<String>,
 ) {
-    BoardLabel(stringResource(Res.string.emap_source) + " · " + target.key.order.label(), selected = true)
+    BoardLabel(stringResource(Res.string.emap_source) + " · " + target.key.order.label())
     val selectedNames = comparison?.matches.orEmpty().filter { it.episode.id in selected }
         .joinToString(" + ") { episodeCode(it.season, it.episode.number) }
     Text(if (selectedNames.isBlank()) stringResource(Res.string.board_map_choose)

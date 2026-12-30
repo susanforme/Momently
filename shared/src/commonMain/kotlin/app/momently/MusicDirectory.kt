@@ -71,7 +71,7 @@ internal fun MusicTabs(active: MusicView, switch: (MusicView) -> Unit) {
             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         val width = if (compact) Modifier.fillMaxWidth() else Modifier
         Row(width.clip(PanelShape).background(colors.surfaceContainerLow)
-            .padding(if (compact) 4.dp else 2.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            .padding(2.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             MusicView.entries.forEach { view ->
                 val selected = view == active
                 val cell = if (compact) Modifier.weight(1f) else Modifier
