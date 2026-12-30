@@ -10,6 +10,7 @@ import java.nio.file.Path
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -18,21 +19,25 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
         // Enter the modal AWT loop after Compose has released the current input dispatch.
         EventQueue.invokeLater {
             if (!continuation.isActive) return@invokeLater
-            continuation.resumeWith(runCatching { showDialog(mode, format) })
-        }
-    }
-
-    private fun showDialog(mode: Int, format: ExportFormat): Path? {
-        val dialog = FileDialog(owner, "Momently", mode)
-        try {
-            if (mode == FileDialog.SAVE) {
-                val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-                dialog.file = "Momently-$stamp.${format.extension}"
-            }
-            dialog.isVisible = true
-            return dialog.files.singleOrNull()?.toPath()
-        } finally {
-            dialog.dispose()
+            continuation.resumeWith(runCatching {
+                if (!owner.isShowing) return@runCatching null
+                val dialog = FileDialog(owner, "Momently", mode)
+                try {
+                    continuation.invokeOnCancellation {
+                        // A visible dialog runs a nested event loop; never dispose it off the EDT.
+                        EventQueue.invokeLater { if (dialog.isDisplayable) dialog.dispose() }
+                    }
+                    if (!continuation.isActive) return@runCatching null
+                    if (mode == FileDialog.SAVE) {
+                        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+                        dialog.file = "Momently-$stamp.${format.extension}"
+                    }
+                    dialog.isVisible = true
+                    dialog.files.singleOrNull()?.toPath()
+                } finally {
+                    dialog.dispose()
+                }
+            })
         }
     }
 
@@ -48,7 +53,7 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
 
     override suspend fun save(text: String, format: ExportFormat): Boolean {
         val path = select(FileDialog.SAVE, format) ?: return false
-        withContext(Dispatchers.IO) { writeBackup(path, text) }
+        withContext(Dispatchers.IO) { writeBackup(path, text) { ensureActive() } }
         return true
     }
 }
@@ -63,13 +68,14 @@ private fun readDocument(path: Path, maxBytes: Int): ByteArray {
     return bytes
 }
 
-internal fun writeBackup(path: Path, json: String) {
+internal fun writeBackup(path: Path, json: String, checkActive: () -> Unit = {}) {
     val bytes = json.encodeToByteArray()
     require(bytes.size in 1..MAX_BACKUP_BYTES)
     val temp = Files.createTempFile(path.toAbsolutePath().parent, ".momently-", ".part")
     try {
         Files.write(temp, bytes)
         check(readBackup(temp) == json)
+        checkActive()
         // Never replace an existing backup or the live library, even on a name collision.
         Files.move(temp, path)
     } finally {

@@ -33,6 +33,12 @@ kotlin {
             implementation(libs.navigationevent)
             implementation(libs.resources)
         }
+        named("desktopMain") {
+            dependencies {
+                // The desktop credential vault already ships this exact JNA runtime.
+                implementation("net.java.dev.jna:jna:5.19.1")
+            }
+        }
         named("desktopTest") {
             dependencies {
                 implementation(libs.compose.test)

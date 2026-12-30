@@ -10,6 +10,7 @@ import app.momently.resources.Res
 import app.momently.resources.working_static
 import org.jetbrains.compose.resources.stringResource
 
+internal val LocalSystemReducedMotion = staticCompositionLocalOf<Boolean?> { null }
 internal val LocalReducedMotion = staticCompositionLocalOf { false }
 
 internal object StillMotion : MotionScheme {

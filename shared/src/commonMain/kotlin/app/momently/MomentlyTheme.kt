@@ -108,7 +108,7 @@ internal fun MomentlyTheme(style: MomentlyStyle = StitchStyle, content: @Composa
     val appearance = LocalAppearance.current ?: rememberAppearance()
     val colors = style.colors(appearance.mode, isSystemInDarkTheme())
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
-    val reduced = appearance.reducedMotion || scale?.scaleFactor == 0f
+    val reduced = LocalSystemReducedMotion.current == true || appearance.reducedMotion || scale?.scaleFactor == 0f
     CompositionLocalProvider(LocalAppearance provides appearance, LocalReducedMotion provides reduced) {
         ProvideAppLanguage(appearance.uiLanguage.overrideTag) {
             MaterialTheme(

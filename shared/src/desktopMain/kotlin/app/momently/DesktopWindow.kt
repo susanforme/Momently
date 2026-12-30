@@ -73,6 +73,7 @@ fun FrameWindowScope.MomentlyWindow(
     )
     CompositionLocalProvider(
         LocalDesktopWindow provides controls,
+        LocalSystemReducedMotion provides rememberDesktopReducedMotion(window, platform),
         LocalArtworkDropTarget provides DesktopArtworkDrop,
         content = content,
     )

@@ -5,6 +5,7 @@ import java.io.RandomAccessFile
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import kotlin.test.*
+import kotlinx.coroutines.CancellationException
 
 internal object NoDocuments : BackupFiles {
     override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
@@ -24,6 +25,21 @@ class DesktopBackupFilesTest {
             assertFailsWith<FileAlreadyExistsException> { writeBackup(file, "{}") }
             assertEquals(json, readBackup(file))
             assertEquals(1L, Files.list(directory).use { it.count() })
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aCancelledExportRemovesThePartialFileWithoutPublishingIt() {
+        val directory = Files.createTempDirectory("momently-cancel")
+        try {
+            val target = directory.resolve("export.csv")
+            assertFailsWith<CancellationException> {
+                writeBackup(target, "title,year") { throw CancellationException() }
+            }
+            assertFalse(Files.exists(target))
+            assertEquals(0L, Files.list(directory).use { it.count() })
         } finally {
             directory.toFile().deleteRecursively()
         }
