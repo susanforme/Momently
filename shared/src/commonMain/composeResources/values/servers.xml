@@ -3,7 +3,7 @@
     <string name="server_title">Media servers</string>
     <string name="server_back">Back to settings</string>
     <string name="server_up">Back</string>
-    <string name="server_empty">Connect to an Emby or Jellyfin account to import movies and series.</string>
+    <string name="server_empty">Connect to an Emby or Jellyfin account to import movies, series and music.</string>
     <string name="server_add">Add server</string>
     <string name="server_remove">Remove account</string>
     <string name="server_remove_prompt">Remove %1$s from this device? This clears the saved sign-in, scheduled checks, private posters and links for this account. Local records and server media stay intact. The session may remain active on the server.</string>
@@ -37,7 +37,7 @@
     <string name="server_skip_count">Skipped · %1$d</string>
     <string name="server_new_count">New · %1$d</string>
     <string name="server_linked_count">Linked · %1$d</string>
-    <string name="server_empty_page">No movies or series on this page.</string>
+    <string name="server_empty_page">No supported items on this page.</string>
     <string name="server_preview_hint">Review each match. Your ratings, notes and viewing history stay unchanged. This import only updates your device.</string>
     <string name="server_discard">Discard selections</string>
     <string name="server_discard_prompt">Discard the selections on this page? Previously imported pages will stay on your device.</string>

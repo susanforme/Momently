@@ -49,6 +49,14 @@ private fun externalKey(kind: MediaKind, source: String, value: String): Externa
 private fun RemoteItem.identities() = externalIds.mapNotNull { (key, value) -> externalKey(kind, key, value) }
     .groupBy { it.provider }.values.mapNotNull { it.distinct().singleOrNull() }
 
+private fun RemoteItem.matchKeys(): List<ExternalKey> {
+    val audio = track ?: return identities()
+    return listOfNotNull(
+        audio.recordingId?.let { ExternalKey(kind, "recording", it) },
+        ExternalKey(kind, "track", listOf(audio.artist, audio.album, title).joinToString("\u001F")),
+    )
+}
+
 private val whitespace = Regex("\\s+")
 private fun String.titleKey() = trim().lowercase().replace(whitespace, " ")
 
@@ -64,7 +72,8 @@ private class LinkedIdentity(val ref: MediaRef, val title: String, val year: Int
 }
 
 // Build one lightweight index per page to avoid a query for each item or episode.
-private class ImportIndex(database: MomentlyDatabase, profileId: String) {
+private class ImportIndex(database: MomentlyDatabase, profileId: String, screens: Boolean) {
+    val music by lazy(LazyThreadSafetyMode.NONE) { ServerMusic(database, profileId) }
     private val local = mutableMapOf<MediaRef, LocalMatch>()
     private val linked = mutableMapOf<MediaRef, LinkedIdentity>()
     private val linkedTargets = mutableSetOf<MediaRef>()
@@ -73,6 +82,10 @@ private class ImportIndex(database: MomentlyDatabase, profileId: String) {
     private val titles = mutableMapOf<Pair<MediaKind, String>, MutableList<LocalMatch>>()
 
     init {
+        if (screens) loadScreens(database, profileId)
+    }
+
+    private fun loadScreens(database: MomentlyDatabase, profileId: String) {
         val queries = database.serversQueries
         for (movie in queries.movieCandidates().executeAsList()) {
             add(MediaKind.MOVIE, LocalMatch(movie.id, movie.title, movie.release_year?.toInt()))
@@ -112,15 +125,17 @@ private class ImportIndex(database: MomentlyDatabase, profileId: String) {
         evidence.getOrPut(ref) { mutableSetOf() }.add(key)
     }
 
-    fun contains(kind: MediaKind, match: LocalMatch) = local[MediaRef(kind, match.id)] == match
+    fun contains(kind: MediaKind, match: LocalMatch) =
+        if (kind == MediaKind.MUSIC) music.contains(match) else local[MediaRef(kind, match.id)] == match
 
     fun yearForSnapshot(item: RemoteItem) = item.year ?: linked[MediaRef(item.kind, item.id)]?.year
 
     fun match(item: RemoteItem): ImportMatch {
-        if (item.kind != MediaKind.MOVIE && item.kind != MediaKind.SERIES) throw ServerFailure(ServerError.UNSUPPORTED)
+        if (item.kind == MediaKind.GAME) throw ServerFailure(ServerError.UNSUPPORTED)
         if (!serverKey.matches(item.id) || item.title.isBlank() || (item.year ?: 1) !in 1..9999 ||
             (item.positionTicks ?: 0L) < 0L
         ) throw ServerFailure(ServerError.RESPONSE)
+        if (item.kind == MediaKind.MUSIC) return music.match(item)
         val keys = item.identities()
         linked[MediaRef(item.kind, item.id)]?.let { prior ->
             // A trashed owner reserves its binding until explicitly restored.
@@ -213,6 +228,18 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
 
     private fun requireProfile(profileId: String) = requireCurrent(accounts.executeAsList().any { it.id == profileId })
 
+    override suspend fun previewEvents(profile: ServerProfile, document: String) = withContext(Dispatchers.IO) {
+        database.transactionWithResult {
+            requireCurrent(profile in accounts.executeAsList())
+            database.reviewHistory(profile, document)
+        }
+    }
+
+    override suspend fun importEvents(profile: ServerProfile, review: HistoryPreview, selected: Set<String>) = write {
+        requireCurrent(profile in accounts.executeAsList())
+        database.writeHistory(profile, review, selected.toSet())
+    }
+
     override suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch> = withContext(Dispatchers.IO) {
         val text = query.trim()
         if (text.isEmpty()) return@withContext emptyList()
@@ -222,6 +249,7 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
                 LocalMatch(id, title, year?.toInt())
             }.executeAsList()
             MediaKind.SERIES -> queries.findLocalSeries(pattern) { id, title -> LocalMatch(id, title) }.executeAsList()
+            MediaKind.MUSIC -> database.trackMatches(pattern)
             else -> emptyList()
         }
     }
@@ -229,17 +257,17 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
     override suspend fun preview(profileId: String, items: List<RemoteItem>) = withContext(Dispatchers.IO) {
         database.transactionWithResult {
             requireProfile(profileId)
-            val index = ImportIndex(database, profileId)
+            val index = ImportIndex(database, profileId, items.any { it.kind != MediaKind.MUSIC })
             val seen = mutableSetOf<MediaRef>()
             val rows = items.distinct().map {
                 if (!seen.add(MediaRef(it.kind, it.id))) throw ServerFailure(ServerError.DUPLICATE)
                 index.match(it)
             }
             // Separate server items sharing a work ID can be different cuts on the same page.
-            val counts = rows.flatMap { it.item.identities() }.groupingBy { it }.eachCount()
+            val counts = rows.flatMap { it.item.matchKeys() }.groupingBy { it }.eachCount()
             rows.map { row ->
                 if (row.match != MatchKind.LINKED && row.match != MatchKind.CONFLICT &&
-                    row.item.identities().any { counts.getValue(it) > 1 }
+                    row.item.matchKeys().any { counts.getValue(it) > 1 }
                 ) {
                     row.copy(match = MatchKind.AMBIGUOUS)
                 } else row
@@ -265,7 +293,9 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
         if (checkpoint != null) {
             requireCurrent(checkpoint.nextOffset > 0 && serverKey.matches(checkpoint.lastRemoteId))
         }
-        val index by lazy(LazyThreadSafetyMode.NONE) { ImportIndex(database, profileId) }
+        val index by lazy(LazyThreadSafetyMode.NONE) {
+            ImportIndex(database, profileId, choices.any { it.item.kind != MediaKind.MUSIC })
+        }
         var created = 0
         var linked = 0
         var refreshed = 0
@@ -291,6 +321,10 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
             } else {
                 requireCurrent(match.candidates.any { it.id == target })
                 if (refresh) refreshed++ else linked++
+            }
+            if (item.kind == MediaKind.MUSIC) {
+                index.music.save(viewId, item, target)
+                continue
             }
             val remote = item.copy(year = index.yearForSnapshot(item))
             val localId = target ?: create(item)

@@ -1,0 +1,11 @@
+<resources>
+    <string name="server_track">歌曲</string>
+    <string name="server_disc">第 %1$d 碟</string>
+    <string name="server_number">第 %1$d 曲</string>
+    <string name="server_music_hint">核对艺人、专辑和曲目。音乐仅导入本机，保留已有评分、笔记和收听记录。</string>
+    <string name="server_music_conflict">此曲目缺少有效署名、身份冲突或关联的歌曲已在回收站。核对媒体库后请刷新。</string>
+    <string name="server_history">导入播放事件</string>
+    <string name="server_history_format">请选择可信事件 JSON。%1$s · 服务器 %2$s · 用户 %3$s。每次完整播放需有 eventId、itemId、type 和 completedAt。</string>
+    <string name="server_history_hint">仅将勾选的记录追加到本机历史。日期使用设备时区。已跳过 %1$d 条重复、无效或未匹配的记录。</string>
+    <string name="server_history_invalid">请检查事件 JSON 格式、账号和服务器 ID。每份文件最多 2,000 条，大小不超过 2 MiB。</string>
+</resources>

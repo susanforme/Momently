@@ -68,6 +68,7 @@ data class GameRelation(val sourceId: String, val targetId: String, val type: Ga
 }
 
 interface GameLibrary {
+    val catalog: GameCatalogStore? get() = null
     suspend fun previewStoreGames(items: List<StoreGame>): List<StorePreview>
     suspend fun confirmStoreGames(selected: List<StorePreview>): List<String>
 

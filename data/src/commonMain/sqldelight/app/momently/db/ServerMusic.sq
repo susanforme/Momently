@@ -1,0 +1,54 @@
+-- Audio is import-only. Its account-scoped IDs must never enter screen playback jobs.
+CREATE TABLE server_music (
+    profile_id TEXT NOT NULL REFERENCES server_profile(id) ON DELETE CASCADE,
+    remote_id TEXT NOT NULL,
+    view_id TEXT NOT NULL,
+    song_id TEXT NOT NULL REFERENCES music_song(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT NOT NULL,
+    artist_remote TEXT,
+    album_remote TEXT,
+    recording_mbid TEXT,
+    release_mbid TEXT,
+    PRIMARY KEY (profile_id, remote_id)
+);
+
+CREATE INDEX server_music_song ON server_music(song_id);
+CREATE INDEX server_music_artist ON server_music(profile_id, artist);
+CREATE INDEX server_music_album ON server_music(artist, album);
+CREATE INDEX server_music_recording ON server_music(recording_mbid);
+
+saveServerTrack:
+INSERT OR REPLACE INTO server_music(profile_id, remote_id, view_id, song_id, title, artist, album,
+    artist_remote, album_remote, recording_mbid, release_mbid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+trackLink:
+SELECT * FROM server_music WHERE profile_id = ? AND remote_id = ?;
+
+trackCandidates:
+SELECT s.id, s.title, a.name AS artist, b.title AS album
+FROM music_song s JOIN music_artist a ON s.artist_id = a.id
+LEFT JOIN music_track t ON s.id = t.song_id
+LEFT JOIN music_album b ON t.album_id = b.id
+WHERE NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = 'MUSIC' AND d.media_id = s.id)
+AND (:pattern = '' OR s.title LIKE :pattern ESCAPE '!' OR a.name LIKE :pattern ESCAPE '!' OR b.title LIKE :pattern ESCAPE '!')
+ORDER BY s.title COLLATE NOCASE, s.id LIMIT :maxRows;
+
+trackIdentities:
+SELECT song_id, recording_mbid FROM server_music WHERE recording_mbid IS NOT NULL
+UNION SELECT media_id, external_id FROM metadata_link WHERE media_kind = 'MUSIC' AND provider = 'MUSICBRAINZ';
+
+artistBindings:
+SELECT DISTINCT artist_remote FROM server_music WHERE profile_id = ? AND artist = ? AND artist_remote IS NOT NULL;
+
+releaseBindings:
+SELECT DISTINCT profile_id, album_remote, release_mbid FROM server_music WHERE artist = ? AND album = ?;
+
+boundPerformers:
+SELECT DISTINCT s.artist_id FROM server_music l JOIN music_song s ON l.song_id = s.id
+WHERE l.profile_id = ? AND l.artist_remote = ?;
+
+boundReleases:
+SELECT DISTINCT t.album_id FROM server_music l JOIN music_track t ON l.song_id = t.song_id
+WHERE l.profile_id = ? AND l.album_remote = ?;

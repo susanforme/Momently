@@ -12,8 +12,12 @@ SELECT r.* FROM (
     FROM movie m JOIN personal_movie p ON p.movie_id = m.id
     UNION ALL
     SELECT 'GAME', g.id, g.title, NULL, g.platform, g.edition, '', '', g.play_status, g.rating, g.favorite,
-           g.prior_minutes + COALESCE((SELECT sum(s.minutes) FROM game_session s
-               WHERE s.game_id = g.id AND s.trashed_at IS NULL), 0),
+           CAST(COALESCE((SELECT SUM(h.total_minutes) FROM game_holding h WHERE h.game_id = g.id),
+               CASE WHEN g.prior_minutes > 0 OR NOT EXISTS (SELECT 1 FROM game_holding h WHERE h.game_id = g.id)
+                   THEN g.prior_minutes + COALESCE((SELECT sum(s.minutes) FROM game_session s
+                       WHERE s.game_id = g.id AND s.trashed_at IS NULL), 0)
+                   ELSE (SELECT sum(s.minutes) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL)
+               END) AS INTEGER),
            (SELECT count(*) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL),
            (SELECT max(s.played_on) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL)
     FROM game_entry g

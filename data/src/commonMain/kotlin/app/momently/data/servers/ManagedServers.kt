@@ -33,6 +33,7 @@ private class Connection(val api: ServerApi, val session: ServerSession) {
     val unavailable = MutableStateFlow<UnavailableLink?>(null)
     var views: List<ServerView> = emptyList()
     var preview: PendingImport? = null
+    var history: HistoryPreview? = null
     var review: FavoriteReview? = null
     var episodes: EpisodeReview? = null
     var watchedToken: String? = null
@@ -291,6 +292,19 @@ class ManagedServers internal constructor(
         }
     }
 
+    override suspend fun previewEvents(profile: ServerProfile, document: String) = online(profile) {
+        history = null
+        store.previewEvents(profile, document).also { history = it }
+    }
+
+    override suspend fun importEvents(profile: ServerProfile, review: HistoryPreview, selected: Set<String>) = online(profile) {
+        if (history !== review) stale()
+        history = null
+        val ids = selected.toSet()
+        if (api.restore(profile, session.token).profile != profile) throw ServerFailure(ServerError.ACCOUNT)
+        store.importEvents(profile, review, ids)
+    }
+
     override suspend fun findLocal(kind: MediaKind, query: String) = store.findLocal(kind, query)
 
     override suspend fun views(profile: ServerProfile) = online(profile) {
@@ -299,9 +313,14 @@ class ManagedServers internal constructor(
         api.views(session).map { it.copy(resumeOffset = saved[it.id]?.nextOffset) }.also { views = it }
     }
 
+    private suspend fun Connection.loadPage(view: ServerView, offset: Int): ServerPage {
+        if (views.none { it.id == view.id && it.name == view.name && it.music == view.music }) stale()
+        return if (view.music) api.tracks(session, view.id, offset) else api.items(session, view.id, offset)
+    }
+
     private suspend fun Connection.matchPage(view: ServerView, offset: Int): ImportPage {
         if (offset < 0 || views.none { it.id == view.id && it.name == view.name }) stale()
-        val page = api.items(session, view.id, offset)
+        val page = loadPage(view, offset)
         val rows = store.preview(session.profile.id, page.items)
         return ImportPage(rows, page.nextOffset, page.total)
     }
@@ -323,7 +342,7 @@ class ManagedServers internal constructor(
             val saved = store.checkpoints(profile.id)[view.id]
             if (saved?.nextOffset == offset) {
                 // Offset pagination can shift after a server rescan. Check the boundary before resuming.
-                val boundary = api.items(session, view.id, offset - 1)
+                val boundary = loadPage(view, offset - 1)
                 if (boundary.items.firstOrNull()?.id != saved.lastRemoteId) stale()
             }
         }
@@ -346,7 +365,7 @@ class ManagedServers internal constructor(
             }
             if (choices.isEmpty() && (pending.next != null || view.id !in store.checkpoints(profile.id))) stale()
             // Verify the reviewed identities and page boundary before advancing the cursor.
-            val fresh = api.items(session, view.id, pending.offset)
+            val fresh = loadPage(view, pending.offset)
             val previous = pending.rows.map { it.item }
             if (fresh.nextOffset != pending.next?.nextOffset || fresh.items.map { it.id } != previous.map { it.id } ||
                 choices.any { it.item !in fresh.items }
@@ -492,12 +511,12 @@ class ManagedServers internal constructor(
             if (this.review !== review) stale()
             this.review = null
             val binding = review.binding
-            if (read(binding).remoteFavorite != review.remoteFavorite) stale()
+            if (read(binding) != review) stale()
             val pull = direction == SyncDirection.PULL
             val target = if (pull) review.remoteFavorite else binding.localFavorite
             if (!pull && target != review.remoteFavorite) {
                 api.favorite(session, binding.remoteId, target)
-                if (read(binding).remoteFavorite != target) stale()
+                if (read(binding) != review.copy(remoteFavorite = target)) stale()
             }
             store.commitFavorite(binding, target, pull)
         }

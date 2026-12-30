@@ -14,6 +14,8 @@ internal interface ServerApi {
     suspend fun logout(session: ServerSession)
     suspend fun views(session: ServerSession): List<ServerView>
     suspend fun items(session: ServerSession, viewId: String, offset: Int): ServerPage
+    suspend fun tracks(session: ServerSession, viewId: String, offset: Int): ServerPage =
+        throw ServerFailure(ServerError.UNSUPPORTED)
     suspend fun episodes(session: ServerSession, seriesId: String, offset: Int): EpisodePage {
         throw ServerFailure(ServerError.UNSUPPORTED)
     }

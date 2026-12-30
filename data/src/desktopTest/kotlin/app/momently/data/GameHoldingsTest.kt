@@ -27,6 +27,22 @@ class GameHoldingsTest {
     }
 
     @Test
+    fun activityAndSpreadsheetsSeparateUnknownTotalsFromDatedSessions() = libraryTest {
+        val (pc, other) = games.confirmStoreGames(games.previewStoreGames(listOf(steam, epic.copy(minutes = null))))
+        games.logSession(pc, LocalDate(2024, 1, 1), 10)
+        val activity = (games as PlatformActivitySource).platformActivity.first()
+        assertEquals(720L, activity.single { it.gameId == pc }.lifetimeMinutes)
+        assertNull(activity.single { it.gameId == other }.lifetimeMinutes)
+        assertTrue(activity.all { it.intervals.isEmpty() })
+        val csv = backup.exportCsv()
+        assertTrue(csv.contains(""""false","720","1","2024-01-01""""))
+        assertTrue(csv.contains(""""false","","0","""""))
+        assertFalse(csv.contains(steam.accountId))
+        management.trash(setOf(MediaRef(MediaKind.GAME, other)))
+        assertEquals(pc, (games as PlatformActivitySource).platformActivity.first().single().gameId)
+    }
+
+    @Test
     fun platformTotalsAreIndependentOfManualNotesAndUnrelatedReleases() = libraryTest {
         val plan = games.previewStoreGames(listOf(steam, steam, epic))
         assertTrue(games.games.first().isEmpty())

@@ -1,0 +1,11 @@
+<resources>
+    <string name="server_track">Track</string>
+    <string name="server_disc">Disc %1$d</string>
+    <string name="server_number">Track %1$d</string>
+    <string name="server_music_hint">Review artists, albums and tracks. Existing ratings, notes and listens are preserved. Music is import-only.</string>
+    <string name="server_music_conflict">This track has incomplete credits, conflicting identities or a linked song in Trash. Check the library and refresh.</string>
+    <string name="server_history">Import playback events</string>
+    <string name="server_history_format">Use trusted event JSON for %1$s · server %2$s · user %3$s. Include eventId, itemId, type and completedAt for each completed play.</string>
+    <string name="server_history_hint">Add only selected events to local history. Dates use the device time zone. Skipped %1$d duplicates, invalid or unlinked events.</string>
+    <string name="server_history_invalid">Check the event JSON format, account and server ID. Choose a file with up to 2,000 events and 2 MiB.</string>
+</resources>

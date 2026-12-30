@@ -51,6 +51,12 @@ private sealed class Step(val title: StringResource) {
     class Settings(val profile: ServerProfile) : Step(Res.string.settings_action)
     class Login(val profile: ServerProfile?) : Step(if (profile == null) Res.string.server_add else Res.string.server_signin)
     class Browse(val profile: ServerProfile, val views: List<ServerView>) : Step(Res.string.server_libraries)
+    class Events(val source: Browse, val review: HistoryPreview) : Step(Res.string.server_history) {
+        val selected = mutableStateMapOf<String, Boolean>().apply {
+            review.events.forEach { put(it.id, true) }
+        }
+        var expired by mutableStateOf(false)
+    }
     class Review(
         val source: Browse, val view: ServerView, val offset: Int, val page: ImportPage, val discovery: Boolean,
     ) : Step(Res.string.server_preview) {
@@ -100,6 +106,7 @@ private class ServerFlow(
             is Step.Index -> exit()
             Step.Providers, is Step.Login, is Step.Browse, is Step.Sync, is Step.Settings -> navigate(Step.Index)
             is Step.Receipt -> navigate(current.source)
+            is Step.Events -> navigate(current.source)
             is Step.Review -> leaveReview(current, discard) { navigate(current.source) }
         }
     }
@@ -113,6 +120,7 @@ private class ServerFlow(
         label: StringResource,
         stale: StringResource = Res.string.server_stale,
         vaultError: StringResource = Res.string.settings_vault,
+        responseError: StringResource = Res.string.server_response,
         task: suspend () -> Unit,
     ) {
         if (!idle) return
@@ -135,7 +143,7 @@ private class ServerFlow(
                     }
                     ServerError.FORBIDDEN -> Res.string.server_denied
                     ServerError.OFFLINE -> Res.string.server_network_error
-                    ServerError.RESPONSE -> Res.string.server_response
+                    ServerError.RESPONSE -> responseError
                     ServerError.ACCOUNT -> Res.string.server_mismatch
                     ServerError.STALE, ServerError.ITEM_UNAVAILABLE -> stale
                     ServerError.DUPLICATE -> Res.string.server_duplicate
@@ -304,8 +312,55 @@ internal fun ServerScreen(
                                 Text(stringResource(Res.string.server_refresh))
                             }
                             if (step.views.isEmpty()) Text(stringResource(Res.string.server_no_libraries))
+                            if (home != null) {
+                                val files = LocalSources.current.files
+                                OutlinedButton({
+                                    flow.start(Res.string.backup_reading, responseError = Res.string.server_history_invalid) {
+                                        val document = files.open() ?: return@start
+                                        flow.navigate(Step.Events(step, manager.previewEvents(step.profile, document)))
+                                    }
+                                }, Modifier.testTag("serverHistory"), enabled = flow.idle) {
+                                    Text(stringResource(Res.string.server_history))
+                                }
+                                Text(stringResource(Res.string.server_history_format, step.profile.kind.name,
+                                    step.profile.serverId, step.profile.userId), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                         items(step.views) { view -> LibraryActions(step, view, flow) { discovery = view } }
+                    }
+                    is Step.Events -> {
+                        item {
+                            ProfileLabel(step.source.profile)
+                            Text(stringResource(Res.string.server_history_hint, step.review.skipped))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                                Button({
+                                    val selected = step.selected.keys.toSet()
+                                    flow.start(Res.string.server_saving) {
+                                        step.expired = true
+                                        manager.importEvents(step.source.profile, step.review, selected)
+                                        flow.navigate(step.source)
+                                        flow.notice = Res.string.server_results
+                                    }
+                                }, Modifier.testTag("serverApplyHistory"),
+                                    enabled = flow.idle && !step.expired && step.selected.isNotEmpty()) {
+                                    Text(stringResource(Res.string.server_apply, step.selected.size))
+                                }
+                                TextButton({ flow.navigate(step.source) }, enabled = flow.idle) {
+                                    Text(stringResource(Res.string.cancel_label))
+                                }
+                            }
+                        }
+                        items(step.review.events, key = { it.id }) { event ->
+                            val kind = stringResource(when (event.kind) {
+                                MediaKind.MUSIC -> Res.string.server_track
+                                MediaKind.MOVIE -> Res.string.server_movie
+                                else -> Res.string.server_series
+                            })
+                            FilterChip(event.id in step.selected, {
+                                if (step.selected.remove(event.id) == null) step.selected[event.id] = true
+                            }, { Text("$kind · ${event.date} · ${event.title} · ${event.id}") },
+                                Modifier.heightIn(min = 48.dp), enabled = flow.idle && !step.expired)
+                        }
                     }
                     is Step.Review -> {
                         item { ReviewHeader(step, flow, discard) }
@@ -510,6 +565,7 @@ private fun LibraryActions(source: Step.Browse, view: ServerView, flow: ServerFl
     SettingsPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
             Text(view.name, style = MaterialTheme.typography.titleMedium)
+            if (view.music) Text(stringResource(Res.string.server_music_hint), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 if (offset != null && offset > 0) {
                     Button({ flow.preview(source, view, offset) }, Modifier.testTag("serverResume-" + view.id),
@@ -580,20 +636,32 @@ private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean, f
         MatchKind.AMBIGUOUS -> Res.string.server_ambiguous
         MatchKind.NEW -> Res.string.server_unmatched
     }
-    val heading = stringResource(if (item.kind == MediaKind.MOVIE) Res.string.server_movie else Res.string.server_series)
+    val heading = stringResource(when (item.kind) {
+        MediaKind.MOVIE -> Res.string.server_movie
+        MediaKind.MUSIC -> Res.string.server_track
+        else -> Res.string.server_series
+    })
     Surface(Modifier.fillMaxWidth().testTag("serverRow-" + item.id), shape = PanelShape,
         color = if (selected == null) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
             Text(listOfNotNull(heading, item.year, stringResource(matchLabel)).joinToString(" · "),
                 style = MaterialTheme.typography.labelLarge)
             Text(item.title, style = MaterialTheme.typography.titleMedium)
+            item.track?.let { track ->
+                Text(listOfNotNull(
+                    track.artist.takeIf { it.isNotBlank() }, track.collaborators.joinToString(", ").takeIf { it.isNotEmpty() },
+                    track.album.takeIf { it.isNotEmpty() }, track.albumArtist.takeIf { it.isNotEmpty() && it != track.artist },
+                    track.disc?.let { stringResource(Res.string.server_disc, it) },
+                    track.number?.let { stringResource(Res.string.server_number, it) },
+                ).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+            }
             val status = serverStatus(item.played, item.favorite, item.positionTicks)
             if (status.isNotEmpty()) Text(stringResource(Res.string.server_remote, status),
                 style = MaterialTheme.typography.bodySmall)
             if (item.externalIds.isNotEmpty()) Text(item.externalIds.entries.joinToString(" · ") { it.key + " " + it.value },
                 style = MaterialTheme.typography.bodySmall)
             if (row.match == MatchKind.CONFLICT) {
-                Text(stringResource(Res.string.server_conflict_hint), Modifier.testTag("serverConflict-" + item.id),
+                Text(stringResource(if (item.track == null) Res.string.server_conflict_hint else Res.string.server_music_conflict), Modifier.testTag("serverConflict-" + item.id),
                     color = MaterialTheme.colorScheme.error)
                 return@Column
             }

@@ -14,8 +14,23 @@ data class ServerProfile(
     val username: String,
 )
 
-data class ServerView(val id: String, val name: String, val resumeOffset: Int? = null)
+data class ServerView(val id: String, val name: String, val resumeOffset: Int? = null, val music: Boolean = false)
 data class ImportCheckpoint(val nextOffset: Int, val lastRemoteId: String)
+
+/** Artist and album IDs are meaningful only within the issuing server account. */
+data class RemoteTrack(
+    val artist: String,
+    val collaborators: List<String> = emptyList(),
+    val album: String = "",
+    val albumArtist: String = "",
+    val disc: Int? = null,
+    val number: Int? = null,
+    val genre: String = "",
+    val artistId: String? = null,
+    val albumId: String? = null,
+    val recordingId: String? = null,
+    val releaseId: String? = null,
+)
 
 data class RemoteItem(
     val id: String,
@@ -28,6 +43,7 @@ data class RemoteItem(
     val positionTicks: Long? = null,
     val rating: Int? = null,
     val ratingUnsupported: Boolean = false,
+    val track: RemoteTrack? = null,
 )
 
 data class ServerPage(val items: List<RemoteItem>, val nextOffset: Int?, val total: Int? = null)
@@ -134,7 +150,7 @@ interface ServerSyncStore {
 
 data class WatchedLink(val remoteId: String, val title: String, val local: LocalEpisode)
 
-interface ServerStore : ServerSyncStore, SyncStore {
+interface ServerStore : ServerSyncStore, SyncStore, ServerHistoryControls {
     val movieDifferences: Flow<Set<String>>
     fun movieSources(movieId: String): Flow<List<ServerBinding>>
     suspend fun clearPosters(profileId: String)
@@ -174,7 +190,7 @@ data class FavoriteReview(
     val ratingUnsupported: Boolean = false,
 )
 
-interface ServerManager : SyncControls, PlaybackControls {
+interface ServerManager : SyncControls, PlaybackControls, ServerHistoryControls {
     suspend fun previewPoster(profile: ServerProfile, expected: ServerBinding): Artwork =
         throw ServerFailure(ServerError.UNSUPPORTED)
     fun posterActive(profile: ServerProfile, artwork: Artwork): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
