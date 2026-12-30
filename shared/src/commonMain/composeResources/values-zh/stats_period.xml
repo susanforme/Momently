@@ -1,0 +1,15 @@
+<resources>
+    <string name="stats_weeks">按周筛选</string>
+    <string name="stats_choose_work">按作品查看</string>
+    <string name="stats_find_work">搜索作品</string>
+    <string name="stats_films">电影 · %1$d 部，观看 %2$d 次</string>
+    <string name="stats_episodes">剧集 · %1$d 集，重看 %2$d 次</string>
+    <string name="stats_albums">专辑 · %1$d 张，整张收听 %2$d 次</string>
+    <string name="stats_songs">单曲 · %1$d 首，收听 %2$d 次</string>
+    <string name="stats_unknown_platform">未指定平台</string>
+    <string name="stats_platform_time">%1$s · 游玩 %2$s 分钟</string>
+    <string name="stats_prior">另有历史时长 %1$s 分钟</string>
+    <string name="stats_lifetime">平台累计 %1$s 分钟（单列）</string>
+    <string name="stats_album_event">整张收听</string>
+    <string name="stats_external">平台记录</string>
+</resources>

@@ -27,38 +27,40 @@ import app.momently.resources.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
 
-internal data class ActivityEntry(val id: String, val date: LocalDate?, val hit: MediaHit, val minutes: Int? = null, val note: String = "") {
+internal data class ActivityEntry(val id: String, val date: LocalDate?, val hit: MediaHit, val minutes: Int? = null, val note: String = "",
+    val work: MediaRef = MediaRef(hit.kind, hit.id),
+    val platform: String? = null, val episodeId: String? = null, val album: Boolean = false, val external: Boolean = false,
+) {
     val ref get() = MediaRef(hit.kind, hit.id)
     val key get() = when (hit.kind) {
         MediaKind.MOVIE -> "film-$id"
-        MediaKind.GAME -> "game-$id"
+        MediaKind.GAME -> if (external) "platform-${hit.id}-$platform-$id" else "game-$id"
         MediaKind.SERIES -> "episode-$id"
-        MediaKind.MUSIC -> "song-$id"
+        MediaKind.MUSIC -> if (album) "album-$id" else "song-$id"
     }
 }
 
 // Only logged experiences have a place in the timeline. Status flags and prior totals are not events.
 private fun MediaLibrary.eventDays() = combine(
-    movies.entries, games.games, series.entries, music.songs,
-) { films, games, shows, songs ->
-    buildList {
+    movies.entries, combine(games.games, games.relations,
+        (games as? PlatformActivitySource)?.platformActivity ?: flowOf(emptyList()), ::gameLedger),
+    series.entries, music.songs, music.albums,
+) { films, gameData, shows, songs, albums ->
+    val entries = buildList {
+        addAll(gameData.entries)
         for (film in films) for (watch in film.watches) {
             val hit = MediaHit(MediaKind.MOVIE, film.id, film.title, film.year?.toString().orEmpty(), film.rating)
             add(ActivityEntry(watch.id, watch.date, hit, note = watch.note))
-        }
-        for (game in games) for (session in game.sessions) {
-            val detail = listOf(game.details.platform, game.details.edition).filter { it.isNotBlank() }.joinToString(" · ")
-            val hit = MediaHit(MediaKind.GAME, game.id, game.details.title, detail, game.details.rating)
-            add(ActivityEntry(session.id, session.date, hit, session.minutes, session.note))
         }
         for (show in shows) for (season in show.seasons) for (episode in season.episodes) {
             for (watch in episode.watches) {
                 val detail = "S${season.number}E${episode.number}"
                 val hit = MediaHit(MediaKind.SERIES, show.id, show.details.title, detail, show.details.rating)
-                add(ActivityEntry(watch.id, watch.date, hit, note = watch.note))
+                add(ActivityEntry(watch.id, watch.date, hit, note = watch.note, episodeId = episode.id))
             }
         }
         for (song in songs) for (listen in song.listens) {
@@ -66,7 +68,13 @@ private fun MediaLibrary.eventDays() = combine(
             val hit = MediaHit(MediaKind.MUSIC, song.id, song.details.title, detail, song.details.rating)
             add(ActivityEntry(listen.id, listen.date, hit, note = listen.note))
         }
+        for (album in albums) if (!album.trashed) for (listen in album.listens) {
+            val caption = listOf(album.artist, album.edition).filter(String::isNotBlank).joinToString(" · ")
+            val hit = MediaHit(MediaKind.MUSIC, "album:" + album.id, album.title, caption, album.rating)
+            add(ActivityEntry(listen.id, listen.date, hit, note = listen.note, album = true))
+        }
     }.groupBy { it.date }.entries.sortedByDescending { it.key }
+    listOf(ActivityLedger(entries, gameData.baselines))
 }.flowOn(Dispatchers.Default)
 
 @Composable
@@ -81,6 +89,7 @@ internal fun ActivityTimeline(
 ) {
     val days = remember(library) { library.eventDays() }
     val compact = LocalShellCompact.current
+    var filter by remember(library, kind) { mutableStateOf(ActivityFilter()) }
     var picking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LogTarget?>(null) }
     var stats by rememberSaveable { mutableStateOf(period != ActivityPeriod()) }
@@ -100,7 +109,9 @@ internal fun ActivityTimeline(
         restored = false
         scope.launch {
             try {
-                if (removing != null) manager.trashEvent(ref, id) else manager.restoreEvent(ref, id)
+                if (ref.kind == MediaKind.MUSIC && ref.id.startsWith("album:")) {
+                    library.music.setAlbumListenTrashed(id, removing != null)
+                } else if (removing != null) manager.trashEvent(ref, id) else manager.restoreEvent(ref, id)
                 undo = removing
                 restored = removing == null
                 confirm = null
@@ -118,7 +129,10 @@ internal fun ActivityTimeline(
         Row(Modifier.fillMaxWidth().padding(end = gutter, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(stringResource(Res.string.shell_records), back, Modifier.weight(1f))
             if (!removed) {
-                ShellButton(Glyph.Calendar, stringResource(Res.string.log_summary), "logStats") { stats = !stats }
+                ShellButton(Glyph.Calendar, stringResource(Res.string.log_summary), "logStats") {
+                    stats = !stats
+                    if (!stats) { filter = ActivityFilter(); onPeriodChange(ActivityPeriod()) }
+                }
             }
             IconToggleButton(removed, { removed = it; restored = false; failed = false },
                 Modifier.testTag("removedActivity"), enabled = !busy) {
@@ -194,21 +208,25 @@ internal fun ActivityTimeline(
                     }
                 }
             }
-        } else RecordFeed(days) { groups ->
-            if (groups.isEmpty()) {
+        } else RecordFeed(days) { snapshots ->
+            val (groups, baselines) = snapshots.single()
+            if (groups.isEmpty() && baselines.isEmpty() && !stats) {
                 Text(stringResource(Res.string.shell_no_events), Modifier.padding(gutter),
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                val summary = remember(groups, period, kind) {
+                val summary = remember(snapshots, period, kind, filter) {
                     val selected = if (kind == null) groups else groups.associate { (date, rows) ->
                         date to rows.filter { it.ref.kind == kind }
                     }.filterValues { it.isNotEmpty() }.entries.toList()
-                    activitySummary(selected, period)
+                    activitySummary(selected, period, filter,
+                        if (kind == null || kind == MediaKind.GAME) baselines else emptyList())
                 }
                 key(kind) {
                     LazyColumn(Modifier.widthIn(max = 944.dp).fillMaxSize().testTag("activityRows"),
                         contentPadding = PaddingValues(start = gutter, end = gutter, bottom = gutter)) {
-                        if (stats) item(key = "overview") { ActivityOverview(summary, period, onPeriodChange) }
+                        if (stats) item(key = "overview") { ActivityOverview(summary, period, onPeriodChange, filter) {
+                            filter = it
+                        } }
                         if (summary.days.isEmpty()) item {
                             Text(stringResource(Res.string.stats_none), Modifier.padding(vertical = gutter),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -283,7 +301,9 @@ private fun LogRow(
         .background(colors.surfaceContainerLowest), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).testTag("activity-" + event.key).clickable(role = Role.Button) { open(hit) }
             .padding(start = 14.dp, top = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MediaArtwork(event.ref, hit.title, Modifier.size(width, height).clip(MaterialTheme.shapes.small))
+            val artwork = Modifier.size(width, height).clip(MaterialTheme.shapes.small)
+            if (event.album) ArtworkFallback(MediaKind.MUSIC, hit.title, artwork)
+            else MediaArtwork(event.ref, hit.title, artwork)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!compact) Text(hit.kind.label(), Modifier.background(colors.surfaceContainerLow, MaterialTheme.shapes.small)
@@ -291,7 +311,10 @@ private fun LogRow(
                     Text(hit.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 val line = listOfNotNull(
-                    hit.kind.label().takeIf { compact }, hit.subtitle.takeIf { it.isNotBlank() },
+                    hit.kind.label().takeIf { compact },
+                    if (event.album) stringResource(Res.string.stats_album_event) else null,
+                    if (event.external) stringResource(Res.string.stats_external) else null,
+                    hit.subtitle.takeIf { it.isNotBlank() },
                     event.minutes?.let { stringResource(Res.string.shell_play_time, it) },
                     hit.rating?.let { stringResource(Res.string.my_rating) + " " + ratingText(it) + "/10" },
                 )
@@ -305,11 +328,11 @@ private fun LogRow(
         val editLabel = stringResource(Res.string.log_update) + " · " + hit.title
         val removeLabel = stringResource(Res.string.manage_event_remove) + " · " + hit.title
         val actions = @Composable {
-            IconButton(edit, Modifier.testTag("editActivity-" + event.id).semantics { contentDescription = editLabel },
+            if (!event.album) IconButton(edit, Modifier.testTag("editActivity-" + event.id).semantics { contentDescription = editLabel },
                 enabled = !busy) { StitchIcon(Glyph.Edit, Modifier.size(18.dp), colors.onSurfaceVariant) }
             IconButton(remove, Modifier.testTag("removeActivity-" + event.id).semantics { contentDescription = removeLabel },
                 enabled = !busy) { StitchIcon(Glyph.Trash, Modifier.size(18.dp), colors.onSurfaceVariant) }
         }
-        if (compact) Column { actions() } else Row { actions() }
+        if (!event.external) { if (compact) Column { actions() } else Row { actions() } }
     }
 }
