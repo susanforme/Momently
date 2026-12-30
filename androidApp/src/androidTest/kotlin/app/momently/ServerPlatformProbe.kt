@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import app.momently.data.servers.platformVault
 import app.momently.media.ServerKind
 import app.momently.media.ServerProfile
+import app.momently.media.VaultSchedule
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineStart
@@ -107,7 +108,10 @@ class ServerPlatformProbe : Instrumentation() {
         val manager = WorkManager.getInstance(targetContext)
         fun jobs() = manager.getWorkInfosForUniqueWork(WORK_NAME).get(15, TimeUnit.SECONDS)
         fun schedule(enabled: Boolean) = scheduleServerWork(targetContext, enabled).result.get(15, TimeUnit.SECONDS)
-        check(jobs().isEmpty())
+        fun backupJobs() = manager.getWorkInfosForUniqueWork(BACKUP_WORK_NAME).get(15, TimeUnit.SECONDS)
+        fun backup(hours: Int) = scheduleBackupWork(targetContext, VaultSchedule(hours, System.currentTimeMillis()))
+            .result.get(15, TimeUnit.SECONDS)
+        check(jobs().isEmpty() && backupJobs().isEmpty())
         try {
             schedule(true)
             val work = jobs().single()
@@ -116,9 +120,22 @@ class ServerPlatformProbe : Instrumentation() {
             check(work.periodicityInfo?.repeatIntervalMillis == TimeUnit.MINUTES.toMillis(15))
             schedule(true)
             check(jobs().single().id == work.id)
+            backup(6)
+            val periodic = backupJobs().single()
+            check(periodic.state == WorkInfo.State.ENQUEUED)
+            check(periodic.constraints.requiredNetworkType == NetworkType.NOT_REQUIRED)
+            check(periodic.periodicityInfo?.repeatIntervalMillis == TimeUnit.HOURS.toMillis(6))
+            backup(24)
+            val updated = backupJobs().single()
+            check(updated.id == periodic.id && updated.periodicityInfo?.repeatIntervalMillis == TimeUnit.DAYS.toMillis(1))
+            check(jobs().single().id == work.id && jobs().single().state == WorkInfo.State.ENQUEUED)
+            schedule(false)
+            check(backupJobs().single().state == WorkInfo.State.ENQUEUED)
         } finally {
             schedule(false)
+            backup(0)
         }
         check(jobs().all { it.state == WorkInfo.State.CANCELLED })
+        check(backupJobs().all { it.state == WorkInfo.State.CANCELLED })
     }
 }

@@ -18,7 +18,8 @@ private struct LibraryView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         MainViewControllerKt.MainViewController(
             enableRefresh: { ServerRefresh.shared.schedule(true) },
-            disableRefresh: { ServerRefresh.shared.schedule(false) }
+            disableRefresh: { ServerRefresh.shared.schedule(false) },
+            updateBackup: { ServerRefresh.shared.scheduleBackup($0) }
         )
     }
 
