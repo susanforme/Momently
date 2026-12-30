@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,9 @@ class SettingsDetailNavigationTest {
                 find("librarySettings").performClick()
                 enter("appearanceBackup")
                 find("backupVault").assertIsDisplayed()
+                find("backupBack").assertHasClickAction()
+                    .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
+                    .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
                 find("librarySettings").assertIsSelected()
                 find("libraryModules").assertIsDisplayed()
                 enter("backupChoose")

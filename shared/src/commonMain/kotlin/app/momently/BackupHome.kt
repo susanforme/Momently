@@ -157,9 +157,9 @@ private fun BackupPill(
     primary: Boolean = false, small: Boolean = false, icon: BackupGlyph? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val border = if (primary) Modifier else Modifier.border(1.dp, colors.outlineVariant, CircleShape)
+    val border = if (primary) Modifier else Modifier.border(1.dp, colors.outlineVariant, PanelShape)
     val ink = if (primary) colors.onPrimary else colors.onSurface
-    Row(modifier.testTag(tag).clip(CircleShape).then(border)
+    Row(modifier.testTag(tag).clip(PanelShape).then(border)
         .background(if (primary) colors.primary else colors.surfaceContainerLowest)
         .clickable(enabled = enabled, role = Role.Button, onClick = action)
         .heightIn(min = if (small) 32.dp else 40.dp)
@@ -248,15 +248,14 @@ private fun BackupRow(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().testTag(tag).clickable(enabled, role = Role.Button, onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (cloud) BackupIcon(BackupGlyph.CloudSync, Modifier.size(18.dp), colors.onSurfaceVariant)
         Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-        val tint = if (export) colors.tertiary else colors.onSurfaceVariant
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (export) Text(stringResource(Res.string.backup_mobile_action), color = tint,
+            if (export) Text(stringResource(Res.string.backup_mobile_action), color = colors.onSurface,
                 style = MaterialTheme.typography.labelMedium)
-            StitchIcon(if (download) Glyph.Download else Glyph.ChevronRight, Modifier.size(18.dp), tint)
+            StitchIcon(if (download) Glyph.Download else Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
         }
     }
 }
