@@ -73,6 +73,12 @@ internal fun AppearanceScreen(
                         style = MaterialTheme.typography.labelLarge)
                     Switch(checked = state.reducedMotion, onCheckedChange = null)
                 }
+                if (!state.reducedMotion && LocalReducedMotion.current) Text(
+                    stringResource(Res.string.motion_system),
+                    Modifier.testTag("motionSystem").padding(horizontal = 16.dp, vertical = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                )
                 if (state.motionTemporary) Text(stringResource(Res.string.motion_temporary),
                     Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
             }

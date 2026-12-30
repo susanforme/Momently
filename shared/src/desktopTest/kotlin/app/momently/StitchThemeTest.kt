@@ -39,6 +39,7 @@ class StitchThemeTest {
 
     @Test
     fun reducedMotionIsIndependentFromThemeAndKeepsBusyFeedback() = runComposeUiTest {
+        val system = mutableStateOf(false)
         val values = mutableMapOf<String, String>()
         val store = object : AppearanceStore {
             override fun read(key: String) = values[key]
@@ -47,7 +48,7 @@ class StitchThemeTest {
         val state = AppearanceState(store)
         state.select(AppearanceMode.Dark)
         setContent {
-            CompositionLocalProvider(LocalAppearance provides state) {
+            CompositionLocalProvider(LocalAppearance provides state, LocalSystemReducedMotion provides system.value) {
                 MomentlyTheme {
                     androidx.compose.foundation.layout.Column {
                         if (LocalReducedMotion.current) BusyBar(Modifier.testTag("staticFeedback"))
@@ -62,7 +63,13 @@ class StitchThemeTest {
         assertEquals(AppearanceMode.Dark, AppearanceState(store).mode)
         onNodeWithTag("reduceMotion").performClick().assertIsOff()
         onNodeWithTag("staticFeedback").assertDoesNotExist()
+        runOnIdle { system.value = true }
+        onNodeWithTag("motionSystem").performScrollTo().assertIsDisplayed()
+        onNodeWithTag("staticFeedback").assertIsDisplayed()
+        onNodeWithTag("reduceMotion").assertIsOff()
         assertFalse(AppearanceState(store).reducedMotion)
+        runOnIdle { system.value = false }
+        onNodeWithTag("motionSystem").assertDoesNotExist()
     }
 
     @Test

@@ -2,4 +2,5 @@
     <string name="reduce_motion">减少动态效果</string>
     <string name="motion_temporary">本次设置仅在应用关闭前有效。</string>
     <string name="working_static">正在处理…</string>
+    <string name="motion_system">系统已启用减弱动效。打开此开关后，即使系统设置改变，应用也会继续减弱动效。</string>
 </resources>
