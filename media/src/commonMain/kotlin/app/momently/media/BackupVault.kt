@@ -26,7 +26,13 @@ class VaultSettings(
 // An inert description. Displaying it must never open a connection or expose credentials.
 open class VaultDestination(val target: VaultTarget, val location: String, val encrypted: Boolean)
 
-data class VaultSchedule(val hours: Int = 0, val lastMillis: Long? = null, val failed: Boolean = false)
+data class VaultSchedule(
+    val hours: Int = 0, val lastMillis: Long? = null, val failed: Boolean = false,
+    /** Present only for explicitly configured local encrypted schedules. Never implies pruning. */
+    val keepRecent: Int? = null,
+    // Reject a stale confirmation even if the replacement has the same time and frequency.
+    private val revision: String? = null,
+)
 data class VaultVersion(val id: String, val millis: Long, val changedBlocks: Int, val artwork: Boolean)
 data class VaultConflict(
     val key: String, val title: String, val field: String, val local: String?, val remote: String?,
@@ -58,6 +64,8 @@ interface BackupVault {
     suspend fun savedDestination(): VaultDestination
     suspend fun syncSaved(destination: VaultDestination): VaultReview
     suspend fun schedule(settings: VaultSettings, hours: Int)
+    suspend fun scheduleLocal(settings: VaultSettings, hours: Int, keepRecent: Int): Unit = throw VaultUnavailable()
+    suspend fun updateLocalSchedule(expected: VaultSchedule, hours: Int, keepRecent: Int): Unit = throw VaultUnavailable()
     suspend fun status(): VaultSchedule
     suspend fun runIfDue()
 }

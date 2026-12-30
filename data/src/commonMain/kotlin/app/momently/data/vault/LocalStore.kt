@@ -130,21 +130,54 @@ internal class LocalStore(
 
     override suspend fun read(path: String) = readFile(path(path))
 
-    override suspend fun write(path: String, bytes: ByteArray, expected: ByteArray?) {
+    private fun locked(action: () -> Unit) {
+        if (lock != null) lock((root / ".write-lock").toString(), action) else action()
+    }
+
+    // Both device preferences participate in the same compare-and-set. Only the policy
+    // may need rolling back on a failed schedule write. Neither path is a backup file.
+    fun writeLocalSchedule(
+        schedule: ByteArray, expected: ByteArray?, policyPath: String, policy: ByteArray, previous: ByteArray?,
+    ) {
+        require(policyPath.startsWith("retention/"))
+        val timer = path("schedule")
+        val preference = path(policyPath)
+        fs.createDirectories(root)
+        locked {
+            if (!expected.contentEquals(readFile(timer)) || !previous.contentEquals(readFile(preference))) throw VaultChanged()
+            val changed = !policy.contentEquals(previous)
+            if (changed) replace(preference, policy)
+            try {
+                if (!schedule.contentEquals(expected)) replace(timer, schedule)
+            } catch (failure: Throwable) {
+                if (changed && policy.contentEquals(readFile(preference))) {
+                    if (previous == null) fs.delete(preference) else replace(preference, previous)
+                }
+                throw failure
+            }
+        }
+    }
+
+    private fun replace(target: Path, bytes: ByteArray, commit: ((Path) -> Unit)? = null) {
         require(bytes.size in 1..524288)
-        val target = path(path)
         val dir = checkNotNull(target.parent)
         fs.createDirectories(dir)
         val temp = dir / (Uuid.random().toString() + ".partial")
-        fun publish() {
-            if (!expected.contentEquals(readFile(target))) throw VaultChanged()
-            fs.atomicMove(temp, target)
-        }
         try {
             fs.write(temp, mustCreate = true) { write(bytes) }
-            if (lock != null) lock((root / ".write-lock").toString(), ::publish) else publish()
+            if (commit == null) fs.atomicMove(temp, target) else commit(temp)
         } finally {
             fs.delete(temp, mustExist = false)
+        }
+    }
+
+    override suspend fun write(path: String, bytes: ByteArray, expected: ByteArray?) {
+        val target = path(path)
+        replace(target, bytes) { temp ->
+            locked {
+                if (!expected.contentEquals(readFile(target))) throw VaultChanged()
+                fs.atomicMove(temp, target)
+            }
         }
     }
 

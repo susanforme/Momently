@@ -1,6 +1,9 @@
 <resources>
-    <string name="store_legendary">Import Legendary JSON</string>
-    <string name="store_epic_folder">Choose a local folder to find installed games only</string>
+    <string name="store_legendary">Import Epic file</string>
+    <string name="store_epic_folder">Import from a local file or folder</string>
     <string name="shot_drop_pick">Drop or choose originals</string>
     <string name="store_apply_batch">Import selected (%1$d)</string>
+    <string name="import_installed">Installed only</string>
+    <string name="import_saved">Key saved</string>
+    <string name="import_needs_key">Personal API key</string>
 </resources>

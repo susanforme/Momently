@@ -1,6 +1,10 @@
 package app.momently.data.providers
 
 import app.momently.data.servers.TokenVault
+import app.momently.data.servers.StoreSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import app.momently.data.DownloadedImage
 import app.momently.data.imageExpiry
 import app.momently.data.privateHttpClient
@@ -143,6 +147,15 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
     return address
 }
 
+internal interface AdditionalStoreLogin {
+    val store: GameStore
+    val configured: Boolean
+    suspend fun login(client: HttpClient, save: suspend (StoreSession) -> Unit): StoreBatch
+    suspend fun sync(client: HttpClient, session: StoreSession): StoreBatch
+}
+
+internal expect val additionalStoreLogin: AdditionalStoreLogin?
+
 /** Opening a local library does not initialize an HTTP engine or contact a provider. */
 class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService, PlatformLibrary {
     constructor(vault: TokenVault? = null) : this(vault, ::defaultClient)
@@ -196,6 +209,46 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
 
     override suspend fun releaseCovers(recordingId: String) = withContext(Dispatchers.Default) {
         availableReleases(transport, recordingId)
+    }
+
+    override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM ||
+        additionalStoreLogin?.let { it.store == store && it.configured } == true
+
+    private suspend fun <T> secure(block: suspend TokenVault.() -> T): T = try {
+        checkNotNull(vault).block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        throw StoreCredentialException()
+    }
+
+    override suspend fun signIn(store: GameStore, remember: Boolean, showQr: (String) -> Unit): StoreBatch {
+        val save: suspend (StoreSession) -> Unit = { session ->
+            currentCoroutineContext().ensureActive()
+            if (remember) secure { saveStoreSession(store, session) }
+        }
+        return if (store == GameStore.STEAM) steamSignIn(client.value, save, showQr)
+        else additionalStoreLogin?.takeIf { it.store == store }?.login(client.value, save)
+            ?: throw StoreSignInUnavailableException()
+    }
+
+    override suspend fun signedInAccount(store: GameStore) =
+        if (vault == null || (store != GameStore.STEAM && additionalStoreLogin?.store != store)) null
+        else secure { storeSession(store)?.account }
+
+    override suspend fun forgetSignIn(store: GameStore) = secure { removeStoreSession(store) }
+
+    override suspend fun syncSignedIn(store: GameStore): StoreBatch {
+        val session = secure { storeSession(store) } ?: throw StoreSessionExpiredException()
+        return try {
+            if (store == GameStore.STEAM) syncSteam(client.value, session)
+            else additionalStoreLogin?.takeIf { it.store == store }?.sync(client.value, session)
+                ?: throw StoreSignInUnavailableException()
+        } catch (_: ProviderAccessException) {
+            // Do not discard an authorization replaced while this request was in flight.
+            secure { removeStoreSessionIfCurrent(store, session) }
+            throw StoreSessionExpiredException()
+        }
     }
 
     override suspend fun steamAccount() = vault?.steamLogin()?.first

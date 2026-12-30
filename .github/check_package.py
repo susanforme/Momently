@@ -63,9 +63,40 @@ def android(target, package):
     print(f"{package.name}: {package.stat().st_size:,} bytes, {sorted(abis)}")
 
 
+def mobile_store_sign_in(package):
+    """Keep the QR flow on both mobile targets and OAuth desktop resources off them."""
+    locales = set()
+
+    def check(name, read):
+        if not name.endswith((".cvr", ".dex", "/Momently", ".dylib")):
+            return
+        payload = read()
+        if name.endswith(".cvr") and b"string|store_steam_sign_in|" in payload:
+            locales.add(name.split("/")[-2])
+        if any(marker in payload for marker in (
+            b"string|store_epic_sign_in|", b"MOMENTLY_EPIC_CLIENT_", b"EpicAuthorization",
+            b"library-service.live.use1a.on.epicgames.com", b"/epic/callback",
+        )):
+            raise ValueError(f"Desktop Epic login leaked into {name}")
+
+    if package.is_dir():
+        for file in package.rglob("*"):
+            if file.is_file():
+                check(file.as_posix(), file.read_bytes)
+    else:
+        with ZipFile(package) as archive:
+            for name in archive.namelist():
+                check(name, lambda: archive.read(name))
+    if not {"values", "values-zh"} <= locales:
+        raise ValueError(f"Missing localized Steam login in {package}")
+    print("Verified mobile Steam login and desktop-only Epic integration")
+
+
 if __name__ == "__main__":
     target, path = sys.argv[1:]
-    if target in ("bundle", "universal", *ANDROID_ABIS):
+    if target == "mobile-stores":
+        mobile_store_sign_in(Path(path))
+    elif target in ("bundle", "universal", *ANDROID_ABIS):
         android(target, Path(path))
     else:
         desktop(target, Path(path))

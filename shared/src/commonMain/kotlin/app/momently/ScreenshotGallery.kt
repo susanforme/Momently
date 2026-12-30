@@ -167,7 +167,7 @@ internal fun ScreenshotGallery(
                             else -> Res.string.v2_shots_files
                         }
                         SettingsAction(stringResource(pickLabel), "shotPick", if (compact) null else Glyph.Plus,
-                            filled = true, enabled = enabled) { state.selectFiles(library, picker::pickScreenshots) }
+                            filled = true, enabled = enabled, condensed = compact) { state.selectFiles(library, picker::pickScreenshots) }
                     }
                 }
                 HorizontalDivider()
@@ -215,7 +215,10 @@ private fun ShotMenu(
     val display = entries.firstOrNull { it.first == current }?.second ?: label
     StitchSelect(display, tag, entries.mapIndexed { index, (id, text) ->
         SelectOption(text, "$tag-$index", id == current)
-    }, description = if (display == label) label else "$label · $display", enabled = enabled) { select(entries[it].first) }
+    }, description = if (display == label) label else "$label · $display", enabled = enabled,
+        shelfPill = !LocalShellCompact.current && tag in setOf("shotGame", "shotPlatform", "shotDate")) {
+        select(entries[it].first)
+    }
 }
 
 @Composable
@@ -279,6 +282,10 @@ private fun GalleryGrid(
                                 state.selectFiles(library, scan)
                             }
                         }
+                        if (visible.isNotEmpty()) SettingsAction(stringResource(Res.string.manage_all),
+                            "shotAll", Glyph.Check, enabled = free) {
+                            state.selection = visible.map { it.id }.toSet()
+                        }
                         if (!trash && undo.isNotEmpty()) TextButton({
                             state.run {
                                 library.undo(undo)
@@ -291,7 +298,7 @@ private fun GalleryGrid(
                     if (!trash && games.isNotEmpty()) pick?.screenshotDrop?.Area(free) { state.selectFiles(library, it) }
                 }
                 if (visible.isEmpty()) Text(stringResource(Res.string.shot_empty))
-                else GalleryActions(library, state, visible, options, trash)
+                else if (selected.isNotEmpty()) GalleryActions(library, state, visible, options, trash)
             }
         }
         items(visible, key = { it.id }) { shot ->
@@ -316,20 +323,20 @@ private fun GalleryGrid(
                     .semantics { contentDescription = label }
                     .toggleable(checked, free, Role.Checkbox) {
                         state.selection = if (it) selected + shot.id else selected - shot.id
-                    }.heightIn(min = 48.dp).padding(8.dp),
+                    }.heightIn(min = if (compact) 44.dp else 48.dp).padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (selected.isNotEmpty() || trash) Checkbox(checked, null, Modifier.size(18.dp), enabled = free)
                         else ArchivePlatformLogo(platformName.orEmpty(), Modifier.size(16.dp))
                         Text(subtitle, Modifier.weight(1f), style = if (compact) MaterialTheme.typography.labelSmall
-                            else MaterialTheme.typography.labelMedium, maxLines = 2,
+                            else MaterialTheme.typography.labelMedium, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(draft.capturedAt?.take(10)?.takeLast(5) ?: "—", style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
                     }
                     if (!compact) {
                         val caption = draft.description.ifBlank { draft.fileName }
-                        Text(caption + " · " + shot.width + "×" + shot.height, maxLines = 2,
+                        Text(caption + " · " + shot.width + "×" + shot.height, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
@@ -375,7 +382,8 @@ private fun GalleryActions(
             }
         }
     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        TextButton({ state.selection = visible.map { it.id }.toSet() }, Modifier.testTag("shotAll"), enabled = enabled) {
+        if (selected.size < visible.size) TextButton({ state.selection = visible.map { it.id }.toSet() },
+            Modifier.testTag("shotAll"), enabled = enabled) {
             Text(stringResource(Res.string.manage_all))
         }
         if (selected.isNotEmpty()) {

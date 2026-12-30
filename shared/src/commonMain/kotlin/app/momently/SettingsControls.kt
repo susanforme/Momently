@@ -36,16 +36,17 @@ internal fun SettingsSection(
 @Composable
 internal fun SettingsAction(
     caption: String, tag: String, icon: Glyph? = null, filled: Boolean = false, enabled: Boolean = true,
-    click: () -> Unit,
+    condensed: Boolean = false, click: () -> Unit,
 ) {
+    val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     val active = if (filled) colors.onPrimary else colors.onSurface
     val ink = if (enabled) active else active.copy(alpha = .48f)
     val button = Modifier.testTag(tag).clip(PanelShape)
         .then(if (filled) Modifier.background(colors.primary) else Modifier.border(1.dp, colors.outlineVariant, PanelShape))
     Row(button.controlInput(PanelShape, enabled, if (filled) colors.onPrimary else colors.primary, onClick = click)
-        .heightIn(min = if (LocalShellCompact.current) 44.dp else 32.dp)
-        .padding(horizontal = 12.dp, vertical = 6.dp),
+        .heightIn(min = if (!compact) 32.dp else if (condensed) 30.dp else 44.dp)
+        .padding(horizontal = if (compact && condensed) 9.dp else 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) StitchIcon(icon, Modifier.size(16.dp), ink)
         Text(caption, color = ink, style = MaterialTheme.typography.labelMedium)
@@ -79,7 +80,7 @@ internal fun SettingsSegments(
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (compact) 14.dp else 16.dp,
-        vertical = if (compact) 6.dp else 14.dp)) {
+        vertical = if (compact) 12.dp else 14.dp)) {
         val stack = maxWidth < (if (compact) 302.dp else 480.dp) * layoutFontScale
         val label = @Composable { Text(title, style = MaterialTheme.typography.labelLarge) }
         val controls = @Composable {
@@ -92,8 +93,8 @@ internal fun SettingsSegments(
                         else Modifier
                     Box(Modifier.testTag(id)
                         .controlInput(shape, enabled, colors.primary, active, Role.RadioButton) { select(id) }
-                        .heightIn(min = if (compact) 40.dp else 28.dp).then(button)
-                        .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 5.dp),
+                        .heightIn(min = if (compact) 24.dp else 28.dp).then(button)
+                        .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center) {
                         Text(caption, style = MaterialTheme.typography.labelMedium,
                             color = if (active) colors.onSurface else colors.onSurfaceVariant)

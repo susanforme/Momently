@@ -1,5 +1,7 @@
 package app.momently
 
+import app.momently.data.providers.readHeroicEpic
+import app.momently.resources.*
 import app.momently.data.ArchiveInput
 import app.momently.data.ArchiveReport
 import app.momently.media.MAX_ARTWORK_BYTES
@@ -24,6 +26,10 @@ import kotlinx.coroutines.withContext
 
 class DesktopBackupFiles(private val owner: Frame) :
     BackupFiles, CompleteFiles, StoreFolderPicker, ScreenshotPicker by DesktopScreenshotPicker(owner) {
+    override val epicImport = LocalStoreImport(
+        Res.string.store_heroic_title, Res.string.store_heroic_help, Res.string.store_heroic_failure,
+    ) { account -> chooseHeroicDirectory(owner)?.let { readHeroicEpic(it, account) } }
+
     override suspend fun pickFolder(store: app.momently.media.GameStore, read: suspend (String) -> app.momently.media.StoreBatch) =
         selectStoreFolder(owner, store, read)
 

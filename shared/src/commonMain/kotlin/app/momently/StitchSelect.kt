@@ -103,18 +103,21 @@ internal fun StitchSelect(
                         true
                     } else false
                 }
+                .pointerHoverIcon(if (available) PointerIcon.Hand else PointerIcon.Default)
+                .clickable(interaction, indication = null, enabled = available, role = Role.Button) { expanded = true }
+                // Keep a full touch target around the smaller visual pill.
+                .padding(vertical = if (compact && shelfPill) 8.dp else 0.dp)
                 .clip(shape)
                 .background(if (pressed || (!field && (active || hover))) colors.surfaceContainerLow else colors.surfaceContainerLowest)
                 .border(if (active && field) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)
-                .pointerHoverIcon(if (available) PointerIcon.Hand else PointerIcon.Default)
-                .clickable(interaction, indication = null, enabled = available, role = Role.Button) { expanded = true }
                 .padding(horizontal = if (iconOnly) 0.dp else 12.dp, vertical = 6.dp),
-            horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(6.dp),
+            horizontalArrangement = if (iconOnly) Arrangement.Center else Arrangement.spacedBy(if (shelfPill) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) StitchIcon(icon, Modifier.size(16.dp), if (active) ink else accent)
             if (!iconOnly) {
-                Text(value, if (field) Modifier.weight(1f) else Modifier.widthIn(max = 146.dp), color = ink,
+                Text(value, if (field) Modifier.weight(1f) else Modifier.widthIn(max = 146.dp),
+                    color = if (shelfPill && !active) accent else ink,
                     maxLines = if (field) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     style = if (field) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium)
                 if (!shelfPill) StitchIcon(if (field) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(if (field) 18.dp else 16.dp), accent)
