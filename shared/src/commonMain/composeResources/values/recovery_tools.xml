@@ -1,0 +1,21 @@
+<resources>
+    <string name="archive_count">Copy %1$d encrypted versions</string>
+    <string name="archive_title">Create encrypted local archive</string>
+    <string name="archive_explain">Copy %1$d recent and pinned versions out of %2$d to a new local location with the same backup password. This may read up to 512 MiB of content again plus metadata. The original stays intact. This uses additional space and does not save retention settings.</string>
+    <string name="archive_done">Copied %1$d versions. Copy the local location name %2$s and use the original password to open it. Keep the original backup.</string>
+    <string name="trial_version">Test restore of %1$s</string>
+    <string name="trial_title">Test in a temporary library</string>
+    <string name="trial_explain">Decrypt %1$s in a temporary local folder, reopen it and verify the contents. The temporary library will be removed after the check. Your library, screenshots and backups stay unchanged.</string>
+    <string name="trial_done">%1$s restored and verified in a temporary library. Your library is unchanged.</string>
+    <string name="rollback_title">Roll back library on next launch</string>
+    <string name="rollback_explain">Decrypt %1$s in a separate local working folder. On a full restart, the app will make a safety copy of your current library and originals before switching. Later edits stay in the old library and safety copy. Screenshots for matching games will be reattached. Backups and schedules stay with the old library. The new library will not sync automatically. Allow extra disk space. Cancel in Working folder before quitting.</string>
+    <string name="rollback_pending">Rollback scheduled. On restart the older records will open. New edits stay in the old library and safety copy.</string>
+    <string name="rollback_scheduled">Rollback scheduled. Quit completely and reopen to switch. Cancel in Working folder before quitting.</string>
+    <string name="rollback_cancel">Cancel rollback</string>
+    <string name="rollback_success">Opened the older version. The old library and safety copy are intact. %1$d unmatched screenshot links remain in the old library. Scheduled backups and checks are off in the new library.</string>
+    <string name="rollback_failed">Rollback did not finish. The old library is open. Check free space, permissions, originals and pending plans in Working folder.</string>
+    <string name="archive_list">Choose local encrypted archive</string>
+    <string name="archive_hide">Hide archives</string>
+    <string name="archive_empty">No encrypted archives in this working folder.</string>
+    <string name="rollback_leftover">An unencrypted recovery copy may remain. Show folder details and check its contents before removing anything.</string>
+</resources>

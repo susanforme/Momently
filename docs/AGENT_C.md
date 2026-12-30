@@ -1,6 +1,6 @@
 # 截图、备份与合并交付记录
 
-本轮在主线合并提交 `9924c5e` 基础上继续推进 C7、C9 和 C10。此前的 `agent-c/vault-gallery` 包含主线 `9f17ca4`、资料库分支 `3cc43ef`、平台分支 `3239883`。新库与升级库目标均为 SQLDelight 40。请先在独立测试目录验证，旧版客户端无法识别新增数据，测试期间请勿共用个人同步目标。
+本轮从主线 `db7281f` 继续推进 C10 和 C11。此前的 `agent-c/vault-gallery` 包含主线 `9f17ca4`、资料库分支 `3cc43ef`、平台分支 `3239883`。新库与升级库目标均为 SQLDelight 40。请先在独立测试目录验证，旧版客户端无法识别新增数据，测试期间请勿共用个人同步目标。
 
 ## 接口和验收边界
 
@@ -15,8 +15,8 @@
 | C7 发现变更 | [同步预览](DEVICE_MERGE.md)及[已保存位置的定时检查](VAULT.md#检查已保存位置的同步变更)。单独授权后只读配置与同步指针。退避和待处理状态保存在本机。 | 系统允许的后台任务优先处理到期备份。提示位于版本备份与同步页面。未做系统通知。 |
 | C8 冲突 | 双 SQLite 库核对同一 Steam 商品、评分和笔记、独立会话、截图隔离、别名与重放。见 `SteamJournalTest`、`JournalCatalogTest`。 | 跨平台版本和来源不明确的记录分别保留。真实多端网络竞争见 C11。 |
 | C9 工作目录 | [桌面迁移](VAULT.md#下次启动时迁移)。预检、可撤销计划、下次启动独占复制、校验、试开、重建搜索索引和切换失败后保留原库。 | 环境变量指定路径时只预检。磁盘满用注入容量模拟。未在 Windows 与 macOS 实机验证卷权限和文件锁。 |
-| C10 版本保留 | 历史版本页核对最近 5、10、30 份及指定版本。`VaultRetention.openRetention` 读取本机设置，检查完整祖先链后才能保存。 | 本机设置不自动修改目标。未做实际删除、试恢复或整库原地回滚。 |
-| C11 设备验收 | [双设备检查步骤](COMPLETE_ARCHIVE.md#隔离验证)。使用隔离数据库、合成图片和模拟 HTTP。 | 未使用真实 Windows、Android、iOS 设备及专用私有 GitHub、HTTPS WebDAV 目标。 |
+| C10 版本保留 | [加密版本另存](VAULT.md#将选定版本另存为加密归档)、[桌面试恢复与回滚](VAULT.md#桌面试恢复与回滚)。启动时创建安全快照，重新挂接匹配游戏的本机截图。 | 不物理删除原链，不释放源空间。回滚通过切换工作库完成。移动端未开放整库切换。 |
+| C11 设备验收 | [Steam 离线冲突到完整恢复](DEVICE_ACCEPTANCE.md)。使用隔离数据库、合成图片和模拟 HTTP。 | 未使用真实 Windows、Android、iOS 设备及专用私有 GitHub、HTTPS WebDAV 目标。 |
 
 ## 升级和恢复
 
@@ -86,3 +86,28 @@ MOMENTLY_LARGE_ARCHIVE=1 ./gradlew :media:desktopTest :media:testAndroidHostTest
 python3 .github/check-translations.py
 apksigner verify --verbose androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
+
+## 加密归档、回滚与双库联测
+
+基线为 `db7281f`。以下均使用临时目录、合成媒体记录及图片。未使用真实远端或用户工作库。
+
+- C10 加密归档。通过 `VaultRetention.localArchives()` 枚举本机归档，`RetentionReview.archive` 仅为已核验的加密选择提供。目标独立加密，按备份时间重新建立父链。覆盖策略或头变化、重复内容、损坏的未选中祖先、跨流访问和暂存目录冲突。未执行物理清理。
+- C10 桌面。通过 `BackupVault.verifyDesktopRecovery` 试恢复，再经独立授权调用 `stageDesktopRecovery`。切换前复制最新工作库作为安全快照。通过 `reattachDesktopScreenshots` 保留截图关联及隐私标记。测试覆盖重启后的检索、保留确认后的编辑、额外文件、撤销、篡改、意外计划、试开失败及空文件拒绝。未覆盖真实磁盘写满、断电和系统权限撤销。
+- C11 见[两项自动化验收及真机步骤](DEVICE_ACCEPTANCE.md)。GitHub 与 WebDAV 请求经过模拟服务。双库预览使用同一批本机版本文件。真机验证仍需 Windows 与 Android 设备、专用私有仓库及 HTTPS WebDAV 测试位置。
+
+定向复测命令如下。
+
+```sh
+./gradlew :media:desktopTest :media:testAndroidHostTest :data:desktopTest \
+  --tests '*DeviceAcceptance*' --tests '*DesktopRecovery*' --tests '*DesktopScreenshotRecovery*' \
+  --tests '*Retention*' --tests '*ClosedLibraryCopy*' --tests '*JournalVault*' \
+  --tests '*JournalPointer*' --tests '*JournalRefresh*' --tests '*SteamJournal*' \
+  --tests '*CompleteArchive*' --tests '*OriginalTransfer*' --tests '*RemoteVaultStore*' \
+  :shared:desktopTest --tests '*RecoveryTools*' --tests '*Vault*' --tests '*DeviceWatchSettings*' \
+  --tests '*RetentionScreen*' --tests '*DesktopMoveUi*' --tests '*BackupScreen*' \
+  :desktopApp:test :androidApp:assembleDebug
+python3 .github/check-translations.py
+apksigner verify --verbose androidApp/build/outputs/apk/debug/androidApp-debug.apk
+```
+
+代码提交 `f0e0e98` 在 Linux 上定向验证 117 项，0 失败、0 错误、0 跳过。媒体桌面及 Android JVM 宿主各 9 项，数据层桌面 54 项，共享界面桌面 28 项，桌面应用 17 项。初次编译期间补充了归档列表接口并重新编译。首次界面测试在固定页头错误执行了滚动，修正为直接点击后重跑 28 项全部通过。1,668 对中英文文案检查通过。Android 调试包构建成功并通过 APK v2 签名校验。未在本机编译 Apple 目标。

@@ -35,7 +35,9 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
     var report by remember(directory) { mutableStateOf<DirectoryReport?>(null) }
     var error by remember(directory) { mutableStateOf<StringResource?>(null) }
     val move = LocalDesktopMove.current
-    val pending = move?.status?.collectAsState()?.value?.pending
+    val state = move?.status?.collectAsState()?.value
+    val pending = state?.pending
+    val rollback = state?.rollback == true
     var confirmation by remember(directory) { mutableStateOf<Path?>(null) }
     fun schedule(target: Path?) {
         if (move == null || busy || !enabled) return
@@ -82,11 +84,16 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.folder_heading), Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
+        state?.leftover?.let { path ->
+            Text(stringResource(Res.string.rollback_leftover), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = MaterialTheme.colorScheme.error)
+            if (expanded) SelectionContainer { Text(path.toString()) }
+        }
         if (pending != null) {
-            Text(stringResource(Res.string.folder_pending), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Text(stringResource(if (rollback) Res.string.rollback_pending else Res.string.folder_pending), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (expanded) SelectionContainer { Text(pending.toString()) }
             OutlinedButton({ schedule(null) }, Modifier.testTag("folderCancelMove"), enabled = enabled && !busy) {
-                Text(stringResource(Res.string.folder_cancel_move))
+                Text(stringResource(if (rollback) Res.string.rollback_cancel else Res.string.folder_cancel_move))
             }
         }
         if (!expanded) error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
@@ -194,8 +201,12 @@ fun DesktopMoveNotice(move: DesktopMove) {
             onDismissRequest = { shown = true },
             title = { Text(stringResource(Res.string.folder_heading)) },
             text = {
-                Text(stringResource(if (outcome == MoveOutcome.OPENED_COPY) Res.string.folder_opened_copy
-                    else Res.string.folder_kept_source))
+                Text(when (outcome) {
+                    MoveOutcome.OPENED_COPY -> stringResource(Res.string.folder_opened_copy)
+                    MoveOutcome.RESTORED -> stringResource(Res.string.rollback_success, state.unmatched)
+                    MoveOutcome.ROLLBACK_FAILED -> stringResource(Res.string.rollback_failed)
+                    else -> stringResource(Res.string.folder_kept_source)
+                })
             },
             confirmButton = {
                 TextButton({ shown = true }, Modifier.testTag("folderNoticeDismiss")) {

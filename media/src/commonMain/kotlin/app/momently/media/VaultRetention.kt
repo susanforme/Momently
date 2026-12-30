@@ -15,13 +15,20 @@ class RetentionEditor(
     val preview: suspend (keepRecent: Int, pinned: Set<String>) -> RetentionReview,
 )
 
-/** Save only the audited selection on this device. No authority to modify backup files. */
+/** A newly published local backup location. It uses the source password, with a fresh key. */
+data class RetentionArchive(val location: String, val versions: Int)
+
+/** Neither action changes the source backup. Only encrypted sources can be archived. */
 class RetentionReview(
     val versions: List<RetainedVersion>,
+    val archive: (suspend () -> RetentionArchive)? = null,
     val save: suspend () -> Unit,
 )
 
 interface VaultRetention {
+    /** Local aliases only. Listing does not unlock or validate backup contents. */
+    suspend fun localArchives(): List<String>
+
     suspend fun openRetention(settings: VaultSettings, history: List<VaultVersion>): RetentionEditor
 
     suspend fun previewRetention(

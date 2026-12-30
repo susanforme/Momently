@@ -6,6 +6,15 @@ import app.momently.data.defaultDesktopDatabase
 import app.momently.data.desktopWorkingDirectory
 import app.momently.data.openMediaLibrary
 import app.momently.media.MediaLibrary
+import app.momently.media.MediaKind
+import app.momently.media.SearchFilter
+import kotlinx.coroutines.flow.first
+import app.momently.data.reattachDesktopScreenshots
+import app.momently.data.stageDesktopRecovery
+import app.momently.media.BackupVault
+import app.momently.media.VaultSettings
+import app.momently.media.VaultVersion
+import kotlinx.coroutines.ensureActive
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.channels.Channels
@@ -65,7 +74,7 @@ private data class Folder(val path: Path, val identity: String) {
     }
 }
 
-private data class Selection(val active: Folder?, val pending: Folder? = null)
+private data class Selection(val active: Folder?, val pending: Folder? = null, val recovery: String? = null)
 
 /** Location changes use one atomic pointer. The old database and its originals are never overwritten. */
 internal class DesktopLocation(
@@ -86,9 +95,18 @@ internal class DesktopLocation(
         }
         require(Files.isRegularFile(pointer, NOFOLLOW_LINKS) && Files.size(pointer) in 1..262144)
         return DataInputStream(Files.newInputStream(pointer, NOFOLLOW_LINKS)).use { input ->
-            require(input.readUTF() == "Momently.Location.1")
+            val format = input.readUTF()
+            require(format == "Momently.Location.1" || format == "Momently.Location.2")
             fun folder() = if (input.readBoolean()) Folder(Path.of(input.readUTF()), input.readUTF()) else null
-            Selection(folder(), folder()).also { require(input.read() == -1) }
+            val active = folder()
+            val pending = folder()
+            val recovery = if (format == "Momently.Location.2") {
+                require(pending != null && pending.path != active?.path)
+                require(pending.path.parent == pointer.parent &&
+                    pending.path.fileName.toString().matches(Regex("restored-[0-9]+")))
+                input.readUTF().also { require(it.matches(Regex("[a-f0-9]{64}"))) }
+            } else null
+            Selection(active, pending, recovery).also { require(input.read() == -1) }
         }
     }
 
@@ -97,7 +115,7 @@ internal class DesktopLocation(
         try {
             FileChannel.open(temp, WRITE, NOFOLLOW_LINKS).use { channel ->
                 val output = DataOutputStream(Channels.newOutputStream(channel))
-                output.writeUTF("Momently.Location.1")
+                output.writeUTF(if (next.recovery == null) "Momently.Location.1" else "Momently.Location.2")
                 for (folder in listOf(next.active, next.pending)) {
                     output.writeBoolean(folder != null)
                     if (folder != null) {
@@ -105,6 +123,7 @@ internal class DesktopLocation(
                         output.writeUTF(folder.identity)
                     }
                 }
+                next.recovery?.let(output::writeUTF)
                 output.flush()
                 channel.force(true)
             }
@@ -122,6 +141,31 @@ internal class DesktopLocation(
         }
     }
 
+    suspend fun rollback(vault: BackupVault, settings: VaultSettings, version: VaultVersion, head: String) =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                check(checkNotNull(connected).backup.vault === vault)
+                check(selection.pending == null && read() == selection)
+                val folder = Folder.at(Files.createTempDirectory(pointer.parent, "restored-"))
+                var digest: String? = null
+                try {
+                    vault.stageDesktopRecovery(settings, version, head, folder.checked().resolve("momently.db")) {
+                        digest = recoveryDigest(folder.checked())
+                    }
+                    ensureActive()
+                    check(read() == selection)
+                    save(selection.copy(pending = folder, recovery = checkNotNull(digest)))
+                } catch (failure: Throwable) {
+                    runCatching { discardStage(folder.checked(), digest) }.onFailure {
+                        status.value = DesktopMoveStatus(leftover = folder.path)
+                        failure.addSuppressed(it)
+                    }
+                    throw failure
+                }
+                status.value = DesktopMoveStatus(folder.path, rollback = true)
+            }
+        }
+
     override suspend fun request(target: Path?) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val library = checkNotNull(connected)
@@ -132,8 +176,13 @@ internal class DesktopLocation(
                 require(check.issue == null && check.target == it)
                 Folder.at(it)
             }
-            save(selection.copy(pending = pending))
-            status.value = DesktopMoveStatus(pending?.path)
+            val old = selection
+            save(Selection(old.active, pending))
+            val leftover = if (old.recovery != null) {
+                val folder = checkNotNull(old.pending)
+                runCatching { discardStage(folder.checked(), old.recovery) }.exceptionOrNull()?.let { folder.path }
+            } else null
+            status.value = DesktopMoveStatus(pending?.path, leftover = leftover)
         }
     }
 
@@ -148,15 +197,30 @@ internal class DesktopLocation(
         } else Files.createDirectories(control)
         require(Files.isDirectory(control, NOFOLLOW_LINKS))
         return withDirectoryLock(control) {
-            pointer = control.resolve("current")
+            pointer = control.toRealPath().resolve("current")
             selection = read()
             val active = selection.active
             val source = if (active == null) {
-                if (selection.pending == null) Files.createDirectories(original.parent)
+                if (selection.pending == null) {
+                    if ("posix" in original.fileSystem.supportedFileAttributeViews()) {
+                        val owner = PosixFilePermissions.fromString("rwx------")
+                        Files.createDirectories(original.parent, PosixFilePermissions.asFileAttribute(owner))
+                    } else Files.createDirectories(original.parent)
+                }
                 original.parent.toRealPath().resolve(original.fileName)
             } else privateDatabase(active.checked().toString())
-            if (active != null || selection.pending != null) require(Files.isRegularFile(source, NOFOLLOW_LINKS))
             val live = withDirectoryLock(source.parent) {
+                if (active != null || selection.pending != null) {
+                    require(Files.isRegularFile(source, NOFOLLOW_LINKS) && Files.size(source) > 0)
+                    // The schema helper initializes an empty file. A previously selected library must exist.
+                    java.sql.DriverManager.getConnection("jdbc:sqlite:${source.toUri().toASCIIString()}?mode=ro").use { db ->
+                        db.createStatement().use { statement ->
+                            statement.executeQuery("PRAGMA user_version").use { rows ->
+                                check(rows.next() && rows.getLong(1) > 0)
+                            }
+                        }
+                    }
+                }
                 start(source) { if (active == null) openInitial() else openCopy(source) }
             }
             connected = live
@@ -175,17 +239,36 @@ internal class DesktopLocation(
 
     private fun start(source: Path, fallback: () -> MediaLibrary): MediaLibrary {
         val pending = selection.pending ?: return fallback()
+        val digest = selection.recovery
         // Consume before copying. An interrupted move never retries against a partially filled destination.
         try {
-            save(selection.copy(pending = null))
+            save(Selection(selection.active))
             val destination = pending.checked().resolve("momently.db")
-            val reopened = withDirectoryLock(pending.checked(), reserveEmpty = true) { lock ->
-                runBlocking { copyClosedLibrary(source, destination, lock) }
+            var unmatched = 0
+            val reopened = withDirectoryLock(pending.checked(), reserveEmpty = digest == null) { lock ->
+                if (digest == null) {
+                    runBlocking { copyClosedLibrary(source, destination, lock) }
+                } else {
+                    check(recoveryDigest(pending.checked()) == digest)
+                    // Snapshot the latest committed edits, including those made after approval.
+                    val safety = Files.createTempDirectory(pointer.parent, "safety-")
+                    DesktopDirectoryLock.acquire(safety, reserveEmpty = true).use { reserved ->
+                        val snapshot = safety.resolve("momently.db")
+                        runBlocking {
+                            copyClosedLibrary(source, snapshot, reserved)
+                            check(recoveryDigest(pending.checked()) == digest)
+                            unmatched = reattachDesktopScreenshots(snapshot, destination)
+                        }
+                    }
+                }
                 val db = privateDatabase(pending.checked().toString())
                 require(Files.isRegularFile(db, NOFOLLOW_LINKS))
                 val library = openCopy(db)
                 try {
                     library.rebuildSearchIndex()
+                    if (digest != null) {
+                        runBlocking { library.searchPage("", SearchFilter(kinds = MediaKind.entries.toSet()), 1).first() }
+                    }
                     save(Selection(pending))
                     library
                 } catch (failure: Throwable) {
@@ -193,11 +276,15 @@ internal class DesktopLocation(
                     throw failure
                 }
             }
-            status.value = DesktopMoveStatus(outcome = MoveOutcome.OPENED_COPY)
+            status.value = if (digest == null) DesktopMoveStatus(outcome = MoveOutcome.OPENED_COPY)
+                else DesktopMoveStatus(outcome = MoveOutcome.RESTORED, unmatched = unmatched)
             return reopened
         } catch (_: Exception) {
             val original = fallback()
-            status.value = DesktopMoveStatus(selection.pending?.path, MoveOutcome.KEPT_SOURCE)
+            status.value = DesktopMoveStatus(selection.pending?.path,
+                if (digest == null) MoveOutcome.KEPT_SOURCE else MoveOutcome.ROLLBACK_FAILED,
+                rollback = selection.recovery != null,
+                leftover = pending.path.takeIf { digest != null && selection.pending == null })
             return original
         }
     }
