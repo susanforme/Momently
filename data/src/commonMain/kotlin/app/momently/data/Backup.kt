@@ -2,6 +2,7 @@ package app.momently.data
 
 import app.momently.db.MomentlyDatabase
 import app.momently.media.BackupSummary
+import app.momently.media.EpisodeCandidate
 import app.momently.media.GameFact
 import app.momently.media.GameFactOrigin
 import app.momently.media.GameHolding
@@ -172,6 +173,11 @@ internal class SqlLibraryBackup(
                 seasons = backupSeasons(::SeasonRow).executeAsList(),
                 seasonDetails = backupSeasonDetails(::SeasonInfoRow).executeAsList(),
                 episodeDetails = backupEpisodeDetails(::EpisodeInfoRow).executeAsList(),
+                episodeMappings = backupMappings().executeAsList()
+                    .groupBy { it.series_id to it.candidate }.map { (key, rows) ->
+                        val candidate = Json.decodeFromString(EpisodeCandidate.serializer(), key.second)
+                        MappingRow(key.first, candidate, rows.map { it.episode_id })
+                    },
                 episodeSources = backupEpisodeSources(::EpisodeSourceRow).executeAsList(),
                 episodes = backupEpisodes(::EpisodeRow).executeAsList(),
                 episodeWatches = backupEpisodeWatches(::EpisodeWatchRow).executeAsList(),
@@ -342,6 +348,15 @@ internal class SqlLibraryBackup(
         snapshot.episodeSources.forEach {
             episodeSourcesQueries.insertEpisodeSource(it.episodeId, it.showId, it.externalId)
         }
+        snapshot.episodeMappings.forEach { row ->
+            val candidate = row.candidate
+            val key = candidate.key
+            val encoded = Json.encodeToString(EpisodeCandidate.serializer(), candidate)
+            row.episodeIds.forEach { target ->
+                episodeMappingQueries.link(row.seriesId, key.source, key.scope, key.order.name, key.id, target,
+                    candidate.facts.title, candidate.facts.original, encoded)
+            }
+        }
         snapshot.episodeWatches.forEach {
             backupQueries.restoreEpisodeWatch(it.id, it.episodeId, it.date, it.note, it.trashedAt)
         }
@@ -467,6 +482,10 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
         },
         seasonDetails = seasonDetails.newValues(old.seasonDetails) { episodeDetailsQueries.clearSeasonTotal(it.seasonId) },
         episodeDetails = episodeDetails.newValues(old.episodeDetails) { episodeDetailsQueries.clearEpisodeInfo(it.episodeId) },
+        episodeMappings = episodeMappings.newValues(old.episodeMappings) { row ->
+            val key = row.candidate.key
+            episodeMappingQueries.forget(row.seriesId, key.source, key.scope, key.order.name, key.id)
+        },
         episodeSources = episodeSources.newRows(old.episodeSources, EpisodeSourceRow::episodeId),
         episodeWatches = episodeWatches.newRows(old.episodeWatches, EpisodeWatchRow::id) { prev, row ->
             require(prev.episodeId == row.episodeId)
@@ -590,6 +609,7 @@ private data class Snapshot(
     val seasonDetails: List<SeasonInfoRow> = emptyList(),
     val episodeDetails: List<EpisodeInfoRow> = emptyList(),
     val episodeSources: List<EpisodeSourceRow> = emptyList(),
+    val episodeMappings: List<MappingRow> = emptyList(),
     val episodeWatches: List<EpisodeWatchRow>,
     val artists: List<ArtistRow>,
     val albums: List<AlbumRow>,
@@ -749,6 +769,12 @@ private data class Snapshot(
             }
         }
         episodeSources.requireUnique { seriesByEpisode.getValue(it.episodeId) to it.externalId }
+        episodeMappings.requireUnique { it.seriesId to it.candidate.key }
+        episodeMappings.forEach { row ->
+            require(row.candidate.key.source == "TVMAZE")
+            require(row.episodeIds.isNotEmpty() && row.episodeIds.distinct().size == row.episodeIds.size)
+            require(row.episodeIds.all { seriesByEpisode[it] == row.seriesId })
+        }
         episodeWatches.ids { it.id }
         episodeWatches.forEach {
             require(it.trashedAt == null || it.trashedAt > 0)
@@ -989,6 +1015,7 @@ private fun Snapshot.filtered(include: (String, String) -> Boolean): Snapshot {
         episodes = episodes.filter { include("SERIES", parents.getValue(it.id)) },
         seasonDetails = seasonDetails.filter { include("SERIES", shows.getValue(it.seasonId)) },
         episodeDetails = episodeDetails.filter { include("SERIES", parents.getValue(it.episodeId)) },
+        episodeMappings = episodeMappings.filter { include("SERIES", it.seriesId) },
         episodeSources = episodeSources.filter { include("SERIES", parents.getValue(it.episodeId)) },
         episodeWatches = episodeWatches.filter { include("SERIES", parents.getValue(it.episodeId)) },
         musicDetails = musicDetails.filter { include("MUSIC", it.songId) },
@@ -1141,3 +1168,6 @@ private data class AlbumProfileRow(
 private data class AlbumListenRow(
     val id: String, val albumId: String, val date: String, val note: String, val trashedAt: Long?,
 )
+
+@Serializable
+private data class MappingRow(val seriesId: String, val candidate: EpisodeCandidate, val episodeIds: List<String>)

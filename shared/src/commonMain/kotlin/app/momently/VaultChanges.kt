@@ -152,6 +152,8 @@ internal fun vaultFieldLabel(name: String): String {
         "gameAliases" -> Res.string.vault_game_alias
         "steamApps" -> Res.string.vault_steam_app
         "holdings" -> Res.string.vault_store_totals
+        "origins" -> Res.string.vault_fact_origin
+        "episodeMappings" -> Res.string.vault_episode_mapping
         "movieEditions", "editionId" -> Res.string.vault_movie_cut
         "runtimeMinutes" -> Res.string.vault_movie_runtime
         "tags" -> Res.string.manage_tag

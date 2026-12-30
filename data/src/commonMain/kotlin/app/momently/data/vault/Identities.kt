@@ -3,6 +3,7 @@ package app.momently.data.vault
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -266,5 +267,15 @@ private fun JsonObject.remap(ids: JournalIds): JsonObject {
     rewrite("episodeDetails", "episodeId" to ids.episodes)
     rewrite("episodeSources", "episodeId" to ids.episodes)
     rewrite("episodeWatches", "episodeId" to ids.episodes)
+    if ("episodeMappings" in this) {
+        result["episodeMappings"] = JsonArray(rows("episodeMappings").map { row ->
+            // A split assignment is a set, independent of either device's local UUID ordering.
+            val targets = row.getValue("episodeIds").jsonArray.map {
+                val id = it.jsonPrimitive.content
+                if (ids.toLocal) ids.episodes[id] ?: id else ids.episodes.resolve(id)
+            }.sorted()
+            JsonObject(row + ("episodeIds" to JsonArray(targets.map { JsonPrimitive(it) })))
+        })
+    }
     return JsonObject(result)
 }

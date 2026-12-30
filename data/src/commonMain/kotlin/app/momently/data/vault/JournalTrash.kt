@@ -53,7 +53,7 @@ internal class JournalTrash(local: JsonObject, remote: JsonObject, base: JsonObj
                         own("GAME", row.id("targetId"))
                     }
                     "series" -> own("SERIES", row.id("id"))
-                    "seasons" -> own("SERIES", row.id("seriesId"))
+                    "seasons", "episodeMappings" -> own("SERIES", row.id("seriesId"))
                     "seasonDetails", "episodes" -> own("SERIES", seasons.getValue(row.id("seasonId")))
                     "episodeDetails", "episodeSources", "episodeWatches" ->
                         own("SERIES", episodes.getValue(row.id("episodeId")))

@@ -85,6 +85,11 @@ suspend fun LibraryBackup.exportComplete(
     val records = sql.database.transactionWithResult { sql.archiveRecords(refs) }.encodeToByteArray()
     fun included(kind: String, id: String) = refs == null || MediaRef(MediaKind.valueOf(kind), id) in refs
     val titles = sql.database.backupQueries.backupGames().executeAsList().associate { it.id to it.title }
+    for (row in sql.database.backupQueries.archiveRestrictions().executeAsList()) {
+        if (included(row.media_kind, row.media_id)) {
+            missing += "restricted/${row.media_kind}/${row.media_id.shortId()}/${row.role}"
+        }
+    }
     for (row in sql.database.enrichmentQueries.exportCovers().executeAsList()) {
         if (row.art_source != "FILE" || !included(row.media_kind, row.media_id)) continue
         val original = row.file_key?.let { sql.database.readOriginal(sql.files, it) }

@@ -20,6 +20,10 @@ private fun key(table: String, row: JsonObject): List<String> {
         "movieDetails" -> fields("movieId")
         "seasonDetails" -> fields("seasonId")
         "episodeSources", "episodeDetails" -> fields("episodeId")
+        "episodeMappings" -> {
+            val source = row.getValue("candidate").jsonObject.getValue("key").jsonObject
+            fields("seriesId") + listOf("source", "scope", "order", "id").map { checkNotNull(source.text(it)) }
+        }
         "tracks", "credits", "musicDetails" -> fields("songId")
         "relations" -> fields("sourceId", "targetId").sorted()
         "releases" -> fields("songId", "albumId")
@@ -213,6 +217,18 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
         value == null || value == JsonNull -> null
         field == "artistId" || field == "avatar" || field == "editionId" -> titles[value.jsonPrimitive.content]
         field == "holdings" && value is JsonObject -> value.holdingLabel()
+        field == "origins" && value is JsonObject -> value.factLabel()
+        field == "episodeMappings" && value is JsonObject -> {
+            val candidate = value.getValue("candidate").jsonObject
+            val identity = candidate.getValue("key").jsonObject
+            val source = listOf("source", "scope", "order", "id").joinToString(" · ") { identity.text(it).orEmpty() }
+            val hint = "S" + candidate.text("season") + "E" + candidate.text("number")
+            val targets = value.getValue("episodeIds").jsonArray.joinToString(", ") {
+                titles.getValue(it.jsonPrimitive.content)
+            }
+            listOfNotNull(source, hint, candidate["facts"]?.jsonObject?.text("title")).joinToString(" · ") +
+                " → " + targets
+        }
         field == "artistProfiles" && value is JsonObject -> titles[value.text("artistId")]
         field == "albumProfiles" && value is JsonObject -> albumNames[value.text("albumId")]
         field == "credits" -> value.jsonArray.joinToString(", ") { titles[it.jsonObject.text("artistId")].orEmpty() }
@@ -267,6 +283,7 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                 val owner = when (table) {
                     "albumProfiles", "albumListens" -> row?.text("albumId")
                     "artistProfiles" -> row?.text("artistId")
+                    "episodeMappings" -> row?.text("seriesId")
                     else -> listOf("movieId", "songId", "episodeId", "gameId", "mediaId", "seasonId", "sourceId")
                         .firstNotNullOfOrNull { row?.text(it) }
                 } ?: id[0]
@@ -316,16 +333,23 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                 val chosen = when {
                     l == r -> l
                     // Treat relationships as a unit to prevent synthetic pairs or invalid credit order.
-                    l is JsonObject && r is JsonObject && table !in setOf("relations", "tracks", "releases", "episodeSources", "steamApps") -> {
+                    l is JsonObject && r is JsonObject && table !in setOf(
+                        "relations", "tracks", "releases", "episodeSources", "episodeMappings", "steamApps",
+                    ) -> {
                         val origin = b as? JsonObject
                         buildJsonObject {
                             for (field in l.keys + r.keys + origin?.keys.orEmpty()) {
+                                if (table == "games" && field == "origins") continue
                                 val value = if (table == "games" && field == "holdings") {
                                     mergeHoldings(l[field], r[field], origin?.get(field)) { here, there, previous ->
                                         choose(field, here, there, previous)
                                     }
                                 } else choose(field, l[field], r[field], origin?.get(field))
                                 if (value != null) put(field, value)
+                            }
+                        }.let { selected ->
+                            if (table != "games") selected else selected.withFactOrigins(l, r, origin) { a, c, previous ->
+                                choose("origins", a, c, previous)
                             }
                         }
                     }

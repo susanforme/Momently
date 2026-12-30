@@ -5,7 +5,7 @@
     <string name="complete_selected">导出所选作品及截图</string>
     <string name="complete_open">预览 ZIP</string>
     <string name="complete_failed">未能完成 ZIP。请检查写入权限、剩余空间和 4 GiB 上限，换新文件名或减少所选作品后再试。</string>
-    <string name="complete_partial">ZIP 已保存。清单列出了无法读取的原图，请修复后重新导出。</string>
+    <string name="complete_partial">ZIP 已保存。清单列出了无法读取或无权导出的图片。</string>
     <string name="complete_invalid">备份包校验失败。请检查文件及读取权限，重新打开。</string>
     <string name="complete_artists">独立艺人</string>
     <string name="complete_albums">独立专辑</string>

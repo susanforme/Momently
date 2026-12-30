@@ -5,7 +5,7 @@
     <string name="complete_selected">Export selected items with screenshots</string>
     <string name="complete_open">Review ZIP</string>
     <string name="complete_failed">Could not finish the ZIP. Check permissions, free space and the 4 GiB limit. Retry with a new file name or fewer items.</string>
-    <string name="complete_partial">ZIP saved with unavailable originals listed in the manifest. Repair them and export again.</string>
+    <string name="complete_partial">ZIP saved. The manifest lists unavailable or restricted images.</string>
     <string name="complete_invalid">Could not verify this archive. Check the file and access permissions, then reopen it.</string>
     <string name="complete_artists">Independent artists</string>
     <string name="complete_albums">Independent albums</string>

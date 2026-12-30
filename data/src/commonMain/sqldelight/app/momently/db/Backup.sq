@@ -121,3 +121,12 @@ INSERT INTO music_album_listen(id, album_id, listened_on, note, trashed_at) VALU
 
 mergeAlbumListen:
 UPDATE music_album_listen SET listened_on = ?, note = ?, trashed_at = ? WHERE id = ?;
+
+-- Private server scopes and the corresponding credentials are device-specific.
+backupMappings:
+SELECT series_id, candidate, episode_id FROM episode_mapping WHERE source = 'TVMAZE'
+ORDER BY series_id, source_scope, order_code, external_id, episode_id;
+
+archiveRestrictions:
+SELECT media_kind, media_id, role FROM artwork WHERE art_source IN ('TMDB', 'SERVER')
+ORDER BY media_kind, media_id, role;
