@@ -92,10 +92,15 @@ internal fun ScreenshotGallery(
     library: ScreenshotLibrary,
     files: BackupFiles,
     initialGameId: String? = null,
+    initialShot: Screenshot? = null,
     dismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val state = remember(library, initialGameId) { GalleryState(scope, initialGameId) }
+    val state = remember(library, initialGameId, initialShot?.id) {
+        GalleryState(scope, initialGameId).apply {
+            detail = initialShot?.takeIf { it.draft.gameId == initialGameId }
+        }
+    }
     var trash by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val data by produceState<Result<Pair<List<ScreenshotGame>, List<Screenshot>>>?>(null, library, trash, refresh) {
@@ -499,7 +504,7 @@ private fun ShotCheck(label: String, checked: Boolean, enabled: Boolean, tag: St
 private val shotReads = Semaphore(2)
 
 @Composable
-private fun ShotImage(key: Any, label: String, modifier: Modifier, crop: Boolean = false, load: suspend () -> ImageBitmap?) = key(key) {
+internal fun ShotImage(key: Any, label: String, modifier: Modifier, crop: Boolean = false, load: suspend () -> ImageBitmap?) = key(key) {
     var attempt by remember { mutableIntStateOf(0) }
     val bitmap by produceState<Result<ImageBitmap>?>(null, attempt) {
         value = null

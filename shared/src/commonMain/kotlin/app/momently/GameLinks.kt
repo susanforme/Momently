@@ -93,7 +93,7 @@ internal fun GameLinks(library: GameLibrary, game: Game, games: List<Game>, open
 }
 
 @Composable
-private fun LinkGameDialog(
+internal fun LinkGameDialog(
     library: GameLibrary, game: Game, games: List<Game>, linked: Set<String>, dismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }

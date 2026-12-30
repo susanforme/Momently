@@ -1,0 +1,160 @@
+package app.momently
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.momently.media.*
+import app.momently.resources.*
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun ArchiveHeader(library: GameLibrary, game: Game, archive: GameArchive) {
+    val details = game.details
+    val ref = MediaRef(MediaKind.GAME, game.id)
+    val store = LocalSources.current.store
+    val snapshots by remember(library, game.id) {
+        (library.catalog?.origins(game.id) ?: flowOf(emptyList())).catch { emit(emptyList()) }
+    }.collectAsState(emptyList())
+    val links by remember(store, ref) { store.links(ref).catch { emit(emptyList()) } }.collectAsState(emptyList())
+    val facts = snapshots.filter { it.appliesTo(details) }
+    val score = facts.find { it.field == GameFact.SCORE }
+    val source = score?.identity ?: facts.firstOrNull()?.identity
+    val linked = links.firstOrNull { it.description.isNotBlank() } ?: links.firstOrNull()
+    val original = (facts.map { it.originalTitle } + links.filter { it.description.isNotBlank() }.map { it.title } +
+        game.holdings.map { it.item.title }).firstOrNull { it.isNotBlank() && !it.equals(details.title, true) }
+    val overview = facts.find { it.field == GameFact.OVERVIEW }?.value ?: linked?.description.orEmpty()
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    val uri = LocalUriHandler.current
+    var failed by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = !compact && maxWidth >= 830.dp * layoutFontScale
+        val tiny = maxWidth < 330.dp * layoutFontScale
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 24.dp)) {
+                MediaArtwork(ref, details.title, Modifier.width(if (wide) 160.dp else if (tiny) 80.dp else 104.dp)
+                    .aspectRatio(160f / 220).clip(PanelShape))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        if (!compact) Text(details.title, style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                        ArchiveBadge(details.status.label(), selected = true)
+                        details.releaseDate?.let { ArchiveBadge(it.year.toString()) }
+                        val credit = source?.credit ?: linked?.provider?.label
+                        val url = source?.page ?: linked?.sourceUrl
+                        if (credit != null && url != null && (!compact || source != null)) {
+                            ArchiveBadge(if (compact) credit else stringResource(Res.string.archive_matched, credit),
+                                Modifier.clickable { failed = runCatching { uri.openUri(url) }.isFailure })
+                        }
+                        if (score != null) {
+                            val label = stringResource(Res.string.archive_external_score)
+                            ArchiveBadge(score.value + " / 10", Modifier.testTag("gameExternalScore")
+                                .semantics(mergeDescendants = true) { contentDescription = label + " · " + score.identity.credit + " · " + score.value }, star = true)
+                        }
+                    }
+                    if (failed) Text(stringResource(Res.string.metadata_browse_failed), color = colors.error)
+                    if (original != null) Text(original, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                    val credits = listOf(Res.string.game_developer to details.developer, Res.string.game_publisher to details.publisher)
+                        .filter { it.second.isNotBlank() }.map { (label, value) ->
+                            if (compact) value else stringResource(label) + "  " + value
+                        }
+                    if (credits.isNotEmpty()) Text(credits.joinToString("   ·   "), style = MaterialTheme.typography.bodyMedium)
+                    if (wide) {
+                        if (overview.isNotBlank()) ArchiveIntro(overview)
+                        ArchiveMetrics(archive, true)
+                    }
+                }
+            }
+            if (!wide) {
+                if (overview.isNotBlank()) ArchiveIntro(overview)
+                ArchiveMetrics(archive, false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveBadge(value: String, modifier: Modifier = Modifier, selected: Boolean = false, star: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier, shape = RoundedCornerShape(6.dp),
+        color = if (selected) colors.primaryContainer else colors.surfaceContainerLow) {
+        Row(Modifier.padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (star) {
+                StitchIcon(Glyph.Star, Modifier.size(14.dp), colors.secondary)
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun ArchiveIntro(text: String) {
+    var expanded by rememberSaveable(text) { mutableStateOf(false) }
+    var overflow by remember(text) { mutableStateOf(false) }
+    Column {
+        Text(text, Modifier.testTag("gameOverview"), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow })
+        if (expanded || overflow) TextButton({ expanded = !expanded }, Modifier.testTag("gameOverviewToggle"),
+            contentPadding = PaddingValues(0.dp)) {
+            Text(stringResource(if (expanded) Res.string.archive_collapse else Res.string.archive_expand))
+            StitchIcon(if (expanded) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ArchiveMetrics(archive: GameArchive, wide: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val latest = archive.lastPlayed
+    val dated = archive.sessions.isNotEmpty()
+    val metrics = listOf(
+        Triple(Glyph.Clock, Res.string.archive_total, if (archive.totalMinutes > 0) mediaDuration(archive.totalMinutes)
+            else stringResource(Res.string.archive_platform_never)),
+        Triple(Glyph.Game, Res.string.archive_platforms, if (archive.platformCount > 0)
+            stringResource(Res.string.archive_platform_count, archive.platformCount) else "—"),
+        Triple(Glyph.Calendar, Res.string.archive_latest, latest?.toString() ?: "—"),
+        Triple(Glyph.Stats, Res.string.archive_month, if (dated) mediaDuration(archive.monthMinutes) else "—"),
+    )
+    val tags = listOf("groupMinutes", "gamePlatformCount", "gameLastPlayed", "gameMonthTime")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        metrics.withIndex().chunked(if (wide) 4 else 2).forEach { row ->
+            Row(Modifier.height(IntrinsicSize.Min).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((i, metric) in row) {
+                    val (icon, label, value) = metric
+                    Surface(Modifier.weight(1f).fillMaxHeight(), shape = PanelShape,
+                        border = BorderStroke(1.dp, colors.outlineVariant), color = colors.surfaceContainerLow) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                StitchIcon(icon, Modifier.size(16.dp), colors.onSurfaceVariant)
+                                Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                            }
+                            Text(value, Modifier.testTag(tags[i]), fontWeight = FontWeight.Bold,
+                                style = if (i == 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
+            }
+        }
+        if (archive.games.any { it.details.priorMinutes > 0 || it.storeMinutes != null })
+            Text(stringResource(Res.string.archive_undated), style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant)
+    }
+}

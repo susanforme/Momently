@@ -163,7 +163,7 @@ class WikiFieldPickerTest {
             runComposeUiTest {
                 setContent {
                     CompositionLocalProvider(LocalSources provides sources) {
-                        MomentlyTheme { GameShelf(library.games, null) }
+                        MomentlyTheme { GameShelf(library.games, library.management, null) }
                     }
                 }
                 fun click(tag: String) = await(tag).performScrollTo().performClick()

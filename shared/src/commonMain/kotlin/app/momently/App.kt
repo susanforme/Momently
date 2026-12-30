@@ -191,7 +191,7 @@ fun App(
                                                         MediaKind.MOVIE -> RecordFeed(library.movies.entries) {
                                                             MovieShelf(library.movies, it, request)
                                                         }
-                                                        MediaKind.GAME -> GameShelf(library.games, request)
+                                                        MediaKind.GAME -> GameShelf(library.games, library.management, request)
                                                         MediaKind.SERIES -> SeriesShelf(library.series, request)
                                                         MediaKind.MUSIC -> MusicShelf(library.music, request)
                                                     }

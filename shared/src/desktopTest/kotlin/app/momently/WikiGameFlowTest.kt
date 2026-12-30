@@ -67,7 +67,7 @@ class WikiGameFlowTest {
             runComposeUiTest {
                 setContent {
                     CompositionLocalProvider(LocalSources provides sources) {
-                        MomentlyTheme { GameShelf(library.games, null) }
+                        MomentlyTheme { GameShelf(library.games, library.management, null) }
                     }
                 }
                 ready("addEntry").performClick()

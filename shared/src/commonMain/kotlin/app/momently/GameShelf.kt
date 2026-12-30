@@ -1,10 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,11 +8,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import app.momently.media.Game
+import app.momently.media.LibraryManagement
 import app.momently.media.GameDraft
 import app.momently.media.GameLibrary
 import app.momently.media.GameSession
@@ -48,7 +42,7 @@ private fun Game.summary() = listOf(
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
 @Composable
-internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
+internal fun GameShelf(library: GameLibrary, management: LibraryManagement, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var imported by remember { mutableStateOf<OpenEntry?>(null) }
     RecordShelf(
@@ -96,98 +90,13 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
                     }
                 }) { saved, close -> GameEditor(library, null, entries, saved, dismiss = close) }
         },
-        fullDetails = { game, games, close, open -> GameDetails(library, game, games, close, open) },
+        fullDetails = { game, games, close, open -> key(game.id) { GameDetailPage(library, management, game, games, close, open) } },
         details = { _, _, _ -> },
     )
 }
 
 @Composable
-private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, close: () -> Unit, open: (Game) -> Unit) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var logging by rememberSaveable { mutableStateOf(false) }
-    var editingSessionId by rememberSaveable { mutableStateOf<String?>(null) }
-    GameDetailPage(library, game, games, close, { logging = true }, { editing = true }) {
-        GameJournal(library, game, games, open, { logging = true }) { editingSessionId = it }
-    }
-    if (editing) GameEditor(library, game) { editing = false }
-    if (logging) SessionEditor(library, game, null) { logging = false }
-    editingSessionId?.let { id ->
-        game.sessions.firstOrNull { it.id == id }?.let { session ->
-            key(id) { SessionEditor(library, game, session) { editingSessionId = null } }
-        }
-    }
-}
-
-@Composable
-private fun GameJournal(
-    library: GameLibrary, game: Game, games: List<Game>, open: (Game) -> Unit, log: () -> Unit, editSession: (String) -> Unit,
-) {
-    val details = game.details
-    var history by rememberSaveable { mutableStateOf(true) }
-    if (!LocalShellCompact.current) ExperienceCard(MediaKind.GAME, game.sessions.size, game.sessions.firstOrNull()?.date, "gameLog") { log() }
-    ExperienceHistory(MediaKind.GAME, game.sessions.size, "gameHistory", history) { history = !history }
-    if (history && game.sessions.isNotEmpty()) {
-        var limit by rememberSaveable { mutableIntStateOf(3) }
-        ShelfRows {
-            game.sessions.take(limit).forEachIndexed { index, session ->
-                key(session.id) {
-                    if (index > 0) HorizontalDivider()
-                    val duration = mediaDuration(session.minutes.toLong(), DurationStyle.Exact)
-                    val edit = stringResource(Res.string.game_edit_session_action, session.date.toString(), duration)
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("gameSession-" + session.id)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(session.date.toString(), style = MaterialTheme.typography.labelLarge)
-                                Text(duration, style = MaterialTheme.typography.bodySmall)
-                            }
-                            TextButton({ editSession(session.id) }, Modifier.heightIn(min = 48.dp)
-                                .testTag("gameSessionEdit").semantics { contentDescription = edit }) {
-                                Text(stringResource(Res.string.game_edit_session))
-                            }
-                        }
-                        if (session.note.isNotBlank()) Text(session.note, Modifier.padding(bottom = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-            if (limit < game.sessions.size) TextButton({ limit += 20 }, Modifier.testTag("gameMoreHistory")) {
-                Text(stringResource(Res.string.record_more))
-            }
-        }
-    }
-    if (details.priorMinutes > 0) {
-        Text(stringResource(Res.string.game_prior_display, mediaDuration(details.priorMinutes.toLong())),
-            style = MaterialTheme.typography.bodySmall)
-    }
-    if (details.notes.isNotBlank()) {
-        Text(stringResource(Res.string.game_notes), style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(details.notes, style = MaterialTheme.typography.bodyMedium)
-    }
-    val facts = listOf(
-        Res.string.game_developer to details.developer,
-        Res.string.game_publisher to details.publisher,
-        Res.string.game_genre to details.genre,
-        Res.string.game_release to details.releaseDate?.toString().orEmpty(),
-        Res.string.game_started to details.startedOn?.toString().orEmpty(),
-        Res.string.game_finished to details.completedOn?.toString().orEmpty(),
-    ).filter { it.second.isNotBlank() }
-    if (facts.isNotEmpty()) {
-        Text(stringResource(Res.string.game_info), style = MaterialTheme.typography.titleMedium)
-        facts.forEach { (label, value) ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(label), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
-                Text(value, Modifier.weight(2f), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-    }
-    GameCatalogPanel(library, game)
-    GameLinks(library, game, games, open)
-}
-
-@Composable
-private fun GameEditor(
+internal fun GameEditor(
     library: GameLibrary, game: Game?, known: List<Game> = emptyList(),
     created: (String) -> Unit = {}, dismiss: () -> Unit,
 ) {
@@ -337,8 +246,11 @@ internal fun SessionEditor(
     game: Game,
     session: GameSession?,
     dismiss: () -> Unit,
+    targets: List<Game> = emptyList(),
 ) {
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    var selectedId by rememberSaveable(game.id) { mutableStateOf(game.id) }
+    val target = if (selectedId == game.id) game else targets.find { it.id == selectedId }
     val initialDay = (session?.date ?: today).toString()
     val initialDuration = session?.minutes?.toString().orEmpty()
     var note by rememberSaveable { mutableStateOf(session?.note.orEmpty()) }
@@ -349,17 +261,30 @@ internal fun SessionEditor(
     EntryDialog(
         title = stringResource(if (session == null) Res.string.record_play else Res.string.game_edit_session),
         dirty = duration != initialDuration || day != initialDay || note != session?.note.orEmpty(),
-        valid = date != null && minutes != null,
+        valid = date != null && minutes != null && target != null,
         onDismiss = dismiss,
         onSave = {
             val playedOn = checkNotNull(date)
             val amount = checkNotNull(minutes)
-            if (session == null) library.logSession(game.id, playedOn, amount, note)
+            if (session == null) library.logSession(checkNotNull(target).id, playedOn, amount, note)
             else library.editSession(session.id, playedOn, amount, note)
         },
     ) {
         Text(game.details.title, style = MaterialTheme.typography.titleMedium)
-        Text(game.summary())
+        if (session == null && (targets.size > 1 || target == null)) {
+            Text(stringResource(Res.string.archive_target), style = MaterialTheme.typography.labelMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                targets.forEach { record ->
+                    val label = listOf(record.storeLabels(), record.details.platform, record.details.edition)
+                        .filter(String::isNotBlank).distinct().joinToString(" · ")
+                    FilterChip(record.id == selectedId, { selectedId = record.id }, {
+                        Text(label.ifBlank { record.details.title })
+                    }, Modifier.testTag("gameLogTarget-" + record.id))
+                }
+            }
+        }
+        if (target == null) Text(stringResource(Res.string.log_missing), color = MaterialTheme.colorScheme.error)
+        else Text(target.summary())
         OutlinedTextField(
             day, { day = it }, Modifier.fillMaxWidth().testTag("gameDay"), singleLine = true, isError = date == null,
             label = { Text(stringResource(Res.string.game_played)) },

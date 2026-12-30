@@ -1,0 +1,18 @@
+<resources>
+    <string name="analysis_time">Total play time</string>
+    <string name="analysis_sessions">Logged sessions</string>
+    <string name="analysis_days">Days played</string>
+    <string name="analysis_average">Average per session</string>
+    <string name="analysis_sessions_count">%1$d</string>
+    <string name="analysis_days_count">%1$d</string>
+    <string name="analysis_partial">Sessions, days, trends and the calendar use individual logs. Platform totals and prior time lack session details, so the average is unavailable.</string>
+    <string name="analysis_trend">Play time trend</string>
+    <string name="analysis_platforms">Time by platform</string>
+    <string name="analysis_unplayed">Not played yet</string>
+    <string name="analysis_no_records">No sessions logged in this period</string>
+    <string name="analysis_calendar">Play calendar</string>
+    <string name="analysis_activity">%1$d active days in the last 6 months</string>
+    <string name="analysis_latest">Last played %1$s</string>
+    <string name="analysis_less">Less</string>
+    <string name="analysis_more">More</string>
+</resources>

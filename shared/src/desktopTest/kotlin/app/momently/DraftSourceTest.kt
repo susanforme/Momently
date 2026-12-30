@@ -41,7 +41,7 @@ class DraftSourceTest {
                     CompositionLocalProvider(LocalSources provides sources) {
                         MomentlyTheme {
                             when (category) {
-                                MediaKind.GAME -> GameShelf(library.games, null)
+                                MediaKind.GAME -> GameShelf(library.games, library.management, null)
                                 MediaKind.SERIES -> SeriesShelf(library.series, null)
                                 MediaKind.MUSIC -> MusicShelf(library.music, null)
                                 MediaKind.MOVIE -> error("Unexpected category")

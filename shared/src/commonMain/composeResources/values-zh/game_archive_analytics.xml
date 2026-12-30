@@ -1,0 +1,18 @@
+<resources>
+    <string name="analysis_time">累计游玩时长</string>
+    <string name="analysis_sessions">累计游玩会话数</string>
+    <string name="analysis_days">游玩天数</string>
+    <string name="analysis_average">平均每次游玩时长</string>
+    <string name="analysis_sessions_count">%1$d 次</string>
+    <string name="analysis_days_count">%1$d 天</string>
+    <string name="analysis_partial">会话数、天数、趋势和日历只统计逐次记录。平台累计或补录时长没有逐次明细，无法计算平均时长。</string>
+    <string name="analysis_trend">游玩时长趋势</string>
+    <string name="analysis_platforms">平台时长分布</string>
+    <string name="analysis_unplayed">尚未游玩</string>
+    <string name="analysis_no_records">此期间没有逐次游玩记录</string>
+    <string name="analysis_calendar">游玩活跃日历</string>
+    <string name="analysis_activity">近 6 个月共活跃 %1$d 天</string>
+    <string name="analysis_latest">最近活跃 %1$s</string>
+    <string name="analysis_less">少</string>
+    <string name="analysis_more">多</string>
+</resources>

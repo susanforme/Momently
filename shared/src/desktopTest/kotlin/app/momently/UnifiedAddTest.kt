@@ -93,7 +93,7 @@ class UnifiedAddTest {
                         MomentlyTheme {
                             when (category) {
                                 MediaKind.MOVIE -> RecordFeed(library.movies.entries) { MovieShelf(library.movies, it, null) }
-                                MediaKind.GAME -> GameShelf(library.games, null)
+                                MediaKind.GAME -> GameShelf(library.games, library.management, null)
                                 MediaKind.SERIES -> SeriesShelf(library.series, null)
                                 MediaKind.MUSIC -> MusicShelf(library.music, null)
                             }

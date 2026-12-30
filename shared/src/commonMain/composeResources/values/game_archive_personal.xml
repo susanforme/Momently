@@ -1,0 +1,18 @@
+<resources>
+    <string name="personal_game_title">My play profile</string>
+    <string name="personal_game_rating">My rating (0–10)</string>
+    <string name="personal_game_adjust">Edit rating</string>
+    <string name="personal_game_no_date">No date set</string>
+    <string name="personal_game_today">Set to today</string>
+    <string name="personal_game_notes">Notes and reflections</string>
+    <string name="personal_game_empty_notes">No notes yet</string>
+    <string name="personal_game_edit_notes">Edit notes</string>
+    <string name="personal_game_media">Media</string>
+    <string name="personal_game_images">Screenshots and custom images · %1$d</string>
+    <string name="personal_game_manage">Manage images</string>
+    <string name="personal_game_add">Add images</string>
+    <string name="personal_game_image">Local image</string>
+    <string name="personal_game_preview">Preview %1$s</string>
+    <string name="personal_game_remove">Move %1$s to trash</string>
+    <string name="personal_game_removed">Image moved to trash</string>
+</resources>

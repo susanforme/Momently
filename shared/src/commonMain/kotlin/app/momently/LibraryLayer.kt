@@ -149,7 +149,7 @@ private fun ResultShelf(library: MediaLibrary, hit: MediaHit, dismiss: () -> Uni
             when (hit.kind) {
                 MediaKind.MOVIE -> RecordFeed(library.movies.entries) { MovieShelf(library.movies, it, request) }
                 MediaKind.SERIES -> SeriesShelf(library.series, request)
-                MediaKind.GAME -> GameShelf(library.games, request)
+                MediaKind.GAME -> GameShelf(library.games, library.management, request)
                 MediaKind.MUSIC -> MusicShelf(library.music, request)
             }
             if (!opened && overlay.close == null) {

@@ -1,0 +1,23 @@
+<resources>
+    <string name="archive_platform_records">多平台游玩记录</string>
+    <string name="archive_platform_short">多平台记录</string>
+    <string name="archive_platform_explain">跨平台时长按独立来源累加，不重复统计</string>
+    <string name="archive_platform_add">添加平台记录</string>
+    <string name="archive_platform_add_short">添加平台</string>
+    <string name="archive_platform_manage">管理平台关联</string>
+    <string name="archive_platform_more">%1$s · 更多操作</string>
+    <string name="archive_platform_owned">已拥有</string>
+    <string name="archive_platform_imported">平台导入</string>
+    <string name="archive_platform_manual">手动记录</string>
+    <string name="archive_platform_never">尚未游玩</string>
+    <string name="archive_platform_last_import">最近导入 %1$s</string>
+    <string name="archive_platform_last_play">最近游玩 %1$s</string>
+    <string name="archive_platform_unassigned">未指定平台</string>
+    <string name="archive_platform_history">游玩会话记录</string>
+    <string name="archive_platform_recent">近期游玩会话</string>
+    <string name="archive_platform_new_session">新增会话</string>
+    <string name="archive_platform_remove_session">%1$s · %2$s · 删除游玩记录</string>
+    <string name="archive_platform_clear">显示全部平台</string>
+    <string name="archive_platform_no_history">仅有平台累计时长，暂无单次游玩记录。</string>
+    <string name="archive_platform_editions">%1$d 个版本</string>
+</resources>

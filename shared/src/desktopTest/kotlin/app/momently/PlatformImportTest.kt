@@ -66,7 +66,7 @@ class PlatformImportTest {
             }
             runComposeUiTest {
                 setContent {
-                    WithMetadata(library.enrichment, files) { GameShelf(library.games, null) }
+                    WithMetadata(library.enrichment, files) { GameShelf(library.games, library.management, null) }
                 }
                 fun ready(tag: String): SemanticsNodeInteraction {
                     waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
@@ -99,7 +99,7 @@ class PlatformImportTest {
             runComposeUiTest {
                 setContent {
                     CompositionLocalProvider(LocalSources provides sources) {
-                        MomentlyTheme { GameShelf(library.games, null) }
+                        MomentlyTheme { GameShelf(library.games, library.management, null) }
                     }
                 }
                 fun ready(tag: String): SemanticsNodeInteraction {

@@ -1,0 +1,23 @@
+<resources>
+    <string name="archive_platform_records">Platform play records</string>
+    <string name="archive_platform_short">Platforms</string>
+    <string name="archive_platform_explain">Only independent sources contribute to total playtime.</string>
+    <string name="archive_platform_add">Add platform record</string>
+    <string name="archive_platform_add_short">Add platform</string>
+    <string name="archive_platform_manage">Manage linked platforms</string>
+    <string name="archive_platform_more">More actions for %1$s</string>
+    <string name="archive_platform_owned">Owned</string>
+    <string name="archive_platform_imported">Imported</string>
+    <string name="archive_platform_manual">Manual</string>
+    <string name="archive_platform_never">Not played yet</string>
+    <string name="archive_platform_last_import">Last imported %1$s</string>
+    <string name="archive_platform_last_play">Last played %1$s</string>
+    <string name="archive_platform_unassigned">Unspecified platform</string>
+    <string name="archive_platform_history">Play sessions</string>
+    <string name="archive_platform_recent">Recent sessions</string>
+    <string name="archive_platform_new_session">Add session</string>
+    <string name="archive_platform_remove_session">%1$s · %2$s · Delete session</string>
+    <string name="archive_platform_clear">Show all platforms</string>
+    <string name="archive_platform_no_history">Only the platform total is available. No individual sessions have been logged.</string>
+    <string name="archive_platform_editions">%1$d editions</string>
+</resources>

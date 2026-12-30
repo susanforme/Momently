@@ -1,0 +1,18 @@
+<resources>
+    <string name="personal_game_title">个人游玩档案</string>
+    <string name="personal_game_rating">个人评分（0–10）</string>
+    <string name="personal_game_adjust">调整评分</string>
+    <string name="personal_game_no_date">未设置日期</string>
+    <string name="personal_game_today">设为今天</string>
+    <string name="personal_game_notes">个人备注与心得</string>
+    <string name="personal_game_empty_notes">还没有写下心得</string>
+    <string name="personal_game_edit_notes">编辑备注</string>
+    <string name="personal_game_media">媒体资料</string>
+    <string name="personal_game_images">游戏截图与自定义图片 · 共 %1$d 项</string>
+    <string name="personal_game_manage">管理图片</string>
+    <string name="personal_game_add">添加图片</string>
+    <string name="personal_game_image">本机图片</string>
+    <string name="personal_game_preview">预览图片 %1$s</string>
+    <string name="personal_game_remove">将图片 %1$s 移入回收站</string>
+    <string name="personal_game_removed">图片已移入回收站</string>
+</resources>

@@ -39,7 +39,7 @@ class GameStudioTest {
             }
             runComposeUiTest {
                 setContent {
-                    WithMetadata(library.enrichment, NoDocuments) { GameShelf(library.games, null) }
+                    WithMetadata(library.enrichment, NoDocuments) { GameShelf(library.games, library.management, null) }
                 }
                 val expected = listOf("—", "0 min", "1 min", "2.5 h")
                 assertEquals(expected.size, ids.size)
