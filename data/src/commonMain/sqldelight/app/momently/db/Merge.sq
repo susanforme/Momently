@@ -7,7 +7,7 @@ mergeMovieWatch:
 UPDATE viewing SET watched_on = ?, note = ?, trashed_at = ? WHERE id = ?;
 
 mergeSession:
-UPDATE game_session SET played_on = ?, minutes = ?, note = ?, trashed_at = ? WHERE id = ?;
+UPDATE game_session SET played_on = ?, minutes = ?, note = ?, trashed_at = ?, started_at = ? WHERE id = ?;
 
 mergeSeriesRecord:
 UPDATE personal_series SET rating = ?, favorite = ?, note = ? WHERE series_id = ?;

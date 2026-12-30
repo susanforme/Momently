@@ -5,12 +5,15 @@ import kotlinx.coroutines.flow.map
 
 enum class MediaKind { MOVIE, GAME, SERIES, MUSIC }
 
+data class GameSearchSummary(val platforms: List<String>, val minutes: Long?)
+
 data class MediaHit(
     val kind: MediaKind, val id: String, val title: String, val subtitle: String,
     val rating: Int? = null, val favorite: Boolean = false,
     val lastActivity: kotlinx.datetime.LocalDate? = null,
     val watchedEpisodes: Long? = null,
     val releaseYear: Int? = null,
+    val play: GameSearchSummary? = null,
 )
 
 /** Matches SQLite ORDER BY title COLLATE NOCASE, kind, id, including non-BMP titles. */

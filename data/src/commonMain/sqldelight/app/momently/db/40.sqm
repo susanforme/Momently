@@ -1,0 +1,3 @@
+ALTER TABLE game_entry ADD COLUMN device TEXT NOT NULL DEFAULT '';
+ALTER TABLE game_entry ADD COLUMN ownership TEXT CHECK(ownership IN ('OWNED', 'SUBSCRIPTION', 'LENT', 'WISHLIST'));
+ALTER TABLE game_session ADD COLUMN started_at TEXT;

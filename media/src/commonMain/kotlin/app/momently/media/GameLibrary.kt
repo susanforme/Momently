@@ -2,6 +2,9 @@ package app.momently.media
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+
+enum class GameOwnership { OWNED, SUBSCRIPTION, LENT, WISHLIST }
 
 enum class GameStatus { BACKLOG, PLAYING, PAUSED, COMPLETED, DROPPED }
 
@@ -21,6 +24,8 @@ data class GameDraft(
     val releaseDate: LocalDate? = null,
     val startedOn: LocalDate? = null,
     val completedOn: LocalDate? = null,
+    val device: String = "",
+    val ownership: GameOwnership? = null,
 ) {
     init {
         require(title.isNotBlank())
@@ -31,7 +36,10 @@ data class GameDraft(
     }
 }
 
-data class GameSession(val id: String, val date: LocalDate, val minutes: Int, val note: String = "")
+data class GameSession(
+    val id: String, val date: LocalDate, val minutes: Int, val note: String = "",
+    val startedAt: LocalTime? = null,
+)
 
 data class Game(
     val id: String,
@@ -75,13 +83,16 @@ interface GameLibrary {
     /** Only links between active entries are visible. Trashing either entry keeps the link. */
     val relations: Flow<List<GameRelation>>
     /** Create a separate edition and link it in the same transaction. */
-    suspend fun addPlatform(gameId: String, platform: String, edition: String): String
+    suspend fun addPlatform(
+        gameId: String, platform: String, edition: String, device: String = "",
+        ownership: GameOwnership? = null, priorMinutes: Int = 0,
+    ): String
     suspend fun addRelation(relation: GameRelation)
     suspend fun removeRelation(relation: GameRelation)
 
     val games: Flow<List<Game>>
     suspend fun saveGame(id: String?, game: GameDraft, source: MetadataCandidate? = null): String
-    suspend fun logSession(gameId: String, date: LocalDate, minutes: Int, note: String = "")
+    suspend fun logSession(gameId: String, date: LocalDate, minutes: Int, note: String = "", startedAt: LocalTime? = null)
     /** Keep the existing note when omitted. An explicit empty string clears it. */
-    suspend fun editSession(sessionId: String, date: LocalDate, minutes: Int, note: String? = null)
+    suspend fun editSession(sessionId: String, date: LocalDate, minutes: Int, note: String? = null, startedAt: LocalTime? = null)
 }
