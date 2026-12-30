@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
-internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary {
+internal class SqlMusicLibrary(private val db: MomentlyDatabase) : SqlMusicCatalog(db) {
     private val queries = db.musicQueries
     private val details = db.musicDetailsQueries
 
@@ -54,11 +54,24 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary 
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    private fun artistId(name: String): String = queries.artistByName(name).executeAsOneOrNull()
-        ?: Uuid.random().toString().also { queries.insertArtist(it, name) }
+    private fun artistId(name: String, chosen: String? = null): String {
+        if (chosen != null) {
+            check(catalog.artistName(chosen).executeAsOneOrNull() == name)
+            return chosen
+        }
+        return queries.artistByName(name).executeAsOneOrNull()
+            ?: Uuid.random().toString().also { queries.insertArtist(it, name) }
+    }
 
-    private fun albumId(artist: String, album: String): String = queries.albumByName(artist, album).executeAsOneOrNull()
-        ?: Uuid.random().toString().also { queries.insertAlbum(it, artist, album) }
+    private fun albumId(artist: String, album: String, chosen: String? = null, existing: String? = null): String {
+        if (chosen != null) {
+            val row = catalog.albumIdentity(chosen).executeAsOne()
+            check(row.artist_id == artist && row.title == album && (row.trashed_at == null || existing == chosen))
+            return chosen
+        }
+        return catalog.matchingAlbums(artist, album).executeAsOneOrNull()
+            ?: Uuid.random().toString().also { queries.insertAlbum(it, artist, album) }
+    }
 
     private fun requireActive(songId: String) {
         check(db.managementQueries.ownerState("MUSIC", songId).executeAsOneOrNull() == false)
@@ -98,8 +111,13 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary 
         save(songId, song)
     }
 
+    override suspend fun saveRecording(
+        id: String?, draft: SongDraft, selection: RecordingSelection, source: MetadataCandidate?,
+    ) = save(id, draft, source, selection)
+
     private suspend fun save(
         existing: String?, draft: SongDraft, source: MetadataCandidate? = null,
+        selection: RecordingSelection = RecordingSelection(),
     ): String = withContext(Dispatchers.IO) {
         val title = draft.title.trim()
         val artist = draft.artist.trim()
@@ -112,7 +130,14 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary 
         validateRating(draft.rating)
         val id = existing ?: Uuid.random().toString()
         queries.transaction {
-            val mainArtist = artistId(artist)
+            val old = existing?.let { catalog.songIdentity(it).executeAsOne() }
+            val previousGuests = existing?.let { catalog.songGuests(it).executeAsList().associate { row -> row.name to row.id } }.orEmpty()
+            val retainedArtist = old?.artist_id?.takeIf { catalog.artistName(it).executeAsOne() == artist }
+            val mainArtist = artistId(artist, selection.artistId ?: retainedArtist)
+            val retainedAlbum = old?.album_id?.takeIf {
+                val row = catalog.albumIdentity(it).executeAsOne()
+                row.artist_id == mainArtist && row.title == album
+            }
             if (existing == null) {
                 queries.insertSong(id, mainArtist, title)
             } else {
@@ -122,13 +147,13 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary 
                 details.deleteMusicCredits(id)
             }
             if (album.isNotEmpty()) {
-                val albumId = albumId(mainArtist, album)
+                val albumId = albumId(mainArtist, album, selection.albumId ?: retainedAlbum, old?.album_id)
                 check(!releases.musicAlbumLinked(id, albumId).executeAsOne()) { "Album already linked" }
                 queries.insertTrack(id, albumId, draft.track?.toLong())
             }
             if (genre.isNotEmpty() || draft.disc != null) details.insertMusicDetails(id, genre, draft.disc?.toLong())
             collaborators.forEachIndexed { index, name ->
-                details.insertMusicCredit(id, artistId(name), index + 1L)
+                details.insertMusicCredit(id, artistId(name, selection.guests[name] ?: previousGuests[name]), index + 1L)
             }
             source?.let { db.attachInitialSource(MediaKind.MUSIC, id, it) }
             queries.saveRecord(id, draft.rating?.toLong(), if (draft.favorite) 1L else 0L, draft.note.trim())

@@ -1,13 +1,12 @@
 CREATE TABLE music_artist (
     id TEXT NOT NULL PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE CHECK(length(trim(name)) > 0)
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0)
 );
 
 CREATE TABLE music_album (
     id TEXT NOT NULL PRIMARY KEY,
     artist_id TEXT NOT NULL REFERENCES music_artist(id),
-    title TEXT NOT NULL,
-    UNIQUE(artist_id, title)
+    title TEXT NOT NULL
 );
 
 CREATE TABLE music_song (

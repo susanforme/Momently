@@ -73,7 +73,12 @@ data class Song(
     }
 }
 
-interface MusicLibrary {
+interface MusicLibrary : MusicCatalog {
+    suspend fun saveRecording(id: String?, draft: SongDraft, selection: RecordingSelection, source: MetadataCandidate? = null): String {
+        if (id == null) return addSong(draft, source)
+        editSong(id, draft)
+        return id
+    }
     val songs: Flow<List<Song>>
     suspend fun addSong(song: SongDraft, source: MetadataCandidate? = null): String
     suspend fun editSong(songId: String, song: SongDraft)
