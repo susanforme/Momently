@@ -15,17 +15,18 @@ import kotlinx.coroutines.CancellationException
 import org.jetbrains.compose.resources.stringResource
 
 internal fun MediaKind.searchProviders() = when (this) {
-    MediaKind.MOVIE -> listOf(ProviderId.WIKIDATA)
-    MediaKind.SERIES -> listOf(ProviderId.TVMAZE, ProviderId.WIKIDATA)
+    MediaKind.MOVIE -> listOf(ProviderId.TMDB, ProviderId.WIKIDATA)
+    MediaKind.SERIES -> listOf(ProviderId.TMDB, ProviderId.TVMAZE, ProviderId.WIKIDATA)
     MediaKind.GAME -> listOf(ProviderId.WIKIDATA, ProviderId.FREETOGAME)
     MediaKind.MUSIC -> listOf(ProviderId.MUSICBRAINZ, ProviderId.WIKIDATA)
 }
 
-// Only public provider names and opt-ins live here. A missing/invalid preference is offline.
+// Only provider names and opt-ins live here. A missing/invalid preference is offline.
 @Stable
 internal class DataPreferences(private val store: AppearanceStore) {
     private fun read(key: String) = runCatching { store.read("data.$key") }.getOrNull()
     private val choices = mutableStateMapOf<MediaKind, ProviderId>()
+    var tmdbConnected by mutableStateOf(false)
     var automatic by mutableStateOf(read("automatic") == "true")
         private set
     var failed by mutableStateOf(false)
@@ -73,6 +74,7 @@ internal fun DataSettings() {
             }
             if (data.failed) Text(stringResource(Res.string.data_failed),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+            TmdbConnection(data)
             MediaKind.entries.forEach { kind ->
                 HorizontalDivider()
                 Text(kind.label(), style = MaterialTheme.typography.titleSmall)
@@ -80,7 +82,8 @@ internal fun DataSettings() {
                     for (option in listOf(null) + kind.searchProviders()) {
                         FilterChip(data[kind] == option, { data.choose(kind, option) },
                             { Text(option?.label ?: stringResource(Res.string.data_local)) },
-                            Modifier.testTag("data-${kind.name}-${option?.name ?: "off"}"))
+                            Modifier.testTag("data-${kind.name}-${option?.name ?: "off"}"),
+                            enabled = option != ProviderId.TMDB || data.tmdbConnected)
                     }
                 }
                 data[kind]?.let { provider -> key(kind, provider) { TestProvider(kind, provider) } }

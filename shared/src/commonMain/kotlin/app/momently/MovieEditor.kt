@@ -7,7 +7,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,11 +42,6 @@ internal fun parseRating(value: String): Int? {
     return (value.replace(',', '.').toDouble() * 2).toInt().takeIf { it <= 20 }
 }
 
-private val wikiDraftSaver = listSaver<MetadataCandidate?, String>(
-    save = { if (it == null) emptyList() else listOf(it.externalId, it.title, it.description, it.language, it.sourceUrl) },
-    restore = { if (it.isEmpty()) null else MetadataCandidate(ProviderId.WIKIDATA, it[0], it[1], it[2], it[3], it[4]) },
-)
-
 @Composable
 internal fun MovieEditor(
     library: MovieLibrary,
@@ -66,9 +60,14 @@ internal fun MovieEditor(
     val facts = add?.facts
     val initialTitle = if (mode == Editor.Metadata) movie?.title.orEmpty() else add?.title.orEmpty()
     val initialYear = if (mode == Editor.Metadata) movie?.year?.toString()?.padStart(4, '0').orEmpty()
-        else facts?.dates?.minOrNull()?.year?.toString()?.padStart(4, '0').orEmpty()
+        else add?.source?.screen?.date?.take(4) ?: facts?.dates?.minOrNull()?.year?.toString()?.padStart(4, '0').orEmpty()
+    val screen = add?.source?.screen
     val initialInfo = when {
         mode == Editor.Metadata -> movie?.details ?: MovieInfo()
+        screen != null -> MovieInfo(
+            originalTitle = screen.original, premiereDate = runCatching { LocalDate.parse(screen.date) }.getOrNull(),
+            genres = screen.genres, directors = screen.creators, cast = screen.cast, synopsis = add.source.description,
+        )
         facts != null -> MovieInfo(originalTitle = facts.originalTitles.firstOrNull().orEmpty(),
             premiereDate = facts.dates.minOrNull(), genres = facts.genres.joinToString(),
             directors = facts.directors.joinToString(), cast = facts.cast.joinToString())
@@ -79,7 +78,7 @@ internal fun MovieEditor(
     val initialDate = if (mode == Editor.Edit) original?.date else today
     var linked by remember { mutableStateOf(false) }
     var lookup by remember { mutableStateOf(false) }
-    var source by rememberSaveable(stateSaver = wikiDraftSaver) { mutableStateOf(add?.source) }
+    var source by rememberDraftSource(add?.source)
     val titleField = rememberTextFieldState(initialTitle)
     val title = titleField.text.toString()
     val yearField = rememberTextFieldState(initialYear)
@@ -118,6 +117,15 @@ internal fun MovieEditor(
     val info = MovieInfo(originalTitle, premiereDate, genres, synopsis, directors, cast, review)
     val badRating = showRating && rating.isNotBlank() && score == null
     val badDate = showWatch && !unknown && (date == null || !isValidEventDate(date, today))
+    // Keep the catalog fields in their expiring snapshot. Only explicit overrides belong in the journal.
+    val journal = if (screen == null) info else MovieInfo(
+        originalTitle = originalTitle.takeUnless { it == initialInfo.originalTitle }.orEmpty(),
+        premiereDate = premiereDate.takeUnless { it == initialInfo.premiereDate },
+        genres = genres.takeUnless { it == initialInfo.genres }.orEmpty(),
+        synopsis = synopsis.takeUnless { it == initialInfo.synopsis }.orEmpty(),
+        directors = directors.takeUnless { it == initialInfo.directors }.orEmpty(),
+        cast = cast.takeUnless { it == initialInfo.cast }.orEmpty(), review = review,
+    )
     val dirty = source != add?.source || title != initialTitle || year != initialYear || rating != initialRating ||
         info != initialInfo || premiere != initialInfo.premiereDate?.toString().orEmpty() ||
         watched != !isNew || dateText != (initialDate ?: today).toString() ||
@@ -152,7 +160,7 @@ internal fun MovieEditor(
             try {
                 val draft = WatchDraft(date, note.trim())
                 val id = when (mode) {
-                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, draft.takeIf { showWatch }, source, info)
+                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, draft.takeIf { showWatch }, source, journal)
                     Editor.Metadata -> requireNotNull(movie).id.also {
                         library.editMovie(it, title.trim(), year.toIntOrNull(), info)
                     }

@@ -45,7 +45,7 @@
     <string name="stitch_settings_source_film">电影与剧集</string>
     <string name="stitch_settings_source_games">游戏</string>
     <string name="stitch_settings_source_music">音乐</string>
-    <string name="stitch_settings_source_providers_info">在作品详情中选择资料来源。使用 TMDB 检索时需临时提供自己的访问令牌。</string>
+    <string name="stitch_settings_source_providers_info">在「设置 → 数据 → 在线资料源」连接 TMDB，电影和剧集共用本机授权。</string>
     <string name="stitch_settings_source_provider_rows">可用资料来源</string>
     <string name="stitch_settings_source_settings">管理服务器</string>
     <string name="stitch_settings_source_disconnect">移除此数据源</string>

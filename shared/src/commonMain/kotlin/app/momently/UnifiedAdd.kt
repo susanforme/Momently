@@ -115,6 +115,7 @@ internal fun AddForm(
                                     })
                             if (unavailable) Hint(Res.string.metadata_browse_failed)
                             Text(source.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+                            if (source.provider == ProviderId.TMDB) ScreenSummary(source)
                             val info = draft.facts
                             val caption = listOfNotNull(info.originalTitles.firstOrNull(), info.dates.minOrNull()?.year?.toString(),
                                 draft.artist.ifBlank { null })
@@ -153,12 +154,17 @@ internal fun AddForm(
 
 @Composable
 private fun CandidateImage(kind: MediaKind, source: MetadataCandidate, modifier: Modifier) {
-    // TVmaze allows poster previews. No file is persisted as a side effect of choosing a match.
+    // No file is persisted as a side effect of choosing a match.
     val url = source.imageUrl
     val service = LocalSources.current.service
     val art by produceState<Artwork?>(null, source) {
-        if (source.provider == ProviderId.TVMAZE && url != null) {
-            try { value = service.download(ArtworkSource.TVMAZE, url) }
+        val origin = when (source.provider) {
+            ProviderId.TMDB -> ArtworkSource.TMDB
+            ProviderId.TVMAZE -> ArtworkSource.TVMAZE
+            else -> null
+        }
+        if (origin != null && url != null) {
+            try { value = service.download(origin, url) }
             catch (c: CancellationException) { throw c } catch (_: Exception) { value = null }
         }
     }
@@ -227,7 +233,8 @@ internal fun UnifiedAdd(
         reset()
         suggestion = item
         selected.value = item.candidate
-        waiting = item.candidate.provider == ProviderId.WIKIDATA && (kind == MediaKind.MOVIE || kind == MediaKind.GAME)
+        waiting = item.candidate.provider == ProviderId.TMDB ||
+            item.candidate.provider == ProviderId.WIKIDATA && (kind == MediaKind.MOVIE || kind == MediaKind.GAME)
     }
 
     LaunchedEffect(query, provider, language, send, attempts) {
@@ -238,15 +245,23 @@ internal fun UnifiedAdd(
             ensureActive()
             rows = result
         } catch (c: CancellationException) { throw c }
+        catch (_: ProviderAccessException) { error = Res.string.metadata_token_error }
         catch (_: ProviderBusyException) { error = Res.string.metadata_busy }
         catch (_: Exception) { error = Res.string.metadata_search_failed }
     }
     LaunchedEffect(chosen, waiting) {
         if (!waiting || chosen == null) return@LaunchedEffect
         try {
-            val facts = sources.service.wikiFacts(kind, chosen.externalId, language)
-            ensureActive()
-            suggestion = EntrySuggestion(chosen, facts = facts)
+            if (chosen.provider == ProviderId.TMDB) {
+                val full = sources.service.tmdbDetails(kind, chosen)
+                ensureActive()
+                selected.value = full
+                suggestion = EntrySuggestion(full)
+            } else {
+                val facts = sources.service.wikiFacts(kind, chosen.externalId, language)
+                ensureActive()
+                suggestion = EntrySuggestion(chosen, facts = facts)
+            }
         } catch (c: CancellationException) { throw c }
         catch (_: Exception) { ensureActive(); partial = true }
         waiting = false
@@ -403,7 +418,7 @@ private fun SearchPane(
                             val active = linked.firstOrNull { !it.trashed }
                             val trashed = linked.isNotEmpty() && active == null
                             key(c.provider, c.externalId) {
-                                MatchRow(kind, c.title, c.description, selected = chosen == c,
+                                MatchRow(kind, c.title, c.description, selected = chosen?.provider == c.provider && chosen.externalId == c.externalId,
                                     localId = active?.id, source = c, trashed = trashed) {
                                     if (active != null) show(active.id) else select(item)
                                 }
@@ -450,10 +465,17 @@ private fun MatchRow(
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val cover = Modifier.width(44.dp).height(if (kind == MediaKind.MUSIC) 44.dp else 62.dp).clip(MaterialTheme.shapes.small)
             if (localId != null) MediaArtwork(MediaRef(kind, localId), title, cover)
+            else if (source?.provider == ProviderId.TMDB) CandidateImage(kind, source, cover)
             else ArtworkFallback(kind, title, cover)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall,
+                val screen = source?.screen
+                if (screen != null) {
+                    val caption = listOf(screen.original.takeUnless { it == title }.orEmpty(), screen.date.take(4))
+                        .filter(String::isNotBlank).joinToString(" · ")
+                    if (caption.isNotBlank()) Text(caption, style = MaterialTheme.typography.bodySmall)
+                    ScreenScore(screen)
+                } else if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
                 if (localId != null || trashed) Text(stringResource(if (trashed) Res.string.add_trash else Res.string.add_in),
                     color = colors.primary, style = MaterialTheme.typography.labelSmall)

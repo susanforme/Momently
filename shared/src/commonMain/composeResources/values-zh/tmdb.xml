@@ -1,0 +1,26 @@
+<resources>
+    <string name="tmdb_setup">请先在「设置 → 数据 → 在线资料源」连接 TMDB。</string>
+    <string name="tmdb_help">使用个人非商业应用的 API 读取令牌，令牌仅发往 TMDB，并保存在本机系统密钥库。首次连接将把电影和剧集资料源设为 TMDB，可分别更改。</string>
+    <string name="tmdb_saved">已连接 · 令牌保存在本机</string>
+    <string name="tmdb_connect">连接 TMDB</string>
+    <string name="tmdb_save">验证并保存</string>
+    <string name="tmdb_change">替换令牌</string>
+    <string name="tmdb_remove">断开连接</string>
+    <string name="tmdb_confirm">移除令牌及本机 TMDB 资料和海报？个人条目、评分和历史将保留。</string>
+    <string name="tmdb_secure">无法访问系统密钥库。请解锁密钥库后重试。</string>
+    <string name="tmdb_terms">申请读取令牌</string>
+    <string name="tmdb_policy">使用条款</string>
+    <string name="tmdb_rating">TMDB 评分 %1$s / 10 · %2$s 人评分</string>
+    <string name="tmdb_none">TMDB 暂无评分</string>
+    <string name="tmdb_creators">主创</string>
+    <string name="tmdb_people">主演</string>
+    <string name="tmdb_minutes">%1$s 分钟</string>
+    <string name="tmdb_episode_time">每集 %1$s 分钟</string>
+    <string name="tmdb_seasons">%1$s 季</string>
+    <string name="tmdb_episodes">%1$s 集</string>
+    <string name="tmdb_refresh">刷新 TMDB 资料</string>
+    <string name="tmdb_retry">暂时无法补齐资料或海报，已保留现有内容。</string>
+    <string name="tmdb_disconnected">已断开连接</string>
+    <string name="tmdb_error">未能完成操作，请检查网络或系统密钥库后重试。</string>
+    <string name="tmdb_preview">从 TMDB 获取电影和剧集的海报、网络评分和详细资料。</string>
+</resources>

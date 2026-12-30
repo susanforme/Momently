@@ -99,7 +99,7 @@ internal fun AppearanceScreen(
             }) {
                 if (home != null) {
                     SettingsEntry(stringResource(Res.string.stitch_settings_sources), "appearanceProviders",
-                        "Wikidata · TVmaze · FreeToGame · MusicBrainz", Glyph.Info) { openSources(SourceShortcut.Providers) }
+                        "TMDB · Wikidata · TVmaze · FreeToGame · MusicBrainz", Glyph.Info) { openSources(SourceShortcut.Providers) }
                     val accounts by remember(home) {
                         home.servers.profiles.catch { emit(emptyList()) }
                     }.collectAsState(emptyList())

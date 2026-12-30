@@ -85,7 +85,7 @@ fun App(
         page = if (page == ShellPage.Search) returnFromSearch else ShellPage.Library
     }
 
-    WithMetadata(library.enrichment, files) {
+    WithMetadata(library.enrichment, files, vault) {
         val receipt = remember(library) { AddReceipt() }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {

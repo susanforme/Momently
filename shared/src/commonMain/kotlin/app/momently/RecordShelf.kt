@@ -264,6 +264,7 @@ internal fun <T : Any> RecordShelf(
                             Text(stringResource(Res.string.filtered_out))
                             TextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
                         }
+                        if (kind == MediaKind.SERIES) TmdbRecord(MediaRef(kind, id(selected)))
                         details(selected, entries) { selectedId = id(it) }
                         HorizontalDivider()
                         EntryMetadata(kind, id(selected), name)

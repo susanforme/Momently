@@ -1,0 +1,26 @@
+<resources>
+    <string name="tmdb_setup">Connect TMDB in Settings → Data → Online sources first.</string>
+    <string name="tmdb_help">Use the API Read Access Token for your personal, noncommercial app. It is sent only to TMDB and saved in secure device storage. Connecting sets TMDB as the default for movies and series. You can change each separately.</string>
+    <string name="tmdb_saved">Connected · Token saved securely on this device</string>
+    <string name="tmdb_connect">Connect TMDB</string>
+    <string name="tmdb_save">Verify and save</string>
+    <string name="tmdb_change">Replace token</string>
+    <string name="tmdb_remove">Disconnect</string>
+    <string name="tmdb_confirm">Remove the token and cached TMDB details and posters? Your entries, ratings and history will remain.</string>
+    <string name="tmdb_secure">Cannot access secure storage. Unlock the system keyring and try again.</string>
+    <string name="tmdb_terms">Get a read token</string>
+    <string name="tmdb_policy">Terms of use</string>
+    <string name="tmdb_rating">TMDB %1$s / 10 · %2$s votes</string>
+    <string name="tmdb_none">No TMDB rating yet</string>
+    <string name="tmdb_creators">Creators</string>
+    <string name="tmdb_people">Cast</string>
+    <string name="tmdb_minutes">%1$s min</string>
+    <string name="tmdb_episode_time">%1$s min per episode</string>
+    <string name="tmdb_seasons">%1$s seasons</string>
+    <string name="tmdb_episodes">%1$s episodes</string>
+    <string name="tmdb_refresh">Refresh TMDB details</string>
+    <string name="tmdb_retry">Some details or the poster could not be loaded. Existing data was kept.</string>
+    <string name="tmdb_disconnected">Disconnected</string>
+    <string name="tmdb_error">Could not complete the operation. Check your connection and secure storage, then retry.</string>
+    <string name="tmdb_preview">Get movie and TV posters, community ratings and details from TMDB.</string>
+</resources>

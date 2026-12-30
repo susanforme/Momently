@@ -61,8 +61,6 @@
     <string name="metadata_rights">我有权保存此图片供个人使用。</string>
     <string name="metadata_token_error">TMDB 拒绝了访问。请检查应用的 API 读取令牌。</string>
     <string name="metadata_token">API 读取令牌</string>
-    <string name="metadata_clear_token">清除令牌和结果</string>
-    <string name="metadata_tmdb_info">仅供个人非商业预览，请使用自己注册的应用。搜索时会将上方关键词和令牌发送给 TMDB。切换来源或关闭窗口会清除令牌和结果，不保存 TMDB 数据。</string>
     <string name="metadata_tmdb_credits">数据鸣谢</string>
     <string name="metadata_movie_lookup">在线查找电影</string>
     <string name="metadata_use_title">使用片名并在保存时关联</string>

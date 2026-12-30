@@ -45,7 +45,7 @@
     <string name="stitch_settings_source_film">Movies and series</string>
     <string name="stitch_settings_source_games">Games</string>
     <string name="stitch_settings_source_music">Music</string>
-    <string name="stitch_settings_source_providers_info">Choose a provider from a title’s details. A TMDB search needs your own temporary access token.</string>
+    <string name="stitch_settings_source_providers_info">Connect TMDB in Settings → Data → Online sources for movies and series on this device.</string>
     <string name="stitch_settings_source_provider_rows">Supported sources</string>
     <string name="stitch_settings_source_settings">Manage accounts</string>
     <string name="stitch_settings_source_disconnect">Remove source</string>

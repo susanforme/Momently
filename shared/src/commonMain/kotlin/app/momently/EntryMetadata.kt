@@ -38,8 +38,8 @@ internal class EntrySources(
 internal val LocalSources = staticCompositionLocalOf<EntrySources> { error("Missing metadata context") }
 
 @Composable
-internal fun WithMetadata(store: EnrichmentStore, files: BackupFiles, content: @Composable () -> Unit) {
-    val service = remember { OnlineMetadata() }
+internal fun WithMetadata(store: EnrichmentStore, files: BackupFiles, vault: app.momently.data.servers.TokenVault? = null, content: @Composable () -> Unit) {
+    val service = remember(vault) { OnlineMetadata(vault) }
     DisposableEffect(service) { onDispose { service.close() } }
     val sources = remember(store, files, service) { EntrySources(store, service, files) }
     val appearance = LocalAppearance.current ?: rememberAppearance()

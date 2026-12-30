@@ -3,7 +3,7 @@
     <string name="data_auto">输入时自动搜索在线资料</string>
     <string name="data_failed">设置未能保存，重启后可能恢复原选项。请重试。</string>
     <string name="data_local">仅本机</string>
-    <string name="data_limits">测试连接使用公开示例，不发送个人记录。TMDB 仅支持在资料来源中临时预览。Steam 和 IGDB 可从游戏详情关联页面。</string>
+    <string name="data_limits">测试连接使用公开示例，不发送个人记录。Steam 和 IGDB 可从游戏详情关联页面。</string>
     <string name="data_test">测试连接</string>
     <string name="data_ok">连接成功</string>
     <string name="data_error">暂时无法连接，请稍后重试</string>

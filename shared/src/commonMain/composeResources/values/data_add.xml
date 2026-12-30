@@ -3,7 +3,7 @@
     <string name="data_auto">Search online as I type</string>
     <string name="data_failed">Could not save changes. Previous settings may return after restart. Try again.</string>
     <string name="data_local">Local only</string>
-    <string name="data_limits">Connection tests use a public example without personal records. TMDB supports temporary previews in Sources. Link Steam and IGDB pages from game details.</string>
+    <string name="data_limits">Connection tests use a public example without personal records. Link Steam and IGDB pages from game details.</string>
     <string name="data_test">Test connection</string>
     <string name="data_ok">Connected</string>
     <string name="data_error">Unavailable. Try again later.</string>

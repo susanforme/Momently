@@ -25,13 +25,14 @@ private val sourceSaver = listSaver<MetadataCandidate?, String>(
     save = { match ->
         if (match == null) emptyList() else listOf(
             match.provider.name, match.externalId, match.title, match.description,
-            match.language, match.sourceUrl, match.imageUrl.orEmpty(),
+            match.language, match.sourceUrl, match.imageUrl.orEmpty(), match.screen?.encode().orEmpty(),
         )
     },
     restore = { values ->
         val provider = ProviderId.entries.firstOrNull { it.name == values.firstOrNull() }
-        if (values.size != 7 || provider == null) null else MetadataCandidate(
+        if (values.size != 8 || provider == null) null else MetadataCandidate(
             provider, values[1], values[2], values[3], values[4], values[5], values[6].ifBlank { null },
+            values[7].takeIf { it.isNotEmpty() }?.let { app.momently.media.ScreenInfo.decode(it) },
         )
     },
 )

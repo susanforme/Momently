@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.dp
+import app.momently.media.MediaRef
 import app.momently.media.MediaKind
 import app.momently.media.Movie
 import app.momently.media.MovieInfo
@@ -167,6 +168,7 @@ internal fun MovieDetails(
                 }
                 if (failed) Text(stringResource(Res.string.save_error),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+                TmdbRecord(MediaRef(MediaKind.MOVIE, movie.id))
                 if (movie.details.review.isNotBlank()) {
                     MovieFact(stringResource(Res.string.movie_review), movie.details.review, "filmReview")
                 }

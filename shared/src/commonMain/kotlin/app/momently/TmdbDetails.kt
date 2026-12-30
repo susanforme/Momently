@@ -1,0 +1,110 @@
+package app.momently
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.momently.media.*
+import app.momently.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun ScreenScore(info: ScreenInfo) {
+    val score = info.scoreTenths
+    val label = if (score == null || info.votes <= 0) stringResource(Res.string.tmdb_none)
+        else stringResource(Res.string.tmdb_rating, (score / 10.0).toString(), info.votes.toString())
+    Text(label, Modifier.testTag("tmdbScore"), color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+internal fun ScreenSummary(item: MetadataCandidate) {
+    val info = item.screen ?: return
+    val tv = item.sourceUrl.startsWith("https://www.themoviedb.org/tv/")
+    val caption = listOf(info.original.takeUnless { it == item.title }.orEmpty(), info.date)
+        .filter(String::isNotBlank).joinToString(" · ")
+    if (caption.isNotEmpty()) Text(caption, style = MaterialTheme.typography.bodyMedium)
+    ScreenScore(info)
+    val facts = listOfNotNull(
+        info.minutes?.let { stringResource(if (tv) Res.string.tmdb_episode_time else Res.string.tmdb_minutes, it.toString()) },
+        info.seasons?.let { stringResource(Res.string.tmdb_seasons, it.toString()) },
+        info.episodes?.let { stringResource(Res.string.tmdb_episodes, it.toString()) },
+        info.genres, info.countries, info.language.uppercase(),
+    ).filter(String::isNotBlank).joinToString(" · ")
+    if (facts.isNotBlank()) Text(facts, style = MaterialTheme.typography.bodySmall)
+    if (info.creators.isNotBlank()) Text(
+        stringResource(if (tv) Res.string.tmdb_creators else Res.string.movie_directors) + "  " + info.creators,
+        style = MaterialTheme.typography.bodyMedium)
+    if (info.cast.isNotBlank()) Text(stringResource(Res.string.tmdb_people) + "  " + info.cast,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun TmdbRecord(ref: MediaRef) { key(ref) { TmdbRecordContent(ref) } }
+
+@Composable
+private fun TmdbRecordContent(ref: MediaRef) {
+    val sources = LocalSources.current
+    val store = sources.store
+    val links by remember(store, ref) { store.links(ref).catch { emit(emptyList()) } }.collectAsState(emptyList())
+    val item = links.firstOrNull { it.provider == ProviderId.TMDB } ?: return
+    val enabled = LocalAppearance.current?.data?.get(ref.kind) == ProviderId.TMDB
+    val language = preferredMetadataLanguage()
+    val scope = rememberCoroutineScope()
+    var failed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+
+    suspend fun load(refresh: Boolean) {
+        if (busy) return
+        busy = true
+        failed = false
+        try {
+            val current = if (refresh || item.screen?.complete != true) {
+                val locale = if (language.startsWith("zh", true)) "zh-CN" else "en-US"
+                val fresh = sources.service.tmdbDetails(ref.kind, item.copy(language = locale))
+                if (item !in store.links(ref).first()) return
+                store.link(ref, fresh)
+                fresh
+            } else item
+            val url = current.imageUrl ?: return
+            val cover = store.artwork(ref).first()
+            if (cover != null && (cover.source != ArtworkSource.TMDB || cover.bytes != null)) return
+            val art = sources.service.download(ArtworkSource.TMDB, url)
+            CoverDecoder().decode(art)
+            store.setArtwork(ref, art)
+        } catch (c: CancellationException) { throw c }
+        catch (_: Exception) { failed = true }
+        finally { busy = false }
+    }
+
+    // Only a previously confirmed identity can trigger an automatic request.
+    LaunchedEffect(item.externalId, enabled) { if (enabled) load(false) }
+    Column(Modifier.fillMaxWidth().testTag("tmdbRecord").padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (ref.kind == MediaKind.MOVIE) MediaArtwork(ref, item.title,
+                Modifier.width(88.dp).aspectRatio(.67f).clip(PanelShape))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) { ScreenSummary(item) }
+        }
+        if (item.description.isNotBlank()) Text(item.description, Modifier.clickable { expanded = !expanded },
+            maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium)
+        if (failed) Text(stringResource(Res.string.tmdb_retry), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (busy) BusyBar(Modifier.fillMaxWidth())
+        TextButton({ scope.launch { load(true) } }, Modifier.testTag("tmdbRefresh"), enabled = !busy) {
+            Text(stringResource(Res.string.tmdb_refresh))
+        }
+    }
+}
