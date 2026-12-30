@@ -1,0 +1,28 @@
+-- Update identities in place. REPLACE would cascade to history and unlink server items.
+mergeMovieRecord:
+UPDATE personal_movie SET rating = ?, favorite = ?, seen_without_history = ?, position_ticks = ?
+WHERE movie_id = ?;
+
+mergeMovieWatch:
+UPDATE viewing SET watched_on = ?, note = ?, trashed_at = ? WHERE id = ?;
+
+mergeSession:
+UPDATE game_session SET played_on = ?, minutes = ?, note = ?, trashed_at = ? WHERE id = ?;
+
+mergeSeriesRecord:
+UPDATE personal_series SET rating = ?, favorite = ?, note = ? WHERE series_id = ?;
+
+mergeEpisode:
+UPDATE tv_episode SET progress_minutes = ?, seen_without_history = ? WHERE id = ?;
+
+mergeEpisodeWatch:
+UPDATE tv_viewing SET watched_on = ?, note = ?, trashed_at = ? WHERE id = ?;
+
+mergeSongRecord:
+UPDATE music_record SET rating = ?, favorite = ?, note = ? WHERE song_id = ?;
+
+mergeListen:
+UPDATE music_listen SET listened_on = ?, note = ?, trashed_at = ? WHERE id = ?;
+
+removeMergedCredit:
+DELETE FROM music_credit WHERE song_id = ? AND artist_id = ?;

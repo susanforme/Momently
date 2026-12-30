@@ -26,10 +26,12 @@ class VaultSettings(
 data class VaultSchedule(val hours: Int = 0, val lastMillis: Long? = null, val failed: Boolean = false)
 data class VaultVersion(val id: String, val millis: Long, val changedBlocks: Int, val artwork: Boolean)
 data class VaultConflict(val key: String, val title: String, val field: String, val local: String?, val remote: String?)
+data class VaultChange(val title: String, val field: String, val local: String?, val remote: String?, val incoming: Boolean)
 class VaultReview(
     val localChanges: Int,
     val remoteChanges: Int,
     val conflicts: List<VaultConflict>,
+    val changes: List<VaultChange> = emptyList(),
     val confirm: suspend (remoteKeys: Set<String>) -> Unit,
 )
 

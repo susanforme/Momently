@@ -1,0 +1,181 @@
+package app.momently.data.vault
+
+import app.momently.media.*
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okio.Buffer
+import kotlin.io.encoding.Base64
+import kotlin.time.Clock
+
+private const val LIMIT = 64 * 1024 * 1024
+private const val CHECK = "Momently vault v1"
+
+@Serializable
+private class Config(val version: Int, val encrypted: Boolean, val salt: String, val check: String)
+
+@Serializable
+private data class Block(val hash: String, val file: String, val size: Int)
+
+@Serializable
+private class Manifest(
+    val parent: String?, val millis: Long, val artwork: Boolean, val uploaded: Int,
+    val blocks: List<Block>, val digest: String,
+) {
+    fun info(id: String) = VaultVersion(id, millis, uploaded, artwork)
+}
+
+private fun encodeId(id: String) = id.also { require(objectName.matches(it)) }.encodeToByteArray()
+private fun decodeId(bytes: ByteArray) = bytes.decodeToString().also { require(objectName.matches(it)) }
+
+// Split on natural JSON section boundaries. A change in a short list should not
+// shift every subsequent chunk, including the large Base64 artwork section.
+private fun sections(bytes: ByteArray): Sequence<ByteArray> = sequence {
+    require(bytes.size in 1..LIMIT)
+    var start = 0
+    var depth = 0
+    var quoted = false
+    var escaped = false
+    for (i in bytes.indices) {
+        val c = bytes[i].toInt().toChar()
+        if (quoted) {
+            if (escaped) escaped = false else if (c == '\\') escaped = true else if (c == '"') quoted = false
+        } else when (c) {
+            '"' -> quoted = true
+            '[', '{' -> depth++
+            ']', '}' -> depth--
+        }
+        val boundary = !quoted && depth == 1 && c == ',' && i - start >= 256
+        if (boundary || i - start + 1 == 384 * 1024 || i == bytes.lastIndex) {
+            yield(bytes.copyOfRange(start, i + 1))
+            start = i + 1
+        }
+    }
+}
+
+internal class Versions private constructor(
+    private val store: VaultStore,
+    private val protection: Protection,
+    private val config: ByteArray,
+    private val initialized: Boolean,
+    private val stream: String,
+    private val pointer: ByteArray?,
+    val current: String?,
+) {
+    val namespace = config.digest()
+
+    companion object {
+        suspend fun open(store: VaultStore, settings: VaultSettings, stream: String): Versions {
+            require(stream == "head" || stream == "sync")
+            val existing = store.read("config")
+            val parsed = existing?.let { Json.decodeFromString(Config.serializer(), it.decodeToString()) }
+            if (parsed != null && (parsed.version != 1 || parsed.encrypted != settings.encrypted)) throw VaultLocked()
+            val salt = parsed?.let { Base64.decode(it.salt) } ?: randomSalt()
+            require(salt.size == 16)
+            val key = if (settings.encrypted) Protection.derive(settings.password, salt) else Protection.plain
+            val config = if (parsed == null) {
+                val check = key.seal(CHECK.encodeToByteArray(), "config")
+                Json.encodeToString(Config.serializer(), Config(1, settings.encrypted, Base64.encode(salt),
+                    Base64.encode(check))).encodeToByteArray()
+            } else {
+                if (key.open(Base64.decode(parsed.check), "config").decodeToString() != CHECK) throw VaultLocked()
+                existing
+            }
+            val pointer = store.read(stream)
+            if (existing == null && (pointer != null || store.read(if (stream == "head") "sync" else "head") != null))
+                throw VaultChanged()
+            val id = pointer?.let { decodeId(key.open(it, stream)) }
+            return Versions(store, key, config, existing != null, stream, pointer, id)
+        }
+    }
+
+    private suspend fun readObject(kind: String, id: String): ByteArray {
+        require(objectName.matches(id))
+        val bytes = checkNotNull(store.read("$kind/$id"))
+        check(bytes.digest() == id)
+        return protection.open(bytes, kind)
+    }
+
+    private suspend fun writeObject(kind: String, plain: ByteArray): String {
+        val bytes = protection.seal(plain, kind)
+        val id = bytes.digest()
+        // Retrying a plaintext write after a lost response may find the immutable object.
+        val path = "$kind/$id"
+        if (protection !== Protection.plain || store.read(path) == null) {
+            try {
+                store.write(path, bytes, null)
+            } catch (e: VaultChanged) {
+                if (!store.read(path).contentEquals(bytes)) throw e
+            }
+        } else check(store.read(path).contentEquals(bytes))
+        return id
+    }
+
+    private suspend fun manifest(id: String): Manifest {
+        val document = readObject("versions", id).decodeToString(throwOnInvalidSequence = true)
+        val value = Json.decodeFromString(Manifest.serializer(), document)
+        require(value.parent == null || objectName.matches(value.parent))
+        require(value.blocks.size in 1..1024 && value.blocks.sumOf { it.size.toLong() } in 1..LIMIT.toLong())
+        require(value.blocks.all { it.size in 1..384 * 1024 && objectName.matches(it.file) && objectName.matches(it.hash) })
+        return value
+    }
+
+    suspend fun history(): List<VaultVersion> {
+        val entries = mutableListOf<VaultVersion>()
+        var id = current
+        while (id != null && entries.size < 100) {
+            val value = manifest(id)
+            entries.add(value.info(id))
+            id = value.parent
+        }
+        return entries
+    }
+
+    suspend fun read(id: String): String {
+        val value = manifest(id)
+        val buffer = Buffer()
+        for (block in value.blocks) {
+            val bytes = readObject("objects", block.file)
+            check(bytes.size == block.size && bytes.digest() == block.hash)
+            buffer.write(bytes)
+        }
+        val plain = buffer.readByteArray()
+        check(plain.digest() == value.digest)
+        return plain.decodeToString(throwOnInvalidSequence = true)
+    }
+
+    suspend fun verify() {
+        if (!pointer.contentEquals(store.read(stream)) ||
+            !(if (initialized) config else null).contentEquals(store.read("config"))) throw VaultChanged()
+    }
+
+    suspend fun publish(text: String, artwork: Boolean, recheck: suspend () -> Unit = {}): VaultVersion {
+        verify()
+        val previous = current?.let { manifest(it) }
+        val bytes = text.encodeToByteArray()
+        val digest = bytes.digest()
+        if (previous?.digest == digest) {
+            recheck()
+            verify()
+            return previous.info(checkNotNull(current)).copy(changedBlocks = 0)
+        }
+        if (!initialized) store.write("config", config, null)
+        val known = previous?.blocks.orEmpty().associateBy { it.hash }.toMutableMap()
+        var uploaded = 0
+        val blocks = mutableListOf<Block>()
+        for (part in sections(bytes)) {
+            val hash = part.digest()
+            blocks += known[hash] ?: Block(hash, writeObject("objects", part), part.size).also {
+                known[hash] = it
+                uploaded++
+            }
+        }
+        val version = Manifest(current, Clock.System.now().toEpochMilliseconds(), artwork, uploaded, blocks, digest)
+        val id = writeObject("versions", Json.encodeToString(Manifest.serializer(), version).encodeToByteArray())
+        val next = protection.seal(encodeId(id), stream)
+        recheck()
+        if (!config.contentEquals(store.read("config"))) throw VaultChanged()
+        // Only this final conditional write makes the new revision visible to another device.
+        store.write(stream, next, pointer)
+        return version.info(id)
+    }
+}

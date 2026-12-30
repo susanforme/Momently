@@ -1,0 +1,142 @@
+package app.momently.data.vault
+
+import app.momently.data.SqlLibraryBackup
+import app.momently.media.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.time.Clock
+
+// A single process can have a foreground library and a background worker open together.
+// Other devices use conditional writes at the destination, never this mutex.
+private val gate = Mutex()
+
+@Serializable
+private class Plan(
+    val target: VaultTarget, val location: String, val username: String, val token: String,
+    val encrypted: Boolean, val password: String, val artwork: Boolean, val hours: Int,
+) {
+    fun settings() = VaultSettings(target, location, username, token, encrypted, password, artwork)
+}
+
+@Serializable
+private class Schedule(val hours: Int, val sealed: String, val last: Long?, val failure: Long?)
+
+internal class JournalVault(
+    private val library: SqlLibraryBackup,
+    private val home: VaultHome,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+) : BackupVault {
+    override val absoluteDirectories get() = home.lock != null
+
+    private suspend fun <T> exclusive(block: suspend () -> T) =
+        withContext(Dispatchers.IO) { gate.withLock { block() } }
+
+    private suspend fun open(settings: VaultSettings, stream: String = "head") =
+        Versions.open(home.connect(settings), settings, stream)
+
+    private suspend fun takeSnapshot(settings: VaultSettings): VaultVersion {
+        val snapshot = library.exportVersion(settings.artwork)
+        return open(settings).publish(snapshot, settings.artwork)
+    }
+
+    override suspend fun backup(settings: VaultSettings) = exclusive { takeSnapshot(settings) }
+
+    override suspend fun history(settings: VaultSettings) = exclusive { open(settings).history() }
+
+    override suspend fun restore(settings: VaultSettings, version: VaultVersion) = exclusive {
+        val versions = open(settings)
+        library.reviewVersion(versions.read(version.id))
+    }
+
+    override suspend fun sync(settings: VaultSettings): VaultReview = exclusive {
+        val versions = open(settings, "sync")
+        val anchor = "anchors/" + versions.namespace
+        val mark = home.state.read(anchor)
+        val local = library.exportVersion(false)
+        val remote = versions.current?.let { versions.read(it).also(library::validateJournal) }
+        if (remote == null && mark != null) throw VaultChanged()
+        val base = mark?.decodeToString()?.let {
+            if (it == versions.current) remote else versions.read(it).also(library::validateJournal)
+        }
+        val merge = JournalMerge(local, remote, base)
+        val incoming = merge.changes.count { it.incoming }
+        VaultReview(merge.changes.size - incoming, incoming, merge.conflicts.toList(), merge.changes.toList()) { keys ->
+            val selected = keys.toSet()
+            exclusive {
+                suspend fun checkLocal() {
+                    if (!mark.contentEquals(home.state.read(anchor)) || library.exportVersion(false) != local)
+                        throw VaultChanged()
+                }
+                checkLocal()
+                val (shared, target) = merge.result(selected)
+                library.validateJournal(shared)
+                library.validateJournal(target)
+                val onlyPull = remote != null && incoming == merge.changes.size && selected.size == merge.conflicts.size
+                val id = if (onlyPull) {
+                    versions.verify()
+                    checkNotNull(versions.current)
+                } else {
+                    versions.publish(shared, false) { checkLocal() }.id
+                }
+                // The CAS winner published the union. A racing local edit still aborts the local
+                // transaction. Never advance the shared ancestor until both operations succeeded.
+                library.applyMerged(local, target)
+                home.state.write(anchor, id.encodeToByteArray(), mark)
+            }
+        }
+    }
+
+    private val keyId = home.id
+    private fun plan(bytes: ByteArray) = Json.decodeFromString(Schedule.serializer(), bytes.decodeToString())
+
+    private suspend fun save(value: Schedule, expected: ByteArray?) {
+        val bytes = Json.encodeToString(Schedule.serializer(), value).encodeToByteArray()
+        home.state.write("schedule", bytes, expected)
+    }
+
+    override suspend fun schedule(settings: VaultSettings, hours: Int): Unit = exclusive {
+        require(hours in setOf(0, 1, 6, 24, 168))
+        if (hours == 0) {
+            home.state.delete("schedule")
+            home.keys.delete(keyId)
+        } else {
+            val existing = home.state.read("schedule")
+            val plan = Plan(settings.target, settings.location, settings.username, settings.token,
+                settings.encrypted, settings.password, settings.artwork, hours)
+            val secret = home.keys.getOrCreate(keyId)
+            val sealed = BackupCipher.encrypt(Json.encodeToString(Plan.serializer(), plan), secret)
+            // The user explicitly confirms this first backup. Validate credentials before enabling a timer.
+            takeSnapshot(settings)
+            save(Schedule(hours, sealed, now(), null), existing)
+        }
+    }
+
+    override suspend fun status() = exclusive {
+        val schedule = home.state.read("schedule")?.let(::plan)
+        VaultSchedule(schedule?.hours ?: 0, schedule?.last, schedule?.failure != null)
+    }
+
+    override suspend fun runIfDue(): Unit = exclusive {
+        val bytes = home.state.read("schedule") ?: return@exclusive
+        val schedule = plan(bytes)
+        val elapsed = now() - (schedule.last ?: 0)
+        if (elapsed in 0 until schedule.hours * 3_600_000L) return@exclusive
+        if (schedule.failure != null && now() - schedule.failure in 0 until 900_000L) return@exclusive
+        try {
+            val secret = home.keys.getOrCreate(keyId)
+            val text = BackupCipher.decrypt(schedule.sealed, secret)
+            val plan = Json.decodeFromString(Plan.serializer(), text)
+            check(plan.hours == schedule.hours && plan.hours in setOf(1, 6, 24, 168))
+            takeSnapshot(plan.settings())
+            save(Schedule(schedule.hours, schedule.sealed, now(), null), bytes)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Exception) {
+            save(Schedule(schedule.hours, schedule.sealed, schedule.last, now()), bytes)
+            throw failure
+        }
+    }
+}

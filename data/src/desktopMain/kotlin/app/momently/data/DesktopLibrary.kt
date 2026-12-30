@@ -4,6 +4,8 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
+import app.momently.data.vault.VaultHome
+import app.momently.data.vault.scheduleKey
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -47,7 +49,13 @@ private fun openMediaLibrary(path: Path, cache: Path): MediaLibrary {
         check(version == MomentlyDatabase.Schema.version) { "Unsupported database version" }
         val real = file.toRealPath()
         val originals = real.resolveSibling(real.fileName.toString() + ".originals")
-        return SqlMediaLibrary(driver, ArtworkFiles(originals.toString(), cache.toString()), real.toString())
+        val home = VaultHome(real.toString() + ".vault", scheduleKey(), lock = { name, publish ->
+            java.nio.channels.FileChannel.open(
+                Path.of(name), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE,
+                java.nio.file.LinkOption.NOFOLLOW_LINKS,
+            ).use { channel -> channel.lock().use { publish() } }
+        })
+        return SqlMediaLibrary(driver, ArtworkFiles(originals.toString(), cache.toString()), home, real.toString())
     } catch (failure: Throwable) {
         driver.close()
         throw failure

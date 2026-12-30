@@ -3,6 +3,8 @@ package app.momently.data
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
+import app.momently.data.vault.VaultHome
+import app.momently.data.vault.scheduleKey
 import platform.Foundation.NSHomeDirectory
 
 fun openMediaLibrary(): MediaLibrary {
@@ -14,5 +16,8 @@ fun openMediaLibrary(): MediaLibrary {
         },
     )
     val library = NSHomeDirectory() + "/Library"
-    return SqlMediaLibrary(driver, ArtworkFiles("$library/Application Support/Momently/originals", "$library/Caches/Momently/artwork"))
+    return SqlMediaLibrary(
+        driver, ArtworkFiles("$library/Application Support/Momently/originals", "$library/Caches/Momently/artwork"),
+        VaultHome("$library/Application Support/Momently/vault", scheduleKey()),
+    )
 }

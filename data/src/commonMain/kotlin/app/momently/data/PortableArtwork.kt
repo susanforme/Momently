@@ -4,7 +4,6 @@ import app.momently.data.providers.checkedCoverUrl
 import app.momently.db.MomentlyDatabase
 import app.momently.media.ArtworkSource
 import app.momently.media.ArtworkRole
-import app.momently.media.MAX_BACKUP_BYTES
 import app.momently.media.GamePage
 import app.momently.media.MediaKind
 import app.momently.media.MediaRef
@@ -117,10 +116,14 @@ internal data class PortableArtwork(
     }
 }
 
-internal fun MomentlyDatabase.portableArtwork(files: ArtworkFiles, refs: Set<MediaRef>?): PortableArtwork {
+internal fun MomentlyDatabase.portableArtwork(
+    files: ArtworkFiles,
+    refs: Set<MediaRef>?,
+    maxBytes: Int,
+): PortableArtwork {
     fun include(kind: String, id: String) = refs == null || MediaRef(MediaKind.valueOf(kind), id) in refs
     val links = enrichmentQueries.exportLinks(::PortableLink).executeAsList().filter { include(it.kind, it.owner) }
-    var budget = MAX_BACKUP_BYTES
+    var budget = maxBytes
     val covers = enrichmentQueries.exportCovers().executeAsList().mapNotNull { row ->
         if (!include(row.media_kind, row.media_id)) return@mapNotNull null
         val bytes = if (row.art_source == ArtworkSource.FILE.name) {

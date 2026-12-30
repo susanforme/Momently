@@ -5,6 +5,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
+import app.momently.data.vault.VaultHome
+import app.momently.data.vault.scheduleKey
 
 fun openMediaLibrary(context: Context): MediaLibrary {
     val schema = MomentlyDatabase.Schema
@@ -21,5 +23,5 @@ fun openMediaLibrary(context: Context): MediaLibrary {
     return SqlMediaLibrary(driver, ArtworkFiles(
         context.filesDir.resolve("originals").absolutePath,
         context.cacheDir.resolve("artwork").absolutePath,
-    ))
+    ), VaultHome(context.noBackupFilesDir.resolve("vault").absolutePath, scheduleKey(context)))
 }

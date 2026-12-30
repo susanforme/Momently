@@ -1,0 +1,153 @@
+package app.momently.data.vault
+
+import app.momently.data.SqlLibraryBackup
+import app.momently.data.openMediaLibrary
+import app.momently.media.*
+import java.nio.file.Files
+import java.nio.file.Path
+import okio.Path.Companion.toPath
+import kotlin.test.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+
+class JournalVaultTest {
+    private fun devices(test: suspend (MediaLibrary, MediaLibrary, Path) -> Unit) = runBlocking {
+        val folder = Files.createTempDirectory("journal-devices")
+        val windows = openMediaLibrary(folder.resolve("windows.db"))
+        val android = openMediaLibrary(folder.resolve("android.db"))
+        try { test(windows, android, folder.resolve("shared")) } finally {
+            windows.close()
+            android.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    private val MediaLibrary.vault get() = checkNotNull(backup.vault)
+    private suspend fun MediaLibrary.publish(settings: VaultSettings) {
+        val review = vault.sync(settings)
+        assertTrue(review.conflicts.isEmpty())
+        review.confirm(emptySet())
+    }
+
+    @Test fun concurrentOfflineEditsConvergeAfterRefreshingStalePreview() = devices { pc, phone, dir ->
+        val config = VaultSettings(location = dir.toString(), password = "Shared password!")
+        val id = pc.movies.addMovie("Unseen title", null, null, null)
+        val draft = pc.vault.sync(config)
+        assertFalse(Files.exists(dir))
+        draft.confirm(emptySet())
+        phone.publish(config)
+        pc.movies.setRating(id, 19)
+        phone.movies.addWatch(id, WatchDraft(null, "On the train"))
+        val stale = phone.vault.sync(config)
+        pc.publish(config)
+        assertFailsWith<VaultChanged> { stale.confirm(emptySet()) }
+        val refreshed = phone.vault.sync(config)
+        assertTrue(refreshed.changes.any { it.incoming && it.field == "rating" })
+        assertTrue(refreshed.changes.any { !it.incoming && it.field == "movieWatches" })
+        assertTrue(refreshed.conflicts.isEmpty())
+        refreshed.confirm(emptySet())
+        pc.publish(config)
+        for (library in listOf(pc, phone)) {
+            val movie = library.movies.entries.first().single()
+            assertEquals(19, movie.rating)
+            assertEquals("On the train", movie.watches.single().note)
+            assertTrue(library.vault.sync(config).changes.isEmpty())
+        }
+        assertTrue(pc.vault.history(config).isEmpty())
+        assertFalse(dir.toFile().walkTopDown().filter { it.isFile }.any { it.readText().contains("Unseen title") })
+    }
+
+    @Test fun choosePerFieldSkipRejectStaleLocalAndMergeTagsAndTrash() = devices { pc, phone, dir ->
+        val config = VaultSettings(location = dir.toString(), encrypted = false)
+        val id = pc.movies.addMovie("Film", null, 10, null)
+        val refs = setOf(MediaRef(MediaKind.MOVIE, id))
+        pc.publish(config)
+        phone.publish(config)
+        pc.movies.setRating(id, 16)
+        pc.movies.editMovie(id, "Home", null)
+        phone.movies.setRating(id, 18)
+        phone.movies.editMovie(id, "Travel", null)
+        pc.management.addTag(refs, "A")
+        phone.management.addTag(refs, "B")
+        pc.publish(config)
+        val skipped = phone.vault.sync(config)
+        assertEquals(setOf("rating", "title"), skipped.conflicts.map { it.field }.toSet())
+        assertEquals(18, phone.movies.entries.first().single().rating)
+        phone.movies.setFavorite(id, true)
+        assertFailsWith<VaultChanged> { skipped.confirm(emptySet()) }
+        val preview = phone.vault.sync(config)
+        preview.confirm(setOf(preview.conflicts.single { it.field == "title" }.key))
+        pc.publish(config)
+        for (library in listOf(pc, phone)) {
+            val movie = library.movies.entries.first().single()
+            assertEquals("Home", movie.title)
+            assertEquals(18, movie.rating)
+            assertTrue(movie.favorite)
+            assertTrue(library.backup.exportJson().contains("\"tag\":\"A\""))
+            assertTrue(library.backup.exportJson().contains("\"tag\":\"B\""))
+        }
+        pc.management.trash(refs)
+        pc.publish(config)
+        phone.publish(config)
+        assertTrue(phone.movies.entries.first().isEmpty())
+        phone.management.restore(refs)
+        phone.publish(config)
+        pc.publish(config)
+        assertEquals(18, pc.movies.entries.first().single().rating)
+    }
+
+    @Test fun historyRestoresPriorStateAndRejectsCorruptObjectsOrDowngrade() = devices { pc, phone, dir ->
+        val config = VaultSettings(location = dir.toString(), password = "mypassphrase")
+        val id = pc.movies.addMovie("Version one", null, null, null)
+        val first = pc.vault.backup(config)
+        assertEquals(0, pc.vault.backup(config).changedBlocks)
+        pc.movies.setRating(id, 17)
+        val second = pc.vault.backup(config)
+        assertEquals(listOf(second, first), phone.vault.history(config))
+        assertFailsWith<VaultLocked> { phone.vault.backup(VaultSettings(location = dir.toString(), encrypted = false)) }
+        assertFailsWith<VaultLocked> { phone.vault.history(VaultSettings(location = dir.toString(), password = "wrong password")) }
+        phone.vault.restore(config, first).confirm()
+        assertNull(phone.movies.entries.first().single().rating)
+        dir.resolve("momently-v1/objects").toFile().listFiles()!!.forEach { it.writeText("bad") }
+        assertFailsWith<IllegalStateException> { phone.vault.restore(config, second) }
+    }
+
+    @Test fun incrementalWritesReuseUnchangedBlocksAndReadBeforeHeadAfterInterruption() = devices { _, _, dir ->
+        val storage = LocalStore(dir.toString().toPath(), null)
+        val settings = VaultSettings(encrypted = false)
+        suspend fun open() = Versions.open(storage, settings, "head")
+        val prefix = """{"data":"${"a".repeat(900_000)}","next":"""
+        val first = open().publish(prefix + "1}", false)
+        val second = open().publish(prefix + "2}", false)
+        assertTrue(first.changedBlocks > second.changedBlocks)
+        assertEquals(1, second.changedBlocks)
+        assertFailsWith<IllegalStateException> { open().publish(prefix + "3}", false) { error("cancel before CAS") } }
+        assertEquals(second.id, open().current)
+        assertEquals(prefix + "2}", open().read(second.id))
+    }
+
+    @Test fun scheduledBackupRunsOncePerIntervalAndStoresNoPlaintextSecrets() = devices { pc, phone, dir ->
+        var clock = 1_800_000_000_000L
+        val secure = object : ScheduleKey {
+            var deleted = false
+            override suspend fun getOrCreate(id: String) = "device-only-schedule-secret"
+            override suspend fun delete(id: String) { deleted = true }
+        }
+        val root = dir.resolve("private")
+        fun restart() = JournalVault(pc.backup as SqlLibraryBackup, VaultHome(root.toString(), secure)) { clock }
+        val config = VaultSettings(password = "sensitive passphrase")
+        restart().schedule(config, 1)
+        assertFalse(Files.readString(root.resolve("device/schedule")).contains(config.password))
+        pc.movies.addMovie("New", null, null, null)
+        restart().runIfDue()
+        assertEquals(1, restart().history(config).size)
+        clock += 3_600_000
+        restart().runIfDue()
+        assertEquals(2, restart().history(config).size)
+        assertFalse(Files.exists(root.resolve("backups/default/momently-v1/sync")))
+        assertTrue(phone.movies.entries.first().isEmpty())
+        restart().schedule(config, 0)
+        assertTrue(secure.deleted)
+        assertEquals(0, restart().status().hours)
+    }
+}

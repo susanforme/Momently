@@ -29,6 +29,7 @@ import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 import kotlin.time.Instant
 
+private const val MAX_VERSION_BYTES = 64 * 1024 * 1024
 private const val FORMAT = "Momently"
 private const val JOURNAL_VERSION = 1
 private const val ARTWORK_VERSION = 2
@@ -36,7 +37,14 @@ private const val ARTWORK_VERSION = 2
 // Events are civil dates without offsets. A valid day in UTC+14 can be two dates ahead of UTC-12.
 internal fun latestBackupDate(now: Instant): LocalDate = now.toLocalDateTime(TimeZone.of("+14:00")).date
 
-internal class SqlLibraryBackup(private val database: MomentlyDatabase, private val files: ArtworkFiles) : LibraryBackup {
+internal class SqlLibraryBackup(
+    private val database: MomentlyDatabase,
+    private val files: ArtworkFiles,
+    private val home: app.momently.data.vault.VaultHome,
+) : LibraryBackup {
+    override val protection = app.momently.data.vault.BackupCipher
+    override val vault by lazy { app.momently.data.vault.JournalVault(this, home) }
+
     private val queries = database.backupQueries
     override suspend fun exportCsv(): String = database.exportCsvSummary()
 
@@ -49,47 +57,77 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
         return export(includeArtwork, refs.toSet())
     }
 
-    private suspend fun export(includeArtwork: Boolean, refs: Set<MediaRef>?) = withContext(Dispatchers.IO) {
-        val all = if (includeArtwork) artworkWrites.withLock { snapshot(true, refs) } else snapshot(false, refs)
-        val snapshot = if (refs == null) all else all.selection(refs)
-        snapshot.validate()
-        Json.encodeToString(Snapshot.serializer(), snapshot).also { it.checkSize() }
+    internal suspend fun exportVersion(artwork: Boolean): String = export(artwork, null, MAX_VERSION_BYTES)
+
+    internal fun validateJournal(text: String) {
+        val value = decode(text, MAX_VERSION_BYTES)
+        require(value.version == JOURNAL_VERSION && value.artwork == null)
     }
 
-    private fun snapshot(includeArtwork: Boolean, refs: Set<MediaRef>?): Snapshot =
+    internal suspend fun reviewVersion(json: String): ImportReview = review(json, MAX_VERSION_BYTES)
+
+    private suspend fun export(
+        includeArtwork: Boolean,
+        refs: Set<MediaRef>?,
+        maxBytes: Int = MAX_BACKUP_BYTES,
+    ) = withContext(Dispatchers.IO) {
+        val all = if (includeArtwork) {
+            artworkWrites.withLock { snapshot(true, refs, maxBytes) }
+        } else snapshot(false, refs, maxBytes)
+        val snapshot = if (refs == null) all else all.selection(refs)
+        snapshot.validate()
+        Json.encodeToString(Snapshot.serializer(), snapshot).also { it.checkSize(maxBytes) }
+    }
+
+    private fun snapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
         database.transactionWithResult {
-            with(queries) {
-                Snapshot(
-                    format = FORMAT,
-                    version = if (includeArtwork) ARTWORK_VERSION else JOURNAL_VERSION,
-                    artwork = if (includeArtwork) database.portableArtwork(files, refs) else null,
-                    movies = backupMovies(::MovieRow).executeAsList(),
-                    movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
-                    movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
-                    games = backupGames(::GameRow).executeAsList(),
-                    relations = database.gameRelationsQueries.backupGameRelations(::GameLinkRow).executeAsList(),
-                    sessions = backupSessions(::SessionRow).executeAsList(),
-                    series = backupSeries(::SeriesRow).executeAsList(),
-                    seasons = backupSeasons(::SeasonRow).executeAsList(),
-                    seasonDetails = backupSeasonDetails(::SeasonInfoRow).executeAsList(),
-                    episodeDetails = backupEpisodeDetails(::EpisodeInfoRow).executeAsList(),
-                    episodeSources = backupEpisodeSources(::EpisodeSourceRow).executeAsList(),
-                    episodes = backupEpisodes(::EpisodeRow).executeAsList(),
-                    episodeWatches = backupEpisodeWatches(::EpisodeWatchRow).executeAsList(),
-                    artists = backupArtists(::ArtistRow).executeAsList(),
-                    albums = backupAlbums(::AlbumRow).executeAsList(),
-                    songs = backupSongs(::SongRow).executeAsList(),
-                    musicDetails = database.musicDetailsQueries.backupMusicDetails(::MusicInfoRow).executeAsList(),
-                    credits = database.musicDetailsQueries.backupMusicCredits(::CreditRow).executeAsList(),
-                    releases = database.musicReleasesQueries.backupMusicReleases(::ReleaseRow).executeAsList(),
-                    tracks = backupTracks(::TrackRow).executeAsList(),
-                    listens = backupListens(::ListenRow).executeAsList(),
-                    trash = database.managementQueries.backupTrash(::TrashRow).executeAsList(),
-                    customFields = database.customFieldsQueries.backupCustomFields(::FieldRow).executeAsList(),
-                    tags = database.managementQueries.backupTags(::TagRow).executeAsList(),
-                )
-            }
+            readSnapshot(includeArtwork, refs, maxBytes)
         }
+
+    private fun readSnapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
+        with(queries) {
+            Snapshot(
+                format = FORMAT,
+                version = if (includeArtwork) ARTWORK_VERSION else JOURNAL_VERSION,
+                artwork = if (includeArtwork) database.portableArtwork(files, refs, maxBytes) else null,
+                movies = backupMovies(::MovieRow).executeAsList(),
+                movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
+                movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
+                games = backupGames(::GameRow).executeAsList(),
+                relations = database.gameRelationsQueries.backupGameRelations(::GameLinkRow).executeAsList(),
+                sessions = backupSessions(::SessionRow).executeAsList(),
+                series = backupSeries(::SeriesRow).executeAsList(),
+                seasons = backupSeasons(::SeasonRow).executeAsList(),
+                seasonDetails = backupSeasonDetails(::SeasonInfoRow).executeAsList(),
+                episodeDetails = backupEpisodeDetails(::EpisodeInfoRow).executeAsList(),
+                episodeSources = backupEpisodeSources(::EpisodeSourceRow).executeAsList(),
+                episodes = backupEpisodes(::EpisodeRow).executeAsList(),
+                episodeWatches = backupEpisodeWatches(::EpisodeWatchRow).executeAsList(),
+                artists = backupArtists(::ArtistRow).executeAsList(),
+                albums = backupAlbums(::AlbumRow).executeAsList(),
+                songs = backupSongs(::SongRow).executeAsList(),
+                musicDetails = database.musicDetailsQueries.backupMusicDetails(::MusicInfoRow).executeAsList(),
+                credits = database.musicDetailsQueries.backupMusicCredits(::CreditRow).executeAsList(),
+                releases = database.musicReleasesQueries.backupMusicReleases(::ReleaseRow).executeAsList(),
+                tracks = backupTracks(::TrackRow).executeAsList(),
+                listens = backupListens(::ListenRow).executeAsList(),
+                trash = database.managementQueries.backupTrash(::TrashRow).executeAsList(),
+                customFields = database.customFieldsQueries.backupCustomFields(::FieldRow).executeAsList(),
+                tags = database.managementQueries.backupTags(::TagRow).executeAsList(),
+            )
+        }
+
+    override suspend fun applyMerged(expected: String, merged: String): Unit = withContext(Dispatchers.IO) {
+        expected.checkSize(MAX_VERSION_BYTES)
+        val target = decode(merged, MAX_VERSION_BYTES)
+        require(target.version == JOURNAL_VERSION && target.artwork == null)
+        database.transaction {
+            // Compare the exact journal reviewed, including insertion order and trash.
+            val current = readSnapshot(false, null, MAX_VERSION_BYTES)
+            if (Json.encodeToString(Snapshot.serializer(), current) != expected) throw ImportChangedException()
+            if (current != target) insert(database.applyUpdates(current, target))
+        }
+    }
 
     override suspend fun preview(json: String): BackupSummary = withContext(Dispatchers.IO) {
         decode(json).summary(isEmpty())
@@ -100,8 +138,10 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
         artworkWrites.withLock { restoreChecked(snapshot) }
     }
 
-    override suspend fun review(json: String): ImportReview = withContext(Dispatchers.IO) {
-        val source = decode(json)
+    override suspend fun review(json: String): ImportReview = review(json, MAX_BACKUP_BYTES)
+
+    private suspend fun review(json: String, maxBytes: Int): ImportReview = withContext(Dispatchers.IO) {
+        val source = decode(json, maxBytes)
         database.transactionWithResult { reviewSnapshot(source) }
     }
 
@@ -165,13 +205,13 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
 
     private fun isEmpty() = queries.storedRows().executeAsOne() == 0L
 
-    private fun decode(json: String): Snapshot {
-        json.checkSize()
+    private fun decode(json: String, maxBytes: Int = MAX_BACKUP_BYTES): Snapshot {
+        json.checkSize(maxBytes)
         return Json.decodeFromString(Snapshot.serializer(), json).also { it.validate() }
     }
 
-    private fun String.checkSize() {
-        require(length <= MAX_BACKUP_BYTES && encodeToByteArray().size <= MAX_BACKUP_BYTES)
+    private fun String.checkSize(maxBytes: Int) {
+        require(length <= maxBytes && encodeToByteArray().size <= maxBytes)
     }
 
     private fun insert(snapshot: Snapshot) = with(database) {
@@ -232,6 +272,99 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
         }
         snapshot.tags.forEach { managementQueries.addTag(it.kind, it.mediaId, it.tag) }
     }
+}
+
+// Durable identities can only be appended or edited. Omission is never a deletion instruction.
+// Seasons, catalog episode identities, artist names and album keys are immutable in the journal.
+private fun <T : Any> List<T>.newRows(
+    current: List<T>,
+    id: (T) -> String,
+    update: (T, T) -> Unit = { _, _ -> throw IllegalArgumentException("Journal identity changed") },
+): List<T> {
+    val existing = current.associateByTo(mutableMapOf(), id)
+    val additions = filter { row ->
+        val old = existing.remove(id(row))
+        if (old != null && old != row) update(old, row)
+        old == null
+    }
+    require(existing.isEmpty()) { "Journal identity missing" }
+    return additions
+}
+
+// Only optional values and relationships may be removed. Remove changed pairs before
+// inserting their replacements, e.g. a swapped track/secondary release or guest order.
+private fun <T> List<T>.newValues(current: List<T>, remove: (T) -> Unit): List<T> {
+    val existing = current.toMutableSet()
+    val additions = filterNot { existing.remove(it) }
+    existing.forEach(remove)
+    return additions
+}
+
+/** Update in place to retain local sequence numbers, artwork, private metadata and server bindings. */
+private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snapshot = with(target) {
+    // An existing song can move to a newly added artist. Satisfy its FK before updating it.
+    artists.newRows(old.artists, ArtistRow::id).forEach { musicQueries.insertArtist(it.id, it.name) }
+    copy(
+        movies = movies.newRows(old.movies, MovieRow::id) { _, row ->
+            libraryQueries.updateMovie(row.title, row.year, row.id)
+            mergeQueries.mergeMovieRecord(row.rating, row.favorite, row.seenWithoutHistory, row.positionTicks, row.id)
+        },
+        movieDetails = movieDetails.newValues(old.movieDetails) { movieDetailsQueries.clearDetails(it.movieId) },
+        movieWatches = movieWatches.newRows(old.movieWatches, MovieWatchRow::id) { prev, row ->
+            require(prev.movieId == row.movieId)
+            mergeQueries.mergeMovieWatch(row.date, row.note, row.trashedAt, row.id)
+        },
+        games = games.newRows(old.games, GameRow::id) { _, row ->
+            gamesQueries.editGame(
+                row.title, row.platform, row.edition, row.status, row.priorMinutes, row.rating, row.favorite, row.notes,
+                row.developer, row.publisher, row.genre, row.releaseDate, row.startedOn, row.completedOn, row.id,
+            )
+        },
+        sessions = sessions.newRows(old.sessions, SessionRow::id) { prev, row ->
+            require(prev.gameId == row.gameId)
+            mergeQueries.mergeSession(row.date, row.minutes, row.note, row.trashedAt, row.id)
+        },
+        relations = relations.newValues(old.relations) {
+            gameRelationsQueries.deleteGameRelation(it.sourceId, it.targetId, it.type)
+        },
+        series = series.newRows(old.series, SeriesRow::id) { _, row ->
+            seriesQueries.renameSeries(row.title, row.id)
+            mergeQueries.mergeSeriesRecord(row.rating, row.favorite, row.note, row.id)
+        },
+        seasons = seasons.newRows(old.seasons, SeasonRow::id),
+        episodes = episodes.newRows(old.episodes, EpisodeRow::id) { prev, row ->
+            require(prev.seasonId == row.seasonId && prev.number == row.number)
+            mergeQueries.mergeEpisode(row.progressMinutes, row.seenWithoutHistory, row.id)
+        },
+        seasonDetails = seasonDetails.newValues(old.seasonDetails) { episodeDetailsQueries.clearSeasonTotal(it.seasonId) },
+        episodeDetails = episodeDetails.newValues(old.episodeDetails) { episodeDetailsQueries.clearEpisodeInfo(it.episodeId) },
+        episodeSources = episodeSources.newRows(old.episodeSources, EpisodeSourceRow::episodeId),
+        episodeWatches = episodeWatches.newRows(old.episodeWatches, EpisodeWatchRow::id) { prev, row ->
+            require(prev.episodeId == row.episodeId)
+            mergeQueries.mergeEpisodeWatch(row.date, row.note, row.trashedAt, row.id)
+        },
+        artists = emptyList(),
+        albums = albums.newRows(old.albums, AlbumRow::id),
+        songs = songs.newRows(old.songs, SongRow::id) { _, row ->
+            musicQueries.editSong(row.artistId, row.title, row.id)
+            mergeQueries.mergeSongRecord(row.rating, row.favorite, row.note, row.id)
+        },
+        tracks = tracks.newValues(old.tracks) { musicQueries.removeTrack(it.songId) },
+        releases = releases.newValues(old.releases) {
+            musicReleasesQueries.removeMusicRelease(it.songId, it.albumId, it.disc ?: 0L, it.position ?: 0L)
+        },
+        musicDetails = musicDetails.newValues(old.musicDetails) { musicDetailsQueries.deleteMusicDetails(it.songId) },
+        credits = credits.newValues(old.credits) { mergeQueries.removeMergedCredit(it.songId, it.artistId) },
+        listens = listens.newRows(old.listens, ListenRow::id) { prev, row ->
+            require(prev.songId == row.songId)
+            mergeQueries.mergeListen(row.date, row.note, row.trashedAt, row.id)
+        },
+        trash = trash.newValues(old.trash) { managementQueries.restore(it.kind, it.mediaId) },
+        customFields = customFields.newValues(old.customFields) {
+            customFieldsQueries.deleteCustomField(it.kind, it.mediaId, it.name, it.value)
+        },
+        tags = tags.newValues(old.tags) { managementQueries.removeTag(it.kind, it.mediaId, it.tag) },
+    )
 }
 
 @Serializable

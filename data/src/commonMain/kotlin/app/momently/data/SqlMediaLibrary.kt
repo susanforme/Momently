@@ -7,12 +7,12 @@ import app.momently.media.SearchFilter
 
 internal const val DATABASE_NAME = "momently.db"
 
-internal class SqlMediaLibrary(connection: SqlDriver, files: ArtworkFiles, file: String = DATABASE_NAME) : MediaLibrary {
+internal class SqlMediaLibrary(connection: SqlDriver, files: ArtworkFiles, home: app.momently.data.vault.VaultHome, file: String = DATABASE_NAME) : MediaLibrary {
     private val driver = ObservableDriver(connection, file)
     private val database = MomentlyDatabase(driver)
     override val management = SqlLibraryManagement(database)
     override val servers = SqlServers(database, files)
-    override val backup = SqlLibraryBackup(database, files)
+    override val backup = SqlLibraryBackup(database, files, home)
     override val enrichment = SqlEnrichment(database, files)
     override val movies = SqlMovieLibrary(database)
     override val games = SqlGameLibrary(database)
