@@ -52,4 +52,5 @@
     <string name="stitch_settings_source_more">账号操作</string>
     <string name="stitch_settings_source_open">查看设置</string>
     <string name="stitch_settings_source_snapshot">上次保存的服务器状态</string>
+    <string name="settings_save_changes">保存更改</string>
 </resources>

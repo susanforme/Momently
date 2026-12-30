@@ -2,8 +2,10 @@ package app.momently
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -296,6 +298,22 @@ class ServerScreenTest {
             if (direction == SyncDirection.PUSH) remote = review.binding.localFavorite
             saved = review.binding.copy(localFavorite = remote, remoteFavorite = remote, conflict = false)
         }
+    }
+
+    @Test
+    fun desktopSourceFormFillsNarrowWindowsAndCapsTheBodyOnWideScreens() = runComposeUiTest {
+        val manager = TestServer()
+        val width = mutableStateOf(840.dp)
+        setContent {
+            MomentlyTheme { Box(Modifier.requiredWidth(width.value)) { ServerScreen(manager) {} } }
+        }
+        onNodeWithTag("serverAddTop").performClick()
+        onNodeWithTag("serverSubmit").assertExists()
+        onNodeWithTag("serverList").assertWidthIsEqualTo(840.dp)
+        runOnIdle { width.value = 1320.dp }
+        onNodeWithTag("serverList").assertWidthIsEqualTo(1152.dp)
+        runOnIdle { width.value = 540.dp }
+        onNodeWithTag("serverList").assertWidthIsEqualTo(540.dp)
     }
 
     @Test
@@ -828,6 +846,11 @@ class ServerScreenTest {
         click("settingsInterval")
         click("settingsInterval-60")
         waitForIdle()
+        assertEquals(SyncOptions(true, 0), manager.settings.options)
+        find("settingsBack").performClick()
+        find("settingsContinue").performClick()
+        click("settingsSave")
+        waitUntil(timeoutMillis = 10_000) { manager.settings.options.intervalMinutes == 60 }
         assertEquals(SyncOptions(true, 60), manager.settings.options)
         onNodeWithTag("settingsFavorites").assertDoesNotExist()
         onNodeWithTag("settingsWatched").assertDoesNotExist()

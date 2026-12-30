@@ -52,4 +52,5 @@
     <string name="stitch_settings_source_more">Account actions</string>
     <string name="stitch_settings_source_open">View settings</string>
     <string name="stitch_settings_source_snapshot">Saved server snapshot</string>
+    <string name="settings_save_changes">Save changes</string>
 </resources>

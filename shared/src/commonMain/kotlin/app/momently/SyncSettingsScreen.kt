@@ -69,6 +69,10 @@ internal fun SyncSettingsScreen(
     var notice by remember { mutableStateOf<StringResource?>(null) }
     val localBusy = saving || job != null
     val editable = !localBusy && progress == null && !loadFailed
+    var intervalDraft by remember(profile) { mutableStateOf<Pair<SyncOptions, SyncOptions>?>(null) }
+    var discard by remember(profile) { mutableStateOf(false) }
+    val dirty = intervalDraft != null
+    SettingsNavigationGuard(dirty || saving)
     var preview by remember(profile) { mutableStateOf(false) }
     if (preview) {
         WatchedPreviewScreen(manager, profile) {
@@ -101,6 +105,7 @@ internal fun SyncSettingsScreen(
     fun save(current: SyncOptions, proposed: SyncOptions) {
         if (!editable) return
         if (status?.options != current) {
+            intervalDraft = null
             error = Res.string.settings_changed
             return
         }
@@ -109,7 +114,13 @@ internal fun SyncSettingsScreen(
         error = null
         scope.launch {
             try {
+                if (manager.status(profile).options != current) {
+                    error = Res.string.settings_changed
+                    intervalDraft = null
+                    return@launch
+                }
                 manager.configure(profile, proposed)
+                intervalDraft = null
                 status = manager.status(profile)
                 notice = Res.string.settings_saved_options
             } catch (cancelled: CancellationException) {
@@ -159,7 +170,12 @@ internal fun SyncSettingsScreen(
     }
 
     fun back() {
-        if (consent != null) consent = null else if (!localBusy) onBack()
+        when {
+            consent != null -> consent = null
+            localBusy -> Unit
+            dirty -> discard = true
+            else -> onBack()
+        }
     }
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(SettingsPage), onBackCompleted = ::back)
@@ -177,16 +193,18 @@ internal fun SyncSettingsScreen(
                 action = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SettingsAction(stringResource(Res.string.settings_run), "settingsRun", Glyph.Refresh,
-                            enabled = editable && (online || status?.options?.remember == true), click = ::start)
+                            enabled = editable && !dirty && (online || status?.options?.remember == true), click = ::start)
                         if (onAdd != null && !LocalShellCompact.current) {
                             SettingsAction(stringResource(Res.string.stitch_settings_server_add), "settingsAdd", Glyph.Plus,
-                                filled = true, enabled = !localBusy, click = onAdd)
+                                filled = true, enabled = !localBusy && !dirty, click = onAdd)
                         }
                     }
                 },
             )
-            val inset = if (LocalShellCompact.current) 16.dp else 24.dp
-            Column(Modifier.widthIn(max = 768.dp).fillMaxSize().padding(horizontal = inset)) {
+            val compact = LocalShellCompact.current
+            val inset = if (compact) 16.dp else 24.dp
+            Column(Modifier.widthIn(max = if (compact) 768.dp else DesktopSettingsMaxWidth)
+                .fillMaxSize().padding(horizontal = inset)) {
                 val refresh = @Composable {
                     SettingsAction(stringResource(Res.string.server_refresh), "settingsRefresh",
                         Glyph.Refresh, enabled = !localBusy) { revision++; error = null; notice = null }
@@ -218,7 +236,7 @@ internal fun SyncSettingsScreen(
                 } else if (localBusy || status == null && !loadFailed) BusyBar(Modifier.fillMaxWidth())
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = Gap),
                     verticalArrangement = Arrangement.spacedBy(Gap)) body@{
-                    if (onSelect != null) SourceTabs(manager, profile, !localBusy, onSelect)
+                    if (onSelect != null) SourceTabs(manager, profile, !localBusy && !dirty, onSelect)
                     ConnectionDetails(profile, online)
                     val snapshot = status ?: return@body
                     val options = snapshot.options
@@ -230,13 +248,13 @@ internal fun SyncSettingsScreen(
                             else -> Res.string.settings_signed_out
                         }) {
                             if (options.remember) {
-                                SettingsAction(stringResource(Res.string.settings_forget), "settingsForget", enabled = editable) {
+                                SettingsAction(stringResource(Res.string.settings_forget), "settingsForget", enabled = editable && !dirty) {
                                     consent = SettingsConsent(options, options.copy(remember = false, intervalMinutes = 0),
                                         Res.string.settings_forget_prompt, Res.string.settings_forget)
                                 }
                             } else {
                                 SettingsAction(stringResource(Res.string.settings_remember), "settingsRemember",
-                                    enabled = editable && online) {
+                                    enabled = editable && !dirty && online) {
                                     consent = SettingsConsent(options, options.copy(remember = true),
                                         Res.string.settings_remember_hint, Res.string.settings_remember)
                                 }
@@ -245,7 +263,7 @@ internal fun SyncSettingsScreen(
                         HorizontalDivider()
                         PolicyRow(Res.string.settings_watched, Res.string.settings_watched_scope) {
                             SettingsAction(stringResource(Res.string.settings_watched_start), "settingsWatchedPreview",
-                                enabled = editable && (online || options.remember)) {
+                                enabled = editable && !dirty && (online || options.remember)) {
                                 error = null
                                 notice = null
                                 preview = true
@@ -266,15 +284,16 @@ internal fun SyncSettingsScreen(
                     }
                     if (snapshot.unresolved > 0) {
                         Text(stringResource(Res.string.settings_conflict_hint))
-                        OutlinedButton(onLinkedMedia, Modifier.testTag("settingsConflicts"), enabled = !localBusy) {
+                        OutlinedButton(onLinkedMedia, Modifier.testTag("settingsConflicts"), enabled = !localBusy && !dirty) {
                             Text(stringResource(Res.string.settings_conflicts) + " (" + snapshot.unresolved + ")")
                         }
                     }
                     HorizontalDivider()
                     SettingsHeading(Res.string.settings_interval)
                     if (!options.remember) Text(stringResource(Res.string.settings_requires_saved))
+                    val selectedInterval = intervalDraft?.second?.intervalMinutes ?: options.intervalMinutes
                     val choices = intervals.map { (minutes, label) ->
-                        SelectOption(stringResource(label), "settingsInterval-$minutes", options.intervalMinutes == minutes,
+                        SelectOption(stringResource(label), "settingsInterval-$minutes", selectedInterval == minutes,
                             hint = when (minutes) {
                                 360 -> stringResource(Res.string.select_recommended)
                                 1440 -> stringResource(Res.string.select_power_saving)
@@ -285,9 +304,14 @@ internal fun SyncSettingsScreen(
                         Modifier.widthIn(max = 320.dp).fillMaxWidth(), field = true, enabled = editable && options.remember,
                         description = stringResource(Res.string.settings_interval)) { index ->
                         val minutes = intervals[index].first
-                        if (options.intervalMinutes != minutes) save(options, options.copy(intervalMinutes = minutes))
+                        notice = null
+                        error = null
+                        val proposed = options.copy(intervalMinutes = minutes)
+                        if (compact && !dirty) {
+                            if (options != proposed) save(options, proposed)
+                        } else intervalDraft = (options to proposed).takeUnless { options == proposed }
                     }
-                    if (options.intervalMinutes > 0 && snapshot.nextAt > 0L) {
+                    if (!dirty && options.intervalMinutes > 0 && snapshot.nextAt > 0L) {
                         Text(stringResource(Res.string.settings_next, localTime(snapshot.nextAt)))
                     }
                     Text(stringResource(Res.string.settings_limits), style = MaterialTheme.typography.bodySmall)
@@ -297,19 +321,45 @@ internal fun SyncSettingsScreen(
                         Text(stringResource(Res.string.settings_privacy), style = MaterialTheme.typography.bodySmall)
                         reports.drop(1).take(9).forEachIndexed { index, report -> ReportCard(report, "settingsHistory-" + index) }
                     }
-                    if (onRemove != null) {
-                        val account = profile.name + " · " + profile.username + " · " + profile.baseUrl
-                        val prompt = stringResource(Res.string.server_remove_prompt, account)
+                    if (onRemove != null || !compact || dirty) {
                         HorizontalDivider()
-                        TextButton({ onRemove(prompt) }, Modifier.testTag("settingsRemove"), enabled = editable) {
-                            Text(stringResource(Res.string.stitch_settings_source_disconnect),
-                                color = MaterialTheme.colorScheme.error)
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (onRemove != null) {
+                                val account = profile.name + " · " + profile.username + " · " + profile.baseUrl
+                                val prompt = stringResource(Res.string.server_remove_prompt, account)
+                                OutlinedButton({ onRemove(prompt) }, Modifier.testTag("settingsRemove"),
+                                    shape = PanelShape, enabled = editable && !dirty) {
+                                    Text(stringResource(Res.string.stitch_settings_source_disconnect),
+                                        color = if (editable && !dirty) MaterialTheme.colorScheme.error else LocalContentColor.current)
+                                }
+                            }
+                            if (!compact || dirty) {
+                                SettingsAction(stringResource(Res.string.settings_save_changes), "settingsSave",
+                                    filled = true, enabled = editable && dirty) {
+                                    intervalDraft?.let { (original, proposed) -> save(original, proposed) }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+    if (discard) AlertDialog(
+        onDismissRequest = { discard = false },
+        text = { Text(stringResource(Res.string.confirm_discard)) },
+        confirmButton = {
+            TextButton({ discard = false; intervalDraft = null; onBack() }, Modifier.testTag("settingsDiscard")) {
+                Text(stringResource(Res.string.discard))
+            }
+        },
+        dismissButton = {
+            TextButton({ discard = false }, Modifier.testTag("settingsContinue")) {
+                Text(stringResource(Res.string.continue_edit))
+            }
+        },
+    )
     consent?.let { pending ->
         AlertDialog(onDismissRequest = { consent = null },
             text = {
