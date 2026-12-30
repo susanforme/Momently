@@ -3,7 +3,7 @@
     <string name="server_title">媒体服务器</string>
     <string name="server_back">返回设置</string>
     <string name="server_up">返回</string>
-    <string name="server_empty">连接 Emby 或 Jellyfin 账号，导入电影和剧集。</string>
+    <string name="server_empty">连接 Emby 或 Jellyfin 账号，导入电影、剧集和音乐。</string>
     <string name="server_add">添加服务器</string>
     <string name="server_remove">移除账号</string>
     <string name="server_remove_prompt">从本机移除 %1$s？将清除此账号的登录凭据、定时检查、私有海报和媒体关联。保留本地记录和服务器媒体。服务器上的会话可能仍然有效。</string>
@@ -37,7 +37,7 @@
     <string name="server_skip_count">跳过 · %1$d</string>
     <string name="server_new_count">新增 · %1$d</string>
     <string name="server_linked_count">关联 · %1$d</string>
-    <string name="server_empty_page">此页没有电影或剧集。</string>
+    <string name="server_empty_page">此页没有可导入的条目。</string>
     <string name="server_preview_hint">请逐项核对匹配结果。导入仅更新本机，保留你的评分、笔记和观看历史。</string>
     <string name="server_discard">放弃选择</string>
     <string name="server_discard_prompt">放弃本页选择？之前导入的内容会保留在本机。</string>

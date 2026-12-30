@@ -98,6 +98,37 @@ private fun JsonObject.remoteItem(serverId: String): RemoteItem {
     )
 }
 
+private val mbid = Regex("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")
+
+private fun JsonObject.remoteTrack(serverId: String): RemoteItem {
+    verifyServer(serverId)
+    if (text("Type") != "Audio") fail(ServerError.UNSUPPORTED)
+    fun labels(key: String) = (this[key] as? JsonArray).orEmpty().mapNotNull {
+        (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content?.trim()?.takeIf(String::isNotEmpty)
+    }.distinct()
+    fun number(key: String) = (this[key] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+    val names = labels("Artists").ifEmpty {
+        (this["ArtistItems"] as? JsonArray).orEmpty().mapNotNull {
+            (it as? JsonObject)?.text("Name")?.trim()?.takeIf(String::isNotEmpty)
+        }.distinct()
+    }
+    val artist = names.firstOrNull().orEmpty()
+    val artistId = (this["ArtistItems"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        .singleOrNull { it.text("Name")?.trim() == artist }?.text("Id")?.takeIf(identifier::matches)
+    val album = text("Album")?.trim().orEmpty()
+    val providers = (this["ProviderIds"] as? JsonObject).orEmpty()
+    fun provider(name: String) = (providers.entries.singleOrNull { it.key.equals(name, true) }?.value as? JsonPrimitive)
+        ?.contentOrNull?.lowercase()?.takeIf(mbid::matches)
+    val track = RemoteTrack(
+        artist, names.drop(1), album, text("AlbumArtist")?.trim().orEmpty(),
+        number("ParentIndexNumber")?.takeIf { album.isNotEmpty() }, number("IndexNumber")?.takeIf { album.isNotEmpty() },
+        labels("Genres").firstOrNull().orEmpty(), artistId, text("AlbumId")?.takeIf(identifier::matches),
+        provider("MusicBrainzTrack"), provider("MusicBrainzAlbum"),
+    )
+    // Deliberately ignore UserData. PlayCount and LastPlayedDate are not listening events.
+    return RemoteItem(id("Id"), MediaKind.MUSIC, name(), number("ProductionYear")?.takeIf { it <= 9999 }, track = track)
+}
+
 private fun JsonObject.remoteEpisode(serverId: String, seriesId: String): RemoteEpisode? {
     verifyServer(serverId)
     if (text("Type") != "Episode") fail(ServerError.UNSUPPORTED)
@@ -359,27 +390,34 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         return body.rows().mapNotNull {
             val view = it as? JsonObject ?: fail()
             view.verifyServer(profile.serverId)
-            if (view.text("CollectionType")?.lowercase() !in setOf(null, "", "movies", "tvshows", "mixed", "unknown")) {
+            if (view.text("CollectionType")?.lowercase() !in setOf(null, "", "movies", "tvshows", "mixed", "unknown", "music")) {
                 return@mapNotNull null
             }
-            ServerView(view.id("Id"), view.name())
+            ServerView(view.id("Id"), view.name(), music = view.text("CollectionType").equals("music", true))
         }.distinctBy { it.id }
     }
 
-    override suspend fun items(session: ServerSession, viewId: String, offset: Int): ServerPage {
+    override suspend fun items(session: ServerSession, viewId: String, offset: Int) = page(session, viewId, offset, false)
+    override suspend fun tracks(session: ServerSession, viewId: String, offset: Int) = page(session, viewId, offset, true)
+
+    private suspend fun page(session: ServerSession, viewId: String, offset: Int, music: Boolean): ServerPage {
         val profile = session.profile
         if (offset !in 0..(Int.MAX_VALUE - PAGE_SIZE)) fail()
         val params = scope(profile.userId) + mapOf(
             param("ParentId") to viewId.checkedId(), param("Recursive") to "true",
-            param("IncludeItemTypes") to "Movie,Series", param("Fields") to "ProviderIds",
-            param("EnableUserData") to "true", param("EnableImages") to "false",
+            param("IncludeItemTypes") to if (music) "Audio" else "Movie,Series",
+            param("Fields") to if (music) "ProviderIds,Genres" else "ProviderIds",
+            param("EnableUserData") to (!music).toString(), param("EnableImages") to "false",
             param("SortBy") to "SortName", param("SortOrder") to "Ascending",
             param("StartIndex") to offset.toString(), param("Limit") to PAGE_SIZE.toString(),
         )
         val result = request(profile, itemsPath(profile.userId), HttpMethod.Get, session, params)
         val rows = result.rows()
         if (rows.size > PAGE_SIZE) fail()
-        val items = rows.map { (it as? JsonObject ?: fail()).remoteItem(profile.serverId) }
+        val items = rows.map {
+            val row = it as? JsonObject ?: fail()
+            if (music) row.remoteTrack(profile.serverId) else row.remoteItem(profile.serverId)
+        }
         if (items.distinctBy { it.id }.size != items.size) fail()
         val total = (result["TotalRecordCount"] as? JsonPrimitive)?.intOrNull
         val next = offset + items.size

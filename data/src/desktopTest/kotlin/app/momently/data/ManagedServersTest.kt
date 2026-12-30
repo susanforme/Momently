@@ -1004,4 +1004,44 @@ class ManagedServersTest {
         assertTrue(manager.bindings(bob).isEmpty())
         assertEquals(1, manager.bindings(alice).size)
     }
+
+    @Test
+    fun embyDoesNotWriteUnsupportedFieldsAndAnyPlaybackChangeInvalidatesFavoriteConsent() = withLibrary {
+        val profile = link(emby)
+        val movie = binding(profile).ref.id
+        library.movies.setPosition(movie, 90)
+        library.movies.setRating(movie, 16)
+        library.movies.setFavorite(movie, true)
+        for (field in listOf(PlaybackField.RATING, PlaybackField.POSITION)) {
+            rejected(ServerError.UNSUPPORTED) { manager.syncField(profile, review(profile), field, PUSH) }
+        }
+        val consent = review(profile)
+        emby.remote = emby.remote.copy(positionTicks = 500)
+        rejected(ServerError.STALE) { manager.syncFavorite(profile, consent, PUSH) }
+        assertTrue(emby.fieldWrites.isEmpty())
+        assertTrue(emby.favoriteWrites.isEmpty())
+        assertTrue(emby.playedWrites.isEmpty())
+    }
+
+    @Test
+    fun historyPreviewRequiresCurrentSessionAndCanOnlyBeSubmittedOnce() = withLibrary {
+        val profile = link()
+        val other = login("Bob")
+        val file = """{"service":"JELLYFIN","serverId":"server","userId":"Alice","events":[
+            {"eventId":"watch","type":"Movie","itemId":"42","completedAt":"2025-01-01T12:00:00Z"}
+        ]}"""
+        val preview = manager.previewEvents(profile, file)
+        val selected = setOf("watch")
+        rejected(ServerError.STALE) { manager.importEvents(other, preview, selected) }
+        jelly.expiredId = profile.id
+        rejected(ServerError.AUTH) { manager.importEvents(profile, preview, selected) }
+        assertTrue(library.movies.entries.first().single().watches.isEmpty())
+        jelly.expiredId = null
+        manager.reconnect(profile, "synthetic")
+        rejected(ServerError.STALE) { manager.importEvents(profile, preview, selected) }
+        val fresh = manager.previewEvents(profile, file)
+        assertEquals(1, manager.importEvents(profile, fresh, selected))
+        rejected(ServerError.STALE) { manager.importEvents(profile, fresh, selected) }
+        assertEquals(1, library.movies.entries.first().single().watches.size)
+    }
 }

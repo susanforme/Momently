@@ -74,7 +74,7 @@ class ServerScreenTest {
             return WatchedResult(selectedIds.size, 0)
         }
 
-        val match = ImportMatch(
+        var match = ImportMatch(
             RemoteItem("film", MediaKind.MOVIE, "Lost city"), MatchKind.SUGGESTED,
             listOf(LocalMatch("target", "Lost city")),
         )
@@ -117,7 +117,7 @@ class ServerScreenTest {
         var stalePreflight = false
         var emptySubmissions = 0
         val offsets = mutableListOf<Int>()
-        override suspend fun views(profile: ServerProfile) = listOf(ServerView("library", "Library", savedOffset))
+        override suspend fun views(profile: ServerProfile) = listOf(ServerView("library", "Library", savedOffset, music = match.item.kind == MediaKind.MUSIC))
 
         val discoveries = mutableListOf<Int>()
         override suspend fun discover(profile: ServerProfile, view: ServerView, offset: Int): ImportPage {
@@ -666,6 +666,39 @@ class ServerScreenTest {
         scroll("episode-regular").assertIsNotEnabled()
         onNodeWithTag("episodesApply").assertDoesNotExist()
         assertEquals(1, manager.episodeSelections.size)
+    }
+
+    @Test
+    fun musicImportShowsCreditsAndAllowsSkippingBeforeConfirmation() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.profiles.value = listOf(profile)
+        manager.connected.value = setOf(profile.id)
+        manager.match = ImportMatch(
+            RemoteItem("song", MediaKind.MUSIC, "Day", track = RemoteTrack("Singer", listOf("Guest"), "Release", number = 3)),
+            MatchKind.NEW, emptyList(),
+        )
+        setContent { MomentlyTheme { ServerScreen(manager) {} } }
+
+        fun click(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(tag).performScrollTo().performClick()
+        }
+        click("serverBrowse-p")
+        click("serverView-library")
+        click("serverSkip-song")
+        onNodeWithText("Singer · Guest · Release", substring = true).assertExists()
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverApply"))
+        onNodeWithTag("serverApply").assertIsNotEnabled()
+        assertTrue(manager.imports.isEmpty())
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverCreate-song"))
+        click("serverCreate-song")
+        onNodeWithTag("serverList").performScrollToNode(hasTestTag("serverApply"))
+        click("serverApply")
+        waitForIdle()
+        assertEquals(listOf(ImportChoice(manager.match.item, null, manager.match)), manager.imports)
     }
 
     @Test

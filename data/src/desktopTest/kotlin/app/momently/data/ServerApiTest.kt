@@ -136,7 +136,7 @@ class ServerApiTest {
                 assertEquals("Guest", session.profile.username)
                 assertEquals("s1", session.profile.serverId)
                 assertFalse(session.toString().contains(session.token))
-                assertEquals(listOf("lib1", "lib2"), views(session).map { it.id })
+                assertEquals(listOf("lib1", "lib2", "lib3"), views(session).map { it.id })
                 val page = items(session, "lib1", 40)
                 assertEquals(42, page.nextOffset)
                 val result = item(session, "42")
