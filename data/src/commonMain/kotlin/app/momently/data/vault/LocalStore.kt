@@ -20,6 +20,7 @@ internal class VaultHome(
     val keys: ScheduleKey,
     val lock: ((String, () -> Unit) -> Unit)? = null,
     val id: String = root.encodeToByteArray().digest(),
+    val saveRolling: (suspend (app.momently.media.LibraryBackup, VaultSettings, Int) -> Unit)? = null,
 ) {
     private val folder = root.toPath()
     val state = LocalStore(folder / "device", lock)

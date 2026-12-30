@@ -26,6 +26,7 @@ import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -195,7 +196,7 @@ internal fun UnifiedAdd(
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     val data = LocalAppearance.current?.data
-    val provider = data?.get(kind)
+    val providers = data?.get(kind).orEmpty()
     val language = preferredMetadataLanguage()
     val sources = LocalSources.current
     val field = rememberTextFieldState()
@@ -203,11 +204,11 @@ internal fun UnifiedAdd(
     val composing = field.composition != null
     var settings by rememberSaveable { mutableStateOf(false) }
     var previous by rememberSaveable { mutableStateOf("") }
-    var attempts by remember(query, provider, language, settings, composing) { mutableIntStateOf(0) }
-    val send = provider != null && query.length in 1..256 && !composing && !settings &&
-        (attempts > 0 || (data.automatic && query != previous))
-    var rows by remember(query, provider, language, send, attempts) { mutableStateOf<List<EntrySuggestion>?>(null) }
-    var error by remember(query, provider, language, send, attempts) { mutableStateOf<StringResource?>(null) }
+    var attempts by remember(query, providers, language, settings, composing) { mutableIntStateOf(0) }
+    val send = providers.isNotEmpty() && query.length in 1..256 && !composing && !settings &&
+        (attempts > 0 || (data?.automatic == true && query != previous))
+    var rows by remember(query, providers, language, send, attempts) { mutableStateOf<List<EntrySuggestion>?>(null) }
+    var error by remember(query, providers, language, send, attempts) { mutableStateOf<StringResource?>(null) }
     val listScroll = rememberScrollState()
     val selected = rememberDraftSource()
     var manual by rememberSaveable { mutableStateOf<String?>(null) }
@@ -252,17 +253,13 @@ internal fun UnifiedAdd(
             item.candidate.provider == ProviderId.WIKIDATA && (kind == MediaKind.MOVIE || kind == MediaKind.GAME)
     }
 
-    LaunchedEffect(query, provider, language, send, attempts) {
+    LaunchedEffect(query, providers, language, send, attempts) {
         if (!send) return@LaunchedEffect
         if (attempts == 0) delay(400)
-        try {
-            val result = sources.service.suggestions(provider, kind, query, language)
-            ensureActive()
-            rows = result
-        } catch (c: CancellationException) { throw c }
-        catch (_: ProviderAccessException) { error = Res.string.metadata_token_error }
-        catch (_: ProviderBusyException) { error = Res.string.metadata_busy }
-        catch (_: Exception) { error = Res.string.metadata_search_failed }
+        val result = sources.service.searchSelected(providers, kind, query, language)
+        ensureActive()
+        rows = result.matches
+        error = result.error
     }
     LaunchedEffect(chosen, waiting) {
         if (!waiting || chosen == null) return@LaunchedEffect
@@ -273,7 +270,8 @@ internal fun UnifiedAdd(
                 selected.value = full
                 suggestion = EntrySuggestion(full)
             } else {
-                val facts = sources.service.wikiFacts(kind, chosen.externalId, language)
+                val locale = chosen.language.substringBefore('-').takeIf { it == "zh" || it == "en" } ?: language
+                val facts = sources.service.wikiFacts(kind, chosen.externalId, locale)
                 ensureActive()
                 suggestion = EntrySuggestion(chosen, facts = facts)
             }
@@ -285,10 +283,12 @@ internal fun UnifiedAdd(
         if (query != previous) previous = ""
         listScroll.scrollTo(0)
     }
-    val ids = rows.orEmpty().map { it.candidate.externalId }
-    val owners = if (provider == null || ids.isEmpty()) emptyList() else key(provider, ids) {
-        val linked by remember(kind, sources, attempts) {
-            sources.store.owners(kind, provider, ids).catch { error = Res.string.shelf_load_error }
+    val ids = rows.orEmpty().groupBy({ it.candidate.provider }, { it.candidate.externalId })
+    val owners = if (ids.isEmpty()) emptyMap() else key(kind, ids, attempts) {
+        val linked by remember(sources) {
+            val queries = ids.map { (source, keys) -> sources.store.owners(kind, source, keys) }
+            combine(queries) { lists -> ids.keys.zip(lists.toList()).toMap() }
+                .catch { error = Res.string.shelf_load_error }
         }.collectAsState(null)
         linked
     }
@@ -312,8 +312,11 @@ internal fun UnifiedAdd(
                         TextButton(::configure, Modifier.testTag("addSettings").semantics { contentDescription = action }) {
                             StitchIcon(Glyph.Settings, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(provider?.let { if (compact) it.label else it.label + " · " + stringResource(Res.string.add_source_ready) }
-                                ?: stringResource(Res.string.data_local))
+                            Text(when (providers.size) {
+                                0 -> stringResource(Res.string.data_local)
+                                1 -> providers.single().label
+                                else -> stringResource(Res.string.data_count, providers.size)
+                            })
                         }
                     }
                     if (!compact && !settings) IconButton({ navigate(dismiss) }, Modifier.testTag("closeAddMovie")) {
@@ -326,11 +329,10 @@ internal fun UnifiedAdd(
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gutter),
                         verticalArrangement = Arrangement.spacedBy(Gap)) {
                         DataSettings()
-                        LocalAppearance.current?.let { MetadataLanguagePicker(it) }
                     }
                 } else Row(Modifier.weight(1f)) {
                     if (!compact || !confirming) {
-                        SearchPane(kind, field, listScroll, confirming, provider, send, error, rows, owners, chosen,
+                        SearchPane(kind, field, listScroll, confirming, providers, send, error, rows, owners, chosen,
                             local, introduction, setup = if (data != null && !confirming) ::configure else null,
                             search = { attempts++ }, select = ::select,
                             show = { id -> navigate { open(id); dismiss() } },
@@ -370,8 +372,8 @@ internal fun UnifiedAdd(
 @Composable
 private fun SearchPane(
     kind: MediaKind, field: TextFieldState, listScroll: ScrollState, confirming: Boolean,
-    provider: ProviderId?, send: Boolean, error: StringResource?, rows: List<EntrySuggestion>?,
-    owners: List<CandidateOwner>?, chosen: MetadataCandidate?, local: (String) -> List<AddMatch>,
+    providers: List<ProviderId>, send: Boolean, error: StringResource?, rows: List<EntrySuggestion>?,
+    owners: Map<ProviderId, List<CandidateOwner>>?, chosen: MetadataCandidate?, local: (String) -> List<AddMatch>,
     introduction: (@Composable (String) -> Unit)?,
     setup: (() -> Unit)?, search: () -> Unit, select: (EntrySuggestion) -> Unit,
     show: (String) -> Unit, edition: ((String) -> Unit)?, manual: () -> Unit,
@@ -412,9 +414,9 @@ private fun SearchPane(
                     }
                     if (found.size > limit) TextButton({ limit += 8 }) { Hint(Res.string.add_more) }
                 }
-                SectionLabel(Res.string.add_remote, provider?.label.orEmpty())
+                SectionLabel(Res.string.add_remote, providers.joinToString(" · ") { it.label })
                 when {
-                    provider == null -> {
+                    providers.isEmpty() -> {
                         Hint(Res.string.add_off)
                         if (setup != null) TextButton(setup) {
                             Text(stringResource(Res.string.add_setup))
@@ -428,14 +430,16 @@ private fun SearchPane(
                             Text(stringResource(if (error != null) Res.string.server_retry else Res.string.add_search_current))
                         }
                     }
+                }
+                if (send && (error == null || !rows.isNullOrEmpty() && owners != null)) when {
                     rows == null || owners == null -> BusyBar(Modifier.fillMaxWidth())
                     rows.isEmpty() -> Hint(Res.string.metadata_none)
                     else -> {
-                        if (provider == ProviderId.WIKIDATA) Hint(Res.string.metadata_unfiltered)
-                        if (provider == ProviderId.TVMAZE) Hint(Res.string.metadata_tv_license)
+                        if (ProviderId.WIKIDATA in providers) Hint(Res.string.metadata_unfiltered)
+                        if (ProviderId.TVMAZE in providers) Hint(Res.string.metadata_tv_license)
                         rows.forEach { item ->
                             val c = item.candidate
-                            val linked = owners.filter { it.externalId == c.externalId }
+                            val linked = owners[c.provider].orEmpty().filter { it.externalId == c.externalId }
                             val active = linked.firstOrNull { !it.trashed }
                             val trashed = linked.isNotEmpty() && active == null
                             key(c.provider, c.externalId) {
@@ -495,6 +499,7 @@ private fun MatchRow(
             else ArtworkFallback(kind, title, cover)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (source != null) Text(source.provider.label, style = MaterialTheme.typography.labelSmall, color = colors.primary)
                 val screen = source?.screen
                 if (screen != null) {
                     val caption = listOf(screen.original.takeUnless { it == title }.orEmpty(), screen.date.take(4))

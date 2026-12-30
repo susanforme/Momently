@@ -1,5 +1,5 @@
 <resources>
-    <string name="data_privacy">按类别选择添加时使用的资料源。启用在线查询会将搜索词和资料语言发送给所选服务。FreeToGame 在本机匹配下载的免费游戏目录。设置自动保存在本机。</string>
+    <string name="data_privacy">每类可多选，用上下箭头调整搜索结果顺序。启用在线查询会将搜索词和资料语言发送给所选服务。FreeToGame 在本机匹配下载的免费游戏目录。设置自动保存在本机。</string>
     <string name="data_auto">输入时自动搜索在线资料</string>
     <string name="data_failed">设置未能保存，重启后可能恢复原选项。请重试。</string>
     <string name="data_local">仅本机</string>
@@ -38,4 +38,14 @@
     <string name="add_watch_later">加入媒体库后，可在详情页记录每次观看。</string>
     <string name="add_play_later">加入媒体库后，可在详情页记录每次游玩和时长。</string>
     <string name="add_listen_later">加入媒体库后，可在详情页记录每次收听。</string>
+    <string name="data_priority">资料源与优先顺序</string>
+    <string name="data_languages">资料语言顺序 · 无结果时尝试第二语言</string>
+    <string name="data_swap">交换顺序</string>
+    <string name="data_follow">跟随界面</string>
+    <string name="data_all">全选</string>
+    <string name="data_up">上移 %1$s</string>
+    <string name="data_down">下移 %1$s</string>
+    <string name="data_partial">部分资料源查询失败，可重试。</string>
+    <string name="data_count">已选 %1$d 个来源</string>
+    <string name="data_not_connected">未连接，搜索时跳过</string>
 </resources>

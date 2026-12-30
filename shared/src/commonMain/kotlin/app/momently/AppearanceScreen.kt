@@ -43,9 +43,14 @@ internal fun AppearanceScreen(
     Column(Modifier.fillMaxSize().testTag("appearance").background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (compact) 4.dp else 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val back = stringResource(Res.string.server_up)
-            Text(stringResource(Res.string.appearance_title), Modifier.weight(1f).testTag("appearanceBack")
-                .semantics { heading() }.clickable(onClickLabel = back, onClick = onBack),
+            if (compact) {
+                val back = stringResource(Res.string.server_up)
+                IconButton(onBack, Modifier.testTag("appearanceBack").semantics { contentDescription = back }) {
+                    StitchIcon(Glyph.Back)
+                }
+            }
+            Text(stringResource(Res.string.appearance_title), Modifier.weight(1f).testTag("appearanceTitle")
+                .semantics { heading() },
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
             SettingsAction(stringResource(if (compact) Res.string.stitch_settings_backup else Res.string.stitch_settings_backup_now),
                 "appearanceQuickBackup", Glyph.Backup, condensed = true) { openBackup(quick = true) }
@@ -189,8 +194,10 @@ private fun ProviderLink(compact: Boolean, open: () -> Unit) {
         if (!compact) Box(Modifier.size(36.dp).background(colors.surfaceContainerLow, PanelShape),
             contentAlignment = Alignment.Center) { StitchIcon(Glyph.Grid, Modifier.size(20.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(Res.string.home_provider_title), style = MaterialTheme.typography.labelLarge)
-            Text(if (compact) "TMDB · IGDB · MusicBrainz" else "TMDB · IGDB · SteamGridDB · MusicBrainz",
+            Text(stringResource(Res.string.stitch_settings_sources), style = MaterialTheme.typography.labelLarge)
+            val data = LocalAppearance.current?.data
+            val names = MediaKind.entries.flatMap { data?.get(it).orEmpty() }.distinct().joinToString(" · ") { it.label }
+            Text(names.ifEmpty { stringResource(Res.string.data_local) },
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                 fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

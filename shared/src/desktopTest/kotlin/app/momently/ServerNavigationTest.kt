@@ -69,7 +69,9 @@ class ServerNavigationTest {
                         onNodeWithTag("syncUnlink-show").assertIsEnabled()
                         onNodeWithTag("syncBack").performClick()
                         await("serverBack").performClick()
-                        await("appearanceBack").performClick()
+                        await("appearanceTitle").assertHasNoClickAction()
+                        if (width.value == 320.dp) await("appearanceBack").performClick()
+                        else await("categoryMovies").performClick()
                     }
 
                     await("libraryModules").assertIsSelected()

@@ -32,6 +32,8 @@ internal data class CompleteManifest(
 
 data class ArchiveReport(val originals: Int, val omissions: List<String>)
 
+class LocalRotationException : Exception()
+
 private val reserved = Regex("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])")
 private fun component(text: String): String {
     val value = text.map { if (it.isLetterOrDigit() || it in " .-_") it else '_' }
@@ -71,6 +73,10 @@ private fun name(index: Int, path: String, encrypted: Boolean) = if (encrypted) 
 /** A null password is explicit plaintext. The caller owns the output stream and atomic publication. */
 suspend fun LibraryBackup.exportComplete(
     selection: Set<MediaRef>?, password: String?, emit: (ByteArray) -> Unit,
+): ArchiveReport = exportComplete(selection, password, true, emit)
+
+internal suspend fun LibraryBackup.exportComplete(
+    selection: Set<MediaRef>?, password: String?, artwork: Boolean, emit: (ByteArray) -> Unit,
 ): ArchiveReport = withContext(Dispatchers.IO) {
     val sql = this@exportComplete as SqlLibraryBackup
     val refs = selection?.toSet()
@@ -83,39 +89,41 @@ suspend fun LibraryBackup.exportComplete(
     val covers = mutableListOf<CompleteCover>()
     val keys = mutableListOf<String>()
     val shots = mutableListOf<Screenshot>()
-    val records = sql.database.transactionWithResult { sql.archiveRecords(refs) }.encodeToByteArray()
+    val records = sql.database.transactionWithResult { sql.archiveRecords(refs, artwork) }.encodeToByteArray()
     fun included(kind: String, id: String) = refs == null || MediaRef(MediaKind.valueOf(kind), id) in refs
-    val protected = sql.database.screenshotsQueries.privateDigests().executeAsList().toSet()
-    val titles = sql.database.backupQueries.backupGames().executeAsList().associate { it.id to it.title }
-    for (row in sql.database.backupQueries.archiveRestrictions().executeAsList()) {
-        if (included(row.media_kind, row.media_id)) {
-            missing += "restricted/${row.media_kind}/${row.media_id.shortId()}/${row.role}"
+    if (artwork) {
+        val protected = sql.database.screenshotsQueries.privateDigests().executeAsList().toSet()
+        val titles = sql.database.backupQueries.backupGames().executeAsList().associate { it.id to it.title }
+        for (row in sql.database.backupQueries.archiveRestrictions().executeAsList()) {
+            if (included(row.media_kind, row.media_id)) {
+                missing += "restricted/${row.media_kind}/${row.media_id.shortId()}/${row.role}"
+            }
         }
-    }
-    for (row in sql.database.enrichmentQueries.exportCovers().executeAsList()) {
-        if (row.art_source != "FILE" || !included(row.media_kind, row.media_id)) continue
-        val original = row.file_key?.let { sql.database.readOriginal(sql.files, it) }
-        if (original == null) {
-            missing += "unavailable/${row.media_kind}/${row.media_id.shortId()}/${row.role}"
-            continue
+        for (row in sql.database.enrichmentQueries.exportCovers().executeAsList()) {
+            if (row.art_source != "FILE" || !included(row.media_kind, row.media_id)) continue
+            val original = row.file_key?.let { sql.database.readOriginal(sql.files, it) }
+            if (original == null) {
+                missing += "unavailable/${row.media_kind}/${row.media_id.shortId()}/${row.role}"
+                continue
+            }
+            val ext = if (original.first() == 0xff.toByte()) "jpg" else "png"
+            val path = "artwork/${row.media_kind}/${row.media_id.shortId()}_${row.role}_${covers.size}.$ext"
+            checkPath(path, "artwork")
+            val digest = original.originalDigest()
+            covers += CompleteCover(row.media_kind, row.media_id, row.role, path, digest, digest in protected)
+            keys += checkNotNull(row.file_key)
         }
-        val ext = if (original.first() == 0xff.toByte()) "jpg" else "png"
-        val path = "artwork/${row.media_kind}/${row.media_id.shortId()}_${row.role}_${covers.size}.$ext"
-        checkPath(path, "artwork")
-        val digest = original.originalDigest()
-        covers += CompleteCover(row.media_kind, row.media_id, row.role, path, digest, digest in protected)
-        keys += checkNotNull(row.file_key)
-    }
-    for (shot in store.list().first()) {
-        ensureActive()
-        if (!included("GAME", shot.draft.gameId)) continue
-        if (store.read(shot.id) == null) {
-            missing += "unavailable/screenshots/${shot.id}"
-            continue
+        for (shot in store.list().first()) {
+            ensureActive()
+            if (!included("GAME", shot.draft.gameId)) continue
+            if (store.read(shot.id) == null) {
+                missing += "unavailable/screenshots/${shot.id}"
+                continue
+            }
+            val path = shotPath(shot, titles.getValue(shot.draft.gameId), shots.size)
+            checkPath(path, "screenshots")
+            shots += shot.copy(relativePath = path)
         }
-        val path = shotPath(shot, titles.getValue(shot.draft.gameId), shots.size)
-        checkPath(path, "screenshots")
-        shots += shot.copy(relativePath = path)
     }
     val manifest = CompleteManifest(FORMAT, records.originalDigest(), shots, covers, missing)
     sql.inspectArchive(records.decodeToString(), manifest)

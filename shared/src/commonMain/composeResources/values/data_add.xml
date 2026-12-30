@@ -1,5 +1,5 @@
 <resources>
-    <string name="data_privacy">Choose a source for each category. Online searches send the query and language to that service. FreeToGame matches a downloaded free game catalog locally. Changes are saved on this device.</string>
+    <string name="data_privacy">Select and reorder sources for each category. Searches send the query and language to each selected service. Results follow this order. FreeToGame matches a downloaded free game catalog locally. Changes are saved on this device.</string>
     <string name="data_auto">Search online as I type</string>
     <string name="data_failed">Could not save changes. Previous settings may return after restart. Try again.</string>
     <string name="data_local">Local only</string>
@@ -38,4 +38,14 @@
     <string name="add_watch_later">Log each viewing from the details page after adding this title.</string>
     <string name="add_play_later">Log each session and its duration from the details page after adding this game.</string>
     <string name="add_listen_later">Log each listen from the details page after adding this track.</string>
+    <string name="data_priority">Sources and priority</string>
+    <string name="data_languages">Metadata languages · Try the second if no matches</string>
+    <string name="data_swap">Swap</string>
+    <string name="data_follow">Follow interface</string>
+    <string name="data_all">Select all</string>
+    <string name="data_up">Move %1$s up</string>
+    <string name="data_down">Move %1$s down</string>
+    <string name="data_partial">Some sources failed. Try again.</string>
+    <string name="data_count">%1$d sources</string>
+    <string name="data_not_connected">Skipped until connected</string>
 </resources>

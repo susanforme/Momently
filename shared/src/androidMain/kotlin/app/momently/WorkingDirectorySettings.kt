@@ -8,4 +8,4 @@ import app.momently.media.LibraryBackup
 internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boolean) = Unit
 
 @Composable
-internal actual fun ArchiveLocation(backup: LibraryBackup) = Unit
+internal actual fun ArchiveLocation(backup: LibraryBackup, scheduled: Boolean) = Unit

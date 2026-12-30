@@ -58,6 +58,7 @@ internal fun BackupPasswordDialog(
     busy: Boolean,
     failed: Boolean,
     dismiss: () -> Unit,
+    destination: (@Composable () -> Unit)? = null,
     submit: (String?) -> Unit,
 ) {
     var encrypt by remember { mutableStateOf(unlock || initiallyEncrypted) }
@@ -73,6 +74,7 @@ internal fun BackupPasswordDialog(
             shape = PanelShape) {
             Column(Modifier.verticalScroll(scroll).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                destination?.invoke()
                 if (!unlock) BackupToggle(encrypt, Res.string.protection_encrypt, "backupEncrypt", !busy) {
                     password.clearText()
                     confirmation.clearText()

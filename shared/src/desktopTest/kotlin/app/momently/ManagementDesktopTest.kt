@@ -42,6 +42,13 @@ class ManagementDesktopTest {
                     return onNodeWithTag(tag)
                 }
                 await("manageBack").assertIsFocused()
+                val trash = await("manageTrash").assertIsNotSelected()
+                trash.performMouseInput { moveTo(center) }
+                trash.assertIsNotSelected()
+                await("manageLibrary").assertIsSelected()
+                trash.performMouseInput { click() }
+                trash.assertIsSelected()
+                await("manageLibrary").performClick().assertIsSelected()
                 fun row(i: Int) = await("manage-" + ids[i])
                 fun SemanticsNodeInteraction.chord(modifier: Key, key: Key) = performKeyInput {
                     keyDown(modifier)

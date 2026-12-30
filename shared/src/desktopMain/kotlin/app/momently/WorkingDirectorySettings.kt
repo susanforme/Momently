@@ -1,5 +1,6 @@
 package app.momently
 
+import app.momently.data.rollingBackups
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -249,13 +250,21 @@ fun DesktopMoveNotice(move: DesktopMove) {
 }
 
 @Composable
-internal actual fun ArchiveLocation(backup: LibraryBackup) {
-    val path = remember(backup) { backup.desktopWorkingDirectory()?.database?.toString() } ?: return
+internal actual fun ArchiveLocation(backup: LibraryBackup, scheduled: Boolean) {
+    val resolved by produceState<String?>(null, backup, scheduled) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { rollingBackups(backup, scheduled).directory.toString() }.getOrNull()
+        }
+    }
+    val path = resolved ?: return
     var copied by remember(path) { mutableStateOf<Boolean?>(null) }
-    Row(Modifier.fillMaxWidth().testTag("homeArchiveLocation").padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    FlowRow(Modifier.fillMaxWidth().testTag("homeArchiveLocation").padding(horizontal = 16.dp, vertical = 14.dp),
+        itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).widthIn(min = 260.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(Res.string.home_backup_path), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(if (scheduled) Res.string.rolling_policy else Res.string.local_policy),
+                style = MaterialTheme.typography.bodySmall)
             SelectionContainer {
                 Text(path, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

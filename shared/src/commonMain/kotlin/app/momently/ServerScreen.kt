@@ -88,6 +88,13 @@ private class ServerFlow(
     private val exit: () -> Unit,
 ) {
     var step by mutableStateOf<Step>(Step.Index)
+    private var providerOrigin: Step? = null
+
+    fun providers(origin: Step?) {
+        providerOrigin = origin
+        navigate(Step.Providers)
+    }
+
     var busy by mutableStateOf<StringResource?>(null)
     var error by mutableStateOf<StringResource?>(null)
     var notice by mutableStateOf<StringResource?>(null)
@@ -104,7 +111,8 @@ private class ServerFlow(
         if (!idle) return
         when (val current = step) {
             is Step.Index -> exit()
-            Step.Providers, is Step.Login, is Step.Browse, is Step.Sync, is Step.Settings -> navigate(Step.Index)
+            Step.Providers -> providerOrigin?.let(::navigate) ?: exit()
+            is Step.Login, is Step.Browse, is Step.Sync, is Step.Settings -> navigate(Step.Index)
             is Step.Receipt -> navigate(current.source)
             is Step.Events -> navigate(current.source)
             is Step.Review -> leaveReview(current, discard) { navigate(current.source) }
@@ -201,7 +209,7 @@ internal fun ServerScreen(
         home.sourceShortcut = null
         when (shortcut) {
             SourceShortcut.Add -> flow.navigate(Step.Login(null))
-            SourceShortcut.Providers -> flow.navigate(Step.Providers)
+            SourceShortcut.Providers -> flow.providers(null)
             is SourceShortcut.Settings -> flow.navigate(Step.Settings(shortcut.profile))
             is SourceShortcut.Review -> flow.navigate(Step.Sync(shortcut.profile, binding = shortcut.binding))
             null -> Unit
@@ -224,7 +232,7 @@ internal fun ServerScreen(
                 onLinkedMedia = { flow.navigate(Step.Sync(step.profile, step)) },
                 onBack = { flow.navigate(Step.Index) },
                 onAdd = { flow.navigate(Step.Login(null)) },
-                onSelect = { flow.navigate(if (it == null) Step.Providers else Step.Settings(it)) },
+                onSelect = { if (it == null) flow.providers(step) else flow.navigate(Step.Settings(it)) },
                 onRemove = { prompt ->
                     flow.navigate(Step.Index)
                     flow.requestRemoval(step.profile, prompt)
@@ -303,15 +311,7 @@ internal fun ServerScreen(
                 }
                 when (val step = page) {
                     is Step.Sync, is Step.Settings -> Unit
-                    Step.Providers -> item {
-                        Column(verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 16.dp else 24.dp)) {
-                            SourceTabs(manager, null, flow.idle) { if (it != null) flow.navigate(Step.Settings(it)) }
-                            DataSettings()
-                            LocalAppearance.current?.let { state ->
-                                SettingsSection(Res.string.language_title) { LanguageSettings(state) }
-                            }
-                        }
-                    }
+                    Step.Providers -> item { DataSettings() }
                     Step.Index -> {
                         item(key = "serverAccounts") { ServerAccounts(flow) }
                         item { serverPermissions() }
@@ -440,7 +440,7 @@ private fun ServerAccounts(flow: ServerFlow) {
     }.collectAsState(null).value
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         val showSources = LocalShellCompact.current && LocalSettingsHome.current?.servers === flow.manager
-        if (showSources) CompactSources(flow.idle) { flow.navigate(Step.Providers) }
+        if (showSources) CompactSources(flow.idle) { flow.providers(Step.Index) }
         if (accounts == null) {
             BusyBar(Modifier.fillMaxWidth())
             return@Column

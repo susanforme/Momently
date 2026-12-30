@@ -1,6 +1,6 @@
 <resources>
     <string name="tmdb_setup">Connect TMDB in Settings → Data → Online sources first.</string>
-    <string name="tmdb_help">Use the API Read Access Token for your personal, noncommercial app. It is sent only to TMDB and saved in secure device storage. Connecting sets TMDB as the default for movies and series. You can change each separately.</string>
+    <string name="tmdb_help">Use the API Read Access Token for your personal, noncommercial app. It is sent only to TMDB and saved in secure device storage. TMDB is skipped until connected. Connecting or disconnecting preserves your source order.</string>
     <string name="tmdb_saved">Connected · Token saved securely on this device</string>
     <string name="tmdb_connect">Connect TMDB</string>
     <string name="tmdb_save">Verify and save</string>

@@ -481,8 +481,13 @@ private fun SearchSources(
         MediaKind.GAME -> listOf(ProviderId.FREETOGAME, ProviderId.WIKIDATA) + GamePage.entries.map { it.provider }
         else -> listOf(ProviderId.WIKIDATA)
     }
-    val defaultProvider = LocalAppearance.current?.data?.get(kind)?.takeIf { it != ProviderId.TMDB || allowTmdb }
-    var provider by remember(defaultProvider) { mutableStateOf(defaultProvider ?: providers.first()) }
+    val connected by produceState(false, allowTmdb, screenKind, service) {
+        if (allowTmdb && screenKind) value = try { service.hasTmdbToken() }
+        catch (c: CancellationException) { throw c } catch (_: Exception) { false }
+    }
+    val defaultProvider = LocalAppearance.current?.data?.get(kind)?.firstOrNull { it != ProviderId.TMDB || connected }
+    var overrideProvider by remember(kind) { mutableStateOf<ProviderId?>(null) }
+    val provider = overrideProvider ?: defaultProvider ?: providers.first()
     val tmdb = provider == ProviderId.TMDB
     // A per-search override never changes the saved default or a linked snapshot.
     val preferred = preferredMetadataLanguage()
@@ -493,11 +498,11 @@ private fun SearchSources(
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         providers.forEach {
-            StitchChoice(!tmdb && provider == it, { provider = it }, { Text(it.label) },
+            StitchChoice(!tmdb && provider == it, { overrideProvider = it }, { Text(it.label) },
                 Modifier.testTag("metadataProvider-" + it.name), enabled = idle)
         }
         if (allowTmdb && screenKind) {
-            StitchChoice(tmdb, { provider = ProviderId.TMDB }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
+            StitchChoice(tmdb, { overrideProvider = ProviderId.TMDB }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
         }
     }
     val page = GamePage.forProvider(provider)
@@ -528,11 +533,7 @@ private fun SearchSources(
     }
     StitchSearch(query, { query = it.take(256) }, stringResource(Res.string.metadata_query),
         Modifier.fillMaxWidth().testTag("metadataQuery"), enabled = idle)
-    val connected by produceState<Boolean?>(null, tmdb, service) {
-        if (tmdb) value = try { service.hasTmdbToken() }
-        catch (c: CancellationException) { throw c } catch (_: Exception) { false }
-    }
-    if (tmdb && connected != true) {
+    if (tmdb && !connected) {
         Text(stringResource(Res.string.tmdb_setup), Modifier.testTag("tmdbSetup"))
         return
     }

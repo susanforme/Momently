@@ -1,5 +1,6 @@
 package app.momently
 
+import app.momently.data.rollingBackups
 import app.momently.data.providers.readHeroicEpic
 import app.momently.resources.*
 import app.momently.data.ArchiveInput
@@ -25,7 +26,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 class DesktopBackupFiles(private val owner: Frame) :
-    BackupFiles, CompleteFiles, StoreFolderPicker, ScreenshotPicker by DesktopScreenshotPicker(owner) {
+    BackupFiles, CompleteFiles, LocalBackupFiles, StoreFolderPicker, ScreenshotPicker by DesktopScreenshotPicker(owner) {
     override val epicImport = LocalStoreImport(
         Res.string.store_heroic_title, Res.string.store_heroic_help, Res.string.store_heroic_failure,
     ) { account -> chooseHeroicDirectory(owner)?.let { readHeroicEpic(it, account) } }
@@ -89,6 +90,11 @@ class DesktopBackupFiles(private val owner: Frame) :
 
     override suspend fun saveImage(bytes: ByteArray): Boolean =
         saveDesktopOriginal(bytes) { extension -> select(FileDialog.SAVE, extension) }
+
+    override suspend fun saveLocal(
+        backup: app.momently.media.LibraryBackup,
+        write: suspend ((ByteArray) -> Unit) -> ArchiveReport,
+    ) = withContext(Dispatchers.IO) { rollingBackups(backup).save(write = write) }
 
     override suspend fun saveArchive(write: suspend ((ByteArray) -> Unit) -> ArchiveReport): ArchiveReport? {
         val path = select(FileDialog.SAVE, "zip") ?: return null
