@@ -44,6 +44,7 @@ import org.jetbrains.compose.resources.stringResource
 private object BackupPage : NavigationEventInfo()
 
 private enum class Operation(val label: StringResource, val error: StringResource) {
+    Local(Res.string.backup_exporting, Res.string.local_failed),
     Archive(Res.string.backup_exporting, Res.string.complete_failed),
     ReadArchive(Res.string.backup_reading, Res.string.complete_invalid),
     Export(Res.string.backup_exporting, Res.string.backup_save_failed),
@@ -126,6 +127,12 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         scope.launch {
             try {
                 when (operation) {
+                    Operation.Local -> {
+                        val report = (files as LocalBackupFiles).saveLocal(backup) { emit ->
+                            backup.exportComplete(null, password, emit)
+                        }
+                        notice = if (report.omissions.isEmpty()) Res.string.local_saved else Res.string.complete_partial
+                    }
                     Operation.Archive -> {
                         val report = checkNotNull(bundles).saveArchive { emit ->
                             backup.exportComplete(if (choosing) refs else null, password, emit)
@@ -194,6 +201,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             } catch (_: ImportChangedException) {
                 preview = null
                 error = Res.string.backup_changed
+            } catch (_: LocalRotationException) {
+                error = Res.string.local_prune_failed
             } catch (_: LibraryNotEmptyException) {
                 preview = null
                 error = Res.string.backup_blocked
@@ -242,6 +251,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         when (shortcut) {
             BackupShortcut.Versions -> vaultOpen = vault != null
             BackupShortcut.Open -> start(Operation.Open)
+            BackupShortcut.Local -> export(if (files is LocalBackupFiles) Operation.Local else Operation.Export)
             BackupShortcut.Export -> export(Operation.Export)
             BackupShortcut.Csv -> start(Operation.Csv)
             null -> Unit
@@ -263,7 +273,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     val idle = archive == null && busy == null && sealedFile == null && exporting == null
     if (archive != null || sealedFile != null || exporting != null) {
         BackupPasswordDialog(unlock = archive != null || sealedFile != null, initiallyEncrypted = encrypted, busy = busy != null,
-            failed = error == Res.string.protection_failed, dismiss = ::back) { password ->
+            failed = error == Res.string.protection_failed, dismiss = ::back,
+            destination = if (exporting == Operation.Local) ({ ArchiveLocation(backup) }) else null) { password ->
             val operation = exporting ?: if (archive != null) Operation.ReadArchive else Operation.Unlock
             exporting = null
             encrypted = true

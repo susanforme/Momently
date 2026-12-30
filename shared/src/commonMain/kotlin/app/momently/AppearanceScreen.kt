@@ -54,7 +54,7 @@ internal fun AppearanceScreen(
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
             CompactDetailSearch()
             SettingsAction(stringResource(if (compact) Res.string.stitch_settings_backup else Res.string.stitch_settings_backup_now),
-                "appearanceQuickBackup", Glyph.Backup) { openBackup(BackupShortcut.Export) }
+                "appearanceQuickBackup", Glyph.Backup) { openBackup(BackupShortcut.Local) }
         }
         HorizontalDivider()
         Column(Modifier.widthIn(max = DesktopSettingsMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState())

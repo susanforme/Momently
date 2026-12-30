@@ -6,10 +6,14 @@
     <string name="home_provider_title">Metadata providers</string>
     <string name="home_provider_configure">Configure</string>
     <string name="home_check_now">Check now</string>
-    <string name="home_backup_path">Archive location</string>
+    <string name="home_backup_path">Local backup folder</string>
+    <string name="local_policy">Keep the latest 5 ZIP backups, including original images. Check whether your Documents folder syncs to the cloud.</string>
+    <string name="local_saved">Local backup saved. Use Preview ZIP to restore it.</string>
+    <string name="local_failed">Local backup failed. Check permissions, disk space and originals, or export a ZIP manually.</string>
     <string name="home_copy_path">Copy path</string>
     <string name="home_copy_success">Path copied</string>
     <string name="home_copy_failure">Copy failed. Select the path to copy it manually.</string>
     <string name="home_snapshot">Automatic snapshots</string>
     <string name="home_snapshot_unavailable">Schedule unavailable</string>
+    <string name="local_prune_failed">Backup saved, but old files could not be removed. Check folder permissions or close any open archives.</string>
 </resources>

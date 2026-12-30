@@ -6,10 +6,14 @@
     <string name="home_provider_title">元数据 Provider</string>
     <string name="home_provider_configure">配置</string>
     <string name="home_check_now">立即核对</string>
-    <string name="home_backup_path">归档文件位置</string>
+    <string name="home_backup_path">本机备份位置</string>
+    <string name="local_policy">完整 ZIP 滚动保留最近 5 份。含本机原图，请留意文档目录是否同步到云端。</string>
+    <string name="local_saved">本机备份已保存。可通过「预览 ZIP」恢复。</string>
+    <string name="local_failed">本机备份失败，请检查目录权限、可用空间和原图，或手动导出 ZIP。</string>
     <string name="home_copy_path">复制路径</string>
     <string name="home_copy_success">已复制路径</string>
     <string name="home_copy_failure">复制失败，请手动选中路径复制</string>
     <string name="home_snapshot">自动快照</string>
     <string name="home_snapshot_unavailable">无法读取计划</string>
+    <string name="local_prune_failed">新备份已保存，但未能清理旧文件。请检查备份目录权限或关闭占用文件的程序。</string>
 </resources>

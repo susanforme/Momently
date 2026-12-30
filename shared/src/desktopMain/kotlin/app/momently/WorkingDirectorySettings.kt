@@ -250,12 +250,18 @@ fun DesktopMoveNotice(move: DesktopMove) {
 
 @Composable
 internal actual fun ArchiveLocation(backup: LibraryBackup) {
-    val path = remember(backup) { backup.desktopWorkingDirectory()?.database?.toString() } ?: return
+    val resolved by produceState<String?>(null, backup) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { rollingBackups(backup).directory.toString() }.getOrNull()
+        }
+    }
+    val path = resolved ?: return
     var copied by remember(path) { mutableStateOf<Boolean?>(null) }
     Row(Modifier.fillMaxWidth().testTag("homeArchiveLocation").padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(Res.string.home_backup_path), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(Res.string.local_policy), style = MaterialTheme.typography.bodySmall)
             SelectionContainer {
                 Text(path, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

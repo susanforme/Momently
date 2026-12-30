@@ -6,7 +6,7 @@ import app.momently.media.ServerBinding
 import app.momently.media.ServerManager
 import app.momently.media.ServerProfile
 
-internal enum class BackupShortcut { Versions, Open, Export, Csv }
+internal enum class BackupShortcut { Versions, Open, Export, Local, Csv }
 
 internal sealed interface SourceShortcut {
     data object Add : SourceShortcut
