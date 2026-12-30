@@ -1,6 +1,7 @@
 package app.momently.data.providers
 
 import app.momently.media.*
+import app.momently.data.servers.StoreSession
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.pluginOrNull
@@ -90,35 +91,40 @@ private suspend fun HttpClient.awaitApproval(showQr: (String) -> Unit): String {
     throw StoreSignInUnavailableException()
 }
 
-// Only the fresh response from Steam is accepted. Its subject selects the query, and Steam
-// itself authorizes the request. No user-supplied token or ID is accepted by this flow.
-private suspend fun HttpClient.readApprovedLibrary(access: String): StoreBatch {
+// Steam authorizes the request. The returned subject selects the account, never a form field.
+private fun approvedSession(access: String): StoreSession {
     require(access.length in 16..8192)
     val encoded = requireNotNull(tokenFormat.matchEntire(access)).groupValues[1]
     val payload = Base64.UrlSafe.decode(encoded.padEnd((encoded.length + 3) / 4 * 4, '='))
-    val account = Json.parseToJsonElement(payload.decodeToString()).jsonObject.field("sub")
+    val claims = Json.parseToJsonElement(payload.decodeToString()).jsonObject
+    val account = claims.field("sub")
     require(account.matches(Regex("[0-9]{17}")))
-    currentCoroutineContext().ensureActive()
-    val text = prepareGet("$API/IPlayerService/GetOwnedGames/v1/") {
+    return StoreSession(account, access, claims.field("exp").toLongOrNull() ?: 0L)
+}
+
+internal suspend fun syncSteam(client: HttpClient, session: StoreSession): StoreBatch = steamRequest(client) {
+    val account = session.account
+    require(approvedSession(session.access).account == account)
+    val text = client.prepareGet("$API/IPlayerService/GetOwnedGames/v1/") {
         header(HttpHeaders.UserAgent, "Momently/0.1")
         header(HttpHeaders.CacheControl, "no-store")
-        parameter("access_token", access)
+        parameter("access_token", session.access)
         parameter("steamid", account)
         parameter("include_appinfo", "true")
         parameter("include_played_free_games", "true")
         parameter("format", "json")
     }.execute { it.steamBody(16 * 1024 * 1024) }
-    return withContext(Dispatchers.Default) {
+    withContext(Dispatchers.Default) {
         require(text.trimStart().startsWith('{'))
         parseStoreFile(GameStore.STEAM, account, text)
     }
 }
 
 /** This client must have redirects and HTTP logging disabled. Never propagate credentialed URLs. */
-internal suspend fun steamSignIn(client: HttpClient, showQr: (String) -> Unit): StoreBatch = try {
+private suspend fun <T> steamRequest(client: HttpClient, block: suspend () -> T): T = try {
     check(client.pluginOrNull(HttpRedirect) == null)
     currentCoroutineContext().ensureActive()
-    client.readApprovedLibrary(client.awaitApproval(showQr))
+    block()
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (denied: ProviderAccessException) {
@@ -129,4 +135,13 @@ internal suspend fun steamSignIn(client: HttpClient, showQr: (String) -> Unit): 
     throw hidden
 } catch (_: Exception) {
     throw StoreSignInUnavailableException()
+}
+
+internal suspend fun steamSignIn(
+    client: HttpClient, save: suspend (StoreSession) -> Unit = {}, showQr: (String) -> Unit,
+): StoreBatch {
+    val session = steamRequest(client) { approvedSession(client.awaitApproval(showQr)) }
+    val batch = syncSteam(client, session)
+    save(session)
+    return batch
 }

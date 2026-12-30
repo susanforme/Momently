@@ -1,110 +1,92 @@
 package app.momently.data.providers
 
-import app.momently.media.ProviderBusyException
-import app.momently.media.StoreBatch
-import app.momently.media.StoreSignInCancelledException
-import app.momently.media.StoreSignInUnavailableException
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.Path
-import java.util.concurrent.TimeUnit
-import kotlin.io.path.deleteRecursively
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import app.momently.data.servers.StoreSession
+import app.momently.media.*
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpRedirect
+import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.request.*
+import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.*
+import io.ktor.utils.io.readRemaining
+import kotlin.time.Clock
+import kotlinx.coroutines.*
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.*
 
-internal suspend fun epicSignIn(): StoreBatch =
-    EpicSignIn(Path.of(System.getProperty("user.home"))).load()
+internal object EpicSignIn : AdditionalStoreLogin {
+    override val store = GameStore.EPIC
 
-/** A dedicated interpreter avoids searching PATH, launcher profiles or a project working directory. */
-internal class EpicSignIn(
-    private val home: Path,
-    private val start: (ProcessBuilder) -> Process = { it.start() },
-) {
-    private fun interpreter(): Path {
-        val environment = home.resolve(".momently/epic")
-        val windows = home.fileSystem.separator == "\\"
-        val python = environment.resolve(if (windows) "Scripts/python.exe" else "bin/python")
-        // Unix venv executables are normally symlinks to the base interpreter.
-        if (!home.isAbsolute || home != home.normalize() || home.toString().replace('\\', '/').startsWith("//") ||
-            !Files.isDirectory(environment.parent, NOFOLLOW_LINKS) || !Files.isDirectory(environment, NOFOLLOW_LINKS) ||
-            !Files.isDirectory(python.parent, NOFOLLOW_LINKS) ||
-            !Files.isRegularFile(environment.resolve("pyvenv.cfg"), NOFOLLOW_LINKS) ||
-            !Files.isRegularFile(python) || !Files.isExecutable(python)) throw StoreSignInUnavailableException()
-        return python
+    override suspend fun login(client: HttpClient, save: suspend (StoreSession) -> Unit) =
+        loginEpic(client, System.getenv("MOMENTLY_EPIC_CLIENT_ID"), System.getenv("MOMENTLY_EPIC_CLIENT_SECRET"),
+            ::authorizeEpic, save)
+
+    override suspend fun sync(client: HttpClient, session: StoreSession) = epicRequest(client) {
+        readEpicLibrary(client, session)
     }
+}
 
-    private fun launch(python: Path, temp: Path): Process {
-        val builder = ProcessBuilder(python.toString(), "-I", "-B", "-X", "utf8", "-")
-            .directory(temp.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD)
-        val env = builder.environment()
-        val keep = setOf("SystemRoot", "WINDIR", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
-            "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "LANG", "LC_CTYPE")
-        env.keys.retainAll(keep)
-        val root = temp.toString()
-        for (key in listOf("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TMPDIR", "TEMP", "TMP",
-            "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "LEGENDARY_CONFIG_PATH")) {
-            env[key] = root
-        }
-        return try {
-            start(builder)
-        } catch (_: java.io.IOException) {
-            throw StoreSignInUnavailableException()
-        }
-    }
+private const val TOKEN_URL = "https://api.epicgames.dev/epic/oauth/v2/token"
 
-    private suspend fun exchange(python: Path, temp: Path) = coroutineScope {
-        val script = checkNotNull(EpicSignIn::class.java.getResourceAsStream("epic_sign_in.py")).use { it.readBytes() }
-        val child = launch(python, temp)
-        try {
-            // Drain concurrently so a library bigger than the OS pipe buffer cannot block exit.
-            val output = async {
-                child.inputStream.use {
-                    val limit = 16 * 1024 * 1024
-                    it.readNBytes(limit + 1).also { bytes -> check(bytes.size <= limit) }
-                }
-            }
-            val input = async { child.outputStream.use { it.write(script) } }
-            val status = runInterruptible { child.waitFor() }
-            input.await()
-            val bytes = output.await()
-            when (status) {
-                0 -> parseEpicAccount(bytes.decodeToString(throwOnInvalidSequence = true))
-                2 -> throw StoreSignInUnavailableException()
-                3 -> throw StoreSignInCancelledException()
-                5 -> throw ProviderBusyException()
-                else -> error("Epic unavailable")
-            }
-        } finally {
-            if (child.isAlive) child.destroyForcibly().waitFor(2, TimeUnit.SECONDS)
-        }
+internal suspend fun loginEpic(
+    client: HttpClient, clientId: String?, secret: String?, authorize: suspend (String) -> String,
+    save: suspend (StoreSession) -> Unit,
+): StoreBatch {
+    // Only client operators with an Epic grant for the library service can use this flow.
+    if (clientId == null || !clientId.matches(Regex("[A-Za-z0-9_-]{1,128}")) || secret.isNullOrBlank() ||
+        secret.length > 1024 || secret.any { it.code !in 33..126 }) throw StoreSignInUnavailableException()
+    val session = epicRequest(client) {
+        val code = authorize(clientId)
+        require(code.length in 1..2048 && code.none { it.isWhitespace() || it.isISOControl() })
+        val received = Clock.System.now().epochSeconds
+        val token = client.preparePost(TOKEN_URL) {
+            basicAuth(clientId, secret)
+            header(HttpHeaders.CacheControl, "no-store")
+            setBody(FormDataContent(parameters {
+                append("grant_type", "authorization_code")
+                append("code", code)
+                append("redirect_uri", EPIC_CALLBACK)
+            }))
+        }.execute { it.epicJson(64 * 1024).jsonObject }
+        val expires = token.field("expires_in").toLongOrNull()?.takeIf { it > 0 } ?: 0L
+        StoreSession(token.field("account_id").lowercase(), token.field("access_token"),
+            received + expires.coerceAtMost(86_400))
     }
+    val batch = EpicSignIn.sync(client, session)
+    currentCoroutineContext().ensureActive()
+    save(session)
+    return batch
+}
 
-    @OptIn(kotlin.io.path.ExperimentalPathApi::class)
-    suspend fun load(): StoreBatch = withContext(Dispatchers.IO) {
-        try {
-            val python = interpreter()
-            val temp = Files.createTempDirectory("momently-epic-")
-            try {
-                withTimeoutOrNull(600_000) { exchange(python, temp) } ?: error("Epic timeout")
-            } finally {
-                temp.deleteRecursively()
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (missing: StoreSignInUnavailableException) {
-            throw missing
-        } catch (closed: StoreSignInCancelledException) {
-            throw closed
-        } catch (busy: ProviderBusyException) {
-            throw busy
-        } catch (_: Exception) {
-            // Never propagate parser output, local paths or child diagnostics.
-            error("Epic sign-in failed")
-        }
+private suspend fun <T> epicRequest(client: HttpClient, work: suspend () -> T): T = try {
+    check(client.pluginOrNull(HttpRedirect) == null)
+    withContext(Dispatchers.IO) { work() }
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (missing: StoreSignInUnavailableException) {
+    throw missing
+} catch (closed: StoreSignInCancelledException) {
+    throw closed
+} catch (busy: ProviderBusyException) {
+    throw busy
+} catch (denied: ProviderAccessException) {
+    throw denied
+} catch (_: Exception) {
+    // Never propagate an authorization response, browser diagnostics or a request URL.
+    error("Epic request failed")
+}
+
+internal suspend fun HttpResponse.epicJson(limit: Int = 16 * 1024 * 1024): JsonElement {
+    when (status.value) {
+        401, 403 -> throw ProviderAccessException()
+        429, 503 -> throw ProviderBusyException()
+        else -> check(status == HttpStatusCode.OK)
     }
+    check(contentType()?.withoutParameters() == ContentType.Application.Json)
+    contentLength()?.let { require(it in 1..limit.toLong()) }
+    val bytes = bodyAsChannel().readRemaining(limit + 1L).readByteArray()
+    require(bytes.size in 1..limit)
+    return Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
 }

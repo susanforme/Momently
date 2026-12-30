@@ -27,6 +27,8 @@ class PlatformImportTest {
 
     private fun loginSheet(
         supportsEpic: Boolean = true,
+        sessions: MutableMap<GameStore, String> = mutableMapOf(),
+        sync: suspend (GameStore) -> StoreBatch = { error("Unexpected sync") },
         attempt: suspend (GameStore, (String) -> Unit) -> StoreBatch,
         test: ComposeUiTest.(MediaLibrary) -> Unit,
     ) {
@@ -35,7 +37,11 @@ class PlatformImportTest {
         val online = OnlineMetadata()
         val service = object : MetadataService by online, PlatformLibrary by online {
             override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM || supportsEpic
-            override suspend fun signIn(store: GameStore, showQr: (String) -> Unit) = attempt(store, showQr)
+            override suspend fun signedInAccount(store: GameStore) = sessions[store]
+            override suspend fun syncSignedIn(store: GameStore) = sync(store)
+            override suspend fun forgetSignIn(store: GameStore) { sessions.remove(store) }
+            override suspend fun signIn(store: GameStore, remember: Boolean, showQr: (String) -> Unit) =
+                attempt(store, showQr).also { if (remember) sessions[store] = it.games.first().accountId }
         }
         val sources = EntrySources(library.enrichment, service, NoDocuments)
         try {
@@ -68,6 +74,7 @@ class PlatformImportTest {
             }
             StoreBatch(listOf(game))
         }) { library ->
+            ready("storeRememberSignIn").assertIsOff()
             ready("storeAccount").performTextReplacement(game.accountId)
             ready("storeSecret").performScrollTo().performTextInput("temporary-key")
             ready("storeLoad").assertIsEnabled()
@@ -86,6 +93,8 @@ class PlatformImportTest {
             ready("storeRow-42").assertIsOn()
             assertTrue(runBlocking { library.games.games.first().isEmpty() })
             ready("storeBack").performClick()
+            ready("storeRememberSignIn").assertIsOff()
+            onNodeWithTag("storeSignedInAccount").assertDoesNotExist()
             assertTrue(runBlocking { library.games.games.first().isEmpty() })
             ready("storeSignIn").performClick()
             ready("storeConfirm").performClick()
@@ -96,7 +105,7 @@ class PlatformImportTest {
         }
     }
 
-    @Test fun epicExplainsMissingDependenciesThenAllowsCancelAndRetry() {
+    @Test fun epicExplainsClientSetupThenAllowsCancelAndRetry() {
         var attempts = 0
         val game = StoreGame(GameStore.EPIC, "test-account", "ns:one", "Ocean", 80)
         loginSheet(attempt = { store, _ ->
@@ -110,7 +119,8 @@ class PlatformImportTest {
             ready("storeEPIC").performClick()
             ready("storeSignIn").performClick()
             ready("storeEpicSetup").assertExists()
-            onAllNodesWithText("legendary-gl[webview]==0.21.1", substring = true).assertCountEquals(2)
+            onNodeWithText("http://127.0.0.1:47631/epic/callback").assertExists()
+            onNodeWithText("MOMENTLY_EPIC_CLIENT_ID\nMOMENTLY_EPIC_CLIENT_SECRET").assertExists()
             ready("storeFile").assertIsEnabled()
             ready("storeSignIn").performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("storeFailure").fetchSemanticsNodes().isEmpty() }
@@ -120,6 +130,64 @@ class PlatformImportTest {
             ready("storeConfirm").performClick()
             ready("storeSaved")
             assertEquals(game, runBlocking { library.games.games.first().single().holdings.single().item })
+        }
+    }
+
+    @Test fun rememberedLoginRequiresOptInAndSyncAlwaysOpensAReview() {
+        val account = "76561198000000001"
+        val game = StoreGame(GameStore.STEAM, account, "42", "Lagoon", 126)
+        val sessions = mutableMapOf(GameStore.EPIC to "epic-account")
+        loginSheet(sessions = sessions, sync = { store ->
+            assertEquals(GameStore.STEAM, store)
+            StoreBatch(listOf(game.copy(minutes = 155)))
+        }, attempt = { _, _ -> StoreBatch(listOf(game)) }) { library ->
+            ready("storeRememberSignIn").assertIsOff().performClick()
+            ready("storeSignIn").performClick()
+            ready("storeRow-42").assertIsOn()
+            ready("storeBack").performClick()
+            ready("storeSignedInAccount").assertTextContains(account, substring = true)
+            ready("storeRememberSignIn").assertIsOff()
+            ready("storeSyncSignedIn").performClick()
+            ready("storeRow-42").assertIsOn()
+            assertTrue(runBlocking { library.games.games.first().isEmpty() })
+            ready("storeConfirm").performClick()
+            ready("storeSaved")
+            assertEquals(155L, runBlocking { library.games.games.first().single().holdings.single().item.minutes })
+            ready("storeBack").performClick()
+            ready("platformImport").performClick()
+            ready("storeForgetSignIn").performClick()
+            ready("storeForgetSignInConfirm").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("storeSignedInAccount").fetchSemanticsNodes().isEmpty() }
+            ready("storeSecret").assertExists()
+            ready("storeEPIC").performClick()
+            ready("storeSignedInAccount").assertTextContains("epic-account", substring = true)
+            assertEquals(mapOf(GameStore.EPIC to "epic-account"), sessions)
+            assertEquals(1, runBlocking { library.games.games.first().size })
+        }
+    }
+
+    @Test fun expiredLoginAndUnavailableSecureStorageAllowOneTimeRetry() {
+        val sessions = mutableMapOf(GameStore.EPIC to "expired")
+        val game = StoreGame(GameStore.EPIC, "new-account", "ns:two", "Lake", 42)
+        var attempts = 0
+        loginSheet(sessions = sessions, sync = { store ->
+            sessions.remove(store)
+            throw StoreSessionExpiredException()
+        }, attempt = { _, _ ->
+            if (++attempts == 1) throw StoreCredentialException()
+            StoreBatch(listOf(game))
+        }) { library ->
+            ready("storeEPIC").performClick()
+            ready("storeSyncSignedIn").performClick()
+            ready("storeFailure").assert(hasText("expired", substring = true) or hasText("已过期", substring = true))
+            ready("storeRememberSignIn").assertIsOff().performClick()
+            ready("storeSignIn").performClick()
+            ready("storeFailure").assert(hasText("secure storage", substring = true) or hasText("安全存储", substring = true))
+            ready("storeRememberSignIn").assertIsOff()
+            ready("storeSignIn").performClick()
+            ready("storeRow-ns:two").assertIsOn()
+            assertTrue(sessions.isEmpty())
+            assertTrue(runBlocking { library.games.games.first().isEmpty() })
         }
     }
 

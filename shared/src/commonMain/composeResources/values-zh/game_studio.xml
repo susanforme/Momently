@@ -11,7 +11,7 @@
     <string name="v2_game_gallery_small">截图 %1$d</string>
     <string name="v2_game_prepared">Steam 凭据已保存</string>
     <string name="v2_game_import">从平台导入游戏</string>
-    <string name="v2_game_epic">已安装清单或 Legendary JSON</string>
+    <string name="v2_game_epic">已安装清单或 Epic JSON</string>
     <string name="v2_game_account">公开库或本机清单</string>
     <string name="v2_game_rows">识别 %1$d 款游戏</string>
     <string name="v2_game_check">需核对</string>

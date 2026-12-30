@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from check_package import android, desktop, DESKTOP
+from check_package import android, desktop, DESKTOP, mobile_store_sign_in
 from split_apk import payload, split
 from release_plan import ANDROID_ABIS
 
@@ -26,6 +26,25 @@ class NativePayloads(unittest.TestCase):
                     content = b"\x7fELF" + bytes([bits, 1]) + bytes(12) + cpu.to_bytes(2, "little")
                 archive.writestr(file, content)
         return path
+
+    def test_mobile_store_isolation_in_apk_and_ios_bundle(self):
+        apk = self.root / "test.apk"
+        bundle = self.root / "Momently.app"
+        with ZipFile(apk, "w") as package:
+            for locale in ("values", "values-zh"):
+                name = f"composeResources/app.momently.resources/{locale}/platform_library.commonMain.cvr"
+                data = b"string|store_steam_sign_in|U3RlYW0="
+                package.writestr("assets/" + name, data)
+                (bundle / name).parent.mkdir(parents=True, exist_ok=True)
+                (bundle / name).write_bytes(data)
+        mobile_store_sign_in(apk)
+        mobile_store_sign_in(bundle)
+        with ZipFile(apk, "a") as package:
+            package.writestr("classes2.dex", b"MOMENTLY_EPIC_CLIENT_ID")
+        (bundle / "Momently.debug.dylib").write_bytes(b"EpicAuthorization")
+        for package in (apk, bundle):
+            with self.assertRaisesRegex(ValueError, "Epic login"):
+                mobile_store_sign_in(package)
 
     def test_desktop_rejects_fat_and_mismatched_natives(self):
         for target, (sqlite, jna, skiko) in DESKTOP.items():

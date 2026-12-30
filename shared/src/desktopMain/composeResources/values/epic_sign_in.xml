@@ -1,0 +1,11 @@
+<resources>
+    <string name="store_epic_options">Browser sign-in or files</string>
+    <string name="store_epic_sign_in">Sign in to Epic Games in your browser</string>
+    <string name="store_epic_sign_in_help">Requires a desktop client authorized by Epic to read your library. You can also import a file below.</string>
+    <string name="store_epic_wait">Finish signing in to Epic Games in your browser, then return here.</string>
+    <string name="store_epic_safety">Check the account and requested permissions before approving. Never paste a password or authorization code into Momently.</string>
+    <string name="store_epic_retry">Could not read your Epic library. Check your connection and client authorization, then sign in again or choose a file.</string>
+    <string name="store_epic_unavailable">Only desktop OAuth clients authorized by Epic to read account libraries can sign in. Without one, choose an Epic JSON or .item file.</string>
+    <string name="store_epic_callback">Register this callback URL with your authorized client</string>
+    <string name="store_epic_setup">Set your own client ID and secret in the app environment using the names below. Restart Momently to apply them. Momently does not supply a shared secret.</string>
+</resources>

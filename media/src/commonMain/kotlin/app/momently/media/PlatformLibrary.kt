@@ -7,7 +7,10 @@ interface PlatformLibrary {
     fun supportsSignIn(store: GameStore): Boolean
 
     /** The QR challenge is transient. Cancelling the caller must end the sign-in attempt. */
-    suspend fun signIn(store: GameStore, showQr: (String) -> Unit): StoreBatch
+    suspend fun signIn(store: GameStore, remember: Boolean = false, showQr: (String) -> Unit): StoreBatch
+    suspend fun signedInAccount(store: GameStore): String?
+    suspend fun syncSignedIn(store: GameStore): StoreBatch
+    suspend fun forgetSignIn(store: GameStore)
 
     suspend fun steamAccount(): String?
     suspend fun forgetSteam()
@@ -19,3 +22,4 @@ class StoreHiddenException : Exception()
 class StoreCredentialException : Exception()
 class StoreSignInUnavailableException : Exception()
 class StoreSignInCancelledException : Exception()
+class StoreSessionExpiredException : Exception()

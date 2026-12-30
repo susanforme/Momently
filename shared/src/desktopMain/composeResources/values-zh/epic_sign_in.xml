@@ -1,0 +1,11 @@
+<resources>
+    <string name="store_epic_options">浏览器登录或文件</string>
+    <string name="store_epic_sign_in">在浏览器登录 Epic Games</string>
+    <string name="store_epic_sign_in_help">需要获 Epic 授权读取账号游戏库的桌面客户端。也可以在下方导入文件。</string>
+    <string name="store_epic_wait">请在系统浏览器中登录 Epic Games，完成后返回这里。</string>
+    <string name="store_epic_safety">请先核对账号和申请的权限再授权。不要在 Momently 中粘贴密码或授权码。</string>
+    <string name="store_epic_retry">无法读取 Epic 游戏库。请检查网络和客户端授权后重新登录，或改用文件。</string>
+    <string name="store_epic_unavailable">仅限已获 Epic 授权读取账号游戏库的桌面 OAuth 客户端登录。没有授权客户端时，请选择 Epic JSON 或 .item 文件。</string>
+    <string name="store_epic_callback">请在已授权客户端中注册此回调地址</string>
+    <string name="store_epic_setup">请在应用的环境变量中按下列名称设置自有客户端 ID 和密钥，然后重启 Momently。应用不提供共享密钥。</string>
+</resources>

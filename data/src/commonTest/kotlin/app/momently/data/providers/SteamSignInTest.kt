@@ -1,6 +1,7 @@
 package app.momently.data.providers
 
 import app.momently.media.*
+import app.momently.data.servers.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.HttpRequestData
@@ -16,7 +17,7 @@ import kotlinx.serialization.json.*
 
 class SteamSignInTest {
     private val account = "76561198000000001"
-    private val access = "fixture." + Base64.UrlSafe.encode("""{"sub":"$account"}""".encodeToByteArray())
+    private val access = "fixture." + Base64.UrlSafe.encode("""{"sub":"$account","exp":4000000000}""".encodeToByteArray())
         .trimEnd('=') + ".fixture"
     private val first = "https://s.team/q/1/101"
     private val second = "https://s.team/q/1/202"
@@ -81,6 +82,50 @@ class SteamSignInTest {
             assertTrue(result.games.all { it.accountId == account && it.store == GameStore.STEAM })
             assertFalse(access in result.toString())
         }
+    }
+
+    @Test fun remembersOnlyWhenRequestedAndReusesTheBoundAccountWithoutTheApiKey() = runTest {
+        val backend = object : VaultStore {
+            val entries = mutableMapOf<String, String>()
+            override fun read(key: String) = entries[key]
+            override fun write(key: String, value: String) { entries[key] = value }
+            override fun delete(key: String) { entries.remove(key) }
+        }
+        val vault = BoundVault { backend }
+        val apiAccount = "76561198000000002"
+        vault.saveSteamLogin(apiAccount, "a".repeat(32))
+        var scans = 0
+        var reads = 0
+        val service = OnlineMetadata(vault) {
+            mock { req ->
+                val body = when {
+                    "BeginAuthSessionViaQR" in req.url.encodedPath -> begin
+                    "PollAuthSessionStatus" in req.url.encodedPath -> approved
+                    else -> {
+                        reads++
+                        assertEquals(account, req.url.parameters["steamid"])
+                        assertNull(req.headers["x-webapi-key"])
+                        """{"response":{"games":[{"appid":42,"playtime_forever":42}]}}"""
+                    }
+                }
+                respond(body, headers = json)
+            }
+        }
+        try {
+            val store = GameStore.STEAM
+            val original = service.signIn(store) { scans++ }
+            assertNull(service.signedInAccount(store))
+            assertEquals(original, service.signIn(store, remember = true) { scans++ })
+            assertEquals(account, service.signedInAccount(store))
+            assertTrue(backend.entries.values.none { "never-use-this" in it })
+            assertEquals(original, service.syncSignedIn(store))
+            assertEquals(2, scans)
+            assertEquals(3, reads)
+            service.forgetSignIn(store)
+            assertNull(service.signedInAccount(store))
+            assertEquals(apiAccount, service.steamAccount())
+            assertFailsWith<StoreSessionExpiredException> { service.syncSignedIn(store) }
+        } finally { service.close() }
     }
 
     @Test fun rejectsForeignOrMismatchedChallengesAndRefreshOnlyResponses() = runTest {

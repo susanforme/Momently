@@ -1,5 +1,3 @@
 package app.momently.data.providers
 
-import app.momently.media.StoreBatch
-
-internal actual val epicAccountLogin: (suspend () -> StoreBatch)? = null
+internal actual val additionalStoreLogin: AdditionalStoreLogin? = null

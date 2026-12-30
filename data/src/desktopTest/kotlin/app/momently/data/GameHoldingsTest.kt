@@ -1,6 +1,7 @@
 package app.momently.data
 
-import app.momently.data.providers.parseEpicAccount
+import app.momently.data.providers.epicGames
+import kotlinx.serialization.json.*
 import app.momently.media.*
 import java.nio.file.Files
 import kotlin.test.*
@@ -78,8 +79,10 @@ class GameHoldingsTest {
     fun epicSignInRefreshesOneSnapshotPerAccountWithoutCreatingSessions() = libraryTest {
         suspend fun preview(account: String, seconds: Int?): StorePreview {
             val counters = if (seconds == null) "" else """{"artifactId":"app","totalTime":$seconds}"""
-            val batch = parseEpicAccount("""{"accountId":"$account","playtime":[$counters],"games":[
-                {"namespace":"ns","catalogItemId":"item","title":"Game","artifactId":"app"}]}""")
+            val game = Json.parseToJsonElement("""{"namespace":"ns","catalogItemId":"item","appName":"app"}""")
+            val batch = epicGames(account, listOf(game.jsonObject), Json.parseToJsonElement("[$counters]").jsonArray) { _, _ ->
+                buildJsonObject { put("title", "Game") }
+            }
             return games.previewStoreGames(batch.games).single()
         }
         val account = "a".repeat(32)

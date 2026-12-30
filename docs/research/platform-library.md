@@ -1,6 +1,6 @@
 # 游戏平台导入与核对
 
-游戏 → 添加 → 从平台导入。保留原有本机和在线搜索、未购买作品与手动入口。Steam 可用 Steam 令牌扫码，或用个人 Web API Key 和 SteamID64 查询可见游戏，选择记住才在成功校验后保存。断开仅删除本设备凭据。Epic 桌面可用独立的 Legendary 登录窗口。各端也可选择 Legendary 输出或本机安装清单。桌面选择授权目录后只读取符合名称的清单。安装信息不能证明拥有，也没有可信的游玩时长。没有时长的项目显示未知。
+游戏 → 添加 → 从平台导入。保留原有本机和在线搜索、未购买作品与手动入口。Steam 可用 Steam 令牌扫码，或用个人 Web API Key 和 SteamID64 查询可见游戏，选择记住才在成功校验后保存。断开仅删除本设备凭据。Epic 桌面可在已配置并获授权的客户端上使用系统浏览器登录。各端也可选择 Legendary 输出或本机安装清单。桌面选择授权目录后只读取符合名称的清单。安装信息不能证明拥有，也没有可信的游玩时长。没有时长的项目显示未知。
 
 读取时可以取消，失败可以重试、改选文件、换账号，拒绝访问或空结果不影响原记录。预览按身份匹配，支持搜索、批量选中安全项、单条跳过和全部取消。时长倒退或与已有场次重叠需逐项明确选中，歧义身份先修正。提交时禁用重复操作并复核，变化后需重读。确认后展示结果，打开详情核对各版本和最近快照，新增可移入回收站。已有时长更新没有整批撤销。
 
@@ -10,36 +10,27 @@
 
 ## Steam 扫码登录
 
-在 Steam 手机应用的「Steam 令牌」中扫描另一台设备上由自己发起的二维码，核对设备、账号与位置后确认。二维码在本机生成，请勿转发。当前设备无法扫码时仍可用个人 API Key。扫码与已保存的密钥相互独立，扫码不会读写密钥库。每次同步都需要新授权，适配的是社区客户端使用的接口，平台可能调整或停用。
+在 Steam 手机应用的「Steam 令牌」中扫描另一台设备上由自己发起的二维码，核对设备、账号与位置后确认。二维码在本机生成，请勿转发。当前设备无法扫码时仍可用个人 API Key。扫码与个人 API Key 相互独立。社区客户端使用的接口可能被平台调整或停用。
 
 - 参照 [Playnite 的 Steam 读取路径](https://codeberg.org/CrowIsTaken/PlayniteExtensions/src/branch/main10/source/Libraries/SteamLibrary/Services/PlayerService.cs)和 [SteamKit 的扫码会话](https://github.com/SteamRE/SteamKit/tree/master/SteamKit2/SteamKit2/Steam/Authentication)。在本机向 Steam 发起名为 Momently 的二维码会话。按服务端间隔轮询，等待上限约三分钟，二维码更新后只展示新码。取消或退出时停止等待。过期、需额外协议确认、授权失败时可重试或改用密钥。
 - 仅使用这次授权返回的访问令牌，向固定的 Steam HTTPS 主机请求该账号的 GetOwnedGames。根据 playtime_forever 读取累计分钟。请求禁用重定向，不记录带授权参数的 URL，不保存 Cookie 或刷新令牌。未提供时长的条目保留未知状态。Steam OpenID 只能确认身份，扫码成功后仍需 Steam 授予读取权限。
 
 ## Epic 桌面登录
 
-仅在需要 Epic 在线同步的电脑上安装。使用 Python 3.10 或更高版本和用户目录下独立的虚拟环境。Momently 不会自动下载安装依赖。以下命令会从 PyPI 安装第三方软件，请先核对 [Legendary](https://github.com/derrod/legendary) 和 [pywebview](https://pywebview.flowrl.com/) 的来源。
+桌面使用 Kotlin、系统浏览器和项目已有的 Ktor。无需安装额外客户端、解释器或嵌入式网页组件。Android 和 iOS 不打包 Epic 授权回调、服务请求、账号时长解析或相关登录文案。移动端仍支持 Steam 扫码、个人密钥和两家商店的文件导入。
 
-macOS 和 Linux 终端
+**可用性限制**　[Epic 公开的 OAuth 授权](https://dev.epicgames.com/docs/web-api-ref/authentication)可确认账号身份。[Ecom 的授权范围](https://dev.epicgames.com/docs/web-api-ref/ecom-web-apis)围绕具体产品。没有找到只凭普通 Epic 账号就能让第三方读取跨发行商整库和时长的公开授权方式。仅适用于已获 Epic 批准使用相应服务的客户端。尚未用此类客户端完成真实账号端到端验证。
 
-```sh
-python3 -m venv ~/.momently/epic
-~/.momently/epic/bin/python -m pip install 'legendary-gl[webview]==0.21.1'
-```
+1. 客户端所有者须确认 Epic 接受回调 `http://127.0.0.1:47631/epic/callback`，并授权该客户端访问相关接口。仅在自己控制的设备上向应用进程提供 `MOMENTLY_EPIC_CLIENT_ID` 和 `MOMENTLY_EPIC_CLIENT_SECRET`。不要填入个人密码、其他应用的凭据，或把共享密钥编入发行包。没有授权时使用文件导入。
+2. 选择 Epic Games 并在系统浏览器中登录。仅在本次登录期间监听本机回环地址，校验请求地址和一次性的随机 state，收到回调、取消或五分钟超时即关闭。授权码只向 Epic 令牌服务兑换。禁止 HTTP 重定向，不向第三方转发凭据。
+3. 参照 [Playnite 的 Epic 读取逻辑](https://codeberg.org/CrowIsTaken/PlayniteExtensions/src/branch/main10/source/Libraries/EpicLibrary/EpicLibrary.cs)，从 Epic 的 Library Service 分页读取游戏和累计秒数，按 artifactId 和 appName 匹配。按需向目录服务补全标题，排除私有沙箱、虚幻引擎资源、附属内容和模组。totalTime 向下取整为分钟。时长请求失败会终止检查，单款缺少时长时仍为未知。
+4. 授权被拒绝或浏览器不可用时可取消、重试或改用清单导入。若浏览器已关闭，回到 Momently 取消即可。取消前不会写入游戏记录。
 
-Linux 需要可用的 WebKitGTK 或 Qt 后端。需要 Qt 时在同一环境运行 `~/.momently/epic/bin/python -m pip install 'pywebview[qt]'`。
+## 本机记住登录
 
-Windows PowerShell，需安装 WebView2
-
-```powershell
-py -3 -m venv "$HOME\.momently\epic"
-& "$HOME\.momently\epic\Scripts\python.exe" -m pip install 'legendary-gl[webview]==0.21.1'
-```
-
-返回导入页，选择 Epic Games 并打开登录窗口。在 Legendary 的 Epic 页面完成授权。关闭窗口或在应用内取消可终止本次同步。等待超过十分钟、网络失败或平台拒绝授权后可重新登录。移动端或不安装依赖时可继续导入清单。
-
-- 本机通过独立进程调用用户安装的 Legendary，使用临时目录，不读取已有启动器会话。进程仅返回账号 ID、作品身份、标题和累计秒数。授权信息不送回 Momently，不传给自建服务，也不加入导出文件。
-- 参照 [Playnite 的 Epic 匹配方式](https://codeberg.org/CrowIsTaken/PlayniteExtensions/src/branch/main10/source/Libraries/EpicLibrary/EpicLibrary.cs)，按 artifactId 与 appName 对应，totalTime 向下取整为分钟。账号 ID 和产品身份用于复查。时长请求失败时整次操作失败，缺少单款游戏的时长时保留未知。平台登录和目录接口的可用性受 Epic 与第三方客户端版本影响。
-- 两个平台返回的都是累计时长。列表预览前不会写库，按 Esc 或返回键可取消，焦点回到登录入口。核对后确认所选项目，已有快照变更不能整批撤销。二维码只向读屏软件提供用途说明。
+- Steam 和桌面 Epic 默认仅使用本次登录。勾选记住登录后，只有读取游戏库成功才将该商店的账号、访问令牌和失效时间存入系统安全存储。各商店各保留一份，Steam API Key 单独保存。临时登录不会替换此前保存的会话。不保存刷新令牌或密码。Epic 本机缓存期限最长一天，仍以平台授权的较早失效时间为准。
+- 回到导入页，可对已保存账号直接同步、重新登录或忘记登录。授权过期或被拒绝时重新登录。网络失败不删除凭据。忘记登录只影响本机缓存，浏览器本身的登录状态由系统浏览器管理。
+- 每次同步仍需核对并确认。两家平台只提供累计快照，不据此生成带日期的游玩场次。关闭或按 Esc 可取消本次检查，确认后的快照变更不能整批撤销。
 
 ## 统计与多端交接
 
