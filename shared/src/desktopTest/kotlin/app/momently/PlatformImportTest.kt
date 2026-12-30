@@ -48,10 +48,10 @@ class PlatformImportTest {
             runComposeUiTest {
                 setContent {
                     CompositionLocalProvider(LocalSources provides sources) {
-                        MomentlyTheme { StoreEntry(library.games, banner = true) {} }
+                        MomentlyTheme { StoreEntry(library.games) {} }
                     }
                 }
-                ready("platformImport").performClick()
+                ready("storeEntry").performClick()
                 test(library)
             }
         } finally {
@@ -83,7 +83,7 @@ class PlatformImportTest {
                 hasContentDescription("Temporary Steam sign-in QR code") or hasContentDescription("本次 Steam 登录二维码"),
             )
             onNodeWithText(challenge, useUnmergedTree = true).assertDoesNotExist()
-            onNodeWithTag("storeFile").assertDoesNotExist()
+            onNodeWithTag("storeLegendary").assertDoesNotExist()
             ready("storeSignInCancel").requestFocus().performKeyInput { pressKey(Key.Escape) }
             waitUntil(timeoutMillis = 5_000) { stopped.isCompleted }
             ready("storeLoad").assertIsNotEnabled()
@@ -121,7 +121,7 @@ class PlatformImportTest {
             ready("storeEpicSetup").assertExists()
             onNodeWithText("http://127.0.0.1:47631/epic/callback").assertExists()
             onNodeWithText("MOMENTLY_EPIC_CLIENT_ID\nMOMENTLY_EPIC_CLIENT_SECRET").assertExists()
-            ready("storeFile").assertIsEnabled()
+            ready("storeLegendary").assertIsEnabled()
             ready("storeSignIn").performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("storeFailure").fetchSemanticsNodes().isEmpty() }
             ready("storeSignIn").performClick()
@@ -154,7 +154,7 @@ class PlatformImportTest {
             ready("storeSaved")
             assertEquals(155L, runBlocking { library.games.games.first().single().holdings.single().item.minutes })
             ready("storeBack").performClick()
-            ready("platformImport").performClick()
+            ready("storeEntry").performClick()
             ready("storeForgetSignIn").performClick()
             ready("storeForgetSignInConfirm").performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("storeSignedInAccount").fetchSemanticsNodes().isEmpty() }
@@ -205,7 +205,7 @@ class PlatformImportTest {
             ready("storeEPIC").performClick()
             onNodeWithTag("storeSignIn").assertDoesNotExist()
             onNodeWithTag("storeFailure").assertDoesNotExist()
-            ready("storeFile").assertIsEnabled()
+            ready("storeLegendary").assertIsEnabled()
             assertTrue(runBlocking { library.games.games.first().isEmpty() })
         }
     }
@@ -265,7 +265,11 @@ class PlatformImportTest {
                 }
                 ready("platformImport").performClick()
                 ready("storeAccount").performTextReplacement(account)
-                ready("storeFile").performClick()
+                ready("storeManual").performClick()
+                ready("gameTitle").assertExists()
+                ready("cancelEntry").performScrollTo().performClick()
+                ready("storeAccount").assertTextContains(account)
+                ready("storeFile").performScrollTo().performClick()
                 ready("storeRow-42").assert(
                     hasText("2 小时 → 2 小时 1 分钟", substring = true) or
                         hasText("2 hr → 2 hr 1 min", substring = true),
@@ -293,10 +297,10 @@ class PlatformImportTest {
                 }
                 ready("addEntry").performClick()
                 ready("storeEntry").performScrollTo().performClick()
-                ready("storeEPIC").performClick()
-                ready("storeFile").assertIsDisplayed().performClick()
+                ready("storeSTEAM").assertIsSelected()
+                ready("storeLegendary").assertIsDisplayed().performClick()
                 ready("storeConfirm").assertIsEnabled()
-                ready("storeFilter-ADD").performClick()
+                ready("storeFilter-ADD").performClick().assertIsSelected()
                 ready("storeRow-ns:one").assertIsOn().performClick()
                 ready("storeConfirm").assertIsNotEnabled()
                 ready("storeRow-ns:one").performClick()
@@ -306,14 +310,15 @@ class PlatformImportTest {
                 ready("storeRow-ns:one").assertIsOn()
                 assertTrue(records().isEmpty())
                 ready("storeBack").performClick()
-                ready("storeFile").assertIsDisplayed().performClick()
+                ready("storeEPIC").assertIsSelected()
+                ready("storeLegendary").assertIsDisplayed().performClick()
                 ready("storeConfirm").performClick()
                 ready("storeSaved")
                 assertNull(records().single().holdings.single().item.minutes)
                 ready("storeBack").performClick()
                 ready("storeEntry").performScrollTo().performClick()
                 ready("storeEPIC").performClick()
-                ready("storeFile").assertIsDisplayed().performClick()
+                ready("storeLegendary").assertIsDisplayed().performClick()
                 ready("storeConfirm").assertIsNotEnabled()
                 assertEquals(1, records().size)
             }

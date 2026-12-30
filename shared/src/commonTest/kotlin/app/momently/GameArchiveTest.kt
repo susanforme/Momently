@@ -2,6 +2,7 @@ package app.momently
 
 import app.momently.media.*
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.test.*
 
 class GameArchiveTest {
@@ -77,6 +78,7 @@ class GameArchiveTest {
         ))
         val archive = gameArchive(item, listOf(item), emptyList(), today)
         assertEquals(60L, archive.monthMinutes)
+        assertEquals(50L, archive.monthlyChange)
         assertEquals(190L, archive.totalMinutes)
         assertEquals(today, archive.lastPlayed)
         assertEquals(listOf("today", "same-month", "last-year", "last-january"), archive.sessions.map { it.id })
@@ -99,6 +101,20 @@ class GameArchiveTest {
         assertEquals(0L, archive.monthMinutes)
         assertTrue(archive.sessions.isEmpty())
         assertNull(archive.lastPlayed)
+    }
+
+    @Test
+    fun latestPlayTimeUsesTheLatestClockOnTheSameDayAndLeavesMissingTimesUndated() {
+        val game = variant("one", "Switch").copy(sessions = listOf(
+            GameSession("unknown", today, 60),
+            GameSession("morning", today, 5, startedAt = LocalTime(8, 30)),
+            GameSession("evening", today, 10, startedAt = LocalTime(20, 15)),
+        ))
+        val archive = gameArchive(listOf(game), today)
+        assertEquals(listOf("evening", "morning", "unknown"), archive.sessions.map { it.id })
+        assertEquals("01-03 20:15", archive.latestSession?.dateLabel(short = true))
+        assertEquals("2025-01-03", archive.sessions.last().dateLabel())
+        assertNull(archive.monthlyChange)
     }
 
     @Test

@@ -2,7 +2,7 @@
     <string name="board_movie">%1$s · Editions and TMDB</string>
     <string name="board_movie_add">Add cut</string>
     <string name="board_cuts">Local versions (%1$d)</string>
-    <string name="board_movie_rating">Film rating %1$s / 10</string>
+    <string name="board_movie_rating">Film rating %1$s</string>
     <string name="board_no_cuts">Add a version to track its running time, file and viewings.</string>
     <string name="board_movie_diff">TMDB update preview</string>
     <string name="board_movie_no_link">No saved TMDB source for this film.</string>

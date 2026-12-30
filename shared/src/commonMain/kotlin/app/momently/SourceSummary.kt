@@ -1,6 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,12 +49,16 @@ internal fun SourceSummary(
         .clickable(enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 12.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!compact) StitchIcon(if (pending > 0) Glyph.Info else Glyph.Server,
-            Modifier.size(20.dp), if (pending > 0) colors.secondary else colors.onSurfaceVariant)
+        if (!compact) Box(Modifier.size(36.dp).background(
+            if (pending > 0) colors.secondaryContainer else colors.surfaceContainerLow, PanelShape),
+            contentAlignment = Alignment.Center) {
+            StitchIcon(if (pending > 0) Glyph.Info else Glyph.Server,
+                Modifier.size(20.dp), if (pending > 0) colors.onSecondaryContainer else colors.onSurface)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(profile.kind.label + " · " + profile.name, style = MaterialTheme.typography.labelLarge)
-                Surface(shape = MaterialTheme.shapes.extraSmall,
+                Surface(shape = CircleShape,
                     color = if (pending > 0) colors.secondaryContainer else colors.surfaceContainerLow) {
                     val state = if (pending > 0) stringResource(Res.string.stitch_settings_review_count, pending)
                         else stringResource(if (active) Res.string.server_active else Res.string.server_inactive)
@@ -67,7 +73,8 @@ internal fun SourceSummary(
         }
         if (trailing != null) trailing()
         else if (onReview == null) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
-        else SettingsAction(stringResource(Res.string.stitch_settings_review), "sourceReview-" + profile.id,
+        else SettingsAction(stringResource(if (!compact && pending == 0L) Res.string.home_check_now
+            else Res.string.stitch_settings_review), "sourceReview-" + profile.id,
             enabled = enabled, click = onReview)
     }
 }

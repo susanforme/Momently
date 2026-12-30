@@ -49,6 +49,8 @@ class StorageSourcesTest {
             target = VaultTarget.WEBDAV
         }
         onNodeWithTag("syncArtwork").assertIsOn()
+        onNodeWithTag("sourceRestricted").assertHasNoClickAction()
+        onNodeWithTag("sourceGames").assertHasClickAction()
         onNodeWithTag("sourceFilm").performClick()
         runOnIdle {
             assertTrue(opened)

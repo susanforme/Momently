@@ -57,7 +57,6 @@ private val ShellPage.icon: Glyph
     get() = when (this) {
         ShellPage.Library -> Glyph.Grid
         ShellPage.Stats -> Glyph.Stats
-        ShellPage.Records -> Glyph.Clock
         ShellPage.Settings -> Glyph.Settings
     }
 
@@ -65,7 +64,6 @@ private val ShellPage.tag: String
     get() = when (this) {
         ShellPage.Library -> "libraryModules"
         ShellPage.Stats -> "libraryStats"
-        ShellPage.Records -> "libraryRecords"
         ShellPage.Settings -> "librarySettings"
     }
 
@@ -73,8 +71,7 @@ private val ShellPage.tag: String
 private fun ShellPage.label() = stringResource(
     when (this) {
         ShellPage.Library -> Res.string.shell_modules
-        ShellPage.Stats -> Res.string.nav_stats
-        ShellPage.Records -> Res.string.shell_records
+        ShellPage.Stats -> Res.string.overview_dashboard
         ShellPage.Settings -> Res.string.shell_settings
     },
 )
@@ -115,10 +112,8 @@ internal fun ShellRail(
                     style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (item in listOf(ShellPage.Records, ShellPage.Settings)) {
-                        val records = item == ShellPage.Records
-                        val label = if (records) stringResource(Res.string.nav_records_stats) else item.label()
-                        RailItem(item.icon, label, item == page || records && page == ShellPage.Stats,
+                    for (item in listOf(ShellPage.Stats, ShellPage.Settings)) {
+                        RailItem(item.icon, item.label(), item == page,
                             Modifier.testTag(item.tag)) { visit(item) }
                     }
                 }

@@ -337,8 +337,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             }),
             ::back, Modifier.focusRequester(backFocus).testTag("backupBack"), idle,
         )
+        val compact = LocalShellCompact.current
         Column(
-            Modifier.widthIn(max = 672.dp).fillMaxWidth().padding(if (LocalShellCompact.current) 16.dp else 24.dp),
+            Modifier.widthIn(max = if (compact) 672.dp else DesktopSettingsMaxWidth)
+                .fillMaxWidth().padding(if (compact) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
             val message = busy?.label ?: error ?: notice

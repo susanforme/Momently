@@ -77,7 +77,7 @@ internal fun SettingsEntry(
 @Composable
 internal fun SettingsSegments(
     title: String, options: List<Pair<String, String>>, selected: String,
-    note: String? = null, select: (String) -> Unit,
+    note: String? = null, enabled: Boolean = true, select: (String) -> Unit,
 ) {
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
@@ -94,7 +94,7 @@ internal fun SettingsSegments(
                     val button = if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest)
                         else Modifier
                     Box(Modifier.testTag(id).clip(shape).pointerHoverIcon(PointerIcon.Hand)
-                        .selectable(active, role = Role.RadioButton) { select(id) }
+                        .selectable(active, enabled = enabled, role = Role.RadioButton) { select(id) }
                         .heightIn(min = if (compact) 40.dp else 28.dp).then(button)
                         .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center) {

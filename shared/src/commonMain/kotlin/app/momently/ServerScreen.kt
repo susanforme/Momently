@@ -271,17 +271,24 @@ internal fun ServerScreen(
                 stringResource(if (page == Step.Index) Res.string.server_back else Res.string.server_up),
                 ::back, Modifier.focusRequester(backFocus).testTag("serverBack"), enabled = flow.idle && sheet == null,
                 action = if (page != Step.Index) null else ({
-                    SettingsAction(stringResource(if (LocalShellCompact.current) Res.string.stitch_settings_add
-                        else Res.string.stitch_settings_server_add), "serverAddTop", Glyph.Plus,
-                        enabled = flow.idle && sheet == null) { flow.navigate(Step.Login(null)) }
+                    val compact = LocalShellCompact.current
+                    SettingsAction(stringResource(if (compact) Res.string.source_add_compact
+                        else Res.string.stitch_settings_server_add), "serverAddTop", if (compact) null else Glyph.Plus,
+                        filled = compact, enabled = flow.idle && sheet == null) { flow.navigate(Step.Login(null)) }
                 }),
             )
             if (sheet == null) flow.busy?.let {
                 Text(stringResource(it), Modifier.padding(horizontal = Gutter).semantics { liveRegion = LiveRegionMode.Polite })
             }
             if (!flow.idle && sheet == null) BusyBar(Modifier.fillMaxWidth())
+            val contentWidth = when {
+                !LocalShellCompact.current && (page == Step.Index || page == Step.Providers || page is Step.Login) ->
+                    DesktopSettingsMaxWidth
+                page == Step.Index -> 768.dp
+                else -> 672.dp
+            }
             LazyColumn(
-                Modifier.weight(1f).widthIn(max = if (page == Step.Index) 768.dp else 672.dp).fillMaxWidth().testTag("serverList"),
+                Modifier.weight(1f).widthIn(max = contentWidth).fillMaxWidth().testTag("serverList"),
                 state = list,
                 contentPadding = PaddingValues(if (LocalShellCompact.current) 16.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

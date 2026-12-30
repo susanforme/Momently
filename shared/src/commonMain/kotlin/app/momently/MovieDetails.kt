@@ -41,6 +41,8 @@ internal fun MovieDetails(
 ) {
     val watches = remember(movie.watches) { movie.watches.sortedByDescending { it.date } }
     val latest = watches.firstOrNull()?.date
+    val edition = movie.listEdition()
+    var editReview by rememberSaveable(movie.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var saving by remember(movie.id) { mutableStateOf(false) }
     var failed by remember(movie.id) { mutableStateOf(false) }
@@ -77,7 +79,11 @@ internal fun MovieDetails(
                                     fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
                             }
                         }
-                        val subtitle = movie.details.originalTitle.takeUnless { it.equals(movie.title, true) || it.isBlank() }
+                        val subtitle = edition?.let { cut ->
+                            listOfNotNull(cut.name, cut.runtimeMinutes?.let {
+                                stringResource(Res.string.duration_minutes, it.toString())
+                            }).joinToString(" · ")
+                        } ?: movie.details.originalTitle.takeUnless { it.equals(movie.title, true) || it.isBlank() }
                             ?: movie.details.genres.takeIf { it.isNotBlank() }
                         if (subtitle != null) {
                             Text(subtitle, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
@@ -90,7 +96,7 @@ internal fun MovieDetails(
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             movie.rating?.let {
                                 Text(stringResource(Res.string.film_score), style = MaterialTheme.typography.labelMedium)
-                                Text(ratingText(it) + " / 10", style = MaterialTheme.typography.labelMedium,
+                                Text(personalRatingScale.label(it), style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace)
                             }
                             Text(stringResource(if (movie.rating == null) Res.string.add_rating else Res.string.edit_label),
@@ -152,16 +158,26 @@ internal fun MovieDetails(
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
                 Spacer(Modifier.height(space))
                 ExperienceCard(MediaKind.MOVIE, watches.size, latest, "logWatch") { onEdit(Editor.Watch, null) }
-                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(Res.string.drawer_review), Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    val label = stringResource(Res.string.drawer_edit_review)
+                    TextButton({ editReview = true }, Modifier.testTag("editShortReview")
+                        .semantics { contentDescription = label }, enabled = !saving,
+                        contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        Text(stringResource(Res.string.edit_label), style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant)
+                    }
+                }
+                if (movie.details.review.isNotBlank()) Text(movie.details.review,
+                    Modifier.testTag("filmReview").padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
+                HorizontalDivider()
                 ExperienceHistory(MediaKind.MOVIE, watches.size, "movieHistory", history) { history = !history }
             }
             if (history && watches.isNotEmpty()) item(key = "movieViewings") {
                 ViewingRows(movie, watches) { onEdit(Editor.Edit, it) }
             }
             item(key = "movieMetadata") {
-                if (movie.details.review.isNotBlank()) {
-                    MovieFact(stringResource(Res.string.movie_review), movie.details.review, "filmReview")
-                }
                 HorizontalDivider(Modifier.padding(top = space, bottom = 8.dp))
                 MovieEditions(movie, library)
                 TmdbRecord(MediaRef(MediaKind.MOVIE, movie.id))
@@ -180,6 +196,24 @@ internal fun MovieDetails(
                 MovieFact(stringResource(Res.string.movie_cast), details.cast, "filmCast")
                 MovieFact(stringResource(Res.string.movie_synopsis), details.synopsis, "filmSynopsis")
             }
+        }
+    }
+    if (editReview) {
+        val before = rememberSaveable(movie.id) { movie.details.review }
+        var draft by rememberSaveable(movie.id) { mutableStateOf(before) }
+        val changed = before != movie.details.review
+        EntryDialog(stringResource(Res.string.drawer_edit_review), dirty = draft != before,
+            valid = !changed && draft != before, onDismiss = { editReview = false },
+            onSave = {
+                library.editMovie(movie.id, movie.title, movie.year, movie.details.copy(review = draft.trim()))
+                editReview = false
+            }, saveTag = "saveShortReview") {
+            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth().testTag("shortReview"),
+                minLines = 3, label = { Text(stringResource(Res.string.drawer_review)) })
+            if (changed) Text(stringResource(Res.string.drawer_changed), color = colors.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            else Text(stringResource(Res.string.movie_review_hint), style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant)
         }
     }
 }

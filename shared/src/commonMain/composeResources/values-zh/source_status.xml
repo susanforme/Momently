@@ -1,0 +1,15 @@
+<resources>
+    <string name="source_catalog_title">游戏与资料数据源</string>
+    <string name="source_game_features">账号库导入、游戏资料与补图</string>
+    <string name="source_personal">按需授权</string>
+    <string name="source_film_features">中英文候选、演职员与季集详情</string>
+    <string name="source_linked">已配置</string>
+    <string name="source_connect">连接</string>
+    <string name="source_locked">密钥库不可用</string>
+    <string name="source_links_only">仅保留公开链接</string>
+    <string name="source_blocked">受阻</string>
+    <string name="source_public">公开接口</string>
+    <string name="source_add_compact">添加服务器</string>
+    <string name="storage_used_total">已用 %1$s</string>
+    <string name="storage_change_folder">更改位置</string>
+</resources>

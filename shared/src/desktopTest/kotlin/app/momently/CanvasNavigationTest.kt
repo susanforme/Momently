@@ -24,13 +24,18 @@ class CanvasNavigationTest {
     @Test fun compactBarHasStatsAndKeepsSearchOnTheCurrentPage() = withJournal { library ->
         runComposeUiTest {
             setContent { Box(Modifier.width(390.dp)) { App(library, NoDocuments) } }
+            await("libraryModules").assertIsSelected().onParent().onChildren().assertCountEquals(3)
+            await("librarySettings").assertIsDisplayed()
+            onNodeWithTag("libraryRecords").assertDoesNotExist()
             await("libraryStats").performClick().assertIsSelected()
-            await("libraryRecords").performClick()
+            await("statsDashboard").assertIsDisplayed()
+            onNodeWithTag("overviewBack").assertDoesNotExist()
             await("librarySearch").performClick()
             await("libraryQuery").performTextInput("Cloud")
             await("searchCount")
             await("shellBack").performClick()
-            await("libraryRecords").assertIsSelected()
+            await("libraryStats").assertIsSelected()
+            await("overviewHero").assertIsDisplayed()
             await("librarySettings").performClick()
             await("librarySearch").performClick()
             await("libraryQuery").assertTextContains("Cloud")

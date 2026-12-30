@@ -92,7 +92,6 @@ internal fun ActivityTimeline(
     kind: MediaKind? = null,
     selectKind: (MediaKind?) -> Unit = {},
     initialFilter: ActivityFilter = ActivityFilter(),
-    showStats: (() -> Unit)? = null,
     open: (MediaHit) -> Unit,
 ) {
     val days = remember(library) {
@@ -140,13 +139,6 @@ internal fun ActivityTimeline(
             SectionTitle(stringResource(Res.string.shell_records), back, Modifier.weight(1f))
             CompactDetailSearch()
             if (!removed) {
-                if (!compact && showStats != null) {
-                    OutlinedButton(showStats, Modifier.testTag("activityDashboard"), shape = PanelShape) {
-                        StitchIcon(Glyph.Stats, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.overview_dashboard))
-                    }
-                }
                 ShellButton(Glyph.Calendar, stringResource(Res.string.log_summary), "logStats") {
                     stats = !stats
                     if (!stats) { filter = ActivityFilter(); onPeriodChange(ActivityPeriod()) }
@@ -345,7 +337,7 @@ private fun LogRow(
                     if (event.external) stringResource(Res.string.stats_external) else null,
                     hit.subtitle.takeIf { it.isNotBlank() },
                     duration?.let { mediaDuration(it, DurationStyle.Exact) },
-                    hit.rating?.let { stringResource(Res.string.my_rating) + " " + ratingText(it) + "/10" },
+                    hit.rating?.let { stringResource(Res.string.my_rating) + " " + personalRatingScale.label(it, compact = true) },
                 )
                 if (line.isNotEmpty()) Text(line.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -119,7 +120,7 @@ internal fun ScreenshotGallery(
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val compact = LocalShellCompact.current
         val full = compact || detail != null
-        val frame = if (full) Modifier else Modifier.padding(20.dp).widthIn(max = 1240.dp).heightIn(max = 920.dp)
+        val frame = if (full) Modifier else Modifier.padding(20.dp).widthIn(max = 1024.dp).heightIn(max = 920.dp)
         Surface(frame.fillMaxSize().safeDrawingPadding().imePadding().testTag("shotGallery"),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             shape = if (full) androidx.compose.ui.graphics.RectangleShape else PanelShape) {
@@ -134,12 +135,13 @@ internal fun ScreenshotGallery(
                     compact -> listOfNotNull(stringResource(Res.string.v2_shots_compact), current?.title).joinToString(" · ")
                     else -> stringResource(Res.string.v2_shots_local)
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 16.dp, vertical = 8.dp),
+                Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 24.dp, vertical = if (compact) 4.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val returnLabel = stringResource(Res.string.server_up)
                     IconButton(::back, Modifier.testTag("shotBack").semantics { contentDescription = returnLabel },
                         enabled = !state.busy) { StitchIcon(Glyph.Back) }
-                    Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+                    Text(title, Modifier.weight(1f).semantics { heading() },
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (compact && detail == null && !trash && state.preview.isEmpty() && state.selection.isEmpty()) {
                         val filters = stringResource(Res.string.query_filters)
@@ -152,21 +154,20 @@ internal fun ScreenshotGallery(
                         val enabled = !state.busy && !games.isNullOrEmpty()
                         if (!compact) picker.steamFolderPicker?.let { scan ->
                             OutlinedButton({ state.selectFiles(library, scan) }, Modifier.testTag("shotScan"),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 enabled = enabled, shape = PanelShape) {
-                                StitchIcon(Glyph.Download, Modifier.size(16.dp))
+                                ArchivePlatformLogo("Steam", Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(Res.string.v2_shots_folder))
+                                Text(stringResource(Res.string.v2_shots_folder), style = MaterialTheme.typography.labelMedium)
                             }
                         }
-                        Button({ state.selectFiles(library, picker::pickScreenshots) },
-                            Modifier.testTag("shotPick"), enabled = enabled, shape = PanelShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                            if (!compact) {
-                                StitchIcon(Glyph.Plus, Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Text(stringResource(if (compact) Res.string.v2_shots_pick else Res.string.v2_shots_files))
+                        val pickLabel = when {
+                            compact -> Res.string.v2_shots_pick
+                            picker.screenshotDrop != null -> Res.string.shot_drop_pick
+                            else -> Res.string.v2_shots_files
                         }
+                        SettingsAction(stringResource(pickLabel), "shotPick", if (compact) null else Glyph.Plus,
+                            filled = true, enabled = enabled) { state.selectFiles(library, picker::pickScreenshots) }
                     }
                 }
                 HorizontalDivider()
@@ -247,19 +248,36 @@ private fun GalleryGrid(
     val columns = if (compact) { if (layoutFontScale > 1.45f) 1 else 2 } else 3
     LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxSize().testTag("shotGrid"),
         contentPadding = PaddingValues(if (compact) 16.dp else 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
         val tools = !compact || state.showFilters || trash || selected.isNotEmpty() ||
             undo.isNotEmpty() || visible.isEmpty() || platform != null || date != null
         if (tools) item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
                 if (selected.isEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                        if (!trash) Text(stringResource(Res.string.v2_shots_linked, visible.size),
-                            Modifier.align(Alignment.CenterVertically).testTag("shotAssigned"),
-                            style = MaterialTheme.typography.labelLarge)
-                        OutlinedButton(toggleTrash, Modifier.testTag("shotTrash"), enabled = free) {
-                            Text(stringResource(if (trash) Res.string.shot_gallery else Res.string.shot_trash))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        ImportTabs {
+                            ImportTab(if (trash) stringResource(Res.string.shot_gallery)
+                                else stringResource(Res.string.v2_shots_linked, visible.size),
+                                "shotAssigned", !trash, free) { if (trash) toggleTrash() }
+                            ImportTab(stringResource(Res.string.shot_trash), "shotTrash", trash, free) {
+                                if (!trash) toggleTrash()
+                            }
+                        }
+                        if (shots.isNotEmpty()) {
+                            val unknown = stringResource(Res.string.unknown_date)
+                            val unspecified = stringResource(Res.string.shot_unknown_platform)
+                            ShotMenu("shotGame", Res.string.shot_games, options, game, free) { state.game = it }
+                            ShotMenu("shotPlatform", Res.string.shot_platforms, shots.map { it.draft.platform.orEmpty() }
+                                .distinct().sorted().map { it to it.ifBlank { unspecified } }, platform, free) { state.platform = it }
+                            ShotMenu("shotDate", Res.string.shot_dates, shots.map { it.draft.capturedAt.orEmpty().take(10) }
+                                .distinct().sortedDescending().map { it to it.ifBlank { unknown } }, date, free) { state.date = it }
+                        }
+                        if (compact && !trash && games.isNotEmpty()) pick?.steamFolderPicker?.let { scan ->
+                            SettingsAction(stringResource(Res.string.v2_shots_folder), "shotScan", enabled = free) {
+                                state.selectFiles(library, scan)
+                            }
                         }
                         if (!trash && undo.isNotEmpty()) TextButton({
                             state.run {
@@ -272,17 +290,6 @@ private fun GalleryGrid(
                     if (!trash && games.isEmpty()) Text(stringResource(Res.string.shot_no_games))
                     if (!trash && games.isNotEmpty()) pick?.screenshotDrop?.Area(free) { state.selectFiles(library, it) }
                 }
-                if (shots.isNotEmpty() && selected.isEmpty()) {
-                    val unknown = stringResource(Res.string.unknown_date)
-                    val unspecified = stringResource(Res.string.shot_unknown_platform)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
-                        ShotMenu("shotGame", Res.string.shot_games, options, game, free) { state.game = it }
-                        ShotMenu("shotPlatform", Res.string.shot_platforms, shots.map { it.draft.platform.orEmpty() }
-                            .distinct().sorted().map { it to it.ifBlank { unspecified } }, platform, free) { state.platform = it }
-                        ShotMenu("shotDate", Res.string.shot_dates, shots.map { it.draft.capturedAt.orEmpty().take(10) }
-                            .distinct().sortedDescending().map { it to it.ifBlank { unknown } }, date, free) { state.date = it }
-                    }
-                }
                 if (visible.isEmpty()) Text(stringResource(Res.string.shot_empty))
                 else GalleryActions(library, state, visible, options, trash)
             }
@@ -291,28 +298,34 @@ private fun GalleryGrid(
             val draft = shot.draft
             val label = listOfNotNull(titles[draft.gameId] ?: draft.gameId.take(8), draft.platform,
                 draft.capturedAt?.take(10) ?: stringResource(Res.string.unknown_date)).joinToString(" · ")
-            OutlinedCard(Modifier.fillMaxWidth(), shape = PanelShape) {
+            val checked = shot.id in selected
+            val colors = MaterialTheme.colorScheme
+            OutlinedCard(Modifier.fillMaxWidth(), shape = PanelShape,
+                colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceContainerLowest),
+                border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant)) {
                 if (!trash) {
                     ShotImage(shot.id, label, Modifier.fillMaxWidth().aspectRatio(16f / 9)
                         .testTag("shotOpen-${shot.id}").clickable(enabled = free) { state.detail = shot }, crop = true) {
                         library.thumbnail(shot.id, render = Artwork::previewBytes)?.thumbnail()
                     }
                 }
-                val checked = shot.id in selected
-                val gameTitle = titles[draft.gameId].orEmpty()
-                val subtitle = if (compact && game != null) draft.platform ?: gameTitle
-                    else listOfNotNull(gameTitle, draft.platform).joinToString(" · ")
+                val gameTitle = titles[draft.gameId] ?: draft.gameId.take(8)
+                val platformName = if (draft.source == "STEAM") "Steam" else draft.platform
+                val subtitle = if (compact && game != null) platformName ?: gameTitle else gameTitle
                 Column(Modifier.fillMaxWidth().testTag("shotCheck-" + shot.id)
+                    .semantics { contentDescription = label }
                     .toggleable(checked, free, Role.Checkbox) {
                         state.selection = if (it) selected + shot.id else selected - shot.id
-                    }.heightIn(min = 48.dp).padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    }.heightIn(min = 48.dp).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Checkbox(checked, null, Modifier.size(18.dp), enabled = free)
-                        Text(subtitle, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        if (selected.isNotEmpty() || trash) Checkbox(checked, null, Modifier.size(18.dp), enabled = free)
+                        else ArchivePlatformLogo(platformName.orEmpty(), Modifier.size(16.dp))
+                        Text(subtitle, Modifier.weight(1f), style = if (compact) MaterialTheme.typography.labelSmall
+                            else MaterialTheme.typography.labelMedium, maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(draft.capturedAt?.take(10)?.takeLast(5) ?: "—", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
                     }
                     if (!compact) {
                         val caption = draft.description.ifBlank { draft.fileName }
@@ -407,11 +420,12 @@ private fun ScreenshotPreview(library: ScreenshotLibrary, games: List<Screenshot
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ImportTabs {
                     listOf(Res.string.v2_shots_all to choices.size, Res.string.v2_shots_linked to choices.size - pending,
                         Res.string.v2_shots_pending to pending).forEachIndexed { index, (label, count) ->
-                        FilterChip(filter == index, { filter = index }, { Text(stringResource(label, count)) },
-                            modifier = Modifier.testTag("shotPreviewTab-$index"), enabled = enabled)
+                        ImportTab(stringResource(label, count), "shotPreviewTab-$index", filter == index, enabled) {
+                            filter = index
+                        }
                     }
                 }
                 Text(stringResource(Res.string.shot_help, pending))
@@ -461,6 +475,9 @@ private fun ScreenshotPreview(library: ScreenshotLibrary, games: List<Screenshot
                     }
                 }
             }
+        }
+        if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(stringResource(Res.string.shot_empty))
         }
         items(visible) { row ->
             val file = row.file

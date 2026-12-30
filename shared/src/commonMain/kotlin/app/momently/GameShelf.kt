@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -13,7 +14,7 @@ import app.momently.media.Game
 import app.momently.media.LibraryManagement
 import app.momently.media.GameDraft
 import app.momently.media.GameLibrary
-import app.momently.media.GameSession
+import app.momently.media.GameOwnership
 import app.momently.media.GameStatus
 import app.momently.media.isValidEventDate
 import app.momently.media.MediaKind
@@ -35,29 +36,28 @@ internal fun GameStatus.label() = stringResource(
     },
 )
 
-@Composable
-private fun Game.summary() = listOf(
-    details.platform, details.edition, details.status.label(),
-    mediaDuration(knownPlaytimeMinutes),
-).filter { it.isNotBlank() }.joinToString(" · ")
+internal fun Game.shelfPlatforms(): List<String> =
+    (holdings.map { it.item.store.label } + archivePlatformName(details.platform))
+        .filter(String::isNotBlank).distinctBy { it.lowercase() }
 
 @Composable
 internal fun GameShelf(library: GameLibrary, management: LibraryManagement, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var imported by remember { mutableStateOf<OpenEntry?>(null) }
+    val importer = rememberGameImportAction(library) { id -> imported = OpenEntry(id) { imported = null } }
     RecordShelf(
         kind = MediaKind.GAME,
         request = imported ?: request,
-        tabs = { StoreEntry(library, banner = true) { id -> imported = OpenEntry(id) { imported = null } } },
+        platformImport = importer,
         records = library.games,
         id = { it.id },
         title = { it.details.title },
         activity = { game -> game.sessions.firstOrNull()?.date },
         caption = { game, date ->
             val info = game.details
-            val summary = listOf(game.storeLabels(), info.platform, info.edition, info.status.label())
-                .filter(String::isNotBlank).distinct().joinToString(" · ")
-            ShelfCaption(summary, info.rating, info.favorite, date, year = info.releaseDate?.year,
+            val platforms = game.shelfPlatforms()
+            val summary = (platforms + info.edition + info.status.label()).filter(String::isNotBlank).joinToString(" · ")
+            ShelfCaption(summary, info.rating, info.favorite, date, year = info.releaseDate?.year, platforms = platforms,
                 playTime = mediaDuration(game.knownPlaytimeMinutes, DurationStyle.Compact))
         },
         rating = { it.details.rating },
@@ -71,7 +71,11 @@ internal fun GameShelf(library: GameLibrary, management: LibraryManagement, requ
             ShelfFilter<Game>(GameStatus.BACKLOG.label()) { it.details.status == GameStatus.BACKLOG },
             ShelfFilter<Game>(GameStatus.PAUSED.label()) { it.details.status == GameStatus.PAUSED },
             ShelfFilter<Game>(GameStatus.DROPPED.label()) { it.details.status == GameStatus.DROPPED },
-        ),
+        ) + gamePlatforms.map { platform ->
+            ShelfFilter<Game>(platform, ShelfFacet.Platform) { game ->
+                game.shelfPlatforms().any { it.equals(platform, ignoreCase = true) }
+            }
+        },
         matches = { game, query ->
             game.matches(query) || game.details.releaseDate?.toString()?.contains(query) == true ||
                 game.sessions.any { it.note.contains(query, true) }
@@ -113,6 +117,9 @@ internal fun GameEditor(
     var title by rememberSaveable { mutableStateOf(initial?.title.orEmpty()) }
     var platform by rememberSaveable { mutableStateOf(initial?.platform.orEmpty()) }
     var edition by rememberSaveable { mutableStateOf(initial?.edition.orEmpty()) }
+    val deviceField = rememberTextFieldState(initial?.device.orEmpty())
+    val device = deviceField.text.toString()
+    var ownership by rememberSaveable { mutableStateOf(initial?.ownership?.name) }
     var status by rememberSaveable { mutableStateOf((initial?.status ?: GameStatus.BACKLOG).name) }
     var prior by rememberSaveable { mutableStateOf(initialPrior) }
     var rating by rememberSaveable { mutableStateOf(initialRating) }
@@ -142,6 +149,7 @@ internal fun GameEditor(
     val minutes = if (prior.isBlank()) 0 else prior.toIntOrNull()?.takeIf { it >= 0 }
     val score = parseRating(rating.trim())
     val dirty = title != initial?.title.orEmpty() || platform != initial?.platform.orEmpty() ||
+        device != initial?.device.orEmpty() || ownership != initial?.ownership?.name ||
         edition != initial?.edition.orEmpty() || status != (initial?.status ?: GameStatus.BACKLOG).name ||
         prior != initialPrior || rating != initialRating || notes != initial?.notes.orEmpty() ||
         favorite != (initial?.favorite == true) || developer != initial?.developer.orEmpty() ||
@@ -161,6 +169,7 @@ internal fun GameEditor(
                     title, platform, edition, GameStatus.valueOf(status), checkNotNull(minutes), score, favorite, notes,
                     developer = developer, publisher = publisher, genre = genre, releaseDate = releaseDate,
                     startedOn = startedOn, completedOn = completedOn,
+                    device = device, ownership = ownership?.let { GameOwnership.valueOf(it) },
                 ),
                 source = if (game == null) source.value else null,
             )
@@ -183,6 +192,12 @@ internal fun GameEditor(
             edition, { edition = it }, Modifier.fillMaxWidth().testTag("gameEdition"), singleLine = true,
             label = { Text(stringResource(Res.string.game_edition)) },
         )
+        if (game != null) {
+            GameField(stringResource(Res.string.game_form_device), "gameEditDevice", deviceField)
+            if (game.holdings.isEmpty()) {
+                OwnershipField(ownership?.let { GameOwnership.valueOf(it) }) { ownership = it.name }
+            }
+        }
         if (edit) WikiFieldPicker(
             kind = MediaKind.GAME, owner = game?.id, draft = source.value,
             targets = listOf(
@@ -237,68 +252,5 @@ internal fun GameEditor(
             notes, { notes = it }, Modifier.fillMaxWidth(), minLines = 2,
             label = { Text(stringResource(Res.string.game_notes)) },
         )
-    }
-}
-
-@Composable
-internal fun SessionEditor(
-    library: GameLibrary,
-    game: Game,
-    session: GameSession?,
-    dismiss: () -> Unit,
-    targets: List<Game> = emptyList(),
-) {
-    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-    var selectedId by rememberSaveable(game.id) { mutableStateOf(game.id) }
-    val target = if (selectedId == game.id) game else targets.find { it.id == selectedId }
-    val initialDay = (session?.date ?: today).toString()
-    val initialDuration = session?.minutes?.toString().orEmpty()
-    var note by rememberSaveable { mutableStateOf(session?.note.orEmpty()) }
-    var day by rememberSaveable { mutableStateOf(initialDay) }
-    var duration by rememberSaveable { mutableStateOf(initialDuration) }
-    val date = runCatching { LocalDate.parse(day.trim()) }.getOrNull()?.takeIf { isValidEventDate(it, today) }
-    val minutes = duration.toIntOrNull()?.takeIf { it > 0 }
-    EntryDialog(
-        title = stringResource(if (session == null) Res.string.record_play else Res.string.game_edit_session),
-        dirty = duration != initialDuration || day != initialDay || note != session?.note.orEmpty(),
-        valid = date != null && minutes != null && target != null,
-        onDismiss = dismiss,
-        onSave = {
-            val playedOn = checkNotNull(date)
-            val amount = checkNotNull(minutes)
-            if (session == null) library.logSession(checkNotNull(target).id, playedOn, amount, note)
-            else library.editSession(session.id, playedOn, amount, note)
-        },
-    ) {
-        Text(game.details.title, style = MaterialTheme.typography.titleMedium)
-        if (session == null && (targets.size > 1 || target == null)) {
-            Text(stringResource(Res.string.archive_target), style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                targets.forEach { record ->
-                    val label = listOf(record.storeLabels(), record.details.platform, record.details.edition)
-                        .filter(String::isNotBlank).distinct().joinToString(" · ")
-                    FilterChip(record.id == selectedId, { selectedId = record.id }, {
-                        Text(label.ifBlank { record.details.title })
-                    }, Modifier.testTag("gameLogTarget-" + record.id))
-                }
-            }
-        }
-        if (target == null) Text(stringResource(Res.string.log_missing), color = MaterialTheme.colorScheme.error)
-        else Text(target.summary())
-        OutlinedTextField(
-            day, { day = it }, Modifier.fillMaxWidth().testTag("gameDay"), singleLine = true, isError = date == null,
-            label = { Text(stringResource(Res.string.game_played)) },
-        )
-        if (date == null) Text(stringResource(Res.string.game_date_error), color = MaterialTheme.colorScheme.error)
-        OutlinedTextField(
-            duration, { duration = it }, Modifier.fillMaxWidth().testTag("gameDuration"), singleLine = true,
-            isError = (session != null || duration.isNotEmpty()) && minutes == null,
-            label = { Text(stringResource(Res.string.game_minutes)) },
-        )
-        if ((session != null || duration.isNotEmpty()) && minutes == null) {
-            Text(stringResource(Res.string.game_positive), color = MaterialTheme.colorScheme.error)
-        }
-        OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().testTag("gameSessionNote"),
-            label = { Text(stringResource(Res.string.record_note)) }, minLines = 2, maxLines = 5)
     }
 }

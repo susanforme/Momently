@@ -25,7 +25,7 @@ import org.jetbrains.compose.resources.stringResource
 private enum class StorageAction { Refresh, Verify, Clear }
 
 @Composable
-internal fun ArtworkSettings(store: EnrichmentStore) {
+internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
     var usage by remember(store) { mutableStateOf<ArtworkUsage?>(null) }
     var revision by remember(store) { mutableIntStateOf(0) }
     var action by remember(store) { mutableStateOf(StorageAction.Refresh) }
@@ -59,7 +59,29 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
             busy = false
         }
     }
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
+    val canClear = !busy && usage?.let { it.cleanupPending || it.downloads + it.thumbnails > 0 } != false
+    if (summary) {
+        val bytes = usage?.let { artworkSize(it.downloads + it.thumbnails) }
+        if (LocalShellCompact.current) {
+            SettingsEntry(stringResource(Res.string.maintenance_cache_mobile), "settingsClearCache", bytes,
+                enabled = canClear) { confirm = true }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(stringResource(Res.string.maintenance_cache), Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge)
+                if (bytes != null) Text(bytes, style = MaterialTheme.typography.labelMedium)
+                SettingsAction(stringResource(Res.string.metadata_clear), "settingsClearCache", enabled = canClear) {
+                    confirm = true
+                }
+            }
+        }
+        message?.let {
+            Text(stringResource(it), Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall)
+        }
+    } else Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
         usage?.let {
             StorageRow(Res.string.art_originals, it.originals)
             StorageRow(Res.string.art_downloads, it.downloads)
@@ -106,7 +128,7 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
                 Text(stringResource(Res.string.art_verify))
             }
             OutlinedButton({ confirm = true }, Modifier.testTag("settingsClearCache"),
-                enabled = !busy && usage?.let { it.cleanupPending || it.downloads + it.thumbnails > 0 } != false) {
+                enabled = canClear) {
                 Text(stringResource(Res.string.metadata_clear))
             }
         }
@@ -159,9 +181,7 @@ private fun UnavailableOriginals(rows: List<UnavailableOriginal>, dismiss: () ->
     )
 }
 
-@Composable
-private fun StorageRow(label: StringResource, bytes: Long) {
-    val size = when {
+private fun artworkSize(bytes: Long): String = when {
         bytes < 1024 -> "$bytes B"
         bytes < 1024 * 1024 -> "${bytes / 1024} KiB"
         else -> {
@@ -169,6 +189,10 @@ private fun StorageRow(label: StringResource, bytes: Long) {
             "${tenths / 10}.${tenths % 10} MiB"
         }
     }
+
+@Composable
+private fun StorageRow(label: StringResource, bytes: Long) {
+    val size = artworkSize(bytes)
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(size, style = MaterialTheme.typography.labelLarge)

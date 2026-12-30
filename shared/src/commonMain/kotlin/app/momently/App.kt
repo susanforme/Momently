@@ -22,7 +22,7 @@ import app.momently.data.servers.openServers
 import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
 
-internal enum class ShellPage { Library, Records, Stats, Settings }
+internal enum class ShellPage { Library, Stats, Settings }
 private enum class Utility { Backup, Servers, Manage, ManageAll }
 private object ShellBack : NavigationEventInfo()
 
@@ -55,8 +55,6 @@ fun App(
     // Keep private browsing state across tab switches, outside saved state and scoped to this library.
     val history = rememberSearchHistory(library.searchHistory)
     val search = remember(library) { LibrarySearchSession(history) }
-    var logKind by remember(library) { mutableStateOf<MediaKind?>(null) }
-    var period by remember(library) { mutableStateOf(ActivityPeriod()) }
     var statsBack by remember(library) { mutableStateOf<(() -> Unit)?>(null) }
     var statsPeriod by remember(library) { mutableStateOf(currentStatsMonth()) }
     val shelves = remember(library) { ShelfSession() }
@@ -71,6 +69,7 @@ fun App(
         if (!navigation.enabled) return
         utility = null
         search.close()
+        if (page == ShellPage.Stats && destination == page) statsBack?.invoke()
         page = destination
     }
     fun select(kind: MediaKind, id: String? = null) {
@@ -82,7 +81,7 @@ fun App(
     }
     fun back() {
         if (page == ShellPage.Stats) statsBack?.let { it(); return }
-        page = if (page == ShellPage.Stats) ShellPage.Records else ShellPage.Library
+        page = ShellPage.Library
     }
 
     WithMetadata(library.enrichment, files, vault) {
@@ -175,14 +174,10 @@ fun App(
                                                     Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
                                                     Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
                                                     Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
-                                                    else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
+                                                    else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment, management = library.management)
                                                 }
-                                                ShellPage.Records -> ActivityTimeline(
-                                                    library, period, { period = it }, ::back, logKind, { logKind = it },
-                                                    showStats = { visit(ShellPage.Stats) },
-                                                ) { select(it.kind, it.id) }
                                                 ShellPage.Stats -> ActivityStats(
-                                                    library, statsPeriod, { statsPeriod = it }, ::back,
+                                                    library, statsPeriod, { statsPeriod = it },
                                                     registerBack = { statsBack = it },
                                                 ) { search.preview(it) }
                                                 ShellPage.Library -> pages.SaveableStateProvider(category.name) {

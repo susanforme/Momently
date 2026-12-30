@@ -132,6 +132,14 @@ def verify_vault():
     # Leave without creating a backup, saving credentials or enabling a schedule.
     adb("shell", "input", "keyevent", "BACK")
     wait_for(*labels("backup", "backup_title"))
+    wait_for(*labels("backup_actions", "backup_method"))
+
+
+def wait_for_settings():
+    # "Settings" is also a persistent navigation tab. Use the home header and
+    # first section, which stay above the fold even if the theme row moves down.
+    wait_for(*labels("settings_stitch", "stitch_settings_backup"))
+    wait_for(*labels("settings_stitch", "stitch_settings_display"))
 
 
 def verify_backup():
@@ -154,14 +162,14 @@ def verify_backup():
 
     # Settings is also a persistent bottom tab. Its label alone cannot prove we returned.
     adb("shell", "input", "keyevent", "BACK")
-    wait_for(*labels("appearance", "appearance_theme"))
+    wait_for_settings()
     tap(wait_for(*files, scroll=True))
     # The settings row and backup header have the same title.
     wait_for(*labels("backup_actions", "backup_method"))
     tap(wait_for(*labels("shell", "shell_modules")))
     wait_for(*labels("movies", "add_first_movie"))
     tap(wait_for(*labels("shell", "shell_settings")))
-    wait_for(*labels("appearance", "appearance_theme"))
+    wait_for_settings()
 
 
 def verify_library():
@@ -200,8 +208,33 @@ def verify_library():
 
 def verify_display():
     tap(wait_for(*labels("shell", "shell_settings")))
-    wait_for(*labels("appearance", "appearance_theme"))
+    wait_for_settings()
     capture("settings")
+
+    # Search opens over the current page. Tap the overlay's own back control
+    # because a system Back event can be consumed by the soft keyboard.
+    tap(wait_for(*labels("shelf", "library_search")))
+    wait_for(*labels("search_filters", "query_start"))
+    capture("settings-search")
+    tap(wait_for(*labels("shell", "shell_back")))
+    wait_for_settings()
+
+    # Verify both sheets without changing the emulator locale or defaults.
+    for resource, key, default_file, default_key, screen in (
+        ("language", "language_app", "appearance", "appearance_system", "language"),
+        ("settings_stitch", "stitch_settings_metadata_language", "home_preferences", "home_metadata_auto", "metadata-language"),
+    ):
+        tap(wait_for(*labels(resource, key)))
+        wait_for(*labels(default_file, default_key))
+        wait_for("简体中文")
+        wait_for("English")
+        capture(screen)
+        tap(wait_for(*labels("metadata", "metadata_close")))
+        wait_for_settings()
+
+    wait_for(*labels("record_preferences", "records_relative_time"), scroll=True)
+    wait_for(*labels("record_preferences", "records_rating_scale"), scroll=True)
+    wait_for(*labels("appearance", "appearance_theme"), scroll=True)
     tap(wait_for(*labels("fonts", "font_title"), scroll=True))
     wait_for(*labels("fonts", "font_done"))
     family = labels("fonts", "font_stitch")
@@ -216,13 +249,23 @@ def verify_display():
     wait_for(*labels("appearance", "appearance_theme"))
 
 
+def wait_for_server_index(check_cards=False):
+    # The mobile index now puts artwork and provider cards above the accounts.
+    # Check the fixed header before swiping, so we cannot scroll the outgoing page.
+    wait_for(*labels("storage_sources", "sync_sources_title"))
+    wait_for(*labels("servers", "server_back"))
+    if check_cards:
+        wait_for(*labels("storage_sources", "sync_artwork_title"), scroll=True)
+        wait_for(*labels("source_status", "source_catalog_title"), scroll=True)
+    wait_for(*labels("servers", "server_title"), scroll=True)
+    wait_for(*labels("servers", "server_empty"), scroll=True)
+
+
 def verify_sources():
-    # Provider details return to the account index, then back to settings.
-    empty = labels("servers", "server_empty")
-    tap(wait_for(*labels("settings_stitch", "stitch_settings_sources"), scroll=True))
-    # The index also lists providers, but only this subpage has an Up button.
+    # The home entry and the provider subpage no longer use the same label.
+    tap(wait_for(*labels("home_preferences", "home_provider_title"), scroll=True))
     wait_for(*labels("servers", "server_up"))
-    # The combined film label belongs to the account index. This page has per-kind choices.
+    wait_for(*labels("settings_stitch", "stitch_settings_sources"))
     wait_for(*labels("data_add", "data_auto"), scroll=True)
     wait_for(*labels("tmdb", "tmdb_connect"), scroll=True)
     capture("providers")
@@ -230,24 +273,25 @@ def verify_sources():
         wait_for(*labels("shelf", f"category_{category}"), scroll=True)
     capture("provider-categories")
     adb("shell", "input", "keyevent", "BACK")
-    wait_for(*empty)
+    wait_for_server_index(check_cards=True)
     tap(wait_for(*labels("servers", "server_back")))
-    wait_for(*labels("appearance", "appearance_theme"))
+    wait_for_settings()
 
     tap(wait_for(*labels("settings_stitch", "stitch_settings_source_settings"), scroll=True))
-    wait_for(*labels("servers", "server_title"))
-    wait_for(*empty)
+    wait_for_server_index()
     capture("servers")
-    tap(wait_for(*labels("settings_stitch", "stitch_settings_server_add")))
+    # The compact header button differs from the full-width row below the account list.
+    wait_for(*labels("settings_stitch", "stitch_settings_server_add"), scroll=True)
+    tap(wait_for(*labels("source_status", "source_add_compact")))
     wait_for("Jellyfin")
     wait_for("Emby")
-    wait_for(*labels("servers", "server_address"))
+    wait_for(*labels("servers", "server_address"), scroll=True)
     capture("server-form")
     # Dismiss the untouched form. No sign-in, network request or account creation.
     adb("shell", "input", "keyevent", "BACK")
-    wait_for(*empty)
+    wait_for_server_index()
     adb("shell", "input", "keyevent", "BACK")
-    wait_for(*labels("appearance", "appearance_theme"))
+    wait_for_settings()
 
 
 def verify(optimized):

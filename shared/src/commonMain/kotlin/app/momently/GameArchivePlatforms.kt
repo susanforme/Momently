@@ -148,11 +148,11 @@ private fun PlatformIdentity(row: ArchivePlatform, name: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = MaterialTheme.typography.titleMedium)
+            Text(if (compact) shortPlatform(name) else name, style = MaterialTheme.typography.titleMedium)
             if (single == null) {
                 PlatformBadge(stringResource(Res.string.archive_platform_editions, row.games.size))
             } else {
-                if (!compact) PlatformBadge(if (imported) stringResource(Res.string.archive_platform_owned) else single.details.status.label())
+                if (!compact) PlatformBadge(if (imported) stringResource(Res.string.archive_platform_owned) else single.details.ownership?.label() ?: single.details.status.label())
                 PlatformBadge(stringResource(if (imported) Res.string.archive_platform_imported else Res.string.archive_platform_manual))
                 if (steam != null && !compact) PlatformBadge("AppID " + steam.externalId)
             }
@@ -174,11 +174,12 @@ private fun EditionDetails(game: Game, name: String, holdings: List<GameHolding>
     val single = holdings.singleOrNull()
     val details = listOfNotNull(
         single?.let(::account),
+        info.device.takeIf { it.isNotBlank() },
         info.platform.takeUnless { it.isBlank() || it.equals(name, true) },
         info.edition.takeIf { showEdition && it.isNotBlank() },
         if (!showEdition) stringResource(if (imported) Res.string.archive_platform_imported else Res.string.archive_platform_manual) else null,
         if (!showEdition || compact) {
-            if (imported) stringResource(Res.string.archive_platform_owned) else info.status.label()
+            if (imported) stringResource(Res.string.archive_platform_owned) else info.ownership?.label() ?: info.status.label()
         } else null,
         if (game.sessions.isNotEmpty()) stringResource(Res.string.v2_game_sessions, game.sessions.size) else null,
         if (info.priorMinutes > 0) stringResource(Res.string.game_prior_display, mediaDuration(info.priorMinutes.toLong())) else null,
@@ -216,18 +217,23 @@ private fun PlatformTimeLabel(
             Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.currentSystemDefault())
         }
     }
-    val last = update?.date ?: games.mapNotNull { it.sessions.firstOrNull()?.date }.maxOrNull()
+    val latest = remember(games, today) {
+        games.asSequence().flatMap { it.sessions.asSequence() }.filter { it.date <= today }.maxWithOrNull(playSessionOrder)
+    }
+    val last = update?.date ?: latest?.date
     Column(Modifier.widthIn(max = if (compact) 102.dp else 210.dp),
         horizontalAlignment = if (stacked) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (minutes > 0 || games.any { it.sessions.isNotEmpty() }) {
             Text(mediaDuration(minutes, if (compact) DurationStyle.Compact else DurationStyle.Standard),
                 style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
         } else {
-            Text(stringResource(Res.string.archive_platform_never), style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val unknown = games.any { it.knownPlaytimeMinutes == null }
+            Text(if (unknown) mediaDuration(null) else stringResource(Res.string.archive_platform_never),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (last != null) {
             val date = when {
+                LocalAppearance.current?.records?.relative == false -> last.toString()
                 last == today -> stringResource(Res.string.film_today)
                 last.year == today.year -> last.toString().takeLast(5)
                 else -> last.toString()
@@ -235,7 +241,8 @@ private fun PlatformTimeLabel(
             PlatformDetail(when {
                 compact -> date
                 update != null -> stringResource(Res.string.archive_platform_last_import, date + " " + update.time.toString().take(5))
-                else -> stringResource(Res.string.archive_platform_last_play, date)
+                else -> stringResource(Res.string.archive_platform_last_play,
+                    listOfNotNull(date, latest?.startedAt?.toString()?.take(5)).joinToString(" "))
             })
         }
     }
@@ -342,7 +349,7 @@ private fun PlatformSessions(
 
 @Composable
 private fun SessionLine(session: GameSession, source: String, edit: () -> Unit, remove: () -> Unit) {
-    val date = session.date.toString()
+    val date = session.dateLabel()
     val duration = mediaDuration(session.minutes.toLong(), DurationStyle.Exact)
     val editLabel = stringResource(Res.string.game_edit_session_action, date, duration)
     val removeLabel = stringResource(Res.string.archive_platform_remove_session, date, duration)
@@ -351,15 +358,16 @@ private fun SessionLine(session: GameSession, source: String, edit: () -> Unit, 
         .padding(start = if (compact) 12.dp else 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (compact && session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(date, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (source.isNotBlank()) PlatformDetail(source)
-                if (session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodySmall)
+                if (!compact && session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodySmall)
             }
-            if (compact) Text(duration, style = MaterialTheme.typography.labelMedium)
         }
-        if (!compact) Text(duration, Modifier.padding(horizontal = 8.dp),
+        Text(if (compact) mediaDuration(session.minutes.toLong(), DurationStyle.Compact) else duration,
+            Modifier.padding(horizontal = if (compact) 4.dp else 8.dp),
             style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
         IconButton(edit, Modifier.testTag("gameSessionEdit").semantics { contentDescription = editLabel }) {
             StitchIcon(Glyph.Edit, Modifier.size(16.dp))

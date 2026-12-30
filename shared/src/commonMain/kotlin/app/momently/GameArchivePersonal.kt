@@ -54,7 +54,7 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val rating = info.rating
                         if (rating != null) StitchIcon(Glyph.Star, Modifier.size(18.dp), colors.secondary)
-                        Text(rating?.let { ratingText(it) + " / 10" } ?: stringResource(Res.string.shelf_unrated),
+                        Text(rating?.let { personalRatingScale.label(it) } ?: stringResource(Res.string.shelf_unrated),
                             Modifier.weight(1f).testTag("gamePersonalRating"),
                             style = if (rating == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleLarge)
                         OutlinedButton({ open(PersonalField.Rating, rating?.let(::ratingText).orEmpty()) },

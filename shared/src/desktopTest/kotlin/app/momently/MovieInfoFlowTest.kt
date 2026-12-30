@@ -53,6 +53,12 @@ class MovieInfoFlowTest {
                 enter("movieReview", "First impression")
                 save()
                 await("filmReview").assertTextContains("First impression")
+                await("editShortReview").performScrollTo().performClick()
+                enter("shortReview", "Updated from drawer")
+                await("saveShortReview").performClick()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodes(hasTestTag("filmReview") and hasText("Updated from drawer")).fetchSemanticsNodes().isNotEmpty()
+                }
                 await("movieMore").performClick()
                 await("editMovie").performClick()
                 await("movieYear").assertTextContains("2024")

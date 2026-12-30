@@ -23,21 +23,29 @@ internal fun ExperienceCard(kind: MediaKind, count: Int, latest: LocalDate?, tag
         MediaKind.MUSIC -> Res.string.record_listens to Res.string.record_listen
     }
     val colors = MaterialTheme.colorScheme
-    Surface(shape = PanelShape, color = colors.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    val movie = kind == MediaKind.MOVIE
+    val rewatch = movie && count > 0
+    Surface(shape = if (movie) MaterialTheme.shapes.extraLarge else PanelShape, color = colors.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         FlowRow(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.padding(end = 12.dp)) {
-                Text(stringResource(summary, count), style = MaterialTheme.typography.titleMedium)
+                if (!rewatch) Text(stringResource(summary, count), style = MaterialTheme.typography.titleMedium)
                 if (count > 0) {
                     val date = latest?.let { CollectionDate(it) } ?: stringResource(Res.string.unknown_date)
-                    Text(stringResource(Res.string.record_latest, date),
+                    if (rewatch) Text(stringResource(Res.string.drawer_last_watch, date),
+                        style = MaterialTheme.typography.titleMedium)
+                    else Text(stringResource(Res.string.record_latest, date),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
-            Button(onLog, Modifier.heightIn(min = 48.dp).testTag(tag), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                StitchIcon(Glyph.Plus, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(action))
+            Button(onLog, Modifier.heightIn(min = if (movie && !LocalShellCompact.current) 36.dp else 48.dp).testTag(tag),
+                shape = if (movie) MaterialTheme.shapes.large else ButtonDefaults.shape,
+                contentPadding = PaddingValues(horizontal = 16.dp)) {
+                if (!movie) {
+                    StitchIcon(Glyph.Plus, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(stringResource(if (rewatch) Res.string.rewatch else action))
             }
         }
     }

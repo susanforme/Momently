@@ -1,6 +1,7 @@
 package app.momently
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.momently.data.openMediaLibrary
@@ -95,7 +96,7 @@ class ActivityStatsTest {
         assertEquals(listOf("song", "game"), ranked(events.map { it.copy(runtime = null, minutes = null) }).map { it.hit.id })
     }
 
-    @Test fun wideDashboardDrillsDownFromRecords() = dashboardFlow(1366, 920)
+    @Test fun desktopRailOpensOverviewAndDrillsIntoRecords() = dashboardFlow(1366, 920)
     @Test fun compactDashboardReturnsFromFilteredTimeline() = dashboardFlow(390, 844)
 
     private fun dashboardFlow(width: Int, height: Int) = libraryTest { db ->
@@ -116,11 +117,12 @@ class ActivityStatsTest {
                 }
                 return onNodeWithTag(tag)
             }
-            if (width < 840) node("libraryStats").performClick() else {
-                node("libraryRecords").performClick()
-                node("activityDashboard").performClick()
-            }
+            node("libraryStats").performClick().assertIsSelected()
             node("overviewHero").assertTextContains("5.0", substring = true)
+            onNodeWithTag("libraryRecords").assertDoesNotExist()
+            onNodeWithTag("activityDashboard").assertDoesNotExist()
+            onNodeWithTag("overviewBack").assertDoesNotExist()
+            onNodeWithTag("shellBack").assertDoesNotExist()
             node("overviewKind-MOVIE").assertTextContains("3.0", substring = true)
             node("overviewFavorite-$film").performScrollTo().assertIsDisplayed().assertTextContains("#1").assertTextContains("3.0", substring = true)
             node("overviewFavorite-$game").performScrollTo().assertIsDisplayed().assertTextContains("#2")
@@ -133,12 +135,25 @@ class ActivityStatsTest {
             }
             node("overviewKind-GAME").performScrollTo().performClick()
             node("logFilter-GAME").assertIsOn()
+            node("libraryStats").assertIsSelected()
+            onNodeWithTag("activityDashboard").assertDoesNotExist()
             node("shellBack").performClick()
             node("overviewWeek").assertIsSelected()
             node("overviewRecent-GAME-$game").performScrollTo().performClick()
             node("statsResetWork")
-            node("shellBack").performClick()
+            node("libraryStats").assertIsSelected().performClick()
             node("overviewTrend")
+            node("overviewWeek").assertIsSelected()
+            onNodeWithTag("statsResetWork").assertDoesNotExist()
+            node("overviewHero").performScrollTo().performClick()
+            node("logFilter-GAME").assertIsOff()
+            node("shellBack").requestFocus().performKeyInput { pressKey(Key.Escape) }
+            node("overviewWeek").assertIsSelected()
+            onNodeWithTag("overviewBack").assertDoesNotExist()
+            onNodeWithTag("shellBack").assertDoesNotExist()
+            node("libraryStats").requestFocus().performKeyInput { pressKey(Key.Escape) }
+            node(if (width < 840) "libraryModules" else "categoryMovies").assertIsSelected()
+            onNodeWithTag("statsDashboard").assertDoesNotExist()
         }
     }
 }

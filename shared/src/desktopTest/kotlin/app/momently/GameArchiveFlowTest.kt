@@ -1,5 +1,7 @@
 package app.momently
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.momently.data.openMediaLibrary
@@ -19,6 +21,28 @@ class GameArchiveFlowTest {
 
     @Test
     fun phoneCanCreateRatherThanLinkAnUnrelatedGame() = exercise(390, hasOtherGame = true)
+
+    @Test
+    fun phoneFitsShortLabelsInOneRowAndGivesLongEditionNamesTheirOwnRows() = runDesktopComposeUiTest(390, 600) {
+        val edition = mutableStateOf("Switch")
+        setContent {
+            CompositionLocalProvider(LocalShellCompact provides true) {
+                MomentlyTheme {
+                    PlatformTiles("Platform", listOf(
+                        PlatformTile("switch", edition.value, "Switch", true),
+                        PlatformTile("steam", "Steam", "Steam", false),
+                        PlatformTile("epic", "Epic", "Epic Games", false),
+                    )) {}
+                }
+            }
+        }
+        fun bounds(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        assertEquals(bounds("switch").top, bounds("epic").top)
+        runOnIdle { edition.value = "Switch · Anniversary Collector's Edition" }
+        waitForIdle()
+        assertTrue(bounds("switch").bottom <= bounds("steam").top)
+        assertEquals(bounds("switch").height, bounds("steam").height)
+    }
 
     @Test
     fun catalogAndPersonalScoresStaySeparateAndUndatedTimeHasNoDatedCharts() {
@@ -103,14 +127,35 @@ class GameArchiveFlowTest {
                 node("gameAnalysis").assertExists()
                 click("gameTabRecords")
                 click("gamePlatformAdd")
-                if (hasOtherGame) node("gameArchiveCreate").performClick()
-                fill("gameArchivePlatform", "Nintendo Switch")
+                if (hasOtherGame) node("gameArchiveLink").assertExists()
+                node(if (width < 840) "gameRecordSheet" else "gameRecordDialog").assertIsDisplayed()
+                if (width < 840) {
+                    onNodeWithTag("gamePlatformChoice-5").assertDoesNotExist()
+                    click("gamePlatformExpand")
+                    click("gamePlatformChoice-5")
+                    node("gameArchivePlatform").assertExists()
+                    node("saveEntry").assertIsNotEnabled()
+                }
+                click("gamePlatformChoice-1")
+                node("saveEntry").assertIsNotEnabled()
+                click("gamePlatformChoice-0")
+                fill("gameArchiveDevice", "OLED")
+                click("cancelEntry")
+                node("draftKeepEditing").performClick()
+                node("gameArchiveDevice").assertTextContains("OLED")
                 fill("gameArchiveEdition", "Cartridge")
+                click("gameOwnership-SUBSCRIPTION")
+                fill("gameArchivePrior", "-1")
+                node("saveEntry").assertIsNotEnabled()
+                fill("gameArchivePrior", "0.5")
                 save()
                 node("gamePlatform-Nintendo Switch").assertTextContains("Cartridge", substring = true)
                 val version = records().single { it.details.platform == "Nintendo Switch" }
                 assertEquals("Hidden Lake", version.details.title)
                 assertEquals("Cartridge", version.details.edition)
+                assertEquals(GameOwnership.SUBSCRIPTION, version.details.ownership)
+                assertEquals("OLED", version.details.device)
+                assertEquals(30L, version.totalMinutes)
                 assertTrue(version.sessions.isEmpty())
                 assertEquals(GameRelation(base, version.id, GameRelationType.OTHER_PLATFORM),
                     runBlocking { library.games.relations.first().single() })
@@ -119,16 +164,22 @@ class GameArchiveFlowTest {
                 node("gameLog").performClick()
                 click("gameLogTarget-" + version.id)
                 fill("gameDay", date.toString())
-                fill("gameDuration", "90")
+                fill("gameStartTime", "25:00")
+                click("gamePreset-90")
+                node("saveEntry").assertIsNotEnabled()
+                fill("gameStartTime", "20:30")
+                node("gameProjectedTotal").assertTextContains("3.0", substring = true)
                 fill("gameSessionNote", "Found the pier")
                 save()
                 node("gameSessionEdit")
                 val session = records().single { it.id == version.id }.sessions.single()
                 assertEquals(90, session.minutes)
                 assertEquals(date, session.date)
+                assertEquals(kotlinx.datetime.LocalTime(20, 30), session.startedAt)
                 assertEquals("Found the pier", session.note)
+                node("gameLastPlayed").assertTextContains("20:30", substring = true)
                 assertTrue(records().single { it.id == base }.sessions.isEmpty())
-                node("groupMinutes").assertTextContains("2.5", substring = true)
+                node("groupMinutes").assertTextContains("3.0", substring = true)
 
                 click("gameSessionRemove-" + session.id)
                 node("gameRemoveConfirm").assertIsEnabled()
@@ -142,7 +193,7 @@ class GameArchiveFlowTest {
                 }
                 node("gameSession-" + session.id).assertExists()
                 assertEquals(60L, records().single { it.id == base }.totalMinutes)
-                assertEquals(90L, records().single { it.id == version.id }.totalMinutes)
+                assertEquals(120L, records().single { it.id == version.id }.totalMinutes)
             }
         } finally {
             library.close()

@@ -32,7 +32,7 @@ private data class Drill(val kind: MediaKind?, val filter: ActivityFilter)
 @Composable
 internal fun ActivityStats(
     library: MediaLibrary, period: ActivityPeriod, onPeriodChange: (ActivityPeriod) -> Unit,
-    back: () -> Unit, registerBack: ((() -> Unit)?) -> Unit = {}, open: (MediaHit) -> Unit,
+    registerBack: ((() -> Unit)?) -> Unit = {}, open: (MediaHit) -> Unit,
 ) {
     var drill by remember(library) { mutableStateOf<Drill?>(null) }
     val scroll = rememberScrollState()
@@ -64,7 +64,7 @@ internal fun ActivityStats(
             val stackFavorites = maxWidth < 360.dp
             val gutter = if (compact) 16.dp else 24.dp
             Column(Modifier.fillMaxSize()) {
-                StatsHeader(range, dashboard, onPeriodChange, wide, back)
+                StatsHeader(range, dashboard, onPeriodChange, wide)
                 HorizontalDivider()
                 Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
                     .verticalScroll(scroll).testTag("overviewScroll")
@@ -122,7 +122,7 @@ internal fun ActivityPeriod.overviewLabel(): String = when {
 
 @Composable
 private fun StatsHeader(
-    period: ActivityPeriod, data: DashboardData, select: (ActivityPeriod) -> Unit, wide: Boolean, back: () -> Unit,
+    period: ActivityPeriod, data: DashboardData, select: (ActivityPeriod) -> Unit, wide: Boolean,
 ) {
     var calendar by remember { mutableStateOf(false) }
     val compact = LocalShellCompact.current
@@ -152,7 +152,6 @@ private fun StatsHeader(
     Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 16.dp else 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (!compact) ShellButton(Glyph.Back, stringResource(Res.string.shell_back), "overviewBack", back)
             Text(stringResource(Res.string.overview_dashboard), Modifier.weight(1f, fill = !wide).semantics { heading() },
                 style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold)

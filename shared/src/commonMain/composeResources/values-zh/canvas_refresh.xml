@@ -1,6 +1,4 @@
 <resources>
-    <string name="nav_stats">统计</string>
-    <string name="nav_records_stats">记录与统计</string>
     <string name="index_label">本机索引</string>
     <string name="index_elapsed">%1$d 毫秒</string>
     <string name="index_shortcuts">↑↓ 选择    Enter 打开    Esc 收起</string>

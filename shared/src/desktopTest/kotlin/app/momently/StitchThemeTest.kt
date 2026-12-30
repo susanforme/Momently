@@ -57,11 +57,11 @@ class StitchThemeTest {
                 }
             }
         }
-        onNodeWithTag("reduceMotion").assertIsOff().performClick().assertIsOn()
+        onNodeWithTag("reduceMotion").performScrollTo().assertIsDisplayed().assertIsOff().performClick().assertIsOn()
         onNodeWithTag("staticFeedback").assertIsDisplayed()
         assertTrue(AppearanceState(store).reducedMotion)
         assertEquals(AppearanceMode.Dark, AppearanceState(store).mode)
-        onNodeWithTag("reduceMotion").performClick().assertIsOff()
+        onNodeWithTag("reduceMotion").performScrollTo().assertIsDisplayed().performClick().assertIsOff()
         onNodeWithTag("staticFeedback").assertDoesNotExist()
         runOnIdle { system.value = true }
         onNodeWithTag("motionSystem").performScrollTo().assertIsDisplayed()

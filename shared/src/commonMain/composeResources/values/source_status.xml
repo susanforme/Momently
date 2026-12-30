@@ -1,0 +1,15 @@
+<resources>
+    <string name="source_catalog_title">Game and media sources</string>
+    <string name="source_game_features">Library imports, game details and artwork</string>
+    <string name="source_personal">Key required</string>
+    <string name="source_film_features">English and Chinese results, credits and episodes</string>
+    <string name="source_linked">Configured</string>
+    <string name="source_connect">Connect</string>
+    <string name="source_locked">Vault unavailable</string>
+    <string name="source_links_only">Public links only</string>
+    <string name="source_blocked">Blocked</string>
+    <string name="source_public">Public</string>
+    <string name="source_add_compact">Add server</string>
+    <string name="storage_used_total">%1$s used</string>
+    <string name="storage_change_folder">Change location</string>
+</resources>

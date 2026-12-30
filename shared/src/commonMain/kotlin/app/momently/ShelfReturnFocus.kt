@@ -29,7 +29,10 @@ internal class ShelfReturnFocus {
     }
 
     @Composable
-    fun Fallback(search: FocusRequester, searchable: Boolean, visible: (String) -> Boolean) {
+    fun Fallback(
+        search: FocusRequester, searchable: Boolean,
+        request: () -> Unit = { search.requestFocus() }, visible: (String) -> Boolean,
+    ) {
         val id = target ?: return
         if (visible(id)) return
         val input = LocalInputModeManager.current
@@ -38,7 +41,7 @@ internal class ShelfReturnFocus {
             if (searchable && (fromKeyboard || input.inputMode == InputMode.Keyboard)) {
                 // Wait for the detail overlay to release its focus restrictions on the shelf.
                 withFrameNanos { }
-                if (target == id) search.requestFocus()
+                if (target == id) request()
             }
             target = null
         }

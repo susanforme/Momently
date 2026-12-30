@@ -2,7 +2,7 @@
     <string name="board_movie">%1$s · 版本管理与 TMDB 核对</string>
     <string name="board_movie_add">新增剪辑版本</string>
     <string name="board_cuts">本机保留版本 (%1$d)</string>
-    <string name="board_movie_rating">作品评分 %1$s / 10</string>
+    <string name="board_movie_rating">作品评分 %1$s</string>
     <string name="board_no_cuts">新增剪辑版本后，可分别管理时长、文件和观看记录。</string>
     <string name="board_movie_diff">TMDB 更新差异预览</string>
     <string name="board_movie_no_link">这部电影还没有关联 TMDB 资料。</string>

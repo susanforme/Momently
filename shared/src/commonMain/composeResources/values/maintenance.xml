@@ -1,0 +1,12 @@
+<resources>
+    <string name="maintenance_title">Cache and reset</string>
+    <string name="maintenance_cache_mobile">Clear poster cache</string>
+    <string name="maintenance_cache">Clear cached posters and thumbnails</string>
+    <string name="maintenance_reset">Reset local library</string>
+    <string name="maintenance_action">Reset library</string>
+    <string name="maintenance_empty">The local library is already empty.</string>
+    <string name="maintenance_prompt">Move %1$d local media entries to Trash? Restore them in Manage media. Existing trash, backups, settings and external services are untouched. Consider making a backup first.</string>
+    <string name="maintenance_confirm">Move to Trash</string>
+    <string name="maintenance_done">Moved %1$d entries to Trash</string>
+    <string name="maintenance_manage">Manage media</string>
+</resources>

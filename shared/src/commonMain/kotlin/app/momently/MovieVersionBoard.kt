@@ -66,7 +66,7 @@ internal fun MovieVersionBoard(
                                 .takeIf { it.isNotBlank() && it != movie.title }, movie.year?.toString())
                             if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                BoardLabel(movie.rating?.let { stringResource(Res.string.board_movie_rating, ratingText(it)) }
+                                BoardLabel(movie.rating?.let { stringResource(Res.string.board_movie_rating, personalRatingScale.label(it)) }
                                     ?: stringResource(Res.string.shelf_unrated), mono = true)
                                 if (source != null) BoardLabel("TMDB #" + source.externalId, mono = true)
                             }

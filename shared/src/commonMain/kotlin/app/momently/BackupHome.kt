@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import app.momently.resources.*
 import org.jetbrains.compose.resources.StringResource
+import kotlinx.coroutines.CancellationException
+import app.momently.media.VaultSchedule
 import org.jetbrains.compose.resources.stringResource
 
 internal class BackupActions(
@@ -62,7 +64,7 @@ internal fun BackupHome(
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
                 if (!sticky) header()
                 val inset = if (compact) 16.dp else 24.dp
-                val width = if (compact) Modifier else Modifier.widthIn(max = 860.dp)
+                val width = if (compact) Modifier else Modifier.widthIn(max = DesktopSettingsMaxWidth)
                 Column(width.fillMaxWidth().padding(start = inset, end = inset, top = inset, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp)) {
                     if (error && message != null) {
@@ -116,21 +118,53 @@ private fun DesktopBackup(
     val restore = actions.restoreArchive
     val complete = archive != null && restore != null
     if (archive != null && restore != null) {
-        StorageCard {
-            DesktopIntro(Res.string.storage_export, Res.string.storage_export_info)
-            Text(stringResource(Res.string.complete_hint), color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BackupPill(Res.string.storage_subset, "backupChoose", idle, actions.choose, Modifier.focusRequester(choose))
-                BackupPill(Res.string.storage_complete, "archiveSave", idle, archive, primary = true)
-                BackupPill(Res.string.complete_open, "archiveOpen", idle, restore)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(Res.string.storage_export), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium)
+            FlowRow(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.storage_export_info), Modifier.weight(1f).widthIn(min = 160.dp),
+                    style = MaterialTheme.typography.bodySmall)
+                BackupPill(Res.string.storage_subset, "backupChoose", idle, actions.choose,
+                    Modifier.focusRequester(choose), small = true)
+                BackupPill(Res.string.storage_complete, "archiveSave", idle, archive, primary = true, small = true)
             }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.complete_hint), Modifier.weight(1f).widthIn(min = 190.dp),
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                BackupPill(Res.string.complete_open, "archiveOpen", idle, restore, small = true)
+            }
+            HorizontalDivider(Modifier.padding(top = 12.dp))
         }
     }
     actions.vault?.let { open ->
-        StorageCard {
-            DesktopIntro(Res.string.storage_versions, Res.string.storage_versions_info)
-            BackupPill(Res.string.storage_versions_open, "backupVersions", idle, open, icon = BackupGlyph.CloudSync)
+        val vault = LocalSettingsHome.current?.backup?.vault
+        val schedule by produceState<VaultSchedule?>(null, vault) {
+            value = try { vault?.status() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(Res.string.storage_versions), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium)
+            SettingsPanel(Modifier.fillMaxWidth()) {
+                FlowRow(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).widthIn(min = 160.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        schedule?.lastMillis?.let { last ->
+                            Text(stringResource(Res.string.vault_last, vaultDate(last)), style = MaterialTheme.typography.titleSmall)
+                        }
+                        if (schedule?.failed == true) Text(stringResource(Res.string.vault_last_failed),
+                            color = colors.error, style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(Res.string.storage_versions_info), style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant)
+                    }
+                    BackupPill(Res.string.storage_versions_open, "backupVersions", idle, open,
+                        icon = BackupGlyph.CloudSync, small = true)
+                }
+            }
         }
     }
     StorageCard {
@@ -315,7 +349,7 @@ private fun ProtectionLine(change: ((Boolean) -> Unit)?, encrypted: Boolean, ena
     }
     val group = stringResource(Res.string.backup_mode)
     val choices = @Composable {
-        Row(Modifier.selectableGroup().semantics { contentDescription = group }
+        FlowRow(Modifier.selectableGroup().semantics { contentDescription = group }
             .background(if (compact) colors.surfaceContainerLow else colors.surfaceContainer, PanelShape)
             .padding(2.dp)) {
             for (protect in listOf(true, false)) {
@@ -323,17 +357,19 @@ private fun ProtectionLine(change: ((Boolean) -> Unit)?, encrypted: Boolean, ena
                 val shape = MaterialTheme.shapes.small
                 val highlight = if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest)
                     else Modifier
-                Text(stringResource(if (protect) Res.string.backup_encrypted else Res.string.backup_once),
-                    Modifier.testTag(if (protect) "backupModePassword" else "backupModePlain")
-                        .then(highlight).clip(shape)
-                        .selectable(active, enabled, role = Role.RadioButton) { change(protect) }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    style = type.labelSmall, color = if (active) colors.onSurface else colors.onSurfaceVariant)
+                Box(Modifier.testTag(if (protect) "backupModePassword" else "backupModePlain")
+                    .then(highlight).clip(shape)
+                    .selectable(active, enabled, role = Role.RadioButton) { change(protect) }
+                    .heightIn(min = if (compact) 48.dp else 28.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(if (protect) Res.string.backup_encrypted else Res.string.backup_once),
+                        style = type.labelSmall, color = if (active) colors.onSurface else colors.onSurfaceVariant)
+                }
             }
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val threshold = if (compact) 240.dp else 440.dp
+        val threshold = if (compact) 275.dp else 440.dp
         if (maxWidth < threshold * layoutFontScale) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 caption(Modifier)

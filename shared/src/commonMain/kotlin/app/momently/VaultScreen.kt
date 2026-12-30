@@ -215,7 +215,8 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
         } else false
     }, contentAlignment = Alignment.TopStart) {
         val short = fields != null && maxHeight < 430.dp * layoutFontScale.coerceAtLeast(1f)
-        val inset = if (LocalShellCompact.current || maxWidth < 600.dp) 16.dp else 24.dp
+        val compact = LocalShellCompact.current || maxWidth < 600.dp
+        val inset = if (compact) 16.dp else 24.dp
         val label = stringResource(when {
             fields != null -> Res.string.vault_recover_back
             comparison != null -> Res.string.vault_skip
@@ -229,7 +230,8 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             } else {
                 SettingsDetailHeader(stringResource(mode), label, ::up, backModifier, idle)
             }
-            Column(Modifier.widthIn(max = 672.dp).weight(1f).fillMaxWidth()
+            Column(Modifier.widthIn(max = if (compact) 672.dp else DesktopSettingsMaxWidth)
+                .weight(1f).fillMaxWidth()
                 .then(if (fields == null) Modifier.verticalScroll(scroll) else Modifier)
                 .padding(horizontal = inset, vertical = if (short) 4.dp else inset),
                 verticalArrangement = Arrangement.spacedBy(Gap)) {

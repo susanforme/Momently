@@ -85,7 +85,7 @@ class SearchMemoryTest {
     }
 
     @Test
-    fun compactActivityRetainsItsPeriodAfterOpeningAnEntryAndSwitchingTabs() = withLibrary { library ->
+    fun compactDrillRetainsItsPeriodAcrossPreviewAndSearchWhileOverviewKeepsItsOwnRange() = withLibrary { library ->
         val event = runBlocking {
             val movie = library.movies.addMovie("Morning", 2019, null, WatchDraft(LocalDate(2025, 1, 4)))
             library.movies.addWatch(movie, WatchDraft(LocalDate(2025, 2, 4)))
@@ -93,7 +93,12 @@ class SearchMemoryTest {
         }
         runComposeUiTest {
             setContent { Box(Modifier.width(390.dp)) { App(library, NoDocuments) } }
-            await("libraryRecords").performClick()
+            await("libraryStats").performClick()
+            await("overviewAll").performClick()
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodes(hasTestTag("overviewAll") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+            await("overviewHero").performClick()
             await("logStats").performClick()
             await("statsYear").performClick()
             await("statsYear-2025").performClick()
@@ -101,7 +106,7 @@ class SearchMemoryTest {
             await("statsMonth-1").performClick()
             await("activity-film-$event").performClick()
             await("movieBack").performClick()
-            await("libraryRecords").performClick()
+            await("libraryStats").assertIsSelected()
             await("statsMonth").assertExists()
             await("activity-film-$event").assertIsDisplayed()
             onNodeWithTag("logDay-2025-02-04").assertDoesNotExist()
@@ -110,7 +115,13 @@ class SearchMemoryTest {
             await("shellBack").performClick()
             await("statsMonth").performClick()
             await("statsMonth-all").performClick()
-            onNodeWithTag("logDay-2025-02-04").assertExists()
+            await("logDay-2025-02-04").assertExists()
+            await("shellBack").performClick()
+            await("overviewAll").assertIsSelected()
+            await("librarySettings").performClick()
+            await("libraryStats").performClick()
+            await("overviewAll").assertIsSelected()
+            onNodeWithTag("statsMonth").assertDoesNotExist()
         }
     }
 }

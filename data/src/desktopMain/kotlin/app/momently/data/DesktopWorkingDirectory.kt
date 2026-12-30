@@ -30,7 +30,7 @@ private val networkTypes = setOf(
 )
 
 class DesktopWorkingDirectory internal constructor(
-    private val database: Path,
+    val database: Path,
     private val capacity: (Path) -> Long = { Files.getFileStore(it).usableSpace },
 ) {
     private fun Path.attributes(): BasicFileAttributes =
