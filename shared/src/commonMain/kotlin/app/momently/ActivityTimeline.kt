@@ -45,16 +45,20 @@ internal data class ActivityEntry(val id: String, val date: LocalDate?, val hit:
 }
 
 // Only logged experiences have a place in the timeline. Status flags and prior totals are not events.
-private fun MediaLibrary.eventDays() = combine(
+internal fun MediaLibrary.eventDays() = combine(
     movies.entries, combine(games.games, games.relations,
         (games as? PlatformActivitySource)?.platformActivity ?: flowOf(emptyList()), ::gameLedger),
     series.entries, music.songs, music.albums,
 ) { films, gameData, shows, songs, albums ->
     val entries = buildList {
         addAll(gameData.entries)
-        for (film in films) for (watch in film.watches) {
-            val hit = MediaHit(MediaKind.MOVIE, film.id, film.title, film.year?.toString().orEmpty(), film.rating)
-            add(ActivityEntry(watch.id, watch.date, hit, note = watch.note))
+        for (film in films) {
+            val cuts = film.editions.associate { it.id to it.details.name }
+            for (watch in film.watches) {
+                val detail = listOfNotNull(film.year?.toString(), watch.editionId?.let(cuts::get)).joinToString(" · ")
+                val hit = MediaHit(MediaKind.MOVIE, film.id, film.title, detail, film.rating)
+                add(ActivityEntry(watch.id, watch.date, hit, note = watch.note))
+            }
         }
         for (show in shows) for (season in show.seasons) for (episode in season.episodes) {
             for (watch in episode.watches) {

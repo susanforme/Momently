@@ -123,7 +123,7 @@ private fun TvMazePreview(
                             }
                         }
                         result == null || saving -> BusyBar(Modifier.fillMaxWidth())
-                        else -> EpisodeSelection(entry, result) { season, ids ->
+                        else -> EpisodeSelection(entry, result, library.mappings) { season, ids ->
                             if (!saving) {
                                 saving = true
                                 scope.launch {
@@ -148,7 +148,18 @@ private fun TvMazePreview(
 }
 
 @Composable
-private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confirm: (Int, Set<String>) -> Unit) {
+private fun EpisodeSelection(
+    entry: SeriesEntry, catalog: EpisodeCatalog, mappings: EpisodeMappings?, confirm: (Int, Set<String>) -> Unit,
+) {
+    var matching by remember { mutableStateOf<EpisodeCandidate?>(null) }
+    var unavailable by remember { mutableStateOf(false) }
+    val links = if (mappings == null) emptyList() else remember(mappings, entry.id) {
+        mappings.observe(entry.id).catch { unavailable = true; emit(emptyList()) }
+    }.collectAsState(emptyList()).value
+    if (unavailable) Text(stringResource(Res.string.emap_error), color = MaterialTheme.colorScheme.error)
+    if (mappings != null) matching?.let { candidate ->
+        EpisodeMappingDialog(entry, mappings, candidate.season, links, candidate) { matching = null }
+    }
     if (catalog.skipped > 0) Text(stringResource(Res.string.maze_skipped, catalog.skipped),
         style = MaterialTheme.typography.bodySmall)
     val comparison = remember(entry, catalog) { TvMazeComparison(entry, catalog) }
@@ -160,8 +171,9 @@ private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confir
     }
     var season by remember(catalog) { mutableIntStateOf(seasons.keys.first()) }
     val rows = seasons.getValue(season)
-    val available = remember(comparison, rows) {
-        rows.map { it.externalId }.toSet() - comparison.protectedIds
+    val available = remember(comparison, rows, links) {
+        val linked = links.mapTo(mutableSetOf()) { it.candidate.key }
+        rows.filterNot { it.asMapping(catalog).key in linked }.map { it.externalId }.toSet() - comparison.protectedIds
     }
     var selected by remember(season, available) { mutableStateOf(emptySet<String>()) }
     var confirming by remember(season, available) { mutableStateOf(false) }
@@ -215,6 +227,11 @@ private fun EpisodeSelection(entry: SeriesEntry, catalog: EpisodeCatalog, confir
                             style = MaterialTheme.typography.bodySmall) }
                         if (!eligible) Text(stringResource(Res.string.maze_existing),
                             style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                if (!confirming && mappings != null && !unavailable && entry.seasons.any { it.episodes.isNotEmpty() }) {
+                    TextButton({ matching = item.asMapping(catalog) }, Modifier.testTag("mazeMap-$id")) {
+                        Text(stringResource(Res.string.emap_link))
                     }
                 }
             }

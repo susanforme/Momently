@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.flow.catch
 import app.momently.media.SeriesDraft
 import app.momently.media.SeriesEntry
 import app.momently.media.SeriesLibrary
@@ -136,6 +137,16 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
     val nextSeason = regular.firstOrNull { group -> group.nextUnwatched != null || group.episodes.any { it.progressMinutes > 0 } }
     val group = entry.seasons.firstOrNull { it.number == openSeason } ?: nextSeason ?: regular.lastOrNull() ?: entry.seasons.firstOrNull()
     val details = entry.details
+    val mappingStore = library.mappings
+    var mappingError by remember(entry.id) { mutableStateOf(false) }
+    val links = if (mappingStore == null) emptyList() else remember(mappingStore, entry.id) {
+        mappingStore.observe(entry.id).catch { mappingError = true; emit(emptyList()) }
+    }.collectAsState(emptyList()).value
+    val byEpisode = remember(links) {
+        links.flatMap { link -> link.localEpisodeIds.map { it to link.candidate } }
+            .groupBy({ it.first }, { it.second })
+    }
+    if (mappingError) Text(stringResource(Res.string.emap_error), color = MaterialTheme.colorScheme.error)
     ShelfActions(stringResource(Res.string.series_log), "seriesLog", {
         season = group?.number ?: 1
         val next = group?.episodes?.firstOrNull { it.progressMinutes > 0 }
@@ -159,6 +170,9 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
             episodeDetails = true
         }, Modifier.testTag("episodeNew")) { Text(stringResource(Res.string.episode_new)) }
         TvMazeEpisodeAction(entry, library) { openSeason = it }
+        if (mappingStore != null && !mappingError && entry.seasons.any { it.episodes.isNotEmpty() }) {
+            MappingButton(entry, mappingStore, group?.number ?: 1, links)
+        }
     }
     if (seasonDetails) SeasonInfoDialog(library, entry, season, { seasonDetails = false }) { openSeason = it }
     if (episodeDetails) EpisodeInfoDialog(library, entry, season, episode, creatingEpisode,
@@ -212,6 +226,12 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
                     fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (fraction != null) ShelfProgress(fraction)
+            if (mappingStore != null) {
+                group.episodes.asSequence().flatMap { byEpisode[it.id].orEmpty() }
+                    .distinctBy { it.seasonFacts }.toList().forEach { candidate ->
+                        MappingFacts(mappingStore, candidate, season = true)
+                    }
+            }
             Text(group.expectedEpisodes?.let {
                 stringResource(Res.string.season_summary, watched, group.episodes.size, it)
             } ?: stringResource(Res.string.season_unknown, watched, group.episodes.size),
@@ -256,6 +276,7 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
                 item.airedOn?.let { Text(stringResource(Res.string.episode_aired, it.toString()),
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item.origin?.let { TvMazeEpisodeCredit(it) }
+                if (mappingStore != null) byEpisode[item.id].orEmpty().forEach { MappingFacts(mappingStore, it) }
                 if (item.progressMinutes > 0) Text(stringResource(Res.string.series_resume, item.progressMinutes),
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 if (item.seenWithoutHistory && item.watches.isEmpty()) {

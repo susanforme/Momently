@@ -1,0 +1,38 @@
+CREATE TABLE episode_mapping (
+    series_id TEXT NOT NULL REFERENCES tv_series(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    source_scope TEXT NOT NULL,
+    order_code TEXT NOT NULL CHECK(order_code IN ('BROADCAST', 'SPECIAL', 'DVD')),
+    external_id TEXT NOT NULL,
+    episode_id TEXT NOT NULL REFERENCES tv_episode(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    original_name TEXT NOT NULL,
+    candidate TEXT NOT NULL,
+    PRIMARY KEY(series_id, source, source_scope, order_code, external_id, episode_id)
+);
+
+CREATE INDEX mapping_episode ON episode_mapping(episode_id);
+
+forSeries:
+SELECT candidate, episode_id FROM episode_mapping WHERE series_id = ?
+ORDER BY source, source_scope, order_code, external_id, episode_id;
+
+forKey:
+SELECT candidate, episode_id FROM episode_mapping WHERE series_id = ? AND source = ?
+AND source_scope = ? AND order_code = ? AND external_id = ?;
+
+verifyLocal:
+SELECT e.id FROM tv_episode e JOIN tv_season s ON e.season_id = s.id
+WHERE e.id = ? AND s.series_id = ?;
+
+forget:
+DELETE FROM episode_mapping WHERE series_id = ? AND source = ? AND source_scope = ?
+AND order_code = ? AND external_id = ?;
+
+link:
+INSERT INTO episode_mapping(series_id, source, source_scope, order_code, external_id, episode_id,
+title, original_name, candidate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+linkedAirIds:
+SELECT DISTINCT external_id FROM episode_mapping WHERE series_id = ? AND source = ?
+AND source_scope = ? AND order_code = 'BROADCAST';

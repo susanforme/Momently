@@ -1,0 +1,25 @@
+<resources>
+    <string name="emap_title">季集编号映射</string>
+    <string name="emap_link">匹配本机分集</string>
+    <string name="emap_broadcast">原播顺序</string>
+    <string name="emap_special">特别篇</string>
+    <string name="emap_dvd">DVD 顺序</string>
+    <string name="emap_season">来源季号</string>
+    <string name="emap_episode">来源集号</string>
+    <string name="emap_name">来源标题（可选）</string>
+    <string name="emap_hint">选择一个或多个本机分集。合集可对应多集，拆分的多条编号也可以指向同一集。映射不会移动观看记录。</string>
+    <string name="emap_review">核对分集</string>
+    <string name="emap_ambiguous">有多个匹配结果，请逐项核对后选择。</string>
+    <string name="emap_change">重新匹配</string>
+    <string name="emap_unlink">解除映射</string>
+    <string name="emap_unlink_confirm">解除该来源编号的全部映射？本机分集和观看记录将保留。</string>
+    <string name="emap_save">保存映射（%1$d）</string>
+    <string name="emap_error">无法保存或读取映射。请关闭后重新核对。</string>
+    <string name="emap_id">编号已关联</string>
+    <string name="emap_title_match">标题相同</string>
+    <string name="emap_date_match">日期相同</string>
+    <string name="emap_number_match">季集相同</string>
+    <string name="emap_local">本机分集</string>
+    <string name="emap_source">来源分集</string>
+    <string name="emap_details">季与分集资料</string>
+</resources>
