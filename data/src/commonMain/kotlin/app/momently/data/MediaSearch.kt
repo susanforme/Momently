@@ -18,6 +18,10 @@ internal fun MomentlyDatabase.availableTags() =
 internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
     private val documents = db.searchQueries.searchDocuments()
     private val links = db.searchQueries.searchLinks()
+    private val playTime = db.searchQueries.searchPlayTime()
+    private val relations = db.gameRelationsQueries.visibleGameRelations { from, to, type ->
+        GameRelation(from, to, GameRelationType.valueOf(type))
+    }
     private val generation = MutableStateFlow(0L)
     private val listener = Query.Listener { invalidate() }
     private val lock = Mutex()
@@ -27,17 +31,43 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
     init {
         documents.addListener(listener)
         links.addListener(listener)
+        playTime.addListener(listener)
+        relations.addListener(listener)
     }
 
     override fun close() {
         documents.removeListener(listener)
         links.removeListener(listener)
+        playTime.removeListener(listener)
+        relations.removeListener(listener)
         cached.value = null
     }
 
     fun invalidate() {
         generation.update { it + 1L }
         cached.value = null
+    }
+
+    private fun gameSummaries(): Map<String, GameSearchSummary> {
+        val games = playTime.executeAsList()
+        if (games.isEmpty()) return emptyMap()
+        val work = gameWorkIds(games.mapTo(mutableSetOf()) { it.id }, relations.executeAsList())
+        val summaries = mutableMapOf<String, GameSearchSummary>()
+        for (group in games.groupBy { work.getValue(it.id) }.values) {
+            val labels = group.flatMap { game ->
+                val stores = game.stores.split(',').mapNotNull {
+                    when (it) { "STEAM" -> "Steam"; "EPIC" -> "Epic Games"; else -> null }
+                }
+                stores + game.platform.trim()
+            }.filter(String::isNotBlank).distinctBy { it.lowercase() }.sorted()
+            val known = group.mapNotNull { game ->
+                game.lifetime ?: (game.prior_minutes + (game.played ?: 0L)).takeIf { it > 0L }
+            }
+            if (group.size == 1 && known.isEmpty() && group.single().stores.isEmpty()) continue
+            val summary = GameSearchSummary(labels, known.takeIf { it.isNotEmpty() }?.sum())
+            for (game in group) summaries[game.id] = summary
+        }
+        return summaries
     }
 
     private suspend fun load(version: Long): Cache = lock.withLock {
@@ -62,15 +92,18 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
                         .appendLine(info.creators).appendLine(info.cast).appendLine(info.countries).appendLine(info.language)
                 }
             }
+            val summaries = gameSummaries()
             db.searchQueries.searchDocuments { kind, id, title, detail, extra, rating, favorite, date, episodes,
                                                year, notes, status, resume, total, days, tags ->
                 context.ensureActive()
                 val subtitle = listOfNotNull(detail, extra).filter { it.isNotBlank() }.joinToString(" · ")
                 val hit = MediaHit(MediaKind.valueOf(kind), id, title, subtitle, rating?.toInt(), favorite == 1L,
                     date?.let { LocalDate.parse(it) }, episodes?.takeIf { it > 0 },
-                    year?.toInt()?.takeIf { kind == MediaKind.GAME.name })
+                    year?.toInt()?.takeIf { kind == MediaKind.GAME.name },
+                    if (kind == MediaKind.GAME.name) summaries[id] else null)
                 val text = buildString {
                     appendLine(title).appendLine(detail).appendLine(extra.orEmpty()).appendLine(notes)
+                    hit.play?.platforms?.forEach { appendLine(it) }
                     if (tags.isNotEmpty()) appendLine(tags)
                     if (extras.isNotEmpty()) extras[kind to id]?.let { append(it) }
                 }.searchFold()

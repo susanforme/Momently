@@ -62,27 +62,6 @@ internal data class PlatformBaseline(
 
 internal data class ActivityLedger(val groups: List<ActivityDay>, val baselines: List<PlatformBaseline>)
 
-/** Only explicitly related platform / edition records share a work identity. */
-internal fun gameWorkIds(ids: Set<String>, relations: List<GameRelation>): Map<String, String> {
-    val parent = ids.associateWith { it }.toMutableMap()
-    fun root(id: String): String {
-        var current = id
-        while (parent.getValue(current) != current) {
-            parent[current] = parent.getValue(parent.getValue(current))
-            current = parent.getValue(current)
-        }
-        return current
-    }
-    for (relation in relations) {
-        if (relation.type != GameRelationType.OTHER_PLATFORM && relation.type != GameRelationType.EDITION_OF) continue
-        if (relation.sourceId !in ids || relation.targetId !in ids) continue
-        val a = root(relation.sourceId)
-        val b = root(relation.targetId)
-        if (a != b) parent[maxOf(a, b)] = minOf(a, b)
-    }
-    return ids.associateWith(::root)
-}
-
 internal data class GameLedger(val entries: List<ActivityEntry>, val baselines: List<PlatformBaseline>)
 
 internal fun gameLedger(games: List<Game>, links: List<GameRelation>, sources: List<PlatformActivity>): GameLedger {

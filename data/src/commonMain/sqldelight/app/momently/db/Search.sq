@@ -123,3 +123,12 @@ SELECT media_kind, media_id, external_id, title, description, screen_info, scree
 FROM metadata_link l
 WHERE (l.provider <> 'TMDB' OR l.screen_expires IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = l.media_kind AND d.media_id = l.media_id);
+
+-- Fetch public labels and known counters once per index generation, never per result row.
+searchPlayTime:
+SELECT g.id, g.platform, g.prior_minutes,
+       (SELECT CAST(SUM(s.minutes) AS INTEGER) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL) AS played,
+       (SELECT CAST(SUM(h.total_minutes) AS INTEGER) FROM game_holding h WHERE h.game_id = g.id) AS lifetime,
+       COALESCE((SELECT group_concat(DISTINCT h.store) FROM game_holding h WHERE h.game_id = g.id), '') AS stores
+FROM game_entry g
+WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'GAME' AND t.media_id = g.id);
