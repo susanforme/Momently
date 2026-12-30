@@ -1,17 +1,67 @@
 package app.momently
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import app.momently.data.openMediaLibrary
+import app.momently.media.WatchDraft
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
 
 @OptIn(ExperimentalTestApi::class)
 class MovieFlowTest {
+    @Test
+    fun compactHistoryExpandsBeyondThreeAndEditsAnUndatedViewing() {
+        val folder = Files.createTempDirectory("momently-film-history")
+        val library = openMediaLibrary(folder.resolve("journal.db"))
+        try {
+            val unknown = runBlocking {
+                val movie = library.movies.addMovie("Seasons", null, null, WatchDraft(null, "Archive"))
+                for (day in 1..3) library.movies.addWatch(movie, WatchDraft(LocalDate(2025, 1, day)))
+                library.movies.entries.first().single().watches.single { it.date == null }.id
+            }
+            runComposeUiTest {
+                setContent { Box(Modifier.width(390.dp)) { App(library, NoDocuments) } }
+                fun node(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                node("movieCard").performClick()
+                node("movieHistory").assertTextContains("4")
+                onNodeWithTag("movieWatch-$unknown").assertDoesNotExist()
+                node("movieMoreHistory").performScrollTo().performClick()
+                node("editWatch-$unknown").performScrollTo().performClick()
+                node("watchNote").assertTextContains("Archive")
+                onNodeWithTag("watchDate").assertDoesNotExist()
+                node("watchUnknownDate").performClick()
+                node("watchDate").performTextReplacement("2025-01-01")
+                node("save").performScrollTo().performClick()
+                node("draftQuestion").assertExists()
+                node("draftConfirm").performClick()
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("draftQuestion").fetchSemanticsNodes().isEmpty() }
+                node("movieHistory").assertTextContains("4")
+            }
+            val watches = runBlocking { library.movies.entries.first().single().watches }
+            assertEquals(4, watches.size)
+            assertEquals(LocalDate(2025, 1, 1), watches.single { it.id == unknown }.date)
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun addViewCorrectAndRate() {
         val folder = Files.createTempDirectory("momently-flow")
@@ -40,11 +90,19 @@ class MovieFlowTest {
                     onNodeWithTag("addMovie").performClick()
                     onNodeWithTag("addManual").performClick()
                     onNodeWithTag("movieTitle").performTextInput("Northern Light")
+                    onNodeWithTag("movieWatched").performScrollTo().performClick()
+                    onNodeWithTag("watchDate").assertDoesNotExist()
                     saveAndClose()
 
                     awaitNode(hasTestTag("logWatch"))
+                    onNodeWithTag("movieSeen").assertIsSelected()
+                    onNodeWithTag("movieHistory").assertTextContains("0")
+                    val saved = runBlocking { library.movies.entries.first() }.single()
+                    assertEquals(true, saved.seenWithoutHistory)
+                    assertEquals(0, saved.watches.size)
                     onNodeWithTag("logWatch").performClick()
-                    onNodeWithTag("watchDate").performTextReplacement("2025-03-10")
+                    onNodeWithTag("watchDate").assertTextContains(Clock.System.todayIn(TimeZone.currentSystemDefault()).toString())
+                        .performTextReplacement("2025-03-10")
                     onNodeWithTag("watchNote").performTextInput("Friday show")
                     saveAndClose()
 
@@ -54,22 +112,25 @@ class MovieFlowTest {
                     onNodeWithTag("watchDate").performTextReplacement("2025-03-14")
                     saveAndClose()
 
-                    onNodeWithTag("movieHistory").performScrollTo().performClick()
                     awaitNode(hasText("2025-03-14", substring = true) and !hasSetTextAction())
+                    onNodeWithTag("movieHistory").assertTextContains("1").performScrollTo().performClick()
+                    onNodeWithTag("editWatch").assertDoesNotExist()
                     onNodeWithTag("movieHistory").performClick()
+                    onNodeWithTag("editWatch").assertExists()
                     onNodeWithTag("editRating").performClick()
                     awaitNode(hasTestTag("movieRating"))
                     onNodeWithTag("movieRating").performTextInput("8.5")
                     saveAndClose()
                     awaitNode(hasText("8.5 / 10"))
 
-                    onNodeWithTag("movieResume").performScrollTo().performClick()
-                    onNodeWithTag("resumeMinutes").performTextReplacement("12")
-                    onNodeWithTag("resumeSeconds").performTextReplacement("60")
-                    onNodeWithTag("saveResume").assertIsNotEnabled()
-                    onNodeWithTag("resumeSeconds").performTextReplacement("59")
-                    onNodeWithTag("saveResume").assertIsEnabled().performClick()
-                    awaitNode(hasTestTag("movieResume") and hasText("12:59", substring = true))
+                    onNodeWithTag("logWatch").performScrollTo().performClick()
+                    onNodeWithTag("watchDate").performTextReplacement("2025-03-14")
+                    onNodeWithTag("save").performScrollTo().performClick()
+                    onNodeWithTag("draftKeepEditing").assertIsFocused().performClick()
+                    onNodeWithTag("watchDate").assertTextContains("2025-03-14")
+                    onNodeWithTag("cancelEntry").performScrollTo().performClick()
+                    onNodeWithTag("draftConfirm").performClick()
+                    onNodeWithTag("movieHistory").assertTextContains("1")
                 }
             } finally {
                 library.close()
@@ -80,7 +141,6 @@ class MovieFlowTest {
                 val film = runBlocking { reopened.movies.entries.first() }.single()
                 assertEquals("Northern Light", film.title)
                 assertEquals(17, film.rating)
-                assertEquals((12 * 60 + 59) * 10_000_000L, film.positionTicks)
                 assertEquals(LocalDate(2025, 3, 14), film.watches.single().date)
                 assertEquals("Friday show", film.watches.single().note)
             } finally {

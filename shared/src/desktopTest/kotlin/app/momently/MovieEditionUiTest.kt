@@ -35,16 +35,28 @@ class MovieEditionUiTest {
                 save("save")
                 click("movieEditions")
                 for (name in listOf("Cinema", "Extended")) {
+                    node("movieDetails").performScrollToNode(hasTestTag("addEdition"))
                     click("addEdition")
                     node("editionName").performTextInput(name)
                     node("editionLength").performTextInput(if (name == "Cinema") "90" else "117")
                     save("saveEdition")
                     val cut = film().editions.single { it.details.name == name }
+                    node("movieDetails").performScrollToNode(hasTestTag("logWatch"))
                     click("logWatch")
                     click("chooseEdition-" + cut.id)
                     save("save")
                 }
                 val movie = film()
+                node("movieHistory").assertTextContains("2")
+                click("editWatch")
+                val current = movie.watches.first()
+                node("chooseEdition-" + current.editionId).assertIsSelected()
+                click("chooseEdition-none")
+                node("watchNote").performTextInput("Updated note")
+                save("save")
+                val corrected = film().watches.single { it.id == current.id }
+                assertEquals(null, corrected.editionId)
+                assertEquals("Updated note", corrected.note)
                 assertEquals(2, movie.watches.size)
                 assertEquals(movie.editions.map { it.id }.toSet(), movie.watches.map { it.editionId }.toSet())
             }

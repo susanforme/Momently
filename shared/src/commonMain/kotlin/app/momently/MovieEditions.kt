@@ -19,26 +19,11 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun EditionChoice(movie: Movie, selected: String?, enabled: Boolean, choose: (String?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected == null, { choose(null) }, { Text(stringResource(Res.string.edition_none)) }, enabled = enabled)
+        FilterChip(selected == null, { choose(null) }, { Text(stringResource(Res.string.edition_none)) },
+            enabled = enabled, modifier = Modifier.testTag("chooseEdition-none"))
         for (edition in movie.editions) {
             FilterChip(selected == edition.id, { choose(edition.id) }, { Text(edition.details.name) },
                 enabled = enabled, modifier = Modifier.testTag("chooseEdition-" + edition.id))
-        }
-    }
-}
-
-@Composable
-internal fun WatchEdition(movie: Movie, watch: Watch, enabled: Boolean, select: (String?) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        TextButton({ menu = true }, enabled = enabled, modifier = Modifier.testTag("watchEdition-" + watch.id)) {
-            Text(movie.editions.find { it.id == watch.editionId }?.details?.name ?: stringResource(Res.string.edition_none))
-        }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem({ Text(stringResource(Res.string.edition_none)) }, { menu = false; select(null) })
-            movie.editions.forEach { cut ->
-                DropdownMenuItem({ Text(cut.details.name) }, { menu = false; select(cut.id) })
-            }
         }
     }
 }
@@ -66,7 +51,6 @@ internal fun MovieEditions(movie: Movie, library: MovieLibrary) = key(movie.id) 
                     Text(stringResource(Res.string.edit_label))
                 }
             }
-            MovieResume(cut.positionTicks, true, { library.setEditionPosition(movie.id, cut.id, it) }, "resume-" + cut.id)
             HorizontalDivider()
         }
         TextButton({ adding = true }, Modifier.testTag("addEdition")) { Text(stringResource(Res.string.edition_add)) }

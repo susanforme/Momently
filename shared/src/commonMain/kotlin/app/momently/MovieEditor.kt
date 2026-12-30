@@ -52,7 +52,7 @@ internal fun MovieEditor(
     onDismiss: () -> Unit,
     onSaved: (String) -> Unit,
 ) {
-    val original = movie?.watches?.firstOrNull { it.id == watchId }
+    val original = if (mode == Editor.Edit) movie?.watches?.firstOrNull { it.id == watchId } else null
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val isNew = mode == Editor.New
     val showMetadata = isNew || mode == Editor.Metadata
@@ -93,7 +93,7 @@ internal fun MovieEditor(
     var review by rememberSaveable { mutableStateOf(initialInfo.review) }
     val ratingField = rememberTextFieldState(initialRating)
     val rating = ratingField.text.toString()
-    var watched by rememberSaveable { mutableStateOf(!isNew) }
+    var watched by rememberSaveable { mutableStateOf(false) }
     var dateText by rememberSaveable { mutableStateOf((initialDate ?: today).toString()) }
     var unknown by rememberSaveable { mutableStateOf(initialDate == null) }
     var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
@@ -104,7 +104,7 @@ internal fun MovieEditor(
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val showWatch = watched && mode != Editor.Rating && mode != Editor.Metadata
+    val showWatch = mode == Editor.Watch || mode == Editor.Edit
     val date = if (!showWatch || unknown) null else runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
     val score = parseRating(rating.trim())
     val badTitle = showMetadata && title.isBlank()
@@ -126,10 +126,10 @@ internal fun MovieEditor(
         directors = directors.takeUnless { it == initialInfo.directors }.orEmpty(),
         cast = cast.takeUnless { it == initialInfo.cast }.orEmpty(), review = review,
     )
-    var edition by rememberSaveable(movie?.id, mode) { mutableStateOf<String?>(null) }
-    val dirty = edition != null || source != add?.source || title != initialTitle || year != initialYear || rating != initialRating ||
+    var edition by rememberSaveable(movie?.id, watchId, mode) { mutableStateOf(original?.editionId) }
+    val dirty = edition != original?.editionId || source != add?.source || title != initialTitle || year != initialYear || rating != initialRating ||
         info != initialInfo || premiere != initialInfo.premiereDate?.toString().orEmpty() ||
-        watched != !isNew || dateText != (initialDate ?: today).toString() ||
+        watched || dateText != (initialDate ?: today).toString() ||
         unknown != (initialDate == null) || note != original?.note.orEmpty()
 
     fun dismiss() {
@@ -148,7 +148,10 @@ internal fun MovieEditor(
         val sameMovie = showMetadata && (isNew || title.trim() != initialTitle) && movies.any {
             (isNew || it.id != movie?.id) && it.title.equals(title.trim(), ignoreCase = true)
         }
-        val sameDay = mode == Editor.Watch && date != null && movie?.watches?.any { it.date == date && it.editionId == edition } == true
+        val changedSlot = mode == Editor.Watch || date != original?.date || edition != original?.editionId
+        val sameDay = showWatch && changedSlot && date != null && movie?.watches?.any {
+            it.id != original?.id && it.date == date && it.editionId == edition
+        } == true
         if ((sameMovie || sameDay) && !duplicate) {
             duplicate = true
             return
@@ -159,17 +162,20 @@ internal fun MovieEditor(
         saving = true
         scope.launch {
             try {
-                val draft = WatchDraft(date, note.trim())
                 val id = when (mode) {
-                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, draft.takeIf { showWatch }, source, journal)
+                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, firstWatch = null,
+                        source = source, details = journal, seenWithoutHistory = watched)
                     Editor.Metadata -> requireNotNull(movie).id.also {
                         library.editMovie(it, title.trim(), year.toIntOrNull(), info)
                     }
                     Editor.Watch -> requireNotNull(movie).id.also { id ->
+                        val draft = WatchDraft(date, note.trim())
                         val cut = edition
                         if (cut == null) library.addWatch(id, draft) else library.addEditionWatch(id, cut, draft)
                     }
-                    Editor.Edit -> requireNotNull(movie).id.also { library.editWatch(requireNotNull(original).id, draft) }
+                    Editor.Edit -> requireNotNull(movie).id.also {
+                        library.editWatch(requireNotNull(original).id, WatchDraft(date, note.trim()), edition)
+                    }
                     Editor.Rating -> requireNotNull(movie).id.also { library.setRating(it, score) }
                 }
                 onSaved(id)
@@ -205,11 +211,12 @@ internal fun MovieEditor(
                     discard -> Res.string.confirm_discard
                     isNew -> Res.string.confirm_duplicate
                     mode == Editor.Metadata -> Res.string.same_title
+                    mode == Editor.Edit -> Res.string.movie_repeat_edit
                     else -> Res.string.repeat_watch
                 }),
                 stringResource(when {
                     discard -> Res.string.discard
-                    mode == Editor.Metadata -> Res.string.save_local
+                    mode == Editor.Metadata || mode == Editor.Edit -> Res.string.save_local
                     else -> Res.string.save_anyway
                 }),
                 edit = ::dismiss, confirm = if (discard) onDismiss else ::save,
@@ -222,7 +229,7 @@ internal fun MovieEditor(
                         stringResource(when (mode) {
                             Editor.New -> Res.string.add_movie
                             Editor.Metadata -> Res.string.edit_movie
-                            Editor.Watch -> if (movie?.watched != true) Res.string.first_viewing else Res.string.rewatch
+                            Editor.Watch -> Res.string.record_watch
                             Editor.Edit -> Res.string.edit_watch
                             Editor.Rating -> Res.string.edit_rating
                         }),
@@ -322,9 +329,6 @@ internal fun MovieEditor(
                 if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
             }
             if (showWatch) {
-                if (mode == Editor.Watch && movie != null && movie.editions.isNotEmpty()) {
-                    EditionChoice(movie, edition, !saving) { edition = it }
-                }
                 if (!unknown) {
                     OutlinedTextField(
                         dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("watchDate"),
@@ -337,10 +341,13 @@ internal fun MovieEditor(
                 }
                 FilterChip(unknown, { unknown = !unknown }, {
                     Text(stringResource(Res.string.unknown_date))
-                }, enabled = !saving)
+                }, enabled = !saving, modifier = Modifier.testTag("watchUnknownDate"))
+                if (movie != null && movie.editions.isNotEmpty()) {
+                    EditionChoice(movie, edition, !saving) { edition = it }
+                }
                 OutlinedTextField(
                     note, { note = it }, Modifier.fillMaxWidth().testTag("watchNote"),
-                    enabled = !saving, label = { Text(stringResource(Res.string.watch_note)) },
+                    enabled = !saving, label = { Text(stringResource(Res.string.record_note)) },
                     minLines = 2, maxLines = 5,
                 )
             }

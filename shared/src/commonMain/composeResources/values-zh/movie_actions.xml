@@ -8,6 +8,4 @@
     <string name="filtered_out">当前电影不在筛选结果中。</string>
     <string name="same_title">片库中已有同名电影，仍然保存修改吗？</string>
     <string name="seen_no_history">已看 · 未记录场次</string>
-    <string name="movie_mark_seen">仅标为已看</string>
-    <string name="movie_mark_later">移回待看</string>
 </resources>

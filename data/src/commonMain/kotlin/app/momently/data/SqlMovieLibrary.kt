@@ -74,13 +74,16 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
         firstWatch: WatchDraft?,
         source: MetadataCandidate?,
         details: MovieInfo,
+        seenWithoutHistory: Boolean,
     ): String = withContext(Dispatchers.IO) {
+        require(!seenWithoutHistory || firstWatch == null)
         val releaseYear = details.releaseYear(year)
         validateMovie(title, releaseYear, rating)
         val id = Uuid.random().toString()
         queries.transaction {
             queries.insertMovie(id, title.trim(), releaseYear?.toLong())
             queries.insertPersonal(id, rating?.toLong())
+            if (seenWithoutHistory) check(queries.updateSeenWithoutHistory(1L, id).value == 1L)
             if (details != MovieInfo()) saveDetails(id, details)
             firstWatch?.let { insertWatch(id, it) }
             source?.let { database.attachInitialSource(MediaKind.MOVIE, id, it) }
@@ -130,11 +133,13 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
     }
 
     override suspend fun assignEdition(watchId: String, editionId: String?) = withContext(Dispatchers.IO) {
-        database.transaction {
-            active(cuts.watchOwner(watchId).executeAsOne())
-            cuts.unassignWatch(watchId)
-            if (editionId != null) check(cuts.assignWatch(watchId, editionId).value == 1L)
-        }
+        database.transaction { setWatchEdition(watchId, editionId) }
+    }
+
+    private fun setWatchEdition(watchId: String, editionId: String?) {
+        active(cuts.watchOwner(watchId).executeAsOne())
+        cuts.unassignWatch(watchId)
+        if (editionId != null) check(cuts.assignWatch(watchId, editionId).value == 1L)
     }
 
     override suspend fun addWatch(movieId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {
@@ -142,10 +147,19 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
     }
 
     override suspend fun editWatch(watchId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {
-        queries.transaction {
-            val count = queries.updateWatch(watch.date?.toString(), watch.note, watchId).value
-            check(count == 1L) { "Viewing no longer exists" }
+        queries.transaction { updateViewing(watchId, watch) }
+    }
+
+    override suspend fun editWatch(watchId: String, watch: WatchDraft, editionId: String?) = withContext(Dispatchers.IO) {
+        database.transaction {
+            updateViewing(watchId, watch)
+            setWatchEdition(watchId, editionId)
         }
+    }
+
+    private fun updateViewing(watchId: String, watch: WatchDraft) {
+        val count = queries.updateWatch(watch.date?.toString(), watch.note, watchId).value
+        check(count == 1L) { "Viewing no longer exists" }
     }
 
     override suspend fun setPosition(movieId: String, ticks: Long) = withContext(Dispatchers.IO) {

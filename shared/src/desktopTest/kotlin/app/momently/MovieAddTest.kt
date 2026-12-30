@@ -40,10 +40,12 @@ class MovieAddTest {
                 await("movieYear").performTextInput("1999")
                 await("movieRating").performTextInput("0")
                 await("movieWatched").performScrollTo().performClick()
-                await("watchNote").performScrollTo().performTextInput("Do not save")
+                await("movieStatusOnly").performScrollTo().assertIsDisplayed()
+                onNodeWithTag("watchNote").assertDoesNotExist()
+                onNodeWithTag("watchDate").assertDoesNotExist()
                 await("addBack").performClick()
                 await("draftKeepEditing").performClick()
-                await("watchNote").assertTextContains("Do not save")
+                await("movieWatched").assertIsSelected()
                 await("movieWatchlist").performScrollTo().performClick()
                 onNodeWithTag("watchNote").assertDoesNotExist()
                 await("save").performScrollTo().performClick()
@@ -56,6 +58,7 @@ class MovieAddTest {
             assertEquals(1999, movie.year)
             assertEquals(0, movie.rating)
             assertTrue(movie.watches.isEmpty())
+            assertEquals(false, movie.watched)
         } finally {
             library.close()
             folder.toFile().deleteRecursively()
@@ -110,7 +113,7 @@ class MovieAddTest {
                 }
                 onNodeWithTag("movieDetails").assertDoesNotExist()
                 await("movieCard").performClick()
-                await("movieDetails").performScrollToNode(hasTestTag("movieResume"))
+                await("movieDetails").performScrollToNode(hasTestTag("sourceReview-local"))
                 await("sourceReview-local").assertIsEnabled()
             }
             assertEquals("Sunset", runBlocking { library.movies.entries.first().single().watches.single().note })

@@ -10,8 +10,6 @@
     <string name="film_full_day">%2$d/%3$d/%1$d</string>
     <string name="film_score">Rating</string>
     <string name="film_more">More actions</string>
-    <string name="film_review">Viewing note</string>
-    <string name="film_no_review">No note for this viewing</string>
     <string name="film_sources">Sources</string>
     <string name="film_search">Search movies…</string>
     <string name="film_watch_count">%1$d</string>

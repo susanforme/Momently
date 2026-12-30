@@ -27,7 +27,6 @@
     <string name="date_hint">年-月-日</string>
     <string name="date_error">请按 YYYY-MM-DD 填写有效日期，不能晚于今天。</string>
     <string name="unknown_date">日期未知</string>
-    <string name="watch_note">本次观影笔记（可选）</string>
     <string name="save_local">保存到本机</string>
     <string name="save_error">保存失败。请检查本机存储空间后重试。</string>
     <string name="cancel_label">取消</string>
@@ -39,15 +38,11 @@
     <string name="save_anyway">仍然保存</string>
     <string name="choose_status">观看状态</string>
     <string name="history_label">观看历史</string>
-    <string name="no_viewings">已加入想看</string>
-    <string name="first_viewing">记录观看</string>
     <string name="rewatch">记录重看</string>
     <string name="last_viewing">上次观看</string>
     <string name="edit_watch">编辑观影记录</string>
     <string name="edit_label">编辑</string>
     <string name="unrated_label">未评分</string>
-    <string name="watch_date_unknown">已看过 · 日期未知</string>
-    <string name="movie_resume">续播位置</string>
-    <string name="resume_minutes">分钟</string>
-    <string name="resume_seconds">秒</string>
+    <string name="movie_status_only">保存后仅标为已看。可在详情里单独记录观看日期和笔记。</string>
+    <string name="movie_repeat_edit">同日已有这部电影的相同版本记录。仍要保存修改吗？</string>
 </resources>

@@ -52,7 +52,7 @@ interface MovieLibrary {
     val entries: Flow<List<Movie>>
     suspend fun addMovie(
         title: String, year: Int?, rating: Int?, firstWatch: WatchDraft?, source: MetadataCandidate? = null,
-        details: MovieInfo = MovieInfo(),
+        details: MovieInfo = MovieInfo(), seenWithoutHistory: Boolean = false,
     ): String
     suspend fun saveEdition(movieId: String, expected: MovieEdition?, draft: EditionDraft): String =
         error("Movie editions unavailable")
@@ -64,6 +64,8 @@ interface MovieLibrary {
         error("Movie editions unavailable")
     suspend fun addWatch(movieId: String, watch: WatchDraft)
     suspend fun editWatch(watchId: String, watch: WatchDraft)
+    /** Correct a viewing and its optional edition together. */
+    suspend fun editWatch(watchId: String, watch: WatchDraft, editionId: String?)
     /** Omit details to keep existing fields. Pass an empty MovieInfo to clear them. */
     suspend fun editMovie(movieId: String, title: String, year: Int?, details: MovieInfo? = null)
     suspend fun setFavorite(movieId: String, favorite: Boolean)

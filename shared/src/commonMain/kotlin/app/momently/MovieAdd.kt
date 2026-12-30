@@ -159,7 +159,7 @@ internal fun MovieAddFields(
                 Column(if (stack) Modifier.fillMaxWidth() else Modifier.widthIn(max = if (compact) 164.dp else 196.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(Res.string.choose_status), style = MaterialTheme.typography.labelMedium)
-                    StatusChoice(watched, enabled, choose)
+                    MovieStatusChoice(watched, enabled, choose = choose)
                 }
                 MovieInput(rating, stringResource(Res.string.film_rating_optional), "0 – 10",
                     "movieRating", enabled, invalidRating, KeyboardType.Decimal,
@@ -167,6 +167,8 @@ internal fun MovieAddFields(
             }
         }
     }
+    if (watched) Text(stringResource(Res.string.movie_status_only), Modifier.testTag("movieStatusOnly"),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (!compact && showFields) LaunchedEffect(Unit) {
         withFrameNanos { }
         titleFocus.requestFocus()
@@ -175,18 +177,22 @@ internal fun MovieAddFields(
 
 
 @Composable
-private fun StatusChoice(watched: Boolean, enabled: Boolean, choose: (Boolean) -> Unit) {
+internal fun MovieStatusChoice(watched: Boolean, enabled: Boolean, inDetails: Boolean = false, choose: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     val shape = MaterialTheme.shapes.small
-    val stretch = compact && LocalAddDraft.current?.source != null
+    val stretch = inDetails || compact && LocalAddDraft.current?.source != null
     Row(Modifier.selectableGroup().background(colors.surfaceContainerLow, PanelShape).padding(2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         for (seen in listOf(false, true)) {
             val active = watched == seen
             val fill = if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest) else Modifier
             Box(Modifier.weight(1f, fill = stretch).then(fill).clip(shape)
-                .testTag(if (seen) "movieWatched" else "movieWatchlist")
+                .testTag(when {
+                    !seen -> "movieWatchlist"
+                    inDetails -> "movieSeen"
+                    else -> "movieWatched"
+                })
                 .selectable(active, enabled, role = Role.RadioButton) { choose(seen) }
                 .heightIn(min = if (compact) 48.dp else 36.dp)
                 .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = 4.dp),

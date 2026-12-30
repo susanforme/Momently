@@ -135,7 +135,11 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
 @Composable
 private fun movieDate(movie: Movie): String {
     val date = movie.watches.mapNotNull { it.date }.maxOrNull()
-        ?: return stringResource(if (movie.watched) Res.string.unknown_date else Res.string.filter_later)
+        ?: return stringResource(when {
+            movie.watches.isNotEmpty() -> Res.string.unknown_date
+            movie.watched -> Res.string.filter_watched
+            else -> Res.string.filter_later
+        })
     return CollectionDate(date)
 }
 
@@ -236,7 +240,7 @@ internal fun MovieListRow(
             Row(if (compact) Modifier else Modifier.width(132.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 if (!compact) {
-                    val label = stringResource(if (movie.watched) Res.string.rewatch else Res.string.first_viewing)
+                    val label = stringResource(Res.string.record_watch)
                     OutlinedButton(onWatch, Modifier.widthIn(max = 106.dp).testTag("movieListWatch-" + movie.id)
                         .semantics { contentDescription = label + " · " + movie.title },
                         border = BorderStroke(1.dp, colors.outlineVariant), shape = RoundedCornerShape(8.dp),

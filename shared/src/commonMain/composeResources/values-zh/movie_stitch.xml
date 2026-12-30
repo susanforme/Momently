@@ -10,8 +10,6 @@
     <string name="film_full_day">%1$d年%2$d月%3$d日</string>
     <string name="film_score">评分</string>
     <string name="film_more">更多操作</string>
-    <string name="film_review">短评</string>
-    <string name="film_no_review">这次观看还没有短评</string>
     <string name="film_sources">来源</string>
     <string name="film_search">搜索电影…</string>
     <string name="film_watch_count">%1$d 次</string>

@@ -241,7 +241,6 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                         onBack = close,
                         filteredOut = filtered.none { it.id == selected.id },
                         clearFilters = ::reset,
-                        onPosition = { library.setPosition(selected.id, it) },
                         onSeen = { library.setSeenWithoutHistory(selected.id, it) },
                         onFavorite = { library.setFavorite(selected.id, it) },
                     ) { mode, watch ->

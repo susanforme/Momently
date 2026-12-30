@@ -27,7 +27,6 @@
     <string name="date_hint">YYYY-MM-DD</string>
     <string name="date_error">Enter a valid date up to today, in YYYY-MM-DD format.</string>
     <string name="unknown_date">Date unknown</string>
-    <string name="watch_note">Viewing notes (optional)</string>
     <string name="save_local">Save on device</string>
     <string name="save_error">Could not save. Check device storage and try again.</string>
     <string name="cancel_label">Cancel</string>
@@ -39,15 +38,11 @@
     <string name="save_anyway">Save another</string>
     <string name="choose_status">Viewing status</string>
     <string name="history_label">Viewing history</string>
-    <string name="no_viewings">On your watchlist</string>
-    <string name="first_viewing">Log a viewing</string>
     <string name="rewatch">Log a rewatch</string>
     <string name="last_viewing">Last watched</string>
     <string name="edit_watch">Edit viewing</string>
     <string name="edit_label">Edit</string>
     <string name="unrated_label">Unrated</string>
-    <string name="watch_date_unknown">Watched · Date unknown</string>
-    <string name="movie_resume">Resume position</string>
-    <string name="resume_minutes">Minutes</string>
-    <string name="resume_seconds">Seconds</string>
+    <string name="movie_status_only">This marks the movie as watched. Log dates and notes separately in the movie details.</string>
+    <string name="movie_repeat_edit">This edition already has a viewing on that date. Save these changes?</string>
 </resources>

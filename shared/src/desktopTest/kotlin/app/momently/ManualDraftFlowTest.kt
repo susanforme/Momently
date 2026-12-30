@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -30,7 +29,7 @@ class ManualDraftFlowTest {
     private fun ComposeUiTest.click(tag: String) = await(tag).performScrollTo().performClick()
 
     @Test
-    fun compactMovieEditorAndPositionBothDefaultToKeepingTheDraft() {
+    fun compactMovieEditorAndViewingBothDefaultToKeepingTheDraft() {
         val dir = Files.createTempDirectory("momently-keep-draft")
         val library = openMediaLibrary(dir.resolve("library.db"))
         try {
@@ -43,26 +42,26 @@ class ManualDraftFlowTest {
                 await("draftKeepEditing").assertIsFocused().performKeyInput { pressKey(Key.Escape) }
                 await("movieTitle").assertTextContains("North")
                 click("save")
-                await("movieDetails").performScrollToNode(hasTestTag("movieResume"))
-                // The asynchronously loaded metadata above this row can move its hit area.
-                await("movieResume").performScrollTo().assertIsEnabled()
-                    .performSemanticsAction(SemanticsActions.OnClick)
-                await("resumeMinutes").performTextReplacement("37")
+                click("logWatch")
+                await("watchNote").performTextInput("Festival matinee")
                 click("cancelEntry")
                 await("draftKeepEditing").assertIsFocused().performClick()
-                await("resumeMinutes").assertTextContains("37")
+                await("watchNote").assertTextContains("Festival matinee")
                 click("cancelEntry")
                 click("draftConfirm")
-                onNodeWithTag("resumeMinutes").assertDoesNotExist()
+                onNodeWithTag("watchNote").assertDoesNotExist()
                 await("movieDetails").performScrollToNode(hasTestTag("movieBack"))
                 await("movieBack").performClick()
                 await("movieCard").performClick()
-                await("movieDetails").performScrollToNode(hasTestTag("movieResume"))
-                await("movieResume").assertTextContains("0:00", substring = true)
+                await("movieHistory").assertTextContains("0")
+                click("logWatch")
+                await("watchNote").assert(!hasText("Festival matinee"))
+                click("cancelEntry")
             }
             val movie = runBlocking { library.movies.entries.first().single() }
             assertEquals("North", movie.title)
-            assertEquals(0L, movie.positionTicks)
+            assertEquals(false, movie.watched)
+            assertEquals(0, movie.watches.size)
         } finally {
             library.close()
             dir.toFile().deleteRecursively()

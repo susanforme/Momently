@@ -9,6 +9,45 @@ import kotlinx.datetime.LocalDate
 
 class MovieEditionTest {
     @Test
+    fun statusOnlyCreationAndViewingCorrectionsAreAtomic() = runBlocking {
+        val folder = Files.createTempDirectory("film-status")
+        val path = folder.resolve("journal.db")
+        var library = openMediaLibrary(path)
+        try {
+            val invalid = MetadataCandidate(ProviderId.WIKIDATA, "bad", "Film", "", "en", "")
+            assertFailsWith<IllegalArgumentException> {
+                library.movies.addMovie("Invalid", 2022, null, null, source = invalid, seenWithoutHistory = true)
+            }
+            assertFailsWith<IllegalArgumentException> {
+                library.movies.addMovie("Ambiguous", null, null, WatchDraft(null), seenWithoutHistory = true)
+            }
+            val film = library.movies.addMovie("One", 2022, 0, null, seenWithoutHistory = true)
+            library.close()
+            library = openMediaLibrary(path)
+            val movies = library.movies
+            val saved = movies.entries.first().single()
+            assertTrue(saved.watched)
+            assertTrue(saved.seenWithoutHistory)
+            assertTrue(saved.watches.isEmpty())
+            assertEquals(0, saved.rating)
+            val other = movies.addMovie("Other", null, null, null)
+            val cut = movies.saveEdition(film, null, EditionDraft("Theatrical"))
+            val unrelated = movies.saveEdition(other, null, EditionDraft("Theatrical"))
+            movies.addEditionWatch(film, cut, WatchDraft(null, "Original"))
+            suspend fun viewing() = movies.entries.first().single { it.id == film }.watches.single()
+            val before = viewing()
+            val correction = WatchDraft(LocalDate(2025, 3, 1), "Corrected")
+            assertFailsWith<IllegalStateException> { movies.editWatch(before.id, correction, unrelated) }
+            assertEquals(before, viewing())
+            movies.editWatch(before.id, correction, null)
+            assertEquals(Watch(before.id, correction.date, correction.note), viewing())
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun distinctCutsShareTheFilmButNotProgressOrBindings() = runBlocking {
         val folder = Files.createTempDirectory("film-cuts")
         val path = folder.resolve("journal.db")

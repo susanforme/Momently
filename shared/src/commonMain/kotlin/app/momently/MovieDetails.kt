@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +21,7 @@ import app.momently.media.MediaRef
 import app.momently.media.MediaKind
 import app.momently.media.Movie
 import app.momently.media.MovieInfo
+import app.momently.media.Watch
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -36,7 +35,6 @@ internal fun MovieDetails(
     onBack: () -> Unit,
     filteredOut: Boolean,
     clearFilters: () -> Unit,
-    onPosition: suspend (Long) -> Unit,
     onSeen: suspend (Boolean) -> Unit,
     onFavorite: suspend (Boolean) -> Unit,
     onEdit: (Editor, String?) -> Unit,
@@ -50,7 +48,7 @@ internal fun MovieDetails(
     val colors = MaterialTheme.colorScheme
     val space = if (compact) 16.dp else 24.dp
     var more by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf(false) }
+    var history by rememberSaveable(movie.id) { mutableStateOf(true) }
     fun update(action: suspend () -> Unit) {
         if (saving) return
         saving = true
@@ -67,7 +65,7 @@ internal fun MovieDetails(
             .size(40.dp, 4.dp).background(colors.outlineVariant, CircleShape))
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("movieDetails"),
             contentPadding = PaddingValues(start = space, end = space, top = if (compact) 4.dp else space, bottom = if (compact) 96.dp else 24.dp)) {
-            item {
+            item(key = "movieHeader") {
                 val stackTitle = layoutFontScale > 1.25f
                 val titleAndRating = @Composable { modifier: Modifier ->
                     Column(modifier.padding(top = 2.dp, end = 4.dp)) {
@@ -137,83 +135,39 @@ internal fun MovieDetails(
                     Text(stringResource(Res.string.filtered_out), Modifier.testTag("movieFilteredOut"), style = MaterialTheme.typography.bodyMedium)
                     TextButton(clearFilters) { Text(stringResource(Res.string.clear_filters)) }
                 }
-                Spacer(Modifier.height(space))
-                Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceContainerLow) {
-                    FlowRow(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            when {
-                                watches.isEmpty() && movie.watched -> stringResource(Res.string.seen_no_history)
-                                watches.isEmpty() -> stringResource(Res.string.no_viewings)
-                                latest == null -> stringResource(Res.string.watch_date_unknown)
-                                else -> stringResource(Res.string.last_viewing) + " · " + CollectionDate(latest)
-                            },
-                            Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Button({ onEdit(Editor.Watch, null) },
-                            Modifier.heightIn(min = if (compact) 40.dp else 36.dp).testTag("logWatch"), shape = MovieCorner,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text(stringResource(if (!movie.watched) Res.string.first_viewing else Res.string.rewatch),
-                                style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
                 if (watches.isEmpty()) {
-                    FilterChip(
-                        selected = movie.watched,
-                        onClick = { update { onSeen(!movie.watched) } },
-                        enabled = !saving,
-                        modifier = Modifier.testTag("movieSeen"),
-                        label = { Text(stringResource(if (movie.watched) Res.string.movie_mark_later else Res.string.movie_mark_seen)) },
-                    )
+                    MovieStatusChoice(movie.watched, !saving, inDetails = true) { seen ->
+                        if (seen != movie.watched) update { onSeen(seen) }
+                    }
+                } else {
+                    Row(Modifier.testTag("movieWatchedStatus"), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StitchIcon(Glyph.Check, Modifier.size(16.dp), colors.primary)
+                        Text(stringResource(Res.string.filter_watched), style = MaterialTheme.typography.labelLarge)
+                    }
                 }
                 if (failed) Text(stringResource(Res.string.save_error),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
-                MovieEditions(movie, library)
-                TmdbRecord(MediaRef(MediaKind.MOVIE, movie.id))
+                Spacer(Modifier.height(space))
+                ExperienceCard(MediaKind.MOVIE, watches.size, latest, "logWatch") { onEdit(Editor.Watch, null) }
+                Spacer(Modifier.height(8.dp))
+                ExperienceHistory(MediaKind.MOVIE, watches.size, "movieHistory", history) { history = !history }
+            }
+            if (history && watches.isNotEmpty()) item(key = "movieViewings") {
+                ViewingRows(movie, watches) { onEdit(Editor.Edit, it) }
+            }
+            item(key = "movieMetadata") {
                 if (movie.details.review.isNotBlank()) {
                     MovieFact(stringResource(Res.string.movie_review), movie.details.review, "filmReview")
                 }
-                watches.firstOrNull()?.let { watch ->
-                    Row(Modifier.fillMaxWidth().padding(top = space - 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.film_review), Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                        Text(stringResource(Res.string.edit_label), Modifier.testTag("editWatch")
-                            .clickable { onEdit(Editor.Edit, watch.id) }.padding(vertical = 8.dp),
-                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                    }
-                    Text(watch.note.ifBlank { stringResource(Res.string.film_no_review) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (watch.note.isBlank()) colors.onSurfaceVariant else colors.onSurface)
-                }
                 HorizontalDivider(Modifier.padding(top = space, bottom = 8.dp))
-                MovieDetailRow(stringResource(Res.string.history_label), stringResource(Res.string.film_watch_count, watches.size),
-                    "movieHistory", expanded = history, enabled = watches.isNotEmpty()) { history = !history }
-            }
-            if (history) items(watches, key = { it.id }) { watch ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StitchIcon(Glyph.Calendar, Modifier.size(16.dp), colors.onSurfaceVariant)
-                    Spacer(Modifier.width(8.dp))
-                    Text(watch.date?.toString() ?: stringResource(Res.string.unknown_date), Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                    TextButton({ onEdit(Editor.Edit, watch.id) }, Modifier.testTag("editWatch-" + watch.id)) {
-                        Text(stringResource(Res.string.edit_label))
-                    }
-                }
-                if (movie.editions.isNotEmpty()) {
-                    WatchEdition(movie, watch, !saving) { edition -> update { library.assignEdition(watch.id, edition) } }
-                }
-                if (watch.note.isNotBlank()) Text(watch.note, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
-                HorizontalDivider()
-            }
-            item {
+                MovieEditions(movie, library)
+                TmdbRecord(MediaRef(MediaKind.MOVIE, movie.id))
                 EntryMetadata(MediaKind.MOVIE, movie.id, movie.title)
                 MovieSourceReview(movie.id)
-                MovieResume(movie.positionTicks, !saving, onPosition)
             }
             val details = movie.details
-            if (details.copy(review = "") != MovieInfo()) item {
+            if (details.copy(review = "") != MovieInfo()) item(key = "movieFacts") {
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
                 Text(stringResource(Res.string.movie_about), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleMedium)
@@ -224,6 +178,40 @@ internal fun MovieDetails(
                 MovieFact(stringResource(Res.string.movie_cast), details.cast, "filmCast")
                 MovieFact(stringResource(Res.string.movie_synopsis), details.synopsis, "filmSynopsis")
             }
+        }
+    }
+}
+
+@Composable
+private fun ViewingRows(movie: Movie, watches: List<Watch>, edit: (String) -> Unit) {
+    var limit by rememberSaveable(movie.id) { mutableIntStateOf(3) }
+    ShelfRows {
+        watches.take(limit).forEachIndexed { index, watch ->
+            key(watch.id) {
+                if (index > 0) HorizontalDivider()
+                val date = watch.date?.toString() ?: stringResource(Res.string.unknown_date)
+                val edition = movie.editions.find { it.id == watch.editionId }?.details?.name
+                val action = listOfNotNull(date, edition, stringResource(Res.string.edit_watch)).joinToString(" · ")
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("movieWatch-" + watch.id)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(date, style = MaterialTheme.typography.labelLarge)
+                            if (edition != null) Text(edition, Modifier.testTag("watchEdition-" + watch.id),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        val tag = if (index == 0) "editWatch" else "editWatch-" + watch.id
+                        TextButton({ edit(watch.id) }, Modifier.heightIn(min = 48.dp).testTag(tag)
+                            .semantics { contentDescription = action }) {
+                            Text(stringResource(Res.string.edit_label))
+                        }
+                    }
+                    if (watch.note.isNotBlank()) Text(watch.note, Modifier.padding(bottom = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (limit < watches.size) TextButton({ limit += 20 }, Modifier.testTag("movieMoreHistory")) {
+            Text(stringResource(Res.string.record_more))
         }
     }
 }
@@ -250,40 +238,5 @@ internal fun MovieDetailRow(
         Text(value, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
             color = colors.onSurfaceVariant)
         if (enabled) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp).rotate(if (expanded) 90f else 0f), colors.onSurfaceVariant)
-    }
-}
-
-@Composable
-internal fun MovieResume(ticks: Long, enabled: Boolean, save: suspend (Long) -> Unit, tag: String = "movieResume") {
-    val seconds = ticks / 10_000_000L
-    val display = (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
-    var editing by rememberSaveable(ticks) { mutableStateOf(false) }
-    MovieDetailRow(stringResource(Res.string.movie_resume), display, tag, enabled = enabled) { editing = true }
-    if (!editing) return
-    var minutes by rememberSaveable { mutableStateOf((seconds / 60).toString()) }
-    var remainder by rememberSaveable { mutableStateOf((seconds % 60).toString()) }
-    val minute = minutes.toLongOrNull()
-    val second = remainder.toLongOrNull()
-    val target = if (minute != null && second != null && second in 0..59) minute * 60 + second else null
-    EntryDialog(
-        title = stringResource(Res.string.movie_resume),
-        dirty = minutes != (seconds / 60).toString() || remainder != (seconds % 60).toString(),
-        valid = enabled && target != null && target != seconds,
-        onDismiss = { editing = false },
-        onSave = { save(checkNotNull(target) * 10_000_000L) },
-        saveTag = "saveResume",
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            OutlinedTextField(
-                minutes, { if (it.length <= 8 && it.all(Char::isDigit)) minutes = it },
-                Modifier.weight(1f).testTag("resumeMinutes"), singleLine = true,
-                label = { Text(stringResource(Res.string.resume_minutes)) },
-            )
-            OutlinedTextField(
-                remainder, { if (it.length <= 2 && it.all(Char::isDigit)) remainder = it },
-                Modifier.weight(1f).testTag("resumeSeconds"), singleLine = true, isError = (second ?: 0) > 59,
-                label = { Text(stringResource(Res.string.resume_seconds)) },
-            )
-        }
     }
 }
