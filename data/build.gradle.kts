@@ -25,6 +25,7 @@ kotlin {
             implementation(libs.sql.coroutines)
             implementation(libs.serialization.json)
             implementation(libs.ktor.core)
+            implementation("dev.whyoleg.cryptography:cryptography-core:0.6.0")
             implementation("com.squareup.okio:okio:3.17.0")
         }
         commonTest.dependencies {
@@ -34,15 +35,19 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.sql.android)
+            implementation("dev.whyoleg.cryptography:cryptography-provider-jdk:0.6.0")
             implementation(libs.ktor.okhttp)
         }
         iosMain.dependencies {
             implementation(libs.sql.native)
             implementation(libs.ktor.darwin)
+            implementation("dev.whyoleg.cryptography:cryptography-provider-cryptokit:0.6.0")
+            implementation("dev.whyoleg.cryptography:cryptography-provider-apple:0.6.0")
         }
         named("desktopMain") {
             dependencies {
                 implementation(libs.sql.desktop)
+                implementation("dev.whyoleg.cryptography:cryptography-provider-jdk:0.6.0")
                 implementation(libs.ktor.okhttp)
                 implementation("net.java.dev.jna:jna:5.19.1")
             }

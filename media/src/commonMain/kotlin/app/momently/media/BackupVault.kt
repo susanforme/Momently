@@ -1,0 +1,45 @@
+package app.momently.media
+
+interface BackupProtection {
+    suspend fun encrypt(text: String, password: String): String
+    suspend fun decrypt(text: String, password: String): String
+    fun encrypted(text: String): Boolean
+}
+
+class VaultChanged : IllegalStateException("Backup changed")
+class VaultLocked : IllegalStateException("Check the encryption setting and password")
+class VaultUnavailable : IllegalStateException("Check secure storage")
+
+enum class VaultTarget { LOCAL, GITHUB, WEBDAV }
+
+// Never include passwords, account information or paths in generated toString output.
+class VaultSettings(
+    val target: VaultTarget = VaultTarget.LOCAL,
+    val location: String = "",
+    val username: String = "",
+    val token: String = "",
+    val encrypted: Boolean = true,
+    val password: String = "",
+    val artwork: Boolean = false,
+)
+
+data class VaultSchedule(val hours: Int = 0, val lastMillis: Long? = null, val failed: Boolean = false)
+data class VaultVersion(val id: String, val millis: Long, val changedBlocks: Int, val artwork: Boolean)
+data class VaultConflict(val key: String, val title: String, val field: String, val local: String?, val remote: String?)
+class VaultReview(
+    val localChanges: Int,
+    val remoteChanges: Int,
+    val conflicts: List<VaultConflict>,
+    val confirm: suspend (remoteKeys: Set<String>) -> Unit,
+)
+
+interface BackupVault {
+    val absoluteDirectories: Boolean
+    suspend fun backup(settings: VaultSettings): VaultVersion
+    suspend fun history(settings: VaultSettings): List<VaultVersion>
+    suspend fun restore(settings: VaultSettings, version: VaultVersion): ImportReview
+    suspend fun sync(settings: VaultSettings): VaultReview
+    suspend fun schedule(settings: VaultSettings, hours: Int)
+    suspend fun status(): VaultSchedule
+    suspend fun runIfDue()
+}

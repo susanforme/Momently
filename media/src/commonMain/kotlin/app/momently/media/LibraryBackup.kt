@@ -42,6 +42,9 @@ class ImportReview(
 
 /** A user-initiated snapshot. Preview is read-only and restore rechecks the target inside its transaction. */
 interface LibraryBackup {
+    val protection: BackupProtection? get() = null
+    val vault: BackupVault? get() = null
+    suspend fun applyMerged(expected: String, merged: String): Unit = throw UnsupportedOperationException()
     suspend fun exportEntries(): List<ManagedEntry> = emptyList()
     suspend fun exportSelection(refs: Set<MediaRef>, includeArtwork: Boolean): String =
         throw UnsupportedOperationException()
