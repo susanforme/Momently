@@ -2,20 +2,13 @@ package app.momently.data
 
 import app.momently.db.MomentlyDatabase
 import app.momently.media.MAX_BACKUP_BYTES
+import app.momently.media.MediaKind
+import app.momently.media.SpreadsheetRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-
-// Drop the entire free-text field on a match. Keep ordinary titles like AC/DC and A / B.
-private val privateValue = Regex(
-    """(?:://|file:[\\/]|[a-z]:[\\/]|\\\\|(?:^|[\s=:;,|"'\x60(\[{<（【「《：])(?:~|\.\.?)?[\\/]\S""" +
-        """|(?:api[_-]?key|access[_-]?token|token|password|authorization)\s*[:=]|bearer\s+)""",
-    RegexOption.IGNORE_CASE,
-)
-
-private fun String.portableText(): String = if (privateValue.containsMatchIn(this)) "" else this
 
 // Quoting alone does not disable formula evaluation in spreadsheet applications.
 internal fun csvCell(text: String): String {
@@ -25,11 +18,22 @@ internal fun csvCell(text: String): String {
     return if (protect) "\"'$value\"" else "\"$value\""
 }
 
-internal suspend fun MomentlyDatabase.exportCsvSummary(): String = withContext(Dispatchers.IO) {
+internal suspend fun MomentlyDatabase.spreadsheetRows(): List<SpreadsheetRow> = withContext(Dispatchers.IO) {
     val (entries, labels) = transactionWithResult {
         csvQueries.csvSummaries().executeAsList() to managementQueries.backupTags().executeAsList()
     }
-    val tags = labels.groupBy({ it.media_kind to it.media_id }, { it.tag.portableText() })
+    val tags = labels.groupBy({ it.media_kind to it.media_id }, { it.tag })
+    entries.map {
+        with(it) {
+            SpreadsheetRow(
+                MediaKind.valueOf(kind), title, favorite == 1L, events, tags[kind to owner].orEmpty(),
+                movie_year, platform, edition, artist, album, status, rating, minutes, latest,
+            )
+        }
+    }
+}
+
+internal suspend fun MomentlyDatabase.exportCsvSummary(): String = withContext(Dispatchers.IO) {
     val csv = StringBuilder("\uFEFF")
     fun row(vararg cells: String?) {
         cells.forEachIndexed { index, value ->
@@ -41,12 +45,9 @@ internal suspend fun MomentlyDatabase.exportCsvSummary(): String = withContext(D
     }
     row("type", "title", "movie_year", "platform", "edition", "artist", "album", "status",
         "rating_out_of_10", "favorite", "game_minutes", "event_count", "latest_event_date", "tags")
-    for (item in entries) with(item) {
-        val names = tags[kind to owner].orEmpty().filter { it.isNotEmpty() }
-        row(kind, title.portableText(), movie_year?.toString(), platform.portableText(), edition.portableText(),
-            artist.portableText(), album.portableText(), status,
-            rating?.let { if (it % 2L == 0L) (it / 2).toString() else (it / 2.0).toString() },
-            (favorite == 1L).toString(), minutes?.toString(), events.toString(), latest, Json.encodeToString(names))
+    for (item in spreadsheetRows()) with(item) {
+        row(kind.name, title, year?.toString(), platform, edition, artist, album, status,
+            score, favorite.toString(), minutes?.toString(), events.toString(), latest, Json.encodeToString(tags))
     }
     csv.toString().also { require(it.encodeToByteArray().size <= MAX_BACKUP_BYTES) }
 }

@@ -45,6 +45,10 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
         ActivityResultContracts.CreateDocument("image/png"),
     ) { requests.deliver(it) }
 
+    private val createWorkbook = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.XLSX.mimeType),
+    ) { requests.deliver(it) }
+
     init {
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_DESTROY) requests.close()
@@ -52,9 +56,15 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
     }
 
     override suspend fun save(text: String, format: ExportFormat): Boolean = withContext(Dispatchers.IO) {
+        require(format != ExportFormat.XLSX)
         val bytes = text.encodeToByteArray()
         require(bytes.size in 1..MAX_BACKUP_BYTES)
         saveDocument(bytes, format.extension, if (format == ExportFormat.CSV) createCsv else create)
+    }
+
+    override suspend fun saveWorkbook(bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        require(bytes.size in 1..MAX_BACKUP_BYTES)
+        saveDocument(bytes.copyOf(), ExportFormat.XLSX.extension, createWorkbook)
     }
 
     override suspend fun saveImage(bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {

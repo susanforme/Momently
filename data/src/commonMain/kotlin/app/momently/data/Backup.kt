@@ -49,6 +49,7 @@ internal class SqlLibraryBackup(
     override val vault by lazy { app.momently.data.vault.JournalVault(this, home) }
 
     private val queries = database.backupQueries
+    override suspend fun exportSpreadsheetRows() = database.spreadsheetRows()
     override suspend fun exportCsv(): String = database.exportCsvSummary()
 
     override suspend fun exportEntries() = SqlLibraryManagement(database).entries.first()

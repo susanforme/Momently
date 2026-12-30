@@ -26,6 +26,31 @@ class DesktopBackupFilesTest {
     }
 
     @Test
+    fun workbookIsSavedAsBinaryWithNoOverwriteAndSeparateCancellation() = runBlocking {
+        val folder = Files.createTempDirectory("momently-sheet")
+        try {
+            val bytes = byteArrayOf(80, 75, 3, 4, 0, -1, -128)
+            val copy = bytes.copyOf()
+            val file = folder.resolve("Momently.xlsx")
+            assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ExportFormat.XLSX.mimeType)
+            assertFalse(saveDesktopWorkbook(bytes) { null })
+            assertTrue(saveDesktopWorkbook(bytes) {
+                assertEquals("xlsx", it)
+                bytes.fill(0)
+                file
+            })
+            assertContentEquals(copy, Files.readAllBytes(file))
+            assertFailsWith<FileAlreadyExistsException> { saveDesktopWorkbook(bytes) { file } }
+            assertFailsWith<IllegalArgumentException> {
+                saveDesktopWorkbook(ByteArray(0)) { fail("Invalid input should not open the picker") }
+            }
+            assertContentEquals(copy, Files.readAllBytes(file))
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun exportsTheValidatedOriginalWithoutReencodingOrOverwriting() = runBlocking {
         val directory = Files.createTempDirectory("momently-original")
         try {

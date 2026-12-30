@@ -59,8 +59,8 @@ class CsvExportTest {
                 assertTrue(csv.contains("\"WATCHED\",\"8.5\",\"true\",\"\",\"1\",\"2024-02-29\",\"[\"\"周末\"\"]\""))
                 assertTrue(csv.contains("\"GAME\",\"'=SUM(1,2)\",\"\",\"PC\",\"Gold\""))
                 assertTrue(csv.contains("\"BACKLOG\",\"\",\"false\",\"40\",\"1\",\"2024-02-29\""))
-                assertTrue(csv.contains("\"MUSIC\",\"A / B\",\"\",\"\",\"\",\"AC/DC\",\"\",\"\",\"0\""))
-                assertTrue(csv.contains("\"SERIES\",\"\""))
+                assertTrue(csv.contains("\"MUSIC\",\"A / B\",\"\",\"\",\"\",\"AC/DC\",\"\",\"LISTENED\",\"0\""))
+                assertTrue(csv.contains("\"SERIES\",\"\",\"\",\"\",\"\",\"\",\"\",\"STARTED\""))
                 for (secret in listOf("private", "removed", "/Users", "token=", "hidden", movie, game, show, song)) {
                     assertFalse(csv.contains(secret))
                 }

@@ -134,11 +134,12 @@ Open **Settings → Import and export → Backup vault and sync**. [Windows and 
 3. An empty library supports full restore. In an existing library, review additions and skipped entries before confirming. Cancelling leaves the database unchanged.
 4. Append skips a whole entry if its ID or a child ID conflicts, including in the trash. Matching titles with different IDs stay separate. Exact artist names and album titles under that artist are reused. Reopen the file if the selection changes. There is no batch undo.
 
-JSON exports default to password encryption. Plaintext requires an explicit choice for that export. CSV is always plaintext. Each final file is limited to 16 MiB, including encryption and encoding overhead. Save it privately.
+JSON exports default to password encryption. Plaintext requires an explicit choice for that export. XLSX and CSV are always plaintext. Each final file is limited to 16 MiB, including encryption and encoding overhead. Save it privately.
 
 - JSON preserves IDs, relationships, progress, ratings, notes, dates, tags, trash and removed events. The optional artwork setting includes imported originals, public metadata snapshots and image references. Originals may contain location data. Base64 encoding counts toward the size limit. Keep separate copies if you omit originals.
 - Both JSON modes preserve TVmaze episode IDs for attribution and exclude downloaded images, private server posters, thumbnails, accounts, bindings, checkpoints and credentials.
-- Choose **Export CSV** for one spreadsheet row per active title with ratings, favorites, tags and activity summaries. CSV omits trash, private notes, images and server data. The exporter escapes formula-like cells and omits text fields or tags that appear to contain paths, links or credentials. Review the file before sharing. CSV cannot restore a library.
+- Choose **XLSX** for four filterable worksheets (Games, Movies, Series, Music) with frozen headings, or **CSV** for one combined table. Both summarize active titles, ratings, favorites, tags and activity. XLSX cells support up to 32,767 characters.
+- Neither spreadsheet can restore a library. Both omit trash, private notes, images and server data. Formula-like text is stored as text in XLSX and escaped in CSV. The exporter drops fields or tags that appear to contain paths, links or credentials. Check for personal data before sharing.
 
 Use test data during development. Database and backup compatibility between development builds is not guaranteed.
 

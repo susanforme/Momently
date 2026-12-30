@@ -88,11 +88,27 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
         return withContext(Dispatchers.IO) { readBackup(path) }
     }
 
+    override suspend fun saveWorkbook(bytes: ByteArray): Boolean =
+        saveDesktopWorkbook(bytes) { extension -> select(FileDialog.SAVE, extension) }
+
     override suspend fun save(text: String, format: ExportFormat): Boolean {
+        require(format != ExportFormat.XLSX)
         val path = select(FileDialog.SAVE, format.extension) ?: return false
         withContext(Dispatchers.IO) { writeBackup(path, text) { ensureActive() } }
         return true
     }
+}
+
+internal suspend fun saveDesktopWorkbook(
+    bytes: ByteArray,
+    choose: suspend (String) -> Path?,
+): Boolean = withContext(Dispatchers.IO) {
+    require(bytes.size in 1..MAX_BACKUP_BYTES)
+    val snapshot = bytes.copyOf()
+    val path = choose(ExportFormat.XLSX.extension) ?: return@withContext false
+    ensureActive()
+    writeDocument(path, snapshot, MAX_BACKUP_BYTES) { ensureActive() }
+    true
 }
 
 internal suspend fun saveDesktopOriginal(

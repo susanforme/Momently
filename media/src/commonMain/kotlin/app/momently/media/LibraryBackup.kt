@@ -48,6 +48,9 @@ interface LibraryBackup {
     suspend fun exportEntries(): List<ManagedEntry> = emptyList()
     suspend fun exportSelection(refs: Set<MediaRef>, includeArtwork: Boolean): String =
         throw UnsupportedOperationException()
+    suspend fun exportSpreadsheetRows(): List<SpreadsheetRow> = exportEntries().filterNot { it.trashed }.map {
+        SpreadsheetRow(it.ref.kind, it.title, it.favorite, it.events.toLong(), it.tags.toList())
+    }
     suspend fun exportCsv(): String
     suspend fun exportJson(includeArtwork: Boolean = false): String
     suspend fun preview(json: String): BackupSummary

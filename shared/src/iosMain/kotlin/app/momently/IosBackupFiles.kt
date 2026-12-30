@@ -79,11 +79,17 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
         }
 
     override suspend fun save(text: String, format: ExportFormat): Boolean = withContext(Dispatchers.IO) {
+        require(format != ExportFormat.XLSX)
         // UIKit infers the exported document type from the source URL's extension.
         val type = if (format == ExportFormat.CSV) UTTypeCommaSeparatedText else UTTypeJSON
         val bytes = text.encodeToByteArray()
         require(bytes.size in 1..MAX_BACKUP_BYTES)
         saveDocument(bytes, type.preferredFilenameExtension ?: format.extension)
+    }
+
+    override suspend fun saveWorkbook(bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        require(bytes.size in 1..MAX_BACKUP_BYTES)
+        saveDocument(bytes.copyOf(), ExportFormat.XLSX.extension)
     }
 
     override suspend fun saveImage(bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {

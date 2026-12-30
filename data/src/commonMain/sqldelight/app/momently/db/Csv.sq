@@ -18,14 +18,23 @@ SELECT r.* FROM (
            (SELECT max(s.played_on) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL)
     FROM game_entry g
     UNION ALL
-    SELECT 'SERIES', t.id, t.title, NULL, '', '', '', '', '', p.rating, p.favorite, NULL,
+    SELECT 'SERIES', t.id, t.title, NULL, '', '', '', '',
+           CASE WHEN EXISTS (
+               SELECT 1 FROM tv_season s JOIN tv_episode e ON e.season_id = s.id
+               WHERE s.series_id = t.id AND (e.progress_minutes > 0 OR e.seen_without_history = 1 OR EXISTS (
+                   SELECT 1 FROM tv_viewing v WHERE v.episode_id = e.id AND v.trashed_at IS NULL
+               ))
+           ) THEN 'STARTED' ELSE 'NOT_STARTED' END, p.rating, p.favorite, NULL,
            (SELECT count(*) FROM tv_season s JOIN tv_episode e ON e.season_id = s.id
             JOIN tv_viewing v ON v.episode_id = e.id WHERE s.series_id = t.id AND v.trashed_at IS NULL),
            (SELECT max(v.watched_on) FROM tv_season s JOIN tv_episode e ON e.season_id = s.id
             JOIN tv_viewing v ON v.episode_id = e.id WHERE s.series_id = t.id AND v.trashed_at IS NULL)
     FROM tv_series t JOIN personal_series p ON p.series_id = t.id
     UNION ALL
-    SELECT 'MUSIC', r.id, r.title, NULL, '', '', a.name, COALESCE(b.title, ''), '', n.rating, n.favorite, NULL,
+    SELECT 'MUSIC', r.id, r.title, NULL, '', '', a.name, COALESCE(b.title, ''),
+           CASE WHEN EXISTS (
+               SELECT 1 FROM music_listen l WHERE l.song_id = r.id AND l.trashed_at IS NULL
+           ) THEN 'LISTENED' ELSE 'UNPLAYED' END, n.rating, n.favorite, NULL,
            (SELECT count(*) FROM music_listen l WHERE l.song_id = r.id AND l.trashed_at IS NULL),
            (SELECT max(l.listened_on) FROM music_listen l WHERE l.song_id = r.id AND l.trashed_at IS NULL)
     FROM music_song r JOIN music_artist a ON a.id = r.artist_id JOIN music_record n ON n.song_id = r.id
