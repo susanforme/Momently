@@ -1,0 +1,10 @@
+<resources>
+    <string name="release_browse">Browse releases on MusicBrainz</string>
+    <string name="release_lookup_failed">Could not verify the release. Retry or enter the album manually.</string>
+    <string name="release_use_position">Use disc %1$d · track %2$d</string>
+    <string name="release_no_results">No usable releases on this page.</string>
+    <string name="release_no_track">No verified track position for this recording. Choose another release.</string>
+    <string name="release_changed">The MusicBrainz link changed. Reset this draft before continuing.</string>
+    <string name="release_reset">Clear album draft</string>
+    <string name="release_review">Check the MusicBrainz details below. Save to add this album.</string>
+</resources>

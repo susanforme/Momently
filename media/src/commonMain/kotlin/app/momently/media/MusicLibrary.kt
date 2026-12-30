@@ -77,7 +77,10 @@ interface MusicLibrary {
     val songs: Flow<List<Song>>
     suspend fun addSong(song: SongDraft, source: MetadataCandidate? = null): String
     suspend fun editSong(songId: String, song: SongDraft)
-    suspend fun addRelease(songId: String, artist: String, album: String, disc: Int? = null, track: Int? = null)
+    suspend fun addRelease(
+        songId: String, artist: String, album: String, disc: Int? = null, track: Int? = null,
+        expectedRecording: String? = null,
+    )
     suspend fun removeRelease(songId: String, release: MusicRelease)
     suspend fun logListen(songId: String, date: LocalDate, note: String)
     suspend fun editListen(listenId: String, date: LocalDate, note: String)

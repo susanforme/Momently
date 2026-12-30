@@ -33,6 +33,10 @@ data class ReleaseCover(val releaseId: String, val title: String, val edition: S
     val sourceUrl get() = "https://musicbrainz.org/release/$releaseId"
 }
 
+data class RecordingRelease(val id: String, val album: String, val artist: String, val edition: String)
+data class ReleasePage(val entries: List<RecordingRelease>, val nextOffset: Int?)
+data class TrackLocation(val disc: Int, val track: Int)
+
 data class Artwork(
     val source: ArtworkSource,
     val url: String?,
@@ -55,6 +59,8 @@ interface MetadataService {
     suspend fun wikiGames(page: MetadataCandidate, language: String): List<MetadataCandidate> = throw ProviderAccessException()
     suspend fun wikiFacts(kind: MediaKind, itemId: String, language: String): WikiFacts = throw ProviderAccessException()
     suspend fun episodes(provider: ProviderId, showId: String): EpisodeCatalog = throw ProviderAccessException()
+    suspend fun releases(recording: String, offset: Int): ReleasePage = throw ProviderAccessException()
+    suspend fun positions(recording: String, release: String): List<TrackLocation> = throw ProviderAccessException()
     suspend fun releaseCovers(recordingId: String): List<ReleaseCover> = emptyList()
     suspend fun previewTmdb(kind: MediaKind, query: String, language: String, readToken: String): List<ScreenPreview> =
         throw ProviderAccessException()

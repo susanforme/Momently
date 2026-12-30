@@ -5,6 +5,10 @@ import app.momently.media.MetadataCandidate
 import app.momently.media.MetadataProvider
 import app.momently.media.ProviderId
 import app.momently.media.ReleaseCover
+import app.momently.media.RecordingRelease
+import app.momently.media.ReleasePage
+import app.momently.media.TrackLocation
+import app.momently.media.validReleaseLabel
 import app.momently.media.ScreenPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -145,11 +149,7 @@ internal class MusicBrainzProvider(private val http: MetadataHttp) : MetadataPro
             val key = row.field("id").lowercase().takeIf(mbidPattern::matches) ?: return@mapNotNull null
             val title = row.field("title").plain()
             if (title.isEmpty()) return@mapNotNull null
-            val credit = (row["artist-credit"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-                .joinToString("") { entry ->
-                    val artist = entry["artist"] as? JsonObject
-                    entry.field("name").ifBlank { artist?.field("name").orEmpty() } + entry.field("joinphrase")
-                }
+            val credit = row.artistCredit()
             val summary = listOf(credit, row.field("first-release-date"), row.field("disambiguation"))
                 .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
             MetadataCandidate(id, key, title, summary, "und", "https://musicbrainz.org/recording/$key")
@@ -179,6 +179,53 @@ internal class FreeToGameProvider(private val http: MetadataHttp) : MetadataProv
             MetadataCandidate(id, key, title, summary, "en", source, cover)
         }.sortedByDescending { it.title.equals(term, true) }.limited()
     }
+}
+
+private fun JsonObject.textField(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+
+private fun JsonObject.artistCredit() =
+    (this["artist-credit"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().joinToString("") { entry ->
+        val artist = entry["artist"] as? JsonObject
+        entry.textField("name").ifBlank { artist?.textField("name").orEmpty() } + entry.textField("joinphrase")
+    }.plain()
+
+internal suspend fun recordingReleases(http: MetadataHttp, recording: String, offset: Int): ReleasePage {
+    require(mbidPattern.matches(recording) && offset in 0..10000)
+    val response = musicGate.get(http, "https://musicbrainz.org/ws/2/release",
+        mapOf("recording" to recording, "fmt" to "json", "limit" to "25",
+            "inc" to "artist-credits", "offset" to offset.toString())) as JsonObject
+    check(response.field("release-offset").toIntOrNull() == offset)
+    val count = checkNotNull(response.field("release-count").toIntOrNull())
+    val rows = response["releases"] as JsonArray
+    check(count >= 0 && rows.size <= 25)
+    val results = rows.filterIsInstance<JsonObject>().mapNotNull { row ->
+        val id = row.field("id").lowercase().takeIf(mbidPattern::matches) ?: return@mapNotNull null
+        val title = row.textField("title").plain()
+        val artist = row.artistCredit()
+        if (!validReleaseLabel(title) || !validReleaseLabel(artist)) return@mapNotNull null
+        val edition = listOf("date", "country", "disambiguation")
+            .map { row.textField(it).plain() }.filter(String::isNotBlank).joinToString(" · ")
+        RecordingRelease(id, title, artist, edition)
+    }.distinctBy { it.id }
+    return ReleasePage(results, (offset + rows.size).takeIf { it > offset && it < count && it <= 10000 })
+}
+
+// Only use the exact recording's numeric position. Printed numbers may include letters or side labels.
+internal suspend fun recordingPositions(http: MetadataHttp, recording: String, release: String): List<TrackLocation> {
+    require(mbidPattern.matches(recording) && mbidPattern.matches(release))
+    val response = musicGate.get(http, "https://musicbrainz.org/ws/2/release/$release",
+        mapOf("inc" to "recordings", "fmt" to "json")) as JsonObject
+    check(response.field("id") == release)
+    return buildList {
+        for (medium in response.results("media")) {
+            val disc = medium.field("position").toIntOrNull()?.takeIf { it > 0 } ?: continue
+            for (item in (medium["tracks"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
+                if ((item["recording"] as? JsonObject)?.field("id") != recording) continue
+                val track = item.field("position").toIntOrNull()?.takeIf { it > 0 } ?: continue
+                add(TrackLocation(disc, track))
+            }
+        }
+    }.distinct()
 }
 
 internal suspend fun availableReleases(http: MetadataHttp, recording: String): List<ReleaseCover> {

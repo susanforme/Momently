@@ -64,12 +64,19 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : MusicLibrary 
         check(db.managementQueries.ownerState("MUSIC", songId).executeAsOneOrNull() == false)
     }
 
-    override suspend fun addRelease(songId: String, artist: String, album: String, disc: Int?, track: Int?) =
+    override suspend fun addRelease(
+        songId: String, artist: String, album: String, disc: Int?, track: Int?, expectedRecording: String?,
+    ) =
         withContext(Dispatchers.IO) {
             require(validReleaseLabel(artist.trim()) && validReleaseLabel(album.trim()))
             require((disc == null || disc > 0) && (track == null || track > 0))
             queries.transaction {
                 requireActive(songId)
+                if (expectedRecording != null) {
+                    val current = db.enrichmentQueries.metadataLinks(MediaKind.MUSIC.name, songId)
+                        .executeAsList().singleOrNull { it.provider == ProviderId.MUSICBRAINZ.name }
+                    check(current?.external_id == expectedRecording) { "Recording link changed" }
+                }
                 val albumId = albumId(artistId(artist.trim()), album.trim())
                 check(!releases.musicAlbumLinked(songId, albumId).executeAsOne()) { "Album already linked" }
                 check(releases.insertMusicRelease(songId, albumId, disc?.toLong(), track?.toLong()).value == 1L)

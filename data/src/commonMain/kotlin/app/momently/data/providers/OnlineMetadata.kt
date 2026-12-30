@@ -156,6 +156,14 @@ class OnlineMetadata : MetadataService {
         tvMazeEpisodes(transport, showId)
     }
 
+    override suspend fun releases(recording: String, offset: Int) = withContext(Dispatchers.Default) {
+        recordingReleases(transport, recording, offset)
+    }
+
+    override suspend fun positions(recording: String, release: String) = withContext(Dispatchers.Default) {
+        recordingPositions(transport, recording, release)
+    }
+
     override suspend fun releaseCovers(recordingId: String) = withContext(Dispatchers.Default) {
         availableReleases(transport, recordingId)
     }

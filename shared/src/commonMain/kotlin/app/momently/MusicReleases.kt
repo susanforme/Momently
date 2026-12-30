@@ -15,6 +15,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.momently.media.MediaRef
+import app.momently.media.MediaKind
+import app.momently.media.ProviderId
+import kotlinx.coroutines.flow.catch
 import app.momently.media.MAX_MUSIC_LABEL
 import app.momently.media.MusicLibrary
 import app.momently.media.MusicRelease
@@ -110,6 +114,14 @@ private fun ReleaseEditor(library: MusicLibrary, song: Song, dismiss: () -> Unit
     var album by rememberSaveable { mutableStateOf("") }
     var disc by rememberSaveable { mutableStateOf("") }
     var track by rememberSaveable { mutableStateOf("") }
+    val sources = LocalSources.current
+    val links by remember(song.id, sources.store) {
+        sources.store.links(MediaRef(MediaKind.MUSIC, song.id)).catch { emit(emptyList()) }
+    }.collectAsState(emptyList())
+    val recording = links.singleOrNull { it.provider == ProviderId.MUSICBRAINZ }?.externalId
+    var expected by rememberSaveable(song.id) { mutableStateOf<String?>(null) }
+    val outdated = expected != null && expected != recording
+    val edited = artist != song.details.artist || album.isNotEmpty() || disc.isNotEmpty() || track.isNotEmpty()
     val badArtist = artist.isNotBlank() && !validReleaseLabel(artist.trim())
     val badAlbum = album.isNotBlank() && !validReleaseLabel(album.trim())
     val discNumber = disc.trim().toIntOrNull()
@@ -119,12 +131,32 @@ private fun ReleaseEditor(library: MusicLibrary, song: Song, dismiss: () -> Unit
     val duplicate = song.hasAlbum(artist, album)
     EntryDialog(
         title = stringResource(Res.string.release_add),
-        dirty = artist != song.details.artist || album.isNotEmpty() || disc.isNotEmpty() || track.isNotEmpty(),
-        valid = artist.isNotBlank() && album.isNotBlank() && !badArtist && !badAlbum && !badDisc && !badTrack && !duplicate,
+        dirty = edited,
+        valid = !outdated && artist.isNotBlank() && album.isNotBlank() && !badArtist && !badAlbum && !badDisc && !badTrack && !duplicate,
         onDismiss = dismiss,
-        onSave = { library.addRelease(song.id, artist, album, discNumber, position) },
+        onSave = { library.addRelease(song.id, artist, album, discNumber, position, expected) },
     ) {
         Text(stringResource(Res.string.release_help))
+        if (expected != null) {
+            Text(stringResource(if (outdated) Res.string.release_changed else Res.string.release_review),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = if (outdated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton({
+                expected = null
+                album = ""
+                artist = song.details.artist
+                disc = ""
+                track = ""
+            }, Modifier.testTag("resetRelease")) { Text(stringResource(Res.string.release_reset)) }
+        } else if (recording != null && !edited) key(recording) {
+            RecordingReleasePicker(sources.service, recording) { release, place ->
+                expected = recording
+                album = release.album
+                artist = release.artist
+                disc = place.disc.toString()
+                track = place.track.toString()
+            }
+        }
         OutlinedTextField(artist, { artist = it }, Modifier.fillMaxWidth().testTag("releaseArtist"),
             singleLine = true, label = { Text(stringResource(Res.string.release_artist)) }, isError = badArtist)
         OutlinedTextField(album, { album = it }, Modifier.fillMaxWidth().testTag("releaseAlbum"),

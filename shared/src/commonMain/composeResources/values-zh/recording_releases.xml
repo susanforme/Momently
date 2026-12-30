@@ -1,0 +1,10 @@
+<resources>
+    <string name="release_browse">从 MusicBrainz 选择发行版</string>
+    <string name="release_lookup_failed">无法核对发行版，请重试或手动输入专辑。</string>
+    <string name="release_use_position">使用第 %1$d 碟 · 第 %2$d 首</string>
+    <string name="release_no_results">本页没有可用的发行版。</string>
+    <string name="release_no_track">未找到此录音的确切曲序，请另选发行版。</string>
+    <string name="release_changed">MusicBrainz 关联已变更，请先清空本次专辑草稿。</string>
+    <string name="release_reset">清空专辑草稿</string>
+    <string name="release_review">请核对下方的 MusicBrainz 资料，保存后才会添加这张专辑。</string>
+</resources>
