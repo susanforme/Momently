@@ -9,6 +9,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import kotlin.test.*
+import kotlinx.coroutines.CompletableDeferred
 
 @OptIn(ExperimentalTestApi::class)
 class VaultScreenTest {
@@ -69,6 +70,32 @@ class VaultScreenTest {
             }
         }
         click("backupVault")
+    }
+
+    @Test
+    fun disablingBeatsAnOutstandingStartupReadAndStopsTheForegroundTimer() = runComposeUiTest {
+        val saved = CompletableDeferred<VaultSchedule>()
+        val store = Store()
+        var checks = 0
+        val delayed = object : BackupVault by store {
+            override suspend fun status() = saved.await()
+            override suspend fun runIfDue() { checks++ }
+        }
+        lateinit var update: (VaultSchedule) -> Unit
+        setContent {
+            CompositionLocalProvider(LocalVaultSchedule provides { store.callbacks.add(it.hours) }) {
+                update = rememberVaultTimer(delayed)
+            }
+        }
+        runOnIdle {
+            update(VaultSchedule(0))
+            saved.complete(VaultSchedule(1))
+        }
+        mainClock.advanceTimeBy(61_000)
+        runOnIdle {
+            assertEquals(listOf(0), store.callbacks)
+            assertEquals(0, checks)
+        }
     }
 
     @Test

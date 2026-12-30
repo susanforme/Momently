@@ -37,18 +37,31 @@ private object VaultPage : NavigationEventInfo()
 
 // One foreground timer per open library. The vault owns the due date and secure credentials.
 @Composable
-internal fun VaultTimer(vault: BackupVault) {
+internal fun rememberVaultTimer(vault: BackupVault): (VaultSchedule) -> Unit {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val notify by rememberUpdatedState(LocalVaultSchedule.current)
-    LaunchedEffect(vault) {
-        try {
-            notify(vault.status())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // An inaccessible schedule is not evidence of consent to enable or disable a worker.
+    var enabled by remember(vault) { mutableStateOf<Boolean?>(null) }
+    val update = remember(vault) {
+        { saved: VaultSchedule ->
+            enabled = saved.hours > 0
+            notify(saved)
         }
     }
+    LaunchedEffect(vault) {
+        while (enabled == null) {
+            try {
+                val saved = vault.status()
+                // A user-confirmed change takes precedence over a late startup read.
+                if (enabled == null) update(saved)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Never treat a failed status read as consent to change the OS schedule.
+                delay(60_000)
+            }
+        }
+    }
+    if (enabled != true) return update
     LaunchedEffect(vault, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (isActive) {
@@ -63,6 +76,7 @@ internal fun VaultTimer(vault: BackupVault) {
             }
         }
     }
+    return update
 }
 
 internal fun vaultDate(millis: Long): String {
@@ -139,6 +153,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             try {
                 schedule = vault.status()
                 statusFailed = false
+                if (schedule?.hours == 0) break
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

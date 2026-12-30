@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,9 @@ class ManualDraftFlowTest {
                 await("movieTitle").assertTextContains("North")
                 click("save")
                 await("movieDetails").performScrollToNode(hasTestTag("movieResume"))
-                click("movieResume")
+                // The asynchronously loaded metadata above this row can move its hit area.
+                await("movieResume").performScrollTo().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick)
                 await("resumeMinutes").performTextReplacement("37")
                 click("cancelEntry")
                 await("draftKeepEditing").assertIsFocused().performClick()

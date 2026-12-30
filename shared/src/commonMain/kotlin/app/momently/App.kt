@@ -42,7 +42,7 @@ fun App(
     val scheduler by rememberUpdatedState(schedule)
     val servers = remember(library, vault) { openServers(library.servers, vault) { scheduler(it) } }
     LaunchedEffect(servers) { servers.maintain() }
-    library.backup.vault?.let { VaultTimer(it) }
+    val onVaultSchedule = library.backup.vault?.let { rememberVaultTimer(it) } ?: LocalVaultSchedule.current
     DisposableEffect(servers) { onDispose { servers.close() } }
 
     var utility by rememberSaveable { mutableStateOf<Utility?>(null) }
@@ -92,6 +92,7 @@ fun App(
                     if (compact) CategoryStrip(category) { select(it) }
                 }
                 CompositionLocalProvider(
+                    LocalVaultSchedule provides onVaultSchedule,
                     LocalShelfSession provides shelves,
                     LocalShellCompact provides compact, LocalCategories provides categories,
                     LocalOrganize provides { all -> utility = if (all) Utility.ManageAll else Utility.Manage },
