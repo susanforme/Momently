@@ -20,3 +20,10 @@
 - 先校验和解码，再通过临时文件替换应用副本。取消、损坏或写入失败时保留旧副本。首屏采用可用字体，不阻塞数据库启动。自定义字体不可读时回退到 Stitch，可重试、重新导入或移除。重置恢复 Stitch 与 100%，保留本机字体。移除只删除应用副本。
 - Android 使用系统文档选择器及 [noBackupFilesDir](https://developer.android.com/identity/data/autobackup)，API 29 起直接从内存构造字库，26–28 使用应用私有临时文件描述符。iOS 使用文档选择器和 [Application Support 的备份排除标志](https://developer.apple.com/documentation/foundation/urlresourcekey/isexcludedfrombackupkey)。三桌面使用原生文件对话框与应用数据目录。字体文件和偏好均不进入媒体 JSON 或 CSV。
 - 仍需真机比较各平台的简繁中文、生僻字、emoji、混合脚本、屏幕阅读器与最大系统字号。仅认得文件格式不能保证字体含指定字符，也不能保证文件可信。
+
+## 2026-12-30 验证记录
+
+- Linux JVM 下，将系统、随包和另取的 Noto Sans CJK SC 字体按文件内容去重，共 444 份。逐一调用应用的校验和解码入口，334 份 TrueType、109 份 CFF 轮廓字体加载成功。NotoColorEmoji.ttf 仅含位图，按预期被拒绝。此样本只覆盖本次测试环境。
+- Noto Sans CJK SC Regular 的 OTF 文件为 16,437,364 字节。直接检查「中文游戏电影电视音乐」的每个字符均有非零字形编号。同族 Schibsted 的两个文件解码为 600、700 字重且注册标识不同。
+- 从 Linux 成品的系统选择器导入 DejaVu Serif，切到 130%，再选择损坏的 TTF。应用报告失败，已有副本逐字节不变。替换为上述 OTF，切到 150%，移走源文件并重新启动，偏好、渲染和应用副本均保留。取消移除仍能使用，确认移除回到 Stitch 并保留 150%。原始文件内容不变。
+- Android 与 iOS 还需要在真机上验证系统选择器、文件授权、低内存恢复和大字布局。Linux 上的字体样本通过率不能直接推算到其他字体引擎。
