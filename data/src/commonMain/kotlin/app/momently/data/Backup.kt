@@ -3,6 +3,8 @@ package app.momently.data
 import app.momently.db.MomentlyDatabase
 import app.momently.media.BackupSummary
 import app.momently.media.CustomField
+import app.momently.media.GameFact
+import app.momently.media.GameFactOrigin
 import app.momently.media.GameHolding
 import app.momently.media.GameRelationType
 import app.momently.media.GameStatus
@@ -113,6 +115,7 @@ internal class SqlLibraryBackup(
     private fun readSnapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
         with(queries) {
             val holdings = database.holdingsByGame()
+            val origins = database.originsByGame()
             Snapshot(
                 format = FORMAT,
                 version = if (includeArtwork) ARTWORK_VERSION else JOURNAL_VERSION,
@@ -120,7 +123,9 @@ internal class SqlLibraryBackup(
                 movies = backupMovies(::MovieRow).executeAsList(),
                 movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
                 movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
-                games = backupGames(::GameRow).executeAsList().map { it.copy(holdings = holdings[it.id].orEmpty()) },
+                games = backupGames(::GameRow).executeAsList().map { row ->
+                    row.copy(holdings = holdings[row.id].orEmpty(), origins = origins[row.id].orEmpty().filter(row::owns))
+                },
                 relations = database.gameRelationsQueries.backupGameRelations(::GameLinkRow).executeAsList(),
                 sessions = backupSessions(::SessionRow).executeAsList(),
                 series = backupSeries(::SeriesRow).executeAsList(),
@@ -260,6 +265,7 @@ internal class SqlLibraryBackup(
                 it.developer, it.publisher, it.genre, it.releaseDate, it.startedOn, it.completedOn, it.id,
             )
             it.holdings.forEach { holding -> insertHolding(it.id, holding) }
+            it.origins.forEach { origin -> saveFactOrigin(it.id, origin) }
         }
         snapshot.relations.forEach { gameRelationsQueries.insertGameRelation(it.sourceId, it.targetId, it.type) }
         snapshot.sessions.forEach {
@@ -346,6 +352,10 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
             if (previous.holdings != row.holdings) {
                 gameHoldingsQueries.removeHoldings(row.id)
                 row.holdings.forEach { insertHolding(row.id, it) }
+            }
+            if (previous.origins != row.origins) {
+                gameCatalogQueries.removeFactOrigins(row.id)
+                row.origins.forEach { saveFactOrigin(row.id, it) }
             }
             gamesQueries.editGame(
                 row.title, row.platform, row.edition, row.status, row.priorMinutes, row.rating, row.favorite, row.notes,
@@ -563,6 +573,8 @@ private data class Snapshot(
         val gameIds = games.ids { it.id }
         games.flatMap { it.holdings }.requireUnique { it.item.key }
         games.forEach {
+            it.origins.requireUnique(GameFactOrigin::field)
+            require(it.origins.all(it::owns))
             require(it.holdings.distinctBy { h -> h.item.store to h.item.externalId }.size <= 1)
             validateRecord(it.title, it.rating, it.favorite)
             it.releaseDate?.let { text ->
@@ -863,7 +875,17 @@ private data class GameRow(
     val developer: String = "", val publisher: String = "", val genre: String = "",
     val releaseDate: String? = null, val startedOn: String? = null, val completedOn: String? = null,
     val holdings: List<GameHolding> = emptyList(),
-)
+    val origins: List<GameFactOrigin> = emptyList(),
+) {
+    fun owns(origin: GameFactOrigin): Boolean = origin.value == when (origin.field) {
+        GameFact.DEVELOPER -> developer
+        GameFact.PUBLISHER -> publisher
+        GameFact.GENRE -> genre
+        GameFact.RELEASE -> releaseDate
+        GameFact.PLATFORM -> platform
+        GameFact.EDITION -> edition
+    }
+}
 
 @Serializable
 private data class GameLinkRow(val sourceId: String, val targetId: String, val type: String)

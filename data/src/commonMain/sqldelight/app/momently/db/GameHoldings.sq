@@ -35,3 +35,10 @@ FROM game_entry g
 LEFT JOIN metadata_link m ON m.media_kind = 'GAME' AND m.media_id = g.id AND m.provider = 'STEAM'
 LEFT JOIN media_trash t ON t.media_kind = 'GAME' AND t.media_id = g.id
 WHERE m.external_id IS NOT NULL OR EXISTS (SELECT 1 FROM game_holding h WHERE h.game_id = g.id);
+
+storeActivity:
+SELECT h.game_id, h.store, CAST(SUM(h.total_minutes) AS INTEGER) AS minutes
+FROM game_holding h
+WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'GAME' AND t.media_id = h.game_id)
+GROUP BY h.game_id, h.store
+ORDER BY h.game_id, h.store;

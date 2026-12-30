@@ -1,0 +1,36 @@
+CREATE TABLE game_fact_origin (
+    game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    field_name TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    original_title TEXT NOT NULL,
+    assigned_value TEXT NOT NULL,
+    saved_at INTEGER NOT NULL,
+    PRIMARY KEY (game_id, field_name)
+);
+
+factOrigins:
+SELECT provider, external_id, slug, field_name, assigned_value, original_title, saved_at
+FROM game_fact_origin WHERE game_id = ? ORDER BY provider, field_name;
+
+storeFact:
+INSERT OR REPLACE INTO game_fact_origin
+(game_id, field_name, provider, external_id, slug, original_title, assigned_value, saved_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+catalogTarget:
+SELECT title, platform, edition, developer, publisher, genre, release_date
+FROM game_entry WHERE id = ?
+AND NOT EXISTS (SELECT 1 FROM media_trash WHERE media_kind = 'GAME' AND media_id = game_entry.id);
+
+fillFacts:
+UPDATE game_entry SET platform = ?, edition = ?, developer = ?, publisher = ?, genre = ?, release_date = ?
+WHERE id = ?;
+
+allFactOrigins:
+SELECT game_id, provider, external_id, slug, field_name, assigned_value, original_title, saved_at
+FROM game_fact_origin ORDER BY game_id, provider, field_name;
+
+removeFactOrigins:
+DELETE FROM game_fact_origin WHERE game_id = ?;

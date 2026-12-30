@@ -12,6 +12,8 @@ import app.momently.media.GameSession
 import app.momently.media.GameStatus
 import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
+import app.momently.media.PlatformActivity
+import app.momently.media.PlatformActivitySource
 import app.momently.media.StoreGame
 import app.momently.media.StorePreview
 import app.momently.media.isValidEventDate
@@ -23,7 +25,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
-internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary {
+internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, PlatformActivitySource {
+    // Lifetime counters have no event date. The activity timeline already reads manual sessions.
+    override val platformActivity = db.gameHoldingsQueries.storeActivity { game, store, total ->
+        val label = if (store == "STEAM") "Steam" else "Epic Games"
+        PlatformActivity(game, label, emptyList(), total)
+    }.asFlow().mapToList(Dispatchers.IO)
+
+    override val catalog = SqlGameCatalogStore(db)
     private val queries = db.gamesQueries
 
     private val links = db.gameRelationsQueries
