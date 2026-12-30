@@ -21,10 +21,22 @@ class LibraryNotEmptyException : IllegalStateException("Restore requires an empt
 
 class ImportChangedException : IllegalStateException("Import selection changed")
 
+enum class ImportConflict { ENTRY, CHILD, MUSIC_IDENTITY }
+
+data class ImportEntry(
+    val ref: MediaRef,
+    val title: String,
+    val detail: String,
+    val trashed: Boolean,
+    val conflict: ImportConflict?,
+)
+
 /** A non-null skipped count denotes an append plan. Its action owns the exact contents reviewed. */
 class ImportReview(
     val summary: BackupSummary,
     val skipped: Int? = null,
+    val entries: List<ImportEntry> = emptyList(),
+    val select: (suspend (Set<MediaRef>) -> ImportReview)? = null,
     val confirm: suspend () -> BackupSummary,
 )
 

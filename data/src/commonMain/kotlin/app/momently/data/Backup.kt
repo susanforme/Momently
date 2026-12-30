@@ -6,6 +6,8 @@ import app.momently.media.CustomField
 import app.momently.media.GameRelationType
 import app.momently.media.GameStatus
 import app.momently.media.ImportChangedException
+import app.momently.media.ImportConflict
+import app.momently.media.ImportEntry
 import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
@@ -100,18 +102,42 @@ internal class SqlLibraryBackup(private val database: MomentlyDatabase, private 
 
     override suspend fun review(json: String): ImportReview = withContext(Dispatchers.IO) {
         val source = decode(json)
-        val delta = database.transactionWithResult { if (isEmpty()) null else source.additions(database) }
-        if (delta == null) {
-            ImportReview(source.summary(true)) { restore(json) }
-        } else {
-            ImportReview(delta.summary(delta.count > 0), source.count - delta.count) {
+        database.transactionWithResult { reviewSnapshot(source) }
+    }
+
+    private fun reviewSnapshot(source: Snapshot): ImportReview {
+        val conflicts = mutableMapOf<MediaRef, ImportConflict>()
+        val append = !isEmpty()
+        val delta = if (append) source.additions(database, conflicts) else source
+        val entries = source.previewEntries(conflicts)
+
+        fun verify() {
+            if (append == isEmpty() || (append && source.additions(database) != delta)) {
+                throw ImportChangedException()
+            }
+        }
+
+        return ImportReview(
+            summary = delta.summary(!append || delta.count > 0),
+            skipped = if (append) source.count - delta.count else null,
+            entries = entries,
+            select = { refs ->
+                val picked = refs.toSet()
+                require(picked.isNotEmpty() && entries.count { it.ref in picked && it.conflict == null } == picked.size)
                 withContext(Dispatchers.IO) {
-                    artworkWrites.withLock {
-                        restoreChecked(delta) {
-                            if (delta.count == 0 || isEmpty() || source.additions(database) != delta) {
-                                throw ImportChangedException()
-                            }
-                        }
+                    database.transactionWithResult {
+                        verify()
+                        // Resolve artist and album mappings again for just the reviewed subset.
+                        reviewSnapshot(source.selection(picked))
+                    }
+                }
+            },
+        ) {
+            withContext(Dispatchers.IO) {
+                artworkWrites.withLock {
+                    restoreChecked(delta) {
+                        if (append && delta.count == 0) throw ImportChangedException()
+                        verify()
                     }
                 }
             }
@@ -416,9 +442,21 @@ private data class Snapshot(
 }
 
 // Import an entire entry or skip it, including its trash markers, metadata and child events.
-private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
+private fun Snapshot.additions(
+    db: MomentlyDatabase,
+    conflicts: MutableMap<MediaRef, ImportConflict>? = null,
+): Snapshot {
     val keys = db.importKeysQueries.localKeys { kind, id -> kind to id }.executeAsList().toHashSet()
     val skipped = mutableSetOf<Pair<String, String>>()
+    if (conflicts != null) {
+        fun markExisting(kind: MediaKind, id: String) {
+            if (kind.name to id in keys) conflicts[MediaRef(kind, id)] = ImportConflict.ENTRY
+        }
+        movies.forEach { markExisting(MediaKind.MOVIE, it.id) }
+        games.forEach { markExisting(MediaKind.GAME, it.id) }
+        series.forEach { markExisting(MediaKind.SERIES, it.id) }
+        songs.forEach { markExisting(MediaKind.MUSIC, it.id) }
+    }
     fun newEntry(kind: String, id: String) = (kind to id) !in keys && (kind to id) !in skipped
 
     movieWatches.forEach { if ("viewing" to it.id in keys) skipped += "MOVIE" to it.movieId }
@@ -429,6 +467,10 @@ private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
     seasons.forEach { if ("season" to it.id in keys) skipped += "SERIES" to it.seriesId }
     episodes.forEach { if ("episode" to it.id in keys) skipped += "SERIES" to parents.getValue(it.id) }
     episodeWatches.forEach { if ("watch" to it.id in keys) skipped += "SERIES" to parents.getValue(it.episodeId) }
+
+    if (conflicts != null) skipped.forEach { (kind, id) ->
+        conflicts.getOrPut(MediaRef(MediaKind.valueOf(kind), id)) { ImportConflict.CHILD }
+    }
 
     // Resolve unique names only after checking for conflicting stable IDs.
     val localArtists = db.backupQueries.backupArtists(::ArtistRow).executeAsList()
@@ -479,6 +521,7 @@ private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
         if (artistConflict(song.artistId) || guests.any { artistConflict(it.artistId) } ||
             (track != null && albumConflict(track.albumId)) || other.any { albumConflict(it.albumId) }
         ) {
+            conflicts?.set(MediaRef(MediaKind.MUSIC, song.id), ImportConflict.MUSIC_IDENTITY)
             skipped += "MUSIC" to song.id
             continue
         }
@@ -491,6 +534,22 @@ private fun Snapshot.additions(db: MomentlyDatabase): Snapshot {
         songs = addSongs, tracks = addTracks, artists = addArtists.values.toList(), albums = addAlbums.values.toList(),
         releases = addReleases, credits = addCredits,
     )
+}
+
+private fun Snapshot.previewEntries(conflicts: Map<MediaRef, ImportConflict>): List<ImportEntry> {
+    val removed = trash.mapTo(mutableSetOf()) { MediaRef(MediaKind.valueOf(it.kind), it.mediaId) }
+    val artistNames = artists.associate { it.id to it.name }
+    fun row(kind: MediaKind, id: String, title: String, detail: String = ""): ImportEntry {
+        val ref = MediaRef(kind, id)
+        return ImportEntry(ref, title, detail, ref in removed, conflicts[ref])
+    }
+    return buildList(count) {
+        movies.forEach { add(row(MediaKind.MOVIE, it.id, it.title, it.year?.toString().orEmpty())) }
+        games.forEach { add(row(MediaKind.GAME, it.id, it.title,
+            listOf(it.platform, it.edition).filter(String::isNotBlank).joinToString(" · "))) }
+        series.forEach { add(row(MediaKind.SERIES, it.id, it.title)) }
+        songs.forEach { add(row(MediaKind.MUSIC, it.id, it.title, artistNames.getValue(it.artistId))) }
+    }.sortedBy { it.conflict == null }
 }
 
 // Never carry unrelated artist names, albums, inactive events or private fields into a partial file.

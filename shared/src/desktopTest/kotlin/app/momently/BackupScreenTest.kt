@@ -7,6 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import app.momently.media.ImportConflict
+import app.momently.media.ImportEntry
+import app.momently.media.MediaRef
+import app.momently.media.MediaKind
 import app.momently.media.BackupSummary
 import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
@@ -104,6 +108,42 @@ class BackupScreenTest {
         onNodeWithTag("backupConfirm").performScrollTo().performClick()
         onNodeWithTag("backupResult").assertExists()
         assertEquals(listOf("reviewed"), base.restored)
+    }
+
+    @Test
+    fun selectionRequiresAnotherPreviewAndCannotIncludeAConflict() = runComposeUiTest {
+        val base = Snapshot(empty = false)
+        val one = ImportEntry(MediaRef(MediaKind.MOVIE, "one"), "Same", "2000", false, ImportConflict.ENTRY)
+        val two = ImportEntry(MediaRef(MediaKind.GAME, "two"), "Game", "PC", true, null)
+        val summary = BackupSummary(0, 1, 0, 0, 0, true)
+        val backup = object : LibraryBackup by base {
+            override suspend fun review(json: String) = ImportReview(summary, 1, listOf(one, two), { selection ->
+                assertEquals(setOf(two.ref), selection)
+                ImportReview(summary, 0, listOf(two)) { base.restore("chosen") }
+            }) { base.restore("all") }
+        }
+        setContent { MomentlyTheme { Box(Modifier.width(340.dp)) {
+            BackupScreen(backup, Document().apply { contents = "file" }) {}
+        } } }
+        fun tap(tag: String) = onNodeWithTag(tag).performScrollTo().performClick()
+        tap("backupOpen")
+        tap("importInspect")
+        onNodeWithTag("importPick-one").assertIsNotEnabled()
+        onNodeWithTag("importReviewSelection").assertIsNotEnabled()
+        tap("importPick-two")
+        tap("importConflicts")
+        onNodeWithTag("importPick-two").assertDoesNotExist()
+        onNodeWithTag("backupConfirm").assertDoesNotExist()
+        tap("importReviewSelection")
+        onNodeWithTag("importPartial").assertExists()
+        assertEquals(emptyList(), base.restored)
+        tap("backupBack")
+        onNodeWithTag("importPartial").assertDoesNotExist()
+        tap("importInspect")
+        tap("importAddVisible")
+        tap("importReviewSelection")
+        tap("backupConfirm")
+        assertEquals(listOf("chosen"), base.restored)
     }
 
     @Test

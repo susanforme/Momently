@@ -136,6 +136,7 @@ class BackupTest {
             backup.restore(original)
             val plan = backup.review(changed)
             assertEquals(1, plan.skipped)
+            assertEquals(ImportConflict.CHILD, plan.entries.first().conflict)
             assertEquals(0, plan.summary.series)
             assertEquals(0, plan.summary.events)
             backup.review(changed).confirm()
@@ -304,6 +305,43 @@ class BackupTest {
             assertEquals(listOf("Guest"), music.songs.first().single().details.collaborators)
             assertTrue(games.games.first().isEmpty())
             assertTrue(games.relations.first().isEmpty())
+        }
+    }
+
+    @Test
+    fun importingASubsetRequiresNewConfirmationAndRespectsConflictsAndTrash() = withFolder { folder ->
+        val json = folder.resolve("source.db").useLibrary {
+            movies.addMovie("Film", 2021, null, WatchDraft(date))
+            val song = music.addSong(SongDraft("Song", "Artist", "Album"))
+            music.addRelease(song, "Various", "Compilation", 1, 5)
+            music.logListen(song, date, "Private")
+            val game = games.saveGame(null, GameDraft("Game"))
+            management.trash(setOf(MediaRef(MediaKind.GAME, game)))
+            backup.exportJson()
+        }
+        folder.resolve("target.db").useLibrary {
+            val original = backup.review(json)
+            val song = original.entries.single { it.title == "Song" }.ref
+            val select = checkNotNull(original.select)
+            assertFailsWith<IllegalArgumentException> { select(emptySet()) }
+            assertFailsWith<IllegalArgumentException> { select(setOf(song.copy(id = "unknown"))) }
+            val first = select(setOf(song))
+            assertEquals(BackupSummary(0, 0, 0, 1, 1, true), first.summary)
+            assertTrue(backup.exportEntries().isEmpty())
+            first.confirm()
+            assertEquals("Compilation", music.songs.first().single().releases.single().album)
+            assertFailsWith<ImportChangedException> { select(setOf(song)) }
+            val append = backup.review(json)
+            assertEquals(ImportConflict.ENTRY, append.entries.single { it.ref == song }.conflict)
+            assertFailsWith<IllegalArgumentException> { checkNotNull(append.select)(setOf(song)) }
+            val game = append.entries.single { it.trashed }
+            val second = checkNotNull(append.select)(setOf(game.ref))
+            assertEquals(0, second.skipped)
+            assertEquals(0, second.summary.events)
+            second.confirm()
+            assertTrue(movies.entries.first().isEmpty())
+            assertEquals(1, backup.exportEntries().count { it.trashed })
+            assertFailsWith<ImportChangedException> { second.confirm() }
         }
     }
 

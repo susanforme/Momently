@@ -42,6 +42,7 @@ private enum class Operation(val label: StringResource, val error: StringResourc
     Selection(Res.string.backup_exporting, Res.string.selection_failed),
     Csv(Res.string.csv_busy, Res.string.csv_failed),
     Open(Res.string.backup_reading, Res.string.backup_open_failed),
+    Choose(Res.string.import_checking, Res.string.backup_open_failed),
     Restore(Res.string.backup_restoring, Res.string.backup_restore_failed),
 }
 
@@ -52,6 +53,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     var choosing by remember(backup) { mutableStateOf(false) }
     var selected by remember(backup, choosing) { mutableStateOf(emptySet<MediaRef>()) }
     var preview by remember(backup) { mutableStateOf<ImportReview?>(null) }
+    var fullPreview by remember(backup) { mutableStateOf<ImportReview?>(null) }
+    var reviewing by remember(backup) { mutableStateOf(false) }
     var restored by remember(backup) { mutableStateOf<BackupSummary?>(null) }
     var busy by remember { mutableStateOf<Operation?>(null) }
     var notice by remember { mutableStateOf<StringResource?>(null) }
@@ -73,21 +76,26 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
 
     fun back() {
         if (busy != null) return
-        if (preview != null) {
-            preview = null
+        if (reviewing) {
+            reviewing = false
+            error = null
+        } else if (preview != null) {
+            preview = fullPreview
+            fullPreview = null
             error = null
         } else if (choosing && restored == null) cancelSelection()
         else onBack()
     }
 
-    fun start(operation: Operation) {
+    fun start(operation: Operation, subset: Set<MediaRef> = emptySet()) {
         if (busy != null) return
         val approved = preview
         val refs = selected
         val artwork = includeArtwork
         if (operation == Operation.Selection && (!choosing || refs.isEmpty())) return
         if (operation == Operation.Export && choosing) return
-        if (operation == Operation.Restore && approved?.summary?.canRestore != true) return
+        if (operation == Operation.Restore && (reviewing || approved?.summary?.canRestore != true)) return
+        if (operation == Operation.Choose && (!reviewing || subset.isEmpty())) return
         busy = operation
         notice = null
         error = null
@@ -112,6 +120,13 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                             preview = backup.review(json)
                         }
                     }
+                    Operation.Choose -> {
+                        val original = checkNotNull(fullPreview ?: approved)
+                        val picked = checkNotNull(original.select)(subset)
+                        fullPreview = original
+                        preview = picked
+                        reviewing = false
+                    }
                     Operation.Restore -> {
                         restored = checkNotNull(approved).confirm()
                         preview = null
@@ -134,6 +149,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             } catch (_: Exception) {
                 error = operation.error
             } finally {
+                if (preview == null) {
+                    reviewing = false
+                    fullPreview = null
+                }
                 busy = null
                 scroll.scrollTo(0)
             }
@@ -146,7 +165,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     val pending = preview
     val result = restored
     val idle = busy == null
-    LaunchedEffect(pending, result, idle, choosing) {
+    LaunchedEffect(pending, result, idle, choosing, reviewing) {
         if (idle) {
             // The selection entry and cancel button share a requester, but never coexist.
             if (choosing != previousSelection && pending == null && result == null) {
@@ -172,6 +191,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         ) {
             TextButton(::back, Modifier.focusRequester(backFocus).testTag("backupBack"), enabled = idle) {
                 Text(stringResource(when {
+                    reviewing || fullPreview != null -> Res.string.import_return
                     pending != null -> Res.string.backup_cancel
                     choosing && result == null -> Res.string.selection_cancel
                     else -> Res.string.backup_back
@@ -197,7 +217,18 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             if (!idle) BusyBar(Modifier.fillMaxWidth())
             when {
                 result != null -> Summary(result, "backupResult")
+                pending != null && reviewing -> ImportPicker(fullPreview ?: pending, idle) {
+                    start(Operation.Choose, it)
+                }
                 pending != null -> {
+                    if (pending.entries.isNotEmpty()) {
+                        if (fullPreview != null) Text(stringResource(Res.string.import_partial),
+                            Modifier.testTag("importPartial").semantics { liveRegion = LiveRegionMode.Polite })
+                        OutlinedButton(
+                            { reviewing = true; error = null },
+                            Modifier.testTag("importInspect"), enabled = idle,
+                        ) { Text(stringResource(Res.string.import_inspect)) }
+                    }
                     val append = pending.skipped != null
                     pending.skipped?.let {
                         Text(stringResource(Res.string.backup_append_info))

@@ -1,0 +1,14 @@
+<resources>
+    <string name="import_inspect">核对作品并选择导入范围</string>
+    <string name="import_checking">正在核对所选作品…</string>
+    <string name="import_return">返回预览</string>
+    <string name="import_partial">仅导入本次选择的作品。返回可重新核对完整文件。</string>
+    <string name="import_scope">跳过的作品排在前面，不能覆盖。筛选后仍保留之前的选择。关联游戏需同时选中才能保留关系。下一步核对并确认后才会写入。</string>
+    <string name="import_query">搜索标题、年份、平台或艺人</string>
+    <string name="import_conflicts">只看跳过项</string>
+    <string name="import_visible">选中可导入的结果（%1$d）</string>
+    <string name="import_entry">已跳过 · 本机已有此作品编号，含回收站。</string>
+    <string name="import_child">已跳过 · 本机已有同一条记录、季或集的编号。</string>
+    <string name="import_music">已跳过 · 本机艺人或专辑编号指向其他资料。</string>
+    <string name="import_review">预览所选作品（%1$d）</string>
+</resources>

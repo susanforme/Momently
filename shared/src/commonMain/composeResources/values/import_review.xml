@@ -1,0 +1,14 @@
+<resources>
+    <string name="import_inspect">Review entries and choose what to import</string>
+    <string name="import_checking">Checking the selected entries…</string>
+    <string name="import_return">Return to preview</string>
+    <string name="import_partial">Only the selected entries will be imported. Go back to review the entire file.</string>
+    <string name="import_scope">Skipped entries appear first and cannot be overwritten. Filters keep previous selections. Select related games together to preserve their links. Nothing changes until you confirm the next preview.</string>
+    <string name="import_query">Search by title, year, platform or artist</string>
+    <string name="import_conflicts">Only skipped entries</string>
+    <string name="import_visible">Select available results (%1$d)</string>
+    <string name="import_entry">Skipped · This ID already exists locally, including in Trash.</string>
+    <string name="import_child">Skipped · An event, season or episode ID already exists locally.</string>
+    <string name="import_music">Skipped · An artist or album ID belongs to another identity.</string>
+    <string name="import_review">Preview selection (%1$d)</string>
+</resources>
