@@ -1,0 +1,73 @@
+-- Keep all song, credit and release references intact while replacing the two
+-- unique name constraints. Never switch off foreign keys inside a driver transaction.
+SAVEPOINT catalog_upgrade;
+PRAGMA defer_foreign_keys = ON;
+
+-- Some builds created the independent catalog on a fresh v31 database. These
+-- rows have cascading FKs, so detach them before either parent table is dropped.
+CREATE TABLE IF NOT EXISTS music_artist_profile (
+    artist_id TEXT NOT NULL PRIMARY KEY REFERENCES music_artist(id) ON DELETE CASCADE,
+    aliases TEXT NOT NULL,
+    bio TEXT NOT NULL,
+    avatar TEXT REFERENCES music_song(id) ON DELETE SET NULL,
+    source TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS music_album_profile (
+    album_id TEXT NOT NULL PRIMARY KEY REFERENCES music_album(id) ON DELETE CASCADE,
+    edition TEXT NOT NULL DEFAULT '',
+    rating INTEGER CHECK(rating BETWEEN 0 AND 20),
+    favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0, 1)),
+    review TEXT NOT NULL DEFAULT '',
+    trashed_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS music_album_listen (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    album_id TEXT NOT NULL REFERENCES music_album(id) ON DELETE CASCADE,
+    listened_on TEXT NOT NULL,
+    note TEXT NOT NULL,
+    trashed_at INTEGER
+);
+
+CREATE TABLE saved_artists AS SELECT * FROM music_artist;
+CREATE TABLE saved_albums AS SELECT * FROM music_album;
+CREATE TABLE saved_artist_profiles AS SELECT * FROM music_artist_profile;
+CREATE TABLE saved_album_profiles AS SELECT * FROM music_album_profile;
+CREATE TABLE saved_album_listens AS SELECT * FROM music_album_listen;
+
+DELETE FROM music_artist_profile;
+DELETE FROM music_album_profile;
+DELETE FROM music_album_listen;
+DROP TABLE music_album;
+DROP TABLE music_artist;
+
+CREATE TABLE music_artist (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0)
+);
+
+CREATE TABLE music_album (
+    id TEXT NOT NULL PRIMARY KEY,
+    artist_id TEXT NOT NULL REFERENCES music_artist(id),
+    title TEXT NOT NULL
+);
+
+INSERT INTO music_artist SELECT * FROM saved_artists;
+INSERT INTO music_album SELECT * FROM saved_albums;
+INSERT INTO music_artist_profile SELECT * FROM saved_artist_profiles;
+INSERT INTO music_album_profile SELECT * FROM saved_album_profiles;
+INSERT INTO music_album_listen SELECT * FROM saved_album_listens;
+
+DROP TABLE saved_artists;
+DROP TABLE saved_albums;
+DROP TABLE saved_artist_profiles;
+DROP TABLE saved_album_profiles;
+DROP TABLE saved_album_listens;
+
+CREATE INDEX music_artist_name ON music_artist(name);
+CREATE INDEX music_album_title ON music_album(artist_id, title);
+CREATE INDEX IF NOT EXISTS music_album_history ON music_album_listen(album_id, listened_on DESC, sequence DESC);
+
+RELEASE catalog_upgrade;
