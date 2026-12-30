@@ -16,4 +16,12 @@
     <string name="film_search">搜索电影…</string>
     <string name="film_watch_count">%1$d 次</string>
     <string name="film_source_count">%1$d 个</string>
+    <string name="film_add_close">关闭添加电影弹窗</string>
+    <string name="film_choose_match">选择匹配</string>
+    <string name="film_details_hint">演职员、影评</string>
+    <string name="film_enter_title">输入片名…</string>
+    <string name="film_year_optional">年份（可选）</string>
+    <string name="film_rating_optional">评分（可选）</string>
+    <string name="film_switch_view">切换至%1$s</string>
+    <string name="film_difference">状态不同</string>
 </resources>

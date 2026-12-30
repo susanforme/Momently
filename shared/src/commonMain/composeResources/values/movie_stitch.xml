@@ -16,4 +16,12 @@
     <string name="film_search">Search movies…</string>
     <string name="film_watch_count">%1$d</string>
     <string name="film_source_count">%1$d</string>
+    <string name="film_add_close">Close the new movie form</string>
+    <string name="film_choose_match">Preview</string>
+    <string name="film_details_hint">Cast, review</string>
+    <string name="film_enter_title">Enter a title…</string>
+    <string name="film_year_optional">Year (optional)</string>
+    <string name="film_rating_optional">Rating (optional)</string>
+    <string name="film_switch_view">Switch to %1$s</string>
+    <string name="film_difference">Status differs</string>
 </resources>
