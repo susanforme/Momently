@@ -1,63 +1,111 @@
 package app.momently.data
 
+import app.cash.sqldelight.Query
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.MomentlyDatabase
-import app.momently.media.MediaHit
-import app.momently.media.MediaKind
-import app.momently.media.SearchFilter
-import app.momently.media.SearchPage
-import app.momently.media.SearchStatus
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import app.momently.media.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
 
 internal fun MomentlyDatabase.availableTags() =
     searchQueries.availableTags().asFlow().mapToList(Dispatchers.IO)
 
-internal fun MomentlyDatabase.searchMediaPage(term: String, filter: SearchFilter, limit: Int): Flow<SearchPage> {
-    require(limit > 0)
-    // Fetch one sentinel. A new prefix avoids shifted offsets when a live result changes between requests.
-    return searchMedia(term, filter, limit.toLong() + 1).map { rows ->
-        if (rows.size > limit) SearchPage(rows.take(limit), true) else SearchPage(rows, false)
+/** One derived index per open library. Post-commit SQLDelight signals also cover a second local handle. */
+internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
+    private val documents = db.searchQueries.searchDocuments()
+    private val links = db.searchQueries.searchLinks()
+    private val generation = MutableStateFlow(0L)
+    private val listener = Query.Listener { invalidate() }
+    private val lock = Mutex()
+    private data class Cache(val generation: Long, val index: PostingIndex, val deadline: Long)
+    private val cached = MutableStateFlow<Cache?>(null)
+
+    init {
+        documents.addListener(listener)
+        links.addListener(listener)
     }
-}
 
-internal fun MomentlyDatabase.searchMedia(
-    term: String, filter: SearchFilter, rowLimit: Long = -1L,
-): Flow<List<MediaHit>> {
-    val text = term.trim()
-    if (text.isEmpty() && !filter.active) return flowOf(emptyList())
+    override fun close() {
+        documents.removeListener(listener)
+        links.removeListener(listener)
+        cached.value = null
+    }
 
-    // Missing ratings and years participate only when that range is inactive.
-    val includeUnrated = filter.minRating == null && filter.maxRating == null
-    val includeUndated = filter.fromYear == null && filter.toYear == null
-    val literal = text.replace("!", "!!").replace("%", "!%").replace("_", "!_")
-    return searchQueries.findMedia(
-        kinds = filter.kinds.ifEmpty { MediaKind.entries.toSet() }.map { it.name },
-        favorite = if (filter.favoritesOnly) 1L else 0L,
-        lowRating = if (includeUnrated) -1L else filter.minRating?.toLong() ?: 0L,
-        highRating = filter.maxRating?.toLong() ?: 20L,
-        lowYear = if (includeUndated) 0L else filter.fromYear?.toLong() ?: 1L,
-        highYear = filter.toYear?.toLong() ?: 9999L,
-        tagCount = filter.tags.size.toLong(), tags = filter.tags,
-        progress = filter.progress?.name ?: "ALL",
-        statusCount = filter.statuses.size.toLong(),
-        statuses = filter.statuses.map { it.name },
-        progressKinds = filter.statuses.filter {
-            it == SearchStatus.MOVIE_PROGRESS || it == SearchStatus.SERIES_PROGRESS
-        }.map { it.kind.name },
-        allDates = if (filter.activityFrom == null && filter.activityTo == null) 1L else 0L,
-        firstDate = filter.activityFrom?.toString() ?: "0001-01-01",
-        lastDate = filter.activityTo?.toString() ?: "9999-12-31",
-        pattern = "%$literal%",
-        rowLimit = rowLimit,
-    ) { kind, id, title, detail, extra, rating, favorite, date, episodes, year ->
-        val subtitle = listOf(detail, extra).filter { it.isNotBlank() }.joinToString(" · ")
-        MediaHit(MediaKind.valueOf(kind), id, title, subtitle, rating?.toInt(), favorite == 1L,
-            date?.let { kotlinx.datetime.LocalDate.parse(it) }, episodes?.takeIf { it > 0 },
-            year?.toInt()?.takeIf { kind == MediaKind.GAME.name })
-    }.asFlow().mapToList(Dispatchers.IO)
+    fun invalidate() {
+        generation.update { it + 1L }
+        cached.value = null
+    }
+
+    private suspend fun load(version: Long): Cache = lock.withLock {
+        val now = artworkNow()
+        cached.value?.takeIf { it.generation == version && now < it.deadline }?.let { return it }
+        var deadline = Long.MAX_VALUE
+        val context = currentCoroutineContext()
+        val rows = db.transactionWithResult {
+            val extras = mutableMapOf<Pair<String, String>, StringBuilder>()
+            for (link in links.executeAsList()) {
+                context.ensureActive()
+                val expiry = link.screen_expires
+                if (expiry != null) {
+                    if (expiry <= now) continue
+                    deadline = minOf(deadline, expiry)
+                }
+                val fields = extras.getOrPut(link.media_kind to link.media_id) { StringBuilder() }
+                fields.appendLine(link.external_id).appendLine(link.title).appendLine(link.description)
+                link.screen_info?.let { json ->
+                    val info = runCatching { ScreenInfo.decode(json) }.getOrNull() ?: return@let
+                    fields.appendLine(info.original).appendLine(info.date).appendLine(info.genres)
+                        .appendLine(info.creators).appendLine(info.cast).appendLine(info.countries).appendLine(info.language)
+                }
+            }
+            db.searchQueries.searchDocuments { kind, id, title, detail, extra, rating, favorite, date, episodes,
+                                               year, notes, status, resume, total, days, tags ->
+                context.ensureActive()
+                val subtitle = listOfNotNull(detail, extra).filter { it.isNotBlank() }.joinToString(" · ")
+                val hit = MediaHit(MediaKind.valueOf(kind), id, title, subtitle, rating?.toInt(), favorite == 1L,
+                    date?.let { LocalDate.parse(it) }, episodes?.takeIf { it > 0 },
+                    year?.toInt()?.takeIf { kind == MediaKind.GAME.name })
+                val text = buildString {
+                    appendLine(title).appendLine(detail).appendLine(extra.orEmpty()).appendLine(notes)
+                    if (tags.isNotEmpty()) appendLine(tags)
+                    if (extras.isNotEmpty()) extras[kind to id]?.let { append(it) }
+                }.searchFold()
+                SearchDocument(hit, text, tags.takeIf(String::isNotEmpty)?.split('\n')?.toSet().orEmpty(), days, year?.toInt(),
+                    status, resume == 1L, total?.toLong())
+            }.executeAsList()
+        }
+        val result = Cache(version, PostingIndex.build(rows), deadline)
+        if (version == generation.value) cached.value = result
+        result
+    }
+
+    internal suspend fun metrics(): Pair<Long, Long> = withContext(Dispatchers.IO) {
+        val index = load(generation.value).index
+        index.arrayBytes to index.textUnits
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun pages(term: String, filter: SearchFilter, limit: Int, after: MediaHit? = null): Flow<SearchPage> {
+        require(limit > 0)
+        val word = term.trim().searchFold()
+        if (word.isEmpty() && !filter.active || '\n' in word) return flowOf(SearchPage(emptyList(), false))
+        return generation.transformLatest { version ->
+            val snapshot = load(version)
+            val page = snapshot.index.page(word, filter, limit, after)
+            if (generation.value != version) return@transformLatest
+            if (snapshot.deadline <= artworkNow()) {
+                generation.compareAndSet(version, version + 1L)
+                return@transformLatest
+            }
+            emit(page)
+            if (snapshot.deadline != Long.MAX_VALUE) {
+                delay((snapshot.deadline - artworkNow()).coerceAtLeast(0))
+                generation.compareAndSet(version, version + 1L)
+            }
+        }.buffer(0).flowOn(Dispatchers.IO)
+    }
 }

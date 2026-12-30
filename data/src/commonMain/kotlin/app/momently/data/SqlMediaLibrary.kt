@@ -2,6 +2,8 @@ package app.momently.data
 
 import app.cash.sqldelight.db.SqlDriver
 import app.momently.db.MomentlyDatabase
+import app.momently.media.MediaHit
+import kotlinx.coroutines.flow.map
 import app.momently.media.MediaLibrary
 import app.momently.media.SearchFilter
 
@@ -21,10 +23,19 @@ internal class SqlMediaLibrary(connection: SqlDriver, files: ArtworkFiles, home:
 
     override val searchHistory = SqlSearchHistory(database)
     override val searchTags = database.availableTags()
-    override fun search(term: String, filter: SearchFilter) = database.searchMedia(term, filter)
+    private val index = MediaSearch(database)
+    override fun search(term: String, filter: SearchFilter) = index.pages(term, filter, Int.MAX_VALUE).map { it.hits }
 
     override fun searchPage(term: String, filter: SearchFilter, limit: Int) =
-        database.searchMediaPage(term, filter, limit)
+        index.pages(term, filter, limit)
 
-    override fun close() = driver.close()
+    override fun searchAfter(term: String, filter: SearchFilter, limit: Int, after: MediaHit?) =
+        index.pages(term, filter, limit, after)
+
+    override fun rebuildSearchIndex() = index.invalidate()
+
+    override fun close() {
+        index.close()
+        driver.close()
+    }
 }
