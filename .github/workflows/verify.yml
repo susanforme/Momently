@@ -143,9 +143,15 @@ jobs:
             macOS) format=dmg ;;
             *) exit 1 ;;
           esac
-          ./gradlew :desktopApp:packageDistributionForCurrentOS
+          if [[ "$format" == msi ]]; then
+            ./gradlew :desktopApp:packageCompactMsi
+          else
+            ./gradlew :desktopApp:packageDistributionForCurrentOS
+          fi
           dest="$PWD/desktopApp/build/installers"
-          cd "desktopApp/build/compose/binaries/main/$format"
+          folder="$format"
+          if [[ "$format" == msi ]]; then folder=compact-msi; fi
+          cd "desktopApp/build/compose/binaries/main/$folder"
           shopt -s nullglob
           files=(*."$format")
           [[ ${#files[@]} -eq 1 && -s "${files[0]}" ]]

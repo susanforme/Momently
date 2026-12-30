@@ -1,4 +1,5 @@
 """Check the packaged launcher and its first-run database on a clean desktop."""
+import argparse
 from contextlib import closing
 import os
 from pathlib import Path
@@ -67,7 +68,7 @@ def check_library(path):
         return True
 
 
-def launch(home):
+def launch(home, app_dir=None):
     image, data = TARGETS[sys.platform]
     database = home / data / "momently.db"
     # The packaged JVM reads user.home on macOS, LOCALAPPDATA on Windows and XDG on Linux.
@@ -80,7 +81,8 @@ def launch(home):
         XDG_CACHE_HOME=str(home / "cache"), XDG_CONFIG_HOME=str(home / "config"),
         JAVA_TOOL_OPTIONS=f'"-Duser.home={home.as_posix()}" "-Djava.util.prefs.userRoot={home.as_posix()}"',
     )
-    process = subprocess.Popen([str(IMAGE / image)], cwd=home, env=env)
+    launcher = IMAGE / image if app_dir is None else app_dir / Path(image).name
+    process = subprocess.Popen([str(launcher)], cwd=home, env=env)
     try:
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
@@ -116,8 +118,11 @@ def cleanup(directory):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--app-dir", type=Path, help="Directory containing an extracted launcher")
+    args = parser.parse_args()
     directory = tempfile.TemporaryDirectory(prefix="momently-smoke-")
     try:
-        launch(Path(directory.name).resolve())
+        launch(Path(directory.name).resolve(), args.app_dir)
     finally:
         cleanup(directory)

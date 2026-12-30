@@ -99,6 +99,11 @@ val packagedRuntime = configurations.runtimeClasspath.get().incoming.artifactVie
 val releaseVersion = providers.environmentVariable("RELEASE_VERSION").getOrElse("0.1.0")
 val releaseBuild = providers.environmentVariable("RELEASE_BUILD").orNull
 
+val desktopName = "Momently"
+val desktopDescription = "Personal media journal"
+val windowsUpgradeId = "74d28b45-cd11-499d-949b-62426d7dff54"
+val windowsIcon = layout.projectDirectory.file("icons/Momently.ico")
+
 compose.desktop {
     application {
         if (nativePaths != null) {
@@ -111,9 +116,9 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "Momently"
+            packageName = desktopName
             packageVersion = releaseVersion
-            description = "Personal media journal"
+            description = desktopDescription
             modules("java.sql", "java.prefs", "jdk.unsupported", "jdk.localedata")
             macOS {
                 iconFile.set(project.file("icons/Momently.icns"))
@@ -128,10 +133,51 @@ compose.desktop {
                 if (releaseBuild != null) appRelease = releaseBuild
             }
             windows {
-                iconFile.set(project.file("icons/Momently.ico"))
+                iconFile.set(windowsIcon)
                 menu = true
-                upgradeUuid = "74d28b45-cd11-499d-949b-62426d7dff54"
+                upgradeUuid = windowsUpgradeId
             }
         }
     }
+}
+
+// Compose passes --resource-dir only when creating the app image. For the MSI
+// use the same image and the active JDK's WiX template, changing only the CAB codec.
+val msiResources = layout.buildDirectory.dir("windows-msi/resources")
+val prepareMsiResources = tasks.register("prepareMsiResources") {
+    val jpackageModule = file(System.getProperty("java.home") + "/jmods/jdk.jpackage.jmod")
+    inputs.file(jpackageModule)
+    val template = msiResources.map { it.file("main.wxs") }
+    outputs.file(template)
+    doLast {
+        val source = ZipFile(jpackageModule).use { module ->
+            val entry = requireNotNull(module.getEntry("classes/jdk/jpackage/internal/resources/main.wxs")) {
+                "The Windows jpackage template requires a Windows JDK 21"
+            }
+            module.getInputStream(entry).bufferedReader().use { it.readText() }
+        }
+        val media = Regex("""<Media\s+[^>]*\bEmbedCab="yes"[^>]*/>""").findAll(source).single()
+        check("CompressionLevel" !in media.value) { "Review the new JDK cabinet settings" }
+        val compressed = media.value.replaceFirst("<Media", """<Media CompressionLevel="high"""")
+        template.get().asFile.writeText(source.replaceRange(media.range, compressed))
+    }
+}
+
+tasks.register<Exec>("packageCompactMsi") {
+    group = "distribution"
+    description = "Build a Windows MSI using WiX high compression"
+    dependsOn("createDistributable", prepareMsiResources)
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/$desktopName").get().asFile
+    val destination = layout.buildDirectory.dir("compose/binaries/main/compact-msi").get().asFile
+    inputs.dir(image)
+    inputs.dir(msiResources)
+    inputs.file(windowsIcon)
+    outputs.file(destination.resolve("$desktopName-$releaseVersion.msi"))
+    commandLine(
+        file(System.getProperty("java.home") + "/bin/jpackage.exe"),
+        "--type", "msi", "--app-image", image, "--dest", destination,
+        "--resource-dir", msiResources.get().asFile, "--name", desktopName,
+        "--app-version", releaseVersion, "--description", desktopDescription,
+        "--icon", windowsIcon.asFile, "--win-menu", "--win-upgrade-uuid", windowsUpgradeId,
+    )
 }
