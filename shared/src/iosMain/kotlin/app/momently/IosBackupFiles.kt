@@ -16,9 +16,13 @@ import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.NSUUID
+import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
+import platform.UIKit.UIAdaptivePresentationControllerDelegateProtocol
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
+import platform.UIKit.UIPresentationController
 import platform.UIKit.UIViewController
+import platform.UIKit.presentationController
 import platform.UniformTypeIdentifiers.UTTypeJPEG
 import platform.UniformTypeIdentifiers.UTTypeJSON
 import platform.UniformTypeIdentifiers.UTTypeCommaSeparatedText
@@ -46,9 +50,13 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
             activeDelegate = delegate
             picker.delegate = delegate
             try {
-                presenter.presentViewController(picker, animated = true, completion = null)
+                presenter.presentViewController(
+                    picker, animated = !UIAccessibilityIsReduceMotionEnabled(), completion = null,
+                )
+                picker.presentationController?.delegate = delegate
                 delegate.result.await()
             } finally {
+                picker.presentationController?.delegate = null
                 picker.delegate = null
                 activeDelegate = null
                 if (!delegate.result.isCompleted) {
@@ -103,6 +111,7 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
     ): T? {
         // Import a sandbox copy. Never read or remove the user's original in place.
         val copy = pick(create) ?: return null
+        require(copy.isFileURL())
         val path = checkNotNull(copy.path)
         try {
             return withContext(Dispatchers.IO) {
@@ -133,13 +142,18 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
     }
 }
 
-private class PickerDelegate : NSObject(), UIDocumentPickerDelegateProtocol {
+private class PickerDelegate : NSObject(), UIDocumentPickerDelegateProtocol, UIAdaptivePresentationControllerDelegateProtocol {
     val result = CompletableDeferred<NSURL?>()
 
     override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
         val url = didPickDocumentsAtURLs.singleOrNull() as? NSURL
         if (url != null) result.complete(url)
         else result.completeExceptionally(IllegalStateException("Invalid document selection"))
+    }
+
+    // An interactive sheet dismissal need not produce a document selection callback.
+    override fun presentationControllerDidDismiss(presentationController: UIPresentationController) {
+        result.complete(null)
     }
 
     override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {

@@ -16,7 +16,9 @@ import kotlinx.coroutines.withContext
 /** One instance per iOS background grant. The launch and completion callbacks run on the main queue. */
 class IosSyncTask {
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
-    var scheduled = false
+    // The OS grant came from a scheduled check. If the grant expires before the database
+    // opens, preserve the next request until a successful read proves all accounts opted out.
+    var scheduled = true
         private set
     var success = false
         private set
@@ -28,7 +30,6 @@ class IosSyncTask {
                 withContext(Dispatchers.IO) {
                     val library = openMediaLibrary()
                     try {
-                        // Keep the next request eligible if iOS expires an active refresh mid-page.
                         val store = library.servers
                         scheduled = store.profiles.first().any { store.status(it.id).options.intervalMinutes > 0 }
                         if (scheduled) scheduled = runServerWorker(library, platformVault())

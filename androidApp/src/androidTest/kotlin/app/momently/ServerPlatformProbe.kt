@@ -2,7 +2,9 @@ package app.momently
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -11,7 +13,12 @@ import app.momently.media.ServerKind
 import app.momently.media.ServerProfile
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /** Run via am instrument on a fresh, disposable emulator before the UI smoke test. */
 class ServerPlatformProbe : Instrumentation() {
@@ -25,6 +32,12 @@ class ServerPlatformProbe : Instrumentation() {
         try {
             waitForIdleSync()
             check(!targetContext.getDatabasePath("momently.db").exists())
+            phase = "documents"
+            verifyDocumentRequests()
+            phase = "settings"
+            val settings = appPermissionsIntent(targetContext.packageName)
+            check(settings.action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            check(settings.dataString == "package:${targetContext.packageName}")
             phase = "keystore"
             verifyVault()
             phase = "work-manager"
@@ -39,6 +52,32 @@ class ServerPlatformProbe : Instrumentation() {
         finish(Activity.RESULT_OK, Bundle().apply { putString("momently", "passed") })
     }
 
+    private fun verifyDocumentRequests() = runBlocking {
+        withContext(Dispatchers.Main.immediate) {
+            val requests = DocumentRequests()
+            val old = Uri.parse("content://example.invalid/old")
+            val fresh = Uri.parse("content://example.invalid/fresh")
+            val first = async(start = CoroutineStart.UNDISPATCHED) { requests.pick {} }
+            first.cancelAndJoin()
+            var launched = false
+            check(runCatching { requests.pick { launched = true; requests.deliver(fresh) } }.isFailure)
+            check(!launched)
+            requests.deliver(old)
+            check(requests.pick { requests.deliver(fresh) } == fresh)
+            check(requests.pick { requests.deliver(null) } == null)
+            check(runCatching { requests.pick { requests.deliver(Uri.parse("file:///example")) } }.isFailure)
+            check(runCatching { requests.pick { error("Unavailable") } }.isFailure)
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { requests.pick {} }
+            requests.close()
+            waiting.join()
+            check(waiting.isCancelled)
+        }
+        val bytes = byteArrayOf(1, 2, 3)
+        check(readDocument(bytes.inputStream(), 3).contentEquals(bytes))
+        check(runCatching { readDocument(bytes.inputStream(), 2) }.isFailure)
+        check(runCatching { readDocument(byteArrayOf().inputStream(), 3) }.isFailure)
+    }
+
     private fun verifyVault() = runBlocking {
         val profile = ServerProfile(
             UUID.randomUUID().toString(), ServerKind.JELLYFIN, "Temp", "https://media.invalid", "server", "user", "Alice",
@@ -51,6 +90,10 @@ class ServerPlatformProbe : Instrumentation() {
             val reopened = platformVault(targetContext)
             check(reopened.read(profile) == first)
             check(reopened.read(profile.copy(baseUrl = "https://other.invalid")) == null)
+            check(reopened.read(profile.copy(userId = "other")) == null)
+            check(reopened.read(profile.copy(serverId = "other")) == null)
+            check(reopened.read(profile.copy(kind = ServerKind.EMBY)) == null)
+            check(reopened.read(profile.copy(id = UUID.randomUUID().toString())) == null)
             val second = UUID.randomUUID().toString()
             reopened.write(profile, second)
             check(vault.read(profile) == second)
