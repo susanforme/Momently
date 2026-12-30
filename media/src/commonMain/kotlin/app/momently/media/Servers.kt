@@ -135,6 +135,8 @@ interface ServerSyncStore {
 data class WatchedLink(val remoteId: String, val title: String, val local: LocalEpisode)
 
 interface ServerStore : ServerSyncStore, SyncStore {
+    val movieDifferences: Flow<Set<String>>
+    fun movieSources(movieId: String): Flow<List<ServerBinding>>
     suspend fun clearPosters(profileId: String)
     suspend fun claimReview(profileId: String, now: Long): SyncLease?
     suspend fun watchedLinks(expected: ServerBinding): List<WatchedLink>

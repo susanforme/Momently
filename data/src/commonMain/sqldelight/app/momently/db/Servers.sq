@@ -192,3 +192,27 @@ WHERE profile_id = ? AND media_kind = 'MOVIE' AND remote_id = ? AND local_id = ?
 
 updateSeriesRating:
 UPDATE personal_series SET rating = ? WHERE series_id = ?;
+
+-- Read only this movie's local snapshots, even when several accounts share a library.
+movieSources:
+SELECT s.profile_id, s.view_id, s.remote_id, m.title AS local_title, s.title AS remote_title,
+       p.favorite AS local_favorite, s.favorite AS remote_favorite, s.played, s.position_ticks,
+       CASE WHEN p.seen_without_history = 1 OR EXISTS (
+           SELECT 1 FROM viewing AS v WHERE v.movie_id = m.id AND v.trashed_at IS NULL
+       ) THEN 1 ELSE 0 END AS local_played,
+       p.rating AS local_rating, p.position_ticks AS local_position_ticks, s.sync_conflict
+FROM server_item AS s JOIN movie AS m ON m.id = s.local_id
+JOIN personal_movie AS p ON p.movie_id = m.id
+WHERE s.media_kind = 'MOVIE' AND s.local_id = ?
+  AND NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = 'MOVIE' AND d.media_id = s.local_id)
+ORDER BY s.profile_id, s.remote_id;
+
+movieDifferences:
+SELECT DISTINCT s.local_id
+FROM server_item AS s JOIN personal_movie AS p ON p.movie_id = s.local_id
+WHERE s.media_kind = 'MOVIE' AND (
+    s.sync_conflict = 1 OR s.favorite != p.favorite OR s.position_ticks != p.position_ticks OR
+    s.played != CASE WHEN p.seen_without_history = 1 OR EXISTS (
+        SELECT 1 FROM viewing AS v WHERE v.movie_id = s.local_id AND v.trashed_at IS NULL
+    ) THEN 1 ELSE 0 END
+) AND NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = 'MOVIE' AND d.media_id = s.local_id);

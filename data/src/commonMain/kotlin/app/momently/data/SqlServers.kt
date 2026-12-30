@@ -7,6 +7,7 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -334,6 +335,19 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
             queries.insertServerIdentity(profile, kind, item.id, key.provider, key.id)
         }
     }
+
+    override val movieDifferences get() = queries.movieDifferences().asFlow().mapToList(Dispatchers.IO).map { it.toSet() }
+
+    override fun movieSources(movieId: String) = queries.movieSources(movieId) {
+        profile, view, remote, title, remoteTitle, favorite, remoteFavorite, played, position,
+        localPlayed, rating, localPosition, conflict ->
+        ServerBinding(
+            profile, view, remote, MediaRef(MediaKind.MOVIE, movieId), title, remoteTitle,
+            favorite == 1L, remoteFavorite?.let { it == 1L }, played?.let { it == 1L }, position,
+            localPlayed = localPlayed == 1L, localRating = rating?.toInt(), localPositionTicks = localPosition,
+            conflict = conflict == 1L,
+        )
+    }.asFlow().mapToList(Dispatchers.IO)
 
     private fun readBindings(profileId: String) = queries.serverBindings(profileId) {
         view, remote, kind, local, title, remoteTitle, favorite, remoteFavorite, played, position,

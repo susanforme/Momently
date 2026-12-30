@@ -89,6 +89,9 @@ class ServerStoreTest {
             val choice = ImportChoice(movie, id, row)
             assertEquals(ImportResult(0, 1, 0), servers.apply(emby.id, "films", listOf(choice, choice)))
             val binding = servers.bindings(emby.id).single()
+            assertEquals(listOf(binding), servers.movieSources(id).first())
+            assertTrue(servers.movieSources("another-movie").first().isEmpty())
+            assertEquals(setOf(id), servers.movieDifferences.first())
             assertFalse(binding.localFavorite)
             assertEquals(true, binding.remoteFavorite)
             assertEquals(true, binding.played)
@@ -97,6 +100,7 @@ class ServerStoreTest {
             assertEquals(MatchKind.LINKED, servers.match(emby, changed).match)
             assertEquals(ImportResult(0, 0, 1), servers.apply(emby.id, "another", listOf(ImportChoice(changed, id))))
             assertEquals("Changed title", servers.bindings(emby.id).single().remoteTitle)
+            assertTrue(servers.movieDifferences.first().isEmpty())
             assertFailsWith<ServerFailure> { servers.apply(emby.id, "films", listOf(ImportChoice(movie, null))) }
             assertEquals(before, movies.entries.first())
         }
