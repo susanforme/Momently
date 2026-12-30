@@ -1,0 +1,16 @@
+<resources>
+    <string name="film_editions">影片版本</string>
+    <string name="edition_add">添加版本</string>
+    <string name="edition_name">版本名称</string>
+    <string name="edition_length">时长（分钟，可选）</string>
+    <string name="edition_file">本地文件标识（可选）</string>
+    <string name="edition_none">未指定版本</string>
+    <string name="edition_server">已关联的服务条目</string>
+    <string name="edition_invalid">请使用唯一版本名，检查时长和本地标识，勿填写网址。</string>
+    <string name="edition_unbind">不绑定服务</string>
+    <string name="edition_shared">评分与影评由各版本共享。</string>
+    <string name="tmdb_preview_update">核对 TMDB 更新</string>
+    <string name="tmdb_keep_local">仅更新来源资料，保留手改信息、个人评分和已选图片。</string>
+    <string name="tmdb_previous">已保存</string>
+    <string name="tmdb_candidate">新资料</string>
+</resources>

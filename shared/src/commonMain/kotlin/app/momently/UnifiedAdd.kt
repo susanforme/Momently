@@ -175,6 +175,7 @@ private fun CandidateImage(kind: MediaKind, source: MetadataCandidate, modifier:
 internal fun UnifiedAdd(
     kind: MediaKind, label: StringResource, dismiss: () -> Unit, open: (String) -> Unit,
     local: (String) -> List<AddMatch>, onCreated: (String) -> Unit = open,
+    addEdition: ((String) -> Unit)? = null,
     editor: @Composable (created: (String) -> Unit, close: () -> Unit) -> Unit,
 ) {
     val compact = LocalShellCompact.current
@@ -319,6 +320,7 @@ internal fun UnifiedAdd(
                             local, setup = if (data != null && !confirming) ::configure else null,
                             search = { attempts++ }, select = ::select,
                             show = { id -> navigate { open(id); dismiss() } },
+                            edition = addEdition?.let { start -> { id -> navigate { dismiss(); start(id) } } },
                             manual = { navigate { reset(); manual = query } })
                         if (!compact) VerticalDivider()
                     }
@@ -357,7 +359,7 @@ private fun SearchPane(
     provider: ProviderId?, send: Boolean, error: StringResource?, rows: List<EntrySuggestion>?,
     owners: List<CandidateOwner>?, chosen: MetadataCandidate?, local: (String) -> List<AddMatch>,
     setup: (() -> Unit)?, search: () -> Unit, select: (EntrySuggestion) -> Unit,
-    show: (String) -> Unit, manual: () -> Unit,
+    show: (String) -> Unit, edition: ((String) -> Unit)?, manual: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
     val compact = LocalShellCompact.current
@@ -387,6 +389,9 @@ private fun SearchPane(
                     found.take(limit).forEach { match ->
                         key(match.id) {
                             MatchRow(kind, match.title, match.detail, localId = match.id) { show(match.id) }
+                            if (edition != null) TextButton({ edition(match.id) }, Modifier.testTag("localEdition-" + match.id)) {
+                                Text(stringResource(Res.string.edition_add))
+                            }
                         }
                     }
                     if (found.size > limit) TextButton({ limit += 8 }) { Hint(Res.string.add_more) }
@@ -421,6 +426,11 @@ private fun SearchPane(
                                 MatchRow(kind, c.title, c.description, selected = chosen?.provider == c.provider && chosen.externalId == c.externalId,
                                     localId = active?.id, source = c, trashed = trashed) {
                                     if (active != null) show(active.id) else select(item)
+                                }
+                                if (active != null && edition != null) {
+                                    TextButton({ edition(active.id) }, Modifier.testTag("linkedEdition-" + c.externalId)) {
+                                        Text(stringResource(Res.string.edition_add))
+                                    }
                                 }
                                 if (linked.isNotEmpty() && kind == MediaKind.GAME) {
                                     TextButton({ select(item) }) { Text(stringResource(Res.string.add_game_version)) }

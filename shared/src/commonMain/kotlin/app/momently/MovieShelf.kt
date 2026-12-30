@@ -41,7 +41,7 @@ private fun Movie.matchesShelf(term: String): Boolean = with(details) {
         originalTitle.contains(term, true) || genres.contains(term, true) ||
         directors.contains(term, true) || cast.contains(term, true) ||
         synopsis.contains(term, true) || review.contains(term, true) ||
-        watches.any { it.note.contains(term, true) }
+        editions.any { it.details.name.contains(term, true) } || watches.any { it.note.contains(term, true) }
 }
 
 @Composable
@@ -66,6 +66,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
         else store.movieDifferences.catch { emit(emptySet()) }
     }.collectAsState(emptySet())
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editionOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
     var listWatchId by rememberSaveable { mutableStateOf<String?>(null) }
     var watchId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -235,6 +236,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                 ) {
                     MovieDetails(
                         movie = selected,
+                        library = library,
                         compact = compact,
                         onBack = close,
                         filteredOut = filtered.none { it.id == selected.id },
@@ -250,6 +252,11 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             }
         }
     }
+    editionOwner?.let { owner ->
+        val film = movies.firstOrNull { it.id == owner }
+        if (film != null) EditionDialog(film, library, null) { editionOwner = null }
+        else LaunchedEffect(owner) { editionOwner = null }
+    }
     editor?.let { mode ->
         // The list action records one viewing without opening a detail drawer underneath.
         val inlineId = listWatchId
@@ -261,6 +268,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
         }
         if (mode == Editor.New) {
             UnifiedAdd(MediaKind.MOVIE, Res.string.add_movie, { finish(null) }, { reset(); finish(it) },
+                addEdition = { id -> reset(); selectedId = id; editionOwner = id },
                 local = { term ->
                     movies.filter { it.matchesShelf(term) }.map {
                         AddMatch(it.id, it.title, listOfNotNull(it.year, it.details.originalTitle.takeIf(String::isNotBlank),
