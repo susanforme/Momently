@@ -41,7 +41,7 @@ internal fun LogPicker(library: MediaLibrary, initial: MediaKind?, cancel: () ->
                     leadingIcon = { StitchIcon(Glyph.Search) })
                 Spacer(Modifier.height(8.dp))
                 key(library, kind, text.trim()) {
-                    SearchResults(library, text.trim(), SearchFilter(kinds = setOf(kind), tracksOnly = kind == MediaKind.MUSIC), setOf(kind),
+                    SearchResults(library, text.trim(), SearchFilter(kinds = setOf(kind), loggableOnly = true), setOf(kind),
                         open = { choose(LogTarget(MediaRef(it.kind, it.id))) },
                         picker = true,
                     )
@@ -72,24 +72,28 @@ private suspend fun logEditor(
             val original = event?.let { game.sessions.single { row -> row.id == it } }
             (@Composable { SessionEditor(library.games, game, original, close) })
         }
-        MediaKind.MUSIC -> {
+        MediaKind.MUSIC -> if (id.startsWith("album:")) {
+            val album = library.music.albums.first().single { !it.trashed && it.id == id.removePrefix("album:") }
+            val original = event?.let { album.listens.single { row -> row.id == it } }
+            (@Composable { AlbumListenForm(library.music, album, original, close) })
+        } else {
             val song = library.music.songs.first().single { it.id == id }
             val original = event?.let { song.listens.single { row -> row.id == it } }
             (@Composable { MusicListenDialog(library.music, song, original, close) })
         }
         MediaKind.SERIES -> {
             val show = library.series.entries.first().single { it.id == id }
-            val regular = show.seasons.filter { it.number > 0 }
-            val season = if (event != null) show.seasons.single { season ->
-                season.episodes.any { ep -> ep.watches.any { it.id == event } }
-            } else regular.firstOrNull { it.nextUnwatched != null || it.episodes.any { ep -> ep.progressMinutes > 0 } }
-                ?: regular.lastOrNull()
-            val episode = if (event == null) season?.episodes?.firstOrNull { it.progressMinutes > 0 }
-                else requireNotNull(season).episodes.single { ep -> ep.watches.any { it.id == event } }
-            val original = event?.let { requireNotNull(episode).watches.single { row -> row.id == it } }
-            val last = season?.episodes?.lastOrNull()?.number ?: 0
-            val number = episode?.number ?: season?.nextUnwatched ?: if (last == Int.MAX_VALUE) last else last + 1
-            (@Composable { EpisodeEditor(library.series, show, season?.number ?: 1, number, original, close) })
+            val (season, number, original) = if (event == null) {
+                val (group, episode) = suggestedEpisode(show)
+                Triple(group, episode, null)
+            } else {
+                show.seasons.asSequence().flatMap { group ->
+                    group.episodes.asSequence().flatMap { episode ->
+                        episode.watches.asSequence().filter { it.id == event }.map { Triple(group.number, episode.number, it) }
+                    }
+                }.single()
+            }
+            (@Composable { EpisodeEditor(library.series, show, season, number, original, close) })
         }
     }
 }

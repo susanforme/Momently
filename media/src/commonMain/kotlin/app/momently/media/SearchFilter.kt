@@ -5,7 +5,6 @@ import kotlinx.datetime.LocalDate
 enum class SearchStatus(val kind: MediaKind) {
     MOVIE_WATCHED(MediaKind.MOVIE),
     MOVIE_UNWATCHED(MediaKind.MOVIE),
-    MOVIE_PROGRESS(MediaKind.MOVIE),
     GAME_BACKLOG(MediaKind.GAME),
     GAME_PLAYING(MediaKind.GAME),
     GAME_PAUSED(MediaKind.GAME),
@@ -19,7 +18,7 @@ enum class SearchStatus(val kind: MediaKind) {
 }
 
 /** Inclusive ranges. Years are release years; activity dates require a real, dated event.
- * Status choices are alternatives. Resume positions can coexist with previous viewings.
+ * Status choices are alternatives. Episode progress can coexist with previous viewings.
  */
 data class SearchFilter(
     val kinds: Set<MediaKind> = emptySet(),
@@ -33,7 +32,7 @@ data class SearchFilter(
     val activityFrom: LocalDate? = null,
     val activityTo: LocalDate? = null,
     val progress: ProgressFilter? = null,
-    val tracksOnly: Boolean = false,
+    val loggableOnly: Boolean = false,
 ) {
     init {
         validateRating(minRating)
@@ -45,7 +44,7 @@ data class SearchFilter(
         require(activityFrom == null || activityTo == null || activityFrom <= activityTo)
     }
 
-    val active: Boolean get() = tracksOnly || progress != null || kinds.isNotEmpty() || favoritesOnly || minRating != null ||
+    val active: Boolean get() = loggableOnly || progress != null || kinds.isNotEmpty() || favoritesOnly || minRating != null ||
         maxRating != null || fromYear != null || toYear != null || tags.isNotEmpty() ||
         statuses.isNotEmpty() || activityFrom != null || activityTo != null
 }

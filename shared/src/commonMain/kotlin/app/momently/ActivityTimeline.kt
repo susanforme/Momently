@@ -332,7 +332,7 @@ private fun LogRow(
         val editLabel = stringResource(Res.string.log_update) + " · " + hit.title
         val removeLabel = stringResource(Res.string.manage_event_remove) + " · " + hit.title
         val actions = @Composable {
-            if (!event.album) IconButton(edit, Modifier.testTag("editActivity-" + event.id).semantics { contentDescription = editLabel },
+            IconButton(edit, Modifier.testTag("editActivity-" + event.id).semantics { contentDescription = editLabel },
                 enabled = !busy) { StitchIcon(Glyph.Edit, Modifier.size(18.dp), colors.onSurfaceVariant) }
             IconButton(remove, Modifier.testTag("removeActivity-" + event.id).semantics { contentDescription = removeLabel },
                 enabled = !busy) { StitchIcon(Glyph.Trash, Modifier.size(18.dp), colors.onSurfaceVariant) }

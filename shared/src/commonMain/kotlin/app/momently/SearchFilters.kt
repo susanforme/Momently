@@ -263,7 +263,7 @@ private fun SearchStatus.label() = stringResource(
     when (this) {
         SearchStatus.MOVIE_WATCHED -> Res.string.query_watched
         SearchStatus.MOVIE_UNWATCHED -> Res.string.query_unwatched
-        SearchStatus.MOVIE_PROGRESS, SearchStatus.SERIES_PROGRESS -> Res.string.query_progress
+        SearchStatus.SERIES_PROGRESS -> Res.string.query_progress
         SearchStatus.GAME_BACKLOG -> Res.string.game_backlog
         SearchStatus.GAME_PLAYING -> Res.string.game_playing
         SearchStatus.GAME_PAUSED -> Res.string.game_paused

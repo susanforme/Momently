@@ -16,17 +16,17 @@ import kotlinx.datetime.LocalDate
 @OptIn(ExperimentalTestApi::class)
 class SearchActivityUiTest {
     @Test
-    fun invalidRangeBlocksApplyThenProgressAndActivityMatchTheSameMovie() {
+    fun invalidRangeBlocksApplyThenStatusAndActivityMatchTheSameMovie() {
         val folder = Files.createTempDirectory("momently-status-search")
         val library = openMediaLibrary(folder.resolve("library.db"))
         try {
-            val (match, wrongDay, noProgress) = runBlocking {
+            val (match, wrongDay, otherKind) = runBlocking {
                 val watched = WatchDraft(LocalDate(2024, 2, 29))
                 val first = library.movies.addMovie("Dawn", null, null, watched)
-                library.movies.setPosition(first, 50L)
                 val old = library.movies.addMovie("Moon", null, null, WatchDraft(LocalDate(2022, 1, 1)))
-                library.movies.setPosition(old, 50L)
-                Triple(first, old, library.movies.addMovie("Sunset", null, null, watched))
+                val show = library.series.addSeries(app.momently.media.SeriesDraft("Sunset"))
+                library.series.recordEpisode(show, 1, 1, watched)
+                Triple(first, old, show)
             }
             runComposeUiTest {
                 setContent { Box(Modifier.width(390.dp)) { App(library, NoDocuments) } }
@@ -48,11 +48,12 @@ class SearchActivityUiTest {
                 option("searchActivityTo").performTextReplacement("2024-02-28")
                 await("applySearchFilters").assertIsNotEnabled()
                 option("searchActivityTo").performTextReplacement("2024-02-29")
-                option("searchStatus-MOVIE_PROGRESS").performClick()
+                option("searchStatus-MOVIE_WATCHED").performClick()
+                onNodeWithTag("searchStatus-MOVIE_PROGRESS").assertDoesNotExist()
                 await("applySearchFilters").assertIsEnabled().performClick()
                 await("hit-$match").assertIsDisplayed()
                 onNodeWithTag("hit-$wrongDay").assertDoesNotExist()
-                onNodeWithTag("hit-$noProgress").assertDoesNotExist()
+                onNodeWithTag("hit-$otherKind").assertDoesNotExist()
                 await("resetSearchFilters").performClick()
                 onNodeWithTag("hit-$match").assertDoesNotExist()
             }

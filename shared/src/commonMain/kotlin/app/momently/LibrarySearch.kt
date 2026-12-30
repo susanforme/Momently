@@ -260,6 +260,12 @@ internal fun SearchResults(
 internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val compact = LocalShellCompact.current
+    val category = when {
+        hit.kind != MediaKind.MUSIC -> hit.kind.label()
+        hit.id.startsWith("artist:") -> stringResource(Res.string.music_artist)
+        hit.id.startsWith("album:") -> stringResource(Res.string.duplicate_album)
+        else -> stringResource(Res.string.server_track)
+    }
     Row(
         Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Button) { open(hit) }.padding(if (compact) 14.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -274,13 +280,13 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(hit.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!compact) Text(hit.kind.label(),
+                if (!compact) Text(category,
                     Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.small)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     style = MaterialTheme.typography.labelSmall, color = muted)
             }
             val detail = listOfNotNull(
-                hit.kind.label().takeIf { compact },
+                category.takeIf { compact },
                 hit.releaseYear?.toString(), hit.subtitle.takeIf { it.isNotBlank() },
                 hit.watchedEpisodes?.let { stringResource(Res.string.discover_episodes, it.toString()) },
                 hit.lastActivity?.let { CollectionDate(it) },

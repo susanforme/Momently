@@ -21,9 +21,7 @@ FROM (
            CASE WHEN p.seen_without_history = 1 OR EXISTS (
                SELECT 1 FROM viewing v WHERE v.movie_id = m.id AND v.trashed_at IS NULL
            ) THEN 'MOVIE_WATCHED' ELSE 'MOVIE_UNWATCHED' END AS userStatus,
-           CASE WHEN p.position_ticks > 0 OR EXISTS (
-               SELECT 1 FROM movie_edition cut WHERE cut.movie_id = m.id AND cut.position_ticks > 0
-           ) THEN 1 ELSE 0 END AS resumePosition,
+           0 AS resumePosition,
            (SELECT max(v.watched_on) FROM viewing v WHERE v.movie_id = m.id AND v.trashed_at IS NULL) AS lastActivity,
            NULL AS watchedCount, NULL AS episodeCount,
            (SELECT group_concat(v.watched_on) FROM viewing v WHERE v.movie_id = m.id AND v.trashed_at IS NULL) AS days

@@ -45,7 +45,7 @@ class SearchActivityTest {
         }
         expect(MOVIE_WATCHED, marked, seen)
         expect(MOVIE_UNWATCHED, waiting)
-        expect(MOVIE_PROGRESS, waiting, seen)
+        assertEquals(listOf(special, progress).sorted(), ids(SearchFilter(progress = ProgressFilter.ACTIVE)))
         expect(SERIES_STARTED, special, progress)
         expect(SERIES_NOT_STARTED, empty)
         expect(SERIES_PROGRESS, progress)
@@ -55,8 +55,8 @@ class SearchActivityTest {
             val id = games.saveGame(null, GameDraft(status.name, status = status))
             expect(SearchStatus.valueOf("GAME_" + status.name), id)
         }
-        val choices = SearchFilter(statuses = setOf(MOVIE_PROGRESS, SERIES_STARTED, MUSIC_LISTENED))
-        assertEquals(listOf(waiting, seen, special, progress, song).sorted(), ids(choices))
+        val choices = SearchFilter(statuses = setOf(MOVIE_UNWATCHED, SERIES_STARTED, MUSIC_LISTENED))
+        assertEquals(listOf(waiting, special, progress, song).sorted(), ids(choices))
         assertEquals(listOf(special, progress).sorted(), ids(choices.copy(kinds = setOf(MediaKind.SERIES))))
         assertEquals(listOf(song), ids(SearchFilter(activityTo = day)))
     }

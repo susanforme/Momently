@@ -5,6 +5,7 @@ import app.momently.media.MediaKind
 import app.momently.media.ProgressFilter
 import app.momently.media.SearchFilter
 import app.momently.media.SearchPage
+import app.momently.media.SearchStatus
 import app.momently.media.compareSearchOrder
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -33,7 +34,7 @@ internal class SearchDocument(
 
     fun matches(filter: SearchFilter, from: String?, to: String?): Boolean = with(filter) {
         if (kinds.isNotEmpty() && hit.kind !in kinds) return false
-        if (tracksOnly && (hit.kind != MediaKind.MUSIC || musicProfile)) return false
+        if (loggableOnly && hit.kind == MediaKind.MUSIC && hit.id.startsWith("artist:")) return false
         if (favoritesOnly && !hit.favorite) return false
         if (minRating != null || maxRating != null) {
             val score = hit.rating ?: return false
@@ -44,7 +45,7 @@ internal class SearchDocument(
         }
         if (!this@SearchDocument.tags.containsAll(tags)) return false
         if (statuses.isNotEmpty() && statuses.none {
-                it.name == status || resume && it.kind == hit.kind && it.name.endsWith("_PROGRESS")
+                it.name == status || resume && it == SearchStatus.SERIES_PROGRESS
             }) return false
         val watched = hit.watchedEpisodes ?: 0L
         when (progress) {
