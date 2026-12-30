@@ -66,6 +66,7 @@ class ProviderAccessException : Exception()
 data class ScreenPreview(val title: String, val date: String, val overview: String, val sourceUrl: String)
 
 interface MetadataService {
+    suspend fun defaultPoster(kind: MediaKind, provider: ProviderId, id: String, language: String): String? = null
     suspend fun hasTmdbToken(): Boolean = false
     suspend fun connectTmdb(token: String): Unit = throw ProviderAccessException()
     suspend fun disconnectTmdb(): Unit = throw ProviderAccessException()

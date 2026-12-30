@@ -23,6 +23,7 @@ class CoverOffer internal constructor(
     internal val externalId: String?,
     internal val address: String?,
     internal val automatic: Set<ProviderId>? = null,
+    internal val language: String? = null,
 ) {
     val store: GameStore? get() = when (source) {
         ArtworkSource.STEAM -> GameStore.STEAM
@@ -72,9 +73,27 @@ class CoverBatch internal constructor(
             )
         }
 
-    suspend fun automatic(ref: MediaRef, enabled: Set<ProviderId>): CoverOffer? = withContext(Dispatchers.IO) {
+    suspend fun automatic(
+        ref: MediaRef, enabled: Set<ProviderId>, service: MetadataService,
+    ): CoverOffer? = withContext(Dispatchers.IO) {
         if (enabled.isEmpty() || ref.kind == MediaKind.MUSIC) return@withContext null
-        options(ref, enabled).singleOrNull()?.takeIf { it.issue == null }
+        val offer = options(ref, enabled).singleOrNull() ?: return@withContext null
+        if (offer.issue == null) return@withContext offer
+        if (offer.issue != CoverIssue.NoImage) return@withContext null
+        val provider = offer.provider ?: return@withContext null
+        if (provider != ProviderId.TVMAZE && provider != ProviderId.TMDB) return@withContext null
+        val id = offer.externalId ?: return@withContext null
+        val language = offer.language ?: return@withContext null
+        val address = service.defaultPoster(ref.kind, provider, id, language) ?: return@withContext null
+        require(checkedCoverUrl(checkNotNull(offer.source), address) == address)
+        // Repair only the missing reference, preserving language, manual corrections and snapshot expiry.
+        db.transactionWithResult {
+            val current = options(ref, enabled).singleOrNull()
+            if (current?.issue != CoverIssue.NoImage || current.provider != provider ||
+                current.externalId != id || current.language != language || current.title != offer.title) throw CoverChanged()
+            db.batchCoversQueries.fillMissingPoster(address, ref.kind.name, ref.id, provider.name, id, language)
+            options(ref, enabled).singleOrNull()?.takeIf { it.issue == null }
+        }
     }
 
     suspend fun validate(offer: CoverOffer) = withContext(Dispatchers.IO) { checkCurrent(offer) }
@@ -111,17 +130,24 @@ class CoverBatch internal constructor(
                     source == null -> CoverIssue.Unsupported
                     enabled != null && provider != ProviderId.STEAM && provider !in enabled -> CoverIssue.Unsupported
                     source == ArtworkSource.TMDB && (link.screen_expires ?: 0L) <= now -> CoverIssue.Expired
-                    address == null -> CoverIssue.NoImage
                     link.art_source != null && (link.art_source != source.name || link.url != address) -> CoverIssue.Unsupported
+                    address == null -> CoverIssue.NoImage
                     runCatching { checkedCoverUrl(source, address) }.getOrNull() != address -> CoverIssue.Invalid
                     else -> null
                 }
-                CoverOffer(owner, first.title, provider, issue, source, link.external_id, address.takeIf { issue == null }, enabled)
-            }.minBy { (if (it.issue == null) 0 else 10) + when (it.provider) {
-                ProviderId.TMDB, ProviderId.STEAM -> 0
-                ProviderId.TVMAZE, ProviderId.FREETOGAME, ProviderId.STEAMGRIDDB -> 1
-                else -> 2
-            } }
+                CoverOffer(owner, first.title, provider, issue, source, link.external_id, address.takeIf { issue == null }, enabled, link.language)
+            }.minBy {
+                val priority = when (it.issue) {
+                    null -> 0
+                    CoverIssue.NoImage -> 5
+                    else -> 10
+                }
+                priority + when (it.provider) {
+                    ProviderId.TMDB, ProviderId.STEAM -> 0
+                    ProviderId.TVMAZE, ProviderId.FREETOGAME, ProviderId.STEAMGRIDDB -> 1
+                    else -> 2
+                }
+            }
         }
     }
 

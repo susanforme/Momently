@@ -29,7 +29,7 @@ internal class CoverQueue {
 internal suspend fun EntrySources.loadCover(ref: MediaRef, enabled: Set<ProviderId>): Artwork? {
     val batch = store.coverBatch ?: return null
     return covers.fetch(ref) {
-        val offer = batch.automatic(ref, enabled) ?: return@fetch null
+        val offer = batch.automatic(ref, enabled, service) ?: return@fetch null
         val art = batch.preview(offer, service)
         CoverDecoder().decode(art)
         currentCoroutineContext().ensureActive()

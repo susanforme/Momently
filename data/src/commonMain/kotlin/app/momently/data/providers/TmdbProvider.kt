@@ -27,6 +27,19 @@ internal class TmdbProvider(
             .distinctBy { it.externalId }.take(12).toList()
     }
 
+    private suspend fun localizedPoster(kind: MediaKind, id: String, language: String, key: String): String? {
+        val item = tmdbGate.read { http.tmdb(kind, mapOf("language" to language), key, id) }.jsonObject
+        return item.takeIf { it.field("id") == id && it.field("adult") != "true" }?.posterUrl()
+    }
+
+    private fun alternate(language: String) = if (language == "zh-CN") "en-US" else "zh-CN"
+
+    suspend fun poster(kind: MediaKind, id: String, language: String): String? {
+        require(language in listOf("zh-CN", "en-US"))
+        val key = token()
+        return localizedPoster(kind, id, language, key) ?: localizedPoster(kind, id, alternate(language), key)
+    }
+
     suspend fun details(kind: MediaKind, selected: MetadataCandidate): MetadataCandidate {
         require(selected.provider == id && selected.language in listOf("zh-CN", "en-US"))
         val key = token()
@@ -39,18 +52,14 @@ internal class TmdbProvider(
         if (details.imageUrl != null) return details
 
         // Only the default poster may be cached. Keep all text from the requested locale.
-        val fallback = if (selected.language == "zh-CN") "en-US" else "zh-CN"
-        val alternate = try {
-            tmdbGate.read {
-                http.tmdb(kind, mapOf("language" to fallback), key, selected.externalId)
-            }.jsonObject
+        val poster = try {
+            localizedPoster(kind, selected.externalId, alternate(selected.language), key)
         } catch (c: CancellationException) {
             throw c
         } catch (_: Exception) {
-            return details
+            null
         }
-        if (alternate.field("id") != selected.externalId || alternate.field("adult") == "true") return details
-        return details.copy(imageUrl = alternate.posterUrl())
+        return details.copy(imageUrl = poster)
     }
 
     suspend fun gallery(kind: MediaKind, item: MetadataCandidate) = http.tmdbGallery(token(), kind, item)

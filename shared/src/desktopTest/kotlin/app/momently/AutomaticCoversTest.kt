@@ -36,6 +36,9 @@ class AutomaticCoversTest {
             ImageIO.write(image, "png", this)
         }.toByteArray()
         var before: suspend () -> Unit = {}
+        var lookup: suspend (MediaKind, ProviderId, String, String) -> String? = { _, _, _, _ -> null }
+        override suspend fun defaultPoster(kind: MediaKind, provider: ProviderId, id: String, language: String) =
+            lookup(kind, provider, id, language)
         override suspend fun download(source: ArtworkSource, url: String): Artwork {
             calls.add(source)
             before()
@@ -51,7 +54,7 @@ class AutomaticCoversTest {
     @Test fun visibleCardsFillWithoutOpeningDetailsAndFollowANewLink() {
         val root = Files.createTempDirectory("shelf-posters")
         val path = root.resolve("library.db")
-        val library = openMediaLibrary(path)
+        var library = openMediaLibrary(path)
         val images = Images()
         val sources = EntrySources(library.enrichment, images, NoDocuments)
         val prefs = Preferences()
@@ -95,21 +98,57 @@ class AutomaticCoversTest {
             assertEquals(setOf(ArtworkSource.STEAM, ArtworkSource.TMDB, ArtworkSource.TVMAZE), images.calls.toSet())
             runBlocking { library.enrichment.removeArtwork(refs[1]) }
             library.close()
-            val reopened = openMediaLibrary(path)
-            try {
-                val next = EntrySources(reopened.enrichment, images, NoDocuments)
-                runBlocking {
-                    for (ref in refs) {
-                        assertNull(next.loadCover(ref, ref.kind.searchProviders().toSet()))
-                        assertEquals(ref.kind != MediaKind.SERIES, reopened.enrichment.artwork(ref).first()?.bytes != null)
-                    }
+            library = openMediaLibrary(path)
+            val next = EntrySources(library.enrichment, images, NoDocuments)
+            runBlocking {
+                for (ref in refs) {
+                    assertNull(next.loadCover(ref, ref.kind.searchProviders().toSet()))
+                    assertEquals(ref.kind != MediaKind.SERIES, library.enrichment.artwork(ref).first()?.bytes != null)
                 }
-                assertEquals(3, images.calls.size)
-            } finally { reopened.close() }
+            }
+            assertEquals(3, images.calls.size)
         } finally {
-            runCatching { library.close() }
+            library.close()
             root.toFile().deleteRecursively()
         }
+    }
+
+    @Test fun missingAddressesAreRepairedByIdAndDoNotRefreshTheRestOfTheSnapshot() = runBlocking {
+        val root = Files.createTempDirectory("missing-poster")
+        val library = openMediaLibrary(root.resolve("library.db"))
+        try {
+            val film = MetadataCandidate(ProviderId.TMDB, "82", "Original", "Original text", "zh-CN",
+                "https://www.themoviedb.org/movie/82", screen = ScreenInfo(complete = true, minutes = 89))
+            val address = "https://image.tmdb.org/t/p/w342/film.jpg"
+            val movie = MediaRef(MediaKind.MOVIE, library.movies.addMovie("My title", null, null, null, film))
+            val series = MediaRef(MediaKind.SERIES, library.series.addSeries(SeriesDraft("My series"), tv.copy(imageUrl = null)))
+            val images = Images()
+            val sources = EntrySources(library.enrichment, images, NoDocuments)
+            images.lookup = { kind, provider, id, language ->
+                assertEquals(MediaKind.MOVIE, kind)
+                assertEquals(ProviderId.TMDB, provider)
+                assertEquals("82", id)
+                assertEquals("zh-CN", language)
+                address
+            }
+            sources.loadCover(movie, setOf(ProviderId.TMDB))
+            assertEquals(film.copy(imageUrl = address), library.enrichment.links(movie).first().single())
+            assertEquals("My title", library.movies.entries.first().single().title)
+            assertEquals(address, library.enrichment.artwork(movie).first()?.url)
+            images.lookup = { _, _, _, _ ->
+                library.enrichment.unlink(series, ProviderId.TVMAZE)
+                tv.imageUrl
+            }
+            assertFailsWith<app.momently.data.CoverChanged> {
+                sources.loadCover(series, setOf(ProviderId.TVMAZE))
+            }
+            assertNull(library.enrichment.artwork(series).first())
+            assertEquals(listOf(ArtworkSource.TMDB), images.calls.toList())
+        } finally {
+            library.close()
+            root.toFile().deleteRecursively()
+        }
+        Unit
     }
 
     @Test fun concurrentViewsShareTheCacheAndTheUserAlwaysWins() = runBlocking {

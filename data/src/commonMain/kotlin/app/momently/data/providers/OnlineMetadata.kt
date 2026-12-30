@@ -269,6 +269,15 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
     override suspend fun readStoreFile(store: GameStore, account: String, text: String) =
         withContext(Dispatchers.Default) { parseStoreFile(store, account, text) }
 
+    override suspend fun defaultPoster(kind: MediaKind, provider: ProviderId, id: String, language: String) =
+        withContext(Dispatchers.Default) {
+            when (provider) {
+                ProviderId.TMDB if kind == MediaKind.MOVIE || kind == MediaKind.SERIES -> tmdb.poster(kind, id, language)
+                ProviderId.TVMAZE if kind == MediaKind.SERIES -> tvMazePoster(transport, id)
+                else -> null
+            }
+        }
+
     override suspend fun hasTmdbToken() = vault?.tmdbToken() != null
 
     override suspend fun connectTmdb(token: String) {

@@ -84,6 +84,8 @@ class TmdbTest {
                     ProviderId.TMDB, id, "Title", "", "zh-CN", "https://www.themoviedb.org/$route/$id",
                 ))
                 val details = lookup("42")
+                assertEquals(details.imageUrl, provider.poster(kind, "42", "zh-CN"))
+                assertNull(provider.poster(kind, "43", "zh-CN"))
                 assertEquals("https://image.tmdb.org/t/p/w342/poster.png",
                     checkedCoverUrl(ArtworkSource.TMDB, assertNotNull(details.imageUrl)))
                 assertEquals("中文版", details.description)

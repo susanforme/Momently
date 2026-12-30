@@ -23,10 +23,15 @@ INSERT OR IGNORE INTO hidden_auto_cover(media_kind, media_id) VALUES (?, ?);
 allowAutoCover:
 DELETE FROM hidden_auto_cover WHERE media_kind = ? AND media_id = ?;
 
+fillMissingPoster:
+UPDATE metadata_link SET image_url = ?
+WHERE media_kind = ? AND media_id = ? AND provider = ? AND external_id = ? AND language = ?
+  AND image_url IS NULL;
+
 -- Scan identities and references only. Never materialize original files or user notes.
 coverOptions:
 SELECT m.kind, m.id, m.title, a.art_source, a.url, a.file_key, c.expires_at,
-       l.provider, l.external_id, l.image_url, l.screen_expires,
+       l.provider, l.external_id, l.image_url, l.screen_expires, l.language,
        h.external_id AS epic_id, h.icon_url AS epic_image, hidden.media_id AS hidden_id
 FROM (
     -- Keep per-tile lookups on the primary keys. Only the explicit batch scan uses an empty kind.

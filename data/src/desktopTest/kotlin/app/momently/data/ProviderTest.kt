@@ -1,6 +1,7 @@
 package app.momently.data
 
 import app.momently.data.providers.MetadataHttp
+import app.momently.data.providers.tvMazePoster
 import app.momently.data.providers.MusicBrainzProvider
 import app.momently.data.providers.TvMazeProvider
 import app.momently.data.providers.WikidataProvider
@@ -102,6 +103,19 @@ class ProviderTest {
         }
         val cover = PortableCover("SERIES", "owner", "TVMAZE", original, 640, 960, null)
         PortableArtwork(listOf(link), listOf(cover)).validate(mapOf("SERIES" to setOf("owner")), true)
+    }
+
+    @Test
+    fun tvmazePosterLookupUsesOnlyTheExactBoundShowId() = runTest {
+        val poster = "https://static.tvmaze.com/uploads/images/medium_portrait/12/34.jpg"
+        val http = MetadataHttp { url, params ->
+            assertTrue(url in listOf("https://api.tvmaze.com/shows/12", "https://api.tvmaze.com/shows/13"))
+            assertTrue(params.isEmpty())
+            """{"id":12,"image":{"medium":"$poster"}}"""
+        }
+        assertEquals(poster, tvMazePoster(http, "12"))
+        assertNull(tvMazePoster(http, "13"))
+        assertFailsWith<IllegalArgumentException> { tvMazePoster(http, "../12") }
     }
 
     @Test

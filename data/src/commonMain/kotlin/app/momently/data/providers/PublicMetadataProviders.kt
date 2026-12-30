@@ -117,6 +117,16 @@ private fun tvPosterPath(size: String) =
 private val tvPoster = tvPosterPath("medium_portrait")
 private val tvOriginal = tvPosterPath("original_untouched")
 
+private fun JsonObject.showPoster() = (this["image"] as? JsonObject)?.let {
+    it.field("medium").takeIf(tvPoster::matches) ?: it.field("original").takeIf(tvOriginal::matches)
+}
+
+internal suspend fun tvMazePoster(http: MetadataHttp, id: String): String? {
+    require(id.matches(Regex("[1-9][0-9]{0,17}")))
+    val show = tvGate.get(http, "https://api.tvmaze.com/shows/$id", emptyMap()) as? JsonObject
+    return show?.takeIf { it.field("id") == id }?.showPoster()
+}
+
 internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider {
     override val id = ProviderId.TVMAZE
 
@@ -131,9 +141,7 @@ internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider
             if (title.isEmpty()) return@mapNotNull null
             val summary = listOf(show.field("premiered"), show.field("summary"))
                 .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
-            val image = (show["image"] as? JsonObject)?.let {
-                it.field("medium").takeIf(tvPoster::matches) ?: it.field("original").takeIf(tvOriginal::matches)
-            }
+            val image = show.showPoster()
             // The show's original audio language does not identify the language of its summary.
             MetadataCandidate(id, key, title, summary, "und", "https://www.tvmaze.com/shows/$key", image)
         }.limited()
