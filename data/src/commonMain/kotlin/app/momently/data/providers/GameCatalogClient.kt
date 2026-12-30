@@ -71,7 +71,7 @@ class GameCatalogClient internal constructor(create: () -> HttpClient) {
                         "search \"$escaped\";"
                     }
                 }
-                val body = "fields name,slug,version_title,platforms.name,genres.name,first_release_date," +
+                val body = "fields name,slug,summary,rating,rating_count,version_title,platforms.name,genres.name,first_release_date," +
                     "involved_companies.company.name,involved_companies.developer,involved_companies.publisher; " +
                     "$filter limit 12;"
                 fetch(source, IGDB, key, clientId = clientId, body = body).results()

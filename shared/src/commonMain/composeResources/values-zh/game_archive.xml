@@ -1,0 +1,23 @@
+<resources>
+    <string name="archive_external_score">外部评分（满分 10 分）</string>
+    <string name="archive_intro">游戏简介</string>
+    <string name="archive_expand">展开简介</string>
+    <string name="archive_collapse">收起简介</string>
+    <string name="archive_matched">%1$s 已匹配</string>
+    <string name="archive_total">合计游玩时长</string>
+    <string name="archive_platforms">关联平台</string>
+    <string name="archive_platform_count">%1$d 个</string>
+    <string name="archive_latest">最近一次游玩</string>
+    <string name="archive_month">本月游玩</string>
+    <string name="archive_records">游玩记录</string>
+    <string name="archive_analytics">统计分析</string>
+    <string name="archive_personal">个人档案</string>
+    <string name="archive_edit">编辑资料</string>
+    <string name="archive_create">新建平台版本</string>
+    <string name="archive_existing">关联已有游戏</string>
+    <string name="archive_duplicate">已有相同平台和版本，请直接在对应版本上记录。</string>
+    <string name="archive_new_hint">新版本独立记录进度、评分与笔记，游玩时长计入本作。</string>
+    <string name="archive_device">平台或设备</string>
+    <string name="archive_target">记录到</string>
+    <string name="archive_undated">商店累计与补录时长没有日期，最近游玩和本月时长仅统计有日期的会话。</string>
+</resources>

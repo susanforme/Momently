@@ -1,0 +1,23 @@
+<resources>
+    <string name="archive_external_score">External score (out of 10)</string>
+    <string name="archive_intro">Game overview</string>
+    <string name="archive_expand">Show more</string>
+    <string name="archive_collapse">Show less</string>
+    <string name="archive_matched">Matched on %1$s</string>
+    <string name="archive_total">Total playtime</string>
+    <string name="archive_platforms">Platforms</string>
+    <string name="archive_platform_count">%1$d</string>
+    <string name="archive_latest">Last played</string>
+    <string name="archive_month">This month</string>
+    <string name="archive_records">Play history</string>
+    <string name="archive_analytics">Analytics</string>
+    <string name="archive_personal">My profile</string>
+    <string name="archive_edit">Edit details</string>
+    <string name="archive_create">New platform edition</string>
+    <string name="archive_existing">Link existing game</string>
+    <string name="archive_duplicate">This platform and edition already exist. Log play on the existing edition.</string>
+    <string name="archive_new_hint">This edition keeps separate progress, ratings and notes. Playtime counts toward this game.</string>
+    <string name="archive_device">Platform or device</string>
+    <string name="archive_target">Log on</string>
+    <string name="archive_undated">Store totals and prior time are undated. Last played and this month use dated sessions only.</string>
+</resources>

@@ -43,9 +43,11 @@ internal class SqlGameCatalogStore(private val db: MomentlyDatabase) : GameCatal
                 if (remote.source == GameCatalog.IGDB) {
                     check(links.none { it.provider == "IGDB" && it.external_id != remote.slug })
                 }
-                check(facts(expected.id).executeAsList().none {
+                val existing = facts(expected.id).executeAsList()
+                check(existing.none { it.field.catalogOnly && it.field in fields })
+                check(existing.none {
                     it.identity.source == remote.source && it.identity.id != remote.id &&
-                        draft.valueOf(it.field) == it.value
+                        it.appliesTo(draft)
                 })
                 check(queries.fillFacts(
                     changes[GameFact.PLATFORM] ?: row.platform, changes[GameFact.EDITION] ?: row.edition,

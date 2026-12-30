@@ -1083,6 +1083,7 @@ private data class GameRow(
         GameFact.RELEASE -> releaseDate
         GameFact.PLATFORM -> platform
         GameFact.EDITION -> edition
+        GameFact.OVERVIEW, GameFact.SCORE -> origin.value
     }
 }
 

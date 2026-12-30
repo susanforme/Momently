@@ -54,13 +54,16 @@ class GameCatalogTest {
             assertTrue("where slug = \"ocean\"" in body)
             assertFalse("Secret local" in body)
             respond("""[{"id":6,"name":"Ocean","slug":"wrong"},{"id":5,"name":"Ocean","slug":"ocean",
-                "platforms":[{"name":"PC"}],"version_title":"Deluxe","first_release_date":1704067200,
+                "platforms":[{"name":"PC"}],"version_title":"Deluxe","rating":96.3,"rating_count":12,"summary":"Explore.","first_release_date":1704067200,
                 "involved_companies":[{"developer":true,"company":{"name":"A"}},
                     {"publisher":true,"company":{"name":"B"}}]}]""", headers = json)
         }).use { http ->
             val item = GameCatalogClient { http }.search(GameCatalog.IGDB, "Secret local", token, "client-id",
                 page = GamePage.Igdb.resolve("ocean")).single()
             assertEquals("Deluxe", item.edition)
+            assertEquals(96, item.scoreTenths)
+            assertEquals("Explore.", item.overview)
+            assertEquals("9.6", item.missingIn(GameDraft("Game", rating = 0))[GameFact.SCORE])
             assertEquals("2024-01-01", item.released.toString())
             assertEquals("A", item.developer)
             assertEquals("B", item.publisher)
@@ -241,6 +244,42 @@ class GameCatalogTest {
                 db.close()
                 folder.toFile().deleteRecursively()
             }
+        }
+    }
+
+    @Test
+    fun archiveFactsAndPlatformOwnershipSurviveRestoreWithoutCopyingPersonalData() = runTest {
+        val folder = Files.createTempDirectory("catalog-archive")
+        val db = openMediaLibrary(folder.resolve("source.db"))
+        val copy = openMediaLibrary(folder.resolve("copy.db"))
+        try {
+            val draft = GameDraft("Lake", platform = "PC", priorMinutes = 35, rating = 0, notes = "Private")
+            val id = db.games.saveGame(null, draft)
+            val original = db.games.games.first().single()
+            val catalog = checkNotNull(db.games.catalog)
+            val source = CatalogGame(CatalogIdentity(GameCatalog.IGDB, "3", "lake"), "The Lake",
+                overview = "A quiet adventure.", scoreTenths = 95)
+            val fields = setOf(GameFact.SCORE, GameFact.OVERVIEW)
+            catalog.fill(original, source, fields)
+            assertFailsWith<IllegalStateException> {
+                catalog.fill(original, source.copy(scoreTenths = 85), fields)
+            }
+            assertTrue(source.missingIn(draft, catalog.origins(id).first()).isEmpty())
+            assertFailsWith<IllegalStateException> { db.games.addPlatform("missing", "Switch", "") }
+            assertEquals(original, db.games.games.first().single())
+            val console = db.games.addPlatform(id, "Switch", "Cartridge")
+            val snapshot = db.backup.exportJson()
+            copy.backup.restore(snapshot)
+            val facts = checkNotNull(copy.games.catalog).origins(id).first().associate { it.field to it.value }
+            assertEquals(mapOf(GameFact.SCORE to "9.5", GameFact.OVERVIEW to source.overview), facts)
+            val games = copy.games.games.first().associateBy { it.id }
+            assertEquals(original, games[id])
+            assertEquals(GameDraft("Lake", "Switch", "Cartridge"), games.getValue(console).details)
+            assertEquals(GameRelation(id, console, GameRelationType.OTHER_PLATFORM), copy.games.relations.first().single())
+        } finally {
+            db.close()
+            copy.close()
+            folder.toFile().deleteRecursively()
         }
     }
 

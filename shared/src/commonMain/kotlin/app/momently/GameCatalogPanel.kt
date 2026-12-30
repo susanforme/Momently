@@ -33,6 +33,8 @@ import kotlin.time.Instant
 internal val GameFact.label: StringResource get() = when (this) {
     GameFact.PLATFORM -> Res.string.game_platform
     GameFact.EDITION -> Res.string.game_edition
+    GameFact.SCORE -> Res.string.archive_external_score
+    GameFact.OVERVIEW -> Res.string.archive_intro
     GameFact.DEVELOPER -> Res.string.game_developer
     GameFact.PUBLISHER -> Res.string.game_publisher
     GameFact.GENRE -> Res.string.game_genre
@@ -63,7 +65,7 @@ internal fun GameCatalogPanel(library: GameLibrary, game: Game) {
             Text(stringResource(Res.string.catalog_title))
         }
         RecordFeed(remember { store.origins(game.id) }) { origins ->
-            val active = origins.filter { game.details.valueOf(it.field) == it.value }
+            val active = origins.filter { it.appliesTo(game.details) }
             active.groupBy { it.identity to it.savedAtMillis }.forEach { (key, facts) ->
                 val (source, at) = key
                 val date = Instant.fromEpochMilliseconds(at).toLocalDateTime(TimeZone.currentSystemDefault()).date
@@ -114,7 +116,7 @@ private fun CatalogDialog(
             }
             val prior = origins.firstOrNull { it.identity.source == source }?.identity
             key(source, prior, page, game.details) {
-                CatalogSearch(source, game, prior, page) { selected, fields ->
+                CatalogSearch(source, game, prior, page, origins) { selected, fields ->
                     saving = true
                     try {
                         store.fill(game, selected, fields)
@@ -132,7 +134,7 @@ private fun CatalogDialog(
 
 @Composable
 private fun CatalogSearch(
-    source: GameCatalog, game: Game, prior: CatalogIdentity?, page: MetadataCandidate?,
+    source: GameCatalog, game: Game, prior: CatalogIdentity?, page: MetadataCandidate?, origins: List<GameFactOrigin>,
     save: suspend (CatalogGame, Set<GameFact>) -> Unit,
 ) {
     var local by remember { mutableStateOf(source == GameCatalog.MOBY) }
@@ -184,7 +186,7 @@ private fun CatalogSearch(
         }
         if (source == GameCatalog.GRID) images = service.images(item.identity, role, secret.text.toString().trim())
         selected = item
-        chosen = item.missingIn(game.details).keys
+        chosen = item.missingIn(game.details, origins).keys
     }
     Text(stringResource(when (source) {
         GameCatalog.WIKI -> Res.string.catalog_wiki_help
@@ -284,7 +286,7 @@ private fun CatalogSearch(
     }
     if (item.original.isNotBlank() && item.original != item.title) Text(item.original)
     if (source == GameCatalog.WIKI && item.platforms.size > 1) Text(item.platforms.joinToString(" / "))
-    val changes = item.missingIn(game.details)
+    val changes = item.missingIn(game.details, origins)
     Text(stringResource(if (changes.isEmpty()) Res.string.catalog_complete else Res.string.catalog_missing))
     changes.forEach { (field, value) ->
         Row(Modifier.fillMaxWidth().toggleable(field in chosen, enabled = !busy, role = Role.Checkbox) {

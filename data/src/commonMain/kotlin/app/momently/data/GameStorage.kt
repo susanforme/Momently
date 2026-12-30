@@ -40,6 +40,19 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
         GameRelation(source, target, GameRelationType.valueOf(type))
     }.asFlow().mapToList(Dispatchers.IO)
 
+    override suspend fun addPlatform(gameId: String, platform: String, edition: String): String =
+        withContext(Dispatchers.IO) {
+            require(platform.isNotBlank())
+            val id = Uuid.random().toString()
+            queries.transaction {
+                val game = checkNotNull(db.gameCatalogQueries.catalogTarget(gameId).executeAsOneOrNull())
+                check(queries.insertGame(game.title, platform.trim(), edition.trim(), GameStatus.BACKLOG.name,
+                    0, null, 0, "", game.developer, game.publisher, game.genre, game.release_date, null, null, id).value == 1L)
+                check(links.insertGameRelation(gameId, id, GameRelationType.OTHER_PLATFORM.name).value == 1L)
+            }
+            id
+        }
+
     override suspend fun addRelation(relation: GameRelation) = changeRelation(relation, add = true)
 
     override suspend fun removeRelation(relation: GameRelation) = changeRelation(relation, add = false)

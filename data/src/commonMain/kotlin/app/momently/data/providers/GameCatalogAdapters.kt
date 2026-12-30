@@ -19,6 +19,16 @@ private fun List<String>.nonempty() = filter(String::isNotBlank).distinct().take
 private fun String.date() = runCatching { LocalDate.parse(this) }.getOrNull()?.takeIf { it.year in 1..9999 }
 private fun List<String>.label() = take(8).joinToString(" / ")
 
+private fun JsonObject.overview(key: String) =
+    field(key).replace(Regex("\\s+"), " ").filterNot(Char::isISOControl).trim().take(4096)
+
+private fun JsonObject.score(key: String, maximum: Int): Int? {
+    val score = field(key).toDoubleOrNull() ?: return null
+    if (score !in 0.0..maximum.toDouble() || field(key + "_count").toLongOrNull() == 0L) return null
+    if (score == 0.0 && field(key + "_count").toLongOrNull() == null) return null
+    return (score * 100 / maximum + 0.5).toInt()
+}
+
 internal fun rawgGame(row: JsonObject): CatalogGame? {
     val id = row.field("id").takeIf(validId::matches) ?: return null
     val slug = row.field("slug").takeIf(validSlug::matches).orEmpty()
@@ -27,7 +37,8 @@ internal fun rawgGame(row: JsonObject): CatalogGame? {
         CatalogIdentity(GameCatalog.RAWG, id, slug), name, row.text("name_original"),
         row.objects("platforms").mapNotNull { it.child("platform")?.text("name") }.nonempty(),
         row.field("released").date(), row.names("developers").label(), row.names("publishers").label(),
-        row.names("genres").label(),
+        row.names("genres").label(), overview = row.overview("description_raw"),
+        scoreTenths = row.score("rating", 5),
     )
 }
 
@@ -43,6 +54,7 @@ internal fun igdbGame(row: JsonObject): CatalogGame? {
         CatalogIdentity(GameCatalog.IGDB, id, slug), name, platforms = row.names("platforms"), released = date,
         developer = companies("developer"), publisher = companies("publisher"),
         genre = row.names("genres").label(), edition = row.text("version_title"),
+        overview = row.overview("summary"), scoreTenths = row.score("rating", 100),
     )
 }
 

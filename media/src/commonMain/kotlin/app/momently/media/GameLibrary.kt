@@ -74,6 +74,8 @@ interface GameLibrary {
 
     /** Only links between active entries are visible. Trashing either entry keeps the link. */
     val relations: Flow<List<GameRelation>>
+    /** Create a separate edition and link it in the same transaction. */
+    suspend fun addPlatform(gameId: String, platform: String, edition: String): String
     suspend fun addRelation(relation: GameRelation)
     suspend fun removeRelation(relation: GameRelation)
 

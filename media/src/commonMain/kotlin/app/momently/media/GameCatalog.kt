@@ -12,7 +12,11 @@ enum class GameCatalog(val label: String, val docs: String) {
     GRID("SteamGridDB", "https://www.steamgriddb.com/profile/preferences/api"),
 }
 
-enum class GameFact { DEVELOPER, PUBLISHER, GENRE, RELEASE, PLATFORM, EDITION }
+enum class GameFact { DEVELOPER, PUBLISHER, GENRE, RELEASE, PLATFORM, EDITION, OVERVIEW, SCORE }
+
+val GameFact.catalogOnly get() = this == GameFact.OVERVIEW || this == GameFact.SCORE
+
+fun GameFactOrigin.appliesTo(draft: GameDraft) = field.catalogOnly || draft.valueOf(field) == value
 
 fun GameDraft.valueOf(field: GameFact): String = when (field) {
     GameFact.DEVELOPER -> developer
@@ -21,6 +25,7 @@ fun GameDraft.valueOf(field: GameFact): String = when (field) {
     GameFact.RELEASE -> releaseDate?.toString().orEmpty()
     GameFact.PLATFORM -> platform
     GameFact.EDITION -> edition
+    GameFact.OVERVIEW, GameFact.SCORE -> ""
 }
 
 @Serializable
@@ -53,15 +58,22 @@ data class CatalogGame(
     val genre: String = "",
     val edition: String = "",
     val matchedPage: MetadataCandidate? = null,
+    val overview: String = "",
+    val scoreTenths: Int? = null,
 ) {
-    fun missingIn(draft: GameDraft): Map<GameFact, String> = mapOf(
+    fun missingIn(draft: GameDraft, origins: List<GameFactOrigin> = emptyList()): Map<GameFact, String> = mapOf(
         GameFact.DEVELOPER to developer,
         GameFact.PUBLISHER to publisher,
         GameFact.GENRE to genre,
         GameFact.RELEASE to released?.toString().orEmpty(),
         GameFact.PLATFORM to platforms.singleOrNull().orEmpty(),
         GameFact.EDITION to edition,
-    ).filter { (field, value) -> value.isNotBlank() && draft.valueOf(field).isBlank() }
+        GameFact.OVERVIEW to overview,
+        GameFact.SCORE to scoreTenths?.let { "${it / 10}.${it % 10}" }.orEmpty(),
+    ).filter { (field, value) ->
+        value.isNotBlank() && draft.valueOf(field).isBlank() &&
+            origins.none { it.field == field && it.appliesTo(draft) }
+    }
 
     /** Ranking helps the user review ambiguous titles. It never establishes identity. */
     fun relevanceTo(draft: GameDraft): Int =
@@ -79,6 +91,8 @@ data class GameFactOrigin(
     init {
         require(identity.source != GameCatalog.GRID && savedAtMillis > 0)
         require(value.isNotBlank() && value.length <= 4096 && value.none(Char::isISOControl))
+        if (field.catalogOnly) require(identity.source == GameCatalog.IGDB || identity.source == GameCatalog.RAWG)
+        if (field == GameFact.SCORE) require(value.matches(Regex("([0-9][.][0-9]|10[.]0)")))
         require(originalTitle.isNotBlank() && originalTitle.length <= 2048 && originalTitle.none(Char::isISOControl))
     }
 }
