@@ -178,6 +178,35 @@ jobs:
           path: android-failure.png
           if-no-files-found: ignore
 
+  # Kotlin 2.4.10 supports the Intel host for arm64 device cross-compilation.
+  # Keep this independent of simulator capacity and revisit the host before Kotlin 2.5.
+  ios-device:
+    concurrency:
+      group: verify-${{ github.ref }}-ios-device
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Link the device framework and check its architecture
+        run: |
+          ./gradlew :shared:linkDebugFrameworkIosArm64
+          xcrun lipo shared/build/bin/iosArm64/debugFramework/Shared.framework/Shared -verify_arch arm64
+      - name: Compile the unsigned device app with the Swift host
+        working-directory: iosApp
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -project Momently.xcodeproj -scheme Momently -configuration Debug \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
+          xcrun lipo build/DerivedData/Build/Products/Debug-iphoneos/Momently.app/Momently -verify_arch arm64
+
   ios:
     concurrency:
       group: verify-${{ github.ref }}-ios-macos26
@@ -191,7 +220,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
-      - run: ./gradlew :media:iosSimulatorArm64Test :shared:linkDebugFrameworkIosArm64
+      - run: ./gradlew :media:iosSimulatorArm64Test
       - name: Build and launch the iPhone simulator host
         working-directory: iosApp
         run: |
