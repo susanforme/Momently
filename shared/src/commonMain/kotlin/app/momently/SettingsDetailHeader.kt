@@ -40,6 +40,12 @@ internal fun SettingsNavigationGuard(blocked: Boolean) {
     }
 }
 
+// BoxWithConstraints attaches its back button during measurement, after parent effects start.
+internal suspend fun androidx.compose.ui.focus.FocusRequester.focusAfterLayout() {
+    withFrameNanos { }
+    requestFocus()
+}
+
 @Composable
 internal fun SettingsDetailHeader(
     title: String,

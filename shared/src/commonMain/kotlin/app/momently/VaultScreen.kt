@@ -182,7 +182,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
     }
     LaunchedEffect(review, versions, recovery) {
         scroll.scrollTo(0)
-        focus.requestFocus()
+        focus.focusAfterLayout()
     }
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(VaultPage), onBackCompleted = ::up)

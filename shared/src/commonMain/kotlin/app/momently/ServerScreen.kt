@@ -242,7 +242,7 @@ internal fun ServerScreen(
     }
     LaunchedEffect(step, flow.error, flow.notice) {
         list.scrollToItem(0)
-        if (flow.idle && sheet == null) backFocus.requestFocus()
+        if (flow.idle && sheet == null) backFocus.focusAfterLayout()
     }
     Box(
         Modifier.fillMaxSize().imePadding().onPreviewKeyEvent {

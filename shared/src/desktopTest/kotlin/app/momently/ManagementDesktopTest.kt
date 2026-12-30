@@ -41,6 +41,7 @@ class ManagementDesktopTest {
                     }
                     return onNodeWithTag(tag)
                 }
+                await("manageBack").assertIsFocused()
                 fun row(i: Int) = await("manage-" + ids[i])
                 fun SemanticsNodeInteraction.chord(modifier: Key, key: Key) = performKeyInput {
                     keyDown(modifier)

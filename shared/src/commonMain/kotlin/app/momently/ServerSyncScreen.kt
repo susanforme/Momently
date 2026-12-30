@@ -308,7 +308,7 @@ internal fun ServerSyncScreen(
         NavigationBackHandler(state = rememberNavigationEventState(SyncPage), onBackCompleted = ::back)
     }
     LaunchedEffect(flow) { flow.refresh() }
-    LaunchedEffect(review, flow.idle) { if (flow.idle) backFocus.requestFocus() }
+    LaunchedEffect(review, flow.idle) { if (flow.idle) backFocus.focusAfterLayout() }
     SyncReviewFrame(Modifier.fillMaxSize().imePadding().onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
             back()

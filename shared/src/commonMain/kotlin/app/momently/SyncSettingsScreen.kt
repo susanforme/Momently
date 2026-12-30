@@ -93,7 +93,7 @@ internal fun SyncSettingsScreen(
             delay(30_000)
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { focus.focusAfterLayout() }
     LaunchedEffect(error, loadFailed) {
         if (error != null || loadFailed) scroll.scrollTo(0)
     }

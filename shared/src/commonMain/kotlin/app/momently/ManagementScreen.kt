@@ -83,7 +83,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
         NavigationBackHandler(rememberNavigationEventState(ManagementPage),
             isBackEnabled = preview == null, onBackCompleted = ::back)
     }
-    LaunchedEffect(Unit) { backFocus.requestFocus() }
+    LaunchedEffect(Unit) { backFocus.focusAfterLayout() }
     LaunchedEffect(trash, kind, query) { list.requestScrollToItem(0) }
     Box(Modifier.fillMaxSize().imePadding().onPreviewKeyEvent {
         if (preview != null || it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false

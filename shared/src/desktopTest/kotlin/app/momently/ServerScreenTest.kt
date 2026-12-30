@@ -311,6 +311,7 @@ class ServerScreenTest {
             }
             onNodeWithTag(tag).performScrollTo().performClick()
         }
+        onNodeWithTag("serverBack").assertIsFocused()
         onNodeWithTag("serverAddTop").assertIsDisplayed().assertIsEnabled().performClick()
         click("serverKind-JELLYFIN")
         onNodeWithTag("serverKind-JELLYFIN").assertIsSelected()
