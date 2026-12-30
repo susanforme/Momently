@@ -11,7 +11,7 @@
     <string name="store_session_again">Sign in again</string>
     <string name="store_session_forget">Forget login</string>
     <string name="store_session_forget_help">Forget the saved %1$s login on this device? Your games, playtime and API keys will stay.</string>
-    <string name="store_session_expired">Authorization expired. Sign in again to check for updates.</string>
+    <string name="store_session_expired">Authorization expired. Sign in again or choose a local file.</string>
     <string name="store_session_secure">Cannot access secure storage. Unlock it and retry, or sign in without remembering this login.</string>
     <string name="store_session_retry">Could not sync your library. Check the connection and try again.</string>
     <string name="store_session_wait">Checking for updates with the saved account…</string>

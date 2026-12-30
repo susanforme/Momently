@@ -11,7 +11,7 @@
     <string name="store_session_again">重新登录</string>
     <string name="store_session_forget">忘记登录</string>
     <string name="store_session_forget_help">确定从本机移除已保存的 %1$s 登录？游戏、时长和 API 密钥都会保留。</string>
-    <string name="store_session_expired">平台授权已过期。请重新登录以检查更新。</string>
+    <string name="store_session_expired">平台授权已过期。请重新登录或选择本地文件。</string>
     <string name="store_session_secure">无法访问系统安全存储。请解锁后重试，或取消勾选记住登录后再试。</string>
     <string name="store_session_retry">无法同步游戏库。请检查网络后重试。</string>
     <string name="store_session_wait">正在使用已保存的账号检查更新…</string>

@@ -9,6 +9,14 @@ import kotlin.test.*
 import kotlinx.coroutines.test.runTest
 
 class EpicSignInTest {
+    @Test fun loginRequiresACompleteClientConfiguration() {
+        assertFalse(epicClientConfigured(null, null))
+        assertFalse(epicClientConfigured("client", ""))
+        assertFalse(epicClientConfigured("client?", "configured"))
+        assertFalse(epicClientConfigured("client", "secret\n"))
+        assertTrue(epicClientConfigured("client", "configured"))
+    }
+
     private val account = "a".repeat(32)
     private val headers = headersOf(HttpHeaders.ContentType, "application/json")
     private val token = """{"account_id":"$account","access_token":"example-token","expires_in":1200,

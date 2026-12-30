@@ -1,6 +1,6 @@
 # 游戏平台导入与核对
 
-游戏 → 添加 → 从平台导入。保留原有本机和在线搜索、未购买作品与手动入口。Steam 可用 Steam 令牌扫码，或用个人 Web API Key 和 SteamID64 查询可见游戏，选择记住才在成功校验后保存。断开仅删除本设备凭据。Epic 桌面可在已配置并获授权的客户端上使用系统浏览器登录。各端也可选择 Legendary 输出或本机安装清单。桌面选择授权目录后只读取符合名称的清单。安装信息不能证明拥有，也没有可信的游玩时长。没有时长的项目显示未知。
+游戏 → 添加 → 从平台导入。保留原有本机和在线搜索、未购买作品与手动入口。Steam 可用 Steam 令牌扫码，或用个人 Web API Key 和 SteamID64 查询可见游戏，选择记住才在成功校验后保存。断开仅删除本设备凭据。Epic 桌面可在已配置并获授权的客户端上使用系统浏览器登录。各端也可选择 Legendary 输出或本机安装清单。桌面还可以从本人选择的 Heroic 数据目录读取本机游玩时长。安装信息不能证明拥有，也没有可信的游玩时长。没有时长的项目显示未知。
 
 读取时可以取消，失败可以重试、改选文件、换账号，拒绝访问或空结果不影响原记录。预览按身份匹配，支持搜索、批量选中安全项、单条跳过和全部取消。时长倒退或与已有场次重叠需逐项明确选中，歧义身份先修正。提交时禁用重复操作并复核，变化后需重读。确认后展示结果，打开详情核对各版本和最近快照，新增可移入回收站。已有时长更新没有整批撤销。
 
@@ -15,11 +15,23 @@
 - 参照 [Playnite 的 Steam 读取路径](https://codeberg.org/CrowIsTaken/PlayniteExtensions/src/branch/main10/source/Libraries/SteamLibrary/Services/PlayerService.cs)和 [SteamKit 的扫码会话](https://github.com/SteamRE/SteamKit/tree/master/SteamKit2/SteamKit2/Steam/Authentication)。在本机向 Steam 发起名为 Momently 的二维码会话。按服务端间隔轮询，等待上限约三分钟，二维码更新后只展示新码。取消或退出时停止等待。过期、需额外协议确认、授权失败时可重试或改用密钥。
 - 仅使用这次授权返回的访问令牌，向固定的 Steam HTTPS 主机请求该账号的 GetOwnedGames。根据 playtime_forever 读取累计分钟。请求禁用重定向，不记录带授权参数的 URL，不保存 Cookie 或刷新令牌。未提供时长的条目保留未知状态。Steam OpenID 只能确认身份，扫码成功后仍需 Steam 授予读取权限。
 
+## Epic 本机时长
+
+[Epic 官方说明](https://www.epicgames.com/help/epic-games-store-c-32735058/tutorials-c-31292734/can-i-view-my-epic-games-library-on-the-epic-games-website-a19747728)明确网站不展示游戏库。[交易记录](https://www.epicgames.com/help/epic-games-store-c-32735058/tutorials-c-31292734/how-can-i-find-my-purchase-history-with-epic-games-a18163688)仅用于核对购买，累计时长可以在[启动器的游戏库](https://www.epicgames.com/help/epic-games-store-c-32735058/launcher-support-c-36403860/how-to-check-your-play-time-in-the-epic-games-launcher-a10319123)查看。Momently 不提取网页 Cookie、启动器令牌或其他应用的登录数据。
+
+已使用 Heroic 的桌面用户可以从「游戏 → 从平台导入 → Epic Games」选择 Heroic 数据目录，预览游戏和本机累计时长。多个账号使用各自的目录和固定库标识，留空时标识为 `heroic`。Heroic 的本机历史按游戏保存，无法从同一个目录分离曾使用过的多个账号。时长可能与 Epic 云端不同，确认前请核对。返回可放弃预览，确认后不支持整批撤销。再次导入时重新选择同一目录，累计值不会相加。
+
+- 文件夹选择器在用户点击后才定位常用目录。Windows 通常为 `%APPDATA%/heroic`，macOS 为 `~/Library/Application Support/heroic`，Linux 为 `~/.config/heroic`，Flatpak 为 `~/.var/app/com.heroicgameslauncher.hgl/config/heroic`。
+- 仅匹配 [Heroic 游戏资料](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/blob/f6bc4108b984afd87f5de59153f24f93acf21324/src/backend/storeManagers/legendary/library.ts#L690-L724)所在的 `legendaryConfig/legendary/metadata/*.json` 和 [本机分钟数](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/blob/f6bc4108b984afd87f5de59153f24f93acf21324/src/backend/launcher.ts#L294-L302)所在的 `store/timestamp.json`。按 app_name 匹配 totalPlayed，不以标题推断。资料缓存可能包含过期条目，不能证明当前所有权。没有对应时长时保留未知，明确为零时显示零。
+- 不保存目录路径，不启动外部程序，不依赖 Heroic 或 Legendary 运行时。目录或历史文件无效时重新选择，也可以继续导入 .item 清单或 JSON。移动端不含目录读取代码。
+
 ## Epic 桌面登录
 
 桌面使用 Kotlin、系统浏览器和项目已有的 Ktor。无需安装额外客户端、解释器或嵌入式网页组件。Android 和 iOS 不打包 Epic 授权回调、服务请求、账号时长解析或相关登录文案。移动端仍支持 Steam 扫码、个人密钥和两家商店的文件导入。
 
 **可用性限制**　[Epic 公开的 OAuth 授权](https://dev.epicgames.com/docs/web-api-ref/authentication)可确认账号身份。[Ecom 的授权范围](https://dev.epicgames.com/docs/web-api-ref/ecom-web-apis)围绕具体产品。没有找到只凭普通 Epic 账号就能让第三方读取跨发行商整库和时长的公开授权方式。仅适用于已获 Epic 批准使用相应服务的客户端。尚未用此类客户端完成真实账号端到端验证。
+
+普通用户无需申请客户端。未配置客户端时隐藏新登录入口，不显示密钥配置步骤。此前保存且仍有效的会话可以继续检查或移除。配置格式通过仅表示可以尝试登录。
 
 1. 客户端所有者须确认 Epic 接受回调 `http://127.0.0.1:47631/epic/callback`，并授权该客户端访问相关接口。仅在自己控制的设备上向应用进程提供 `MOMENTLY_EPIC_CLIENT_ID` 和 `MOMENTLY_EPIC_CLIENT_SECRET`。不要填入个人密码、其他应用的凭据，或把共享密钥编入发行包。没有授权时使用文件导入。
 2. 选择 Epic Games 并在系统浏览器中登录。仅在本次登录期间监听本机回环地址，校验请求地址和一次性的随机 state，收到回调、取消或五分钟超时即关闭。授权码只向 Epic 令牌服务兑换。禁止 HTTP 重定向，不向第三方转发凭据。

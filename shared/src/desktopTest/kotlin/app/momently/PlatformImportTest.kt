@@ -7,6 +7,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import app.momently.data.openMediaLibrary
 import app.momently.data.providers.OnlineMetadata
 import app.momently.media.*
+import app.momently.resources.*
 import java.nio.file.Files
 import kotlin.test.*
 import kotlinx.coroutines.CompletableDeferred
@@ -27,6 +28,7 @@ class PlatformImportTest {
 
     private fun loginSheet(
         supportsEpic: Boolean = true,
+        files: BackupFiles = NoDocuments,
         sessions: MutableMap<GameStore, String> = mutableMapOf(),
         sync: suspend (GameStore) -> StoreBatch = { error("Unexpected sync") },
         attempt: suspend (GameStore, (String) -> Unit) -> StoreBatch,
@@ -43,7 +45,7 @@ class PlatformImportTest {
             override suspend fun signIn(store: GameStore, remember: Boolean, showQr: (String) -> Unit) =
                 attempt(store, showQr).also { if (remember) sessions[store] = it.games.first().accountId }
         }
-        val sources = EntrySources(library.enrichment, service, NoDocuments)
+        val sources = EntrySources(library.enrichment, service, files)
         try {
             runComposeUiTest {
                 setContent {
@@ -105,7 +107,7 @@ class PlatformImportTest {
         }
     }
 
-    @Test fun epicExplainsClientSetupThenAllowsCancelAndRetry() {
+    @Test fun epicOffersFileFallbackWithoutClientSetupThenAllowsCancelAndRetry() {
         var attempts = 0
         val game = StoreGame(GameStore.EPIC, "test-account", "ns:one", "Ocean", 80)
         loginSheet(attempt = { store, _ ->
@@ -118,9 +120,9 @@ class PlatformImportTest {
         }) { library ->
             ready("storeEPIC").performClick()
             ready("storeSignIn").performClick()
-            ready("storeEpicSetup").assertExists()
-            onNodeWithText("http://127.0.0.1:47631/epic/callback").assertExists()
-            onNodeWithText("MOMENTLY_EPIC_CLIENT_ID\nMOMENTLY_EPIC_CLIENT_SECRET").assertExists()
+            ready("storeFailure").assertExists()
+            onNodeWithText("http://127.0.0.1:47631/epic/callback").assertDoesNotExist()
+            onNodeWithText("MOMENTLY_EPIC_CLIENT_ID\nMOMENTLY_EPIC_CLIENT_SECRET").assertDoesNotExist()
             ready("storeLegendary").assertIsEnabled()
             ready("storeSignIn").performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("storeFailure").fetchSemanticsNodes().isEmpty() }
@@ -130,6 +132,54 @@ class PlatformImportTest {
             ready("storeConfirm").performClick()
             ready("storeSaved")
             assertEquals(game, runBlocking { library.games.games.first().single().holdings.single().item })
+        }
+    }
+
+    @Test fun cachedEpicStillSyncsAndCanBeForgottenWithNewSignInDisabled() {
+        val sessions = mutableMapOf(GameStore.EPIC to "saved")
+        loginSheet(supportsEpic = false, sessions = sessions, sync = { store ->
+            assertEquals(GameStore.EPIC, store)
+            StoreBatch(listOf(StoreGame(store, "saved", "ns:one", "Lake", 51)))
+        }, attempt = { _, _ -> fail("Unexpected browser") }) { library ->
+            ready("storeEPIC").performClick()
+            ready("storeSyncSignedIn").performClick()
+            ready("storeRow-ns:one").assertIsOn()
+            ready("storeBack").performClick()
+            ready("storeForgetSignIn").performClick()
+            ready("storeForgetSignInConfirm").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("storeSignedInAccount").fetchSemanticsNodes().isEmpty() }
+            onNodeWithTag("storeSignIn").assertDoesNotExist()
+            assertTrue(sessions.isEmpty())
+            assertTrue(runBlocking { library.games.games.first().isEmpty() })
+        }
+    }
+
+    @Test fun localEpicCanRetryAndRequiresConfirmationWithoutAnyLogin() {
+        var attempts = 0
+        val files = object : BackupFiles by NoDocuments, StoreFolderPicker {
+            override val epicImport = LocalStoreImport(
+                Res.string.store_heroic_title, Res.string.store_heroic_help, Res.string.store_heroic_failure,
+            ) { account ->
+                assertEquals("demo", account)
+                if (++attempts == 1) error("private-file-name")
+                StoreBatch(listOf(StoreGame(GameStore.EPIC, account, "ns:one", "Lake", 121)))
+            }
+            override suspend fun pickFolder(store: GameStore, read: suspend (String) -> StoreBatch) = fail("Unexpected scan")
+        }
+        loginSheet(supportsEpic = false, files = files, attempt = { _, _ -> fail("Unexpected browser") }) { library ->
+            onNodeWithTag("storeLocalEpic").assertDoesNotExist()
+            ready("storeEPIC").performClick()
+            onNodeWithTag("storeSignIn").assertDoesNotExist()
+            ready("storeAccount").performTextReplacement("demo")
+            ready("storeLocalEpic").performScrollTo().performClick()
+            ready("storeFailure").assertTextContains("Heroic", substring = true)
+            onNodeWithText("private-file-name", substring = true).assertDoesNotExist()
+            ready("storeLocalEpic").performScrollTo().performClick()
+            ready("storeRow-ns:one").assertIsOn()
+            assertTrue(runBlocking { library.games.games.first().isEmpty() })
+            ready("storeConfirm").performClick()
+            ready("storeSaved")
+            assertEquals(121L, runBlocking { library.games.games.first().single().holdings.single().item.minutes })
         }
     }
 

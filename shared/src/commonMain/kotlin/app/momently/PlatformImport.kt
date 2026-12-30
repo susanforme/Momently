@@ -36,7 +36,15 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
+class LocalStoreImport internal constructor(
+    val title: StringResource,
+    val help: StringResource,
+    val failure: StringResource,
+    val pick: suspend (String) -> StoreBatch?,
+)
+
 internal interface StoreFolderPicker {
+    val epicImport: LocalStoreImport
     suspend fun pickFolder(store: GameStore, read: suspend (String) -> StoreBatch): StoreBatch?
 }
 
@@ -86,7 +94,6 @@ internal class StoreSignInOption(
     val safety: StringResource,
     val retry: StringResource,
     val unavailable: StringResource = retry,
-    val setup: (@Composable () -> Unit)? = null,
 )
 
 internal expect fun additionalStoreSignIn(store: GameStore): StoreSignInOption?
@@ -100,10 +107,9 @@ private val steamSignIn = StoreSignInOption(
     retry = Res.string.store_steam_retry,
 )
 
-private fun PlatformLibrary.signInOption(store: GameStore): StoreSignInOption? {
-    val option = if (store == GameStore.STEAM) steamSignIn else additionalStoreSignIn(store)
-    return option?.takeIf { supportsSignIn(store) }
-}
+private fun storeOption(store: GameStore) = if (store == GameStore.STEAM) steamSignIn else additionalStoreSignIn(store)
+
+private fun PlatformLibrary.signInOption(store: GameStore) = storeOption(store)?.takeIf { supportsSignIn(store) }
 
 // Each request owns its short-lived challenge. Never save it in a form, URI or navigation state.
 private class SignInAttempt(val option: StoreSignInOption, val sync: Boolean) {
@@ -135,7 +141,7 @@ private fun StoreSheet(
     val account = if (store == GameStore.STEAM) steamId.trim() else epicLabel.trim()
     val steam = store == GameStore.STEAM
 
-    fun action(session: Boolean = false, work: suspend () -> Unit) {
+    fun action(session: Boolean = false, error: StringResource = Res.string.store_failed, work: suspend () -> Unit) {
         if (busy || login != null) return
         busy = true
         failure = null
@@ -150,7 +156,7 @@ private fun StoreSheet(
             catch (_: Exception) { failure = when {
                 session -> Res.string.store_session_secure
                 committing -> Res.string.store_error
-                else -> Res.string.store_failed
+                else -> error
             } }
             finally { committing = false; busy = false }
         }
@@ -166,7 +172,8 @@ private fun StoreSheet(
     fun signIn(sync: Boolean, remember: Boolean) {
         val target = store
         if (busy || login != null) return
-        val option = service.signInOption(target) ?: return
+        val option = if (sync) storeOption(target) else service.signInOption(target)
+        option ?: return
         secret.clearText()
         keep = false
         failure = null
@@ -290,17 +297,14 @@ private fun StoreSheet(
                                 failure = null
                                 secret.clearText()
                             }
-                            service.signInOption(store)?.let { option ->
-                                key(store) {
-                                    StoreSignInActions(service, store, option, !busy, failure, ::signIn) { cleared ->
-                                        action(session = true) {
-                                            service.forgetSignIn(store)
-                                            cleared()
-                                        }
+                            val option = storeOption(store)
+                            if (option != null) key(store) {
+                                StoreSignInActions(service, store, option, !busy, failure, ::signIn) { cleared ->
+                                    action(session = true) {
+                                        service.forgetSignIn(store)
+                                        cleared()
                                     }
                                 }
-                                HorizontalDivider()
-                                Text(stringResource(Res.string.store_other_options), style = MaterialTheme.typography.titleSmall)
                             }
                             Text(stringResource(if (steam) Res.string.store_steam else Res.string.store_epic),
                                 style = MaterialTheme.typography.bodyMedium)
@@ -348,6 +352,15 @@ private fun StoreSheet(
                                     Text(stringResource(if (bound) Res.string.store_check else Res.string.store_load))
                                 }
                             }
+                            if (!steam && files is StoreFolderPicker) {
+                                val local = files.epicImport
+                                Text(stringResource(local.help), style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton({
+                                    action(error = local.failure) { preview(local.pick(account)) }
+                                }, Modifier.fillMaxWidth().testTag("storeLocalEpic"), enabled = !busy) {
+                                    Text(stringResource(local.title))
+                                }
+                            }
                             Text(stringResource(if (files is StoreFolderPicker) Res.string.store_desktop_files
                                 else Res.string.store_mobile_files), style = MaterialTheme.typography.bodySmall)
                             if (compact || steam) OutlinedButton({ action { files.open()?.let { preview(read(it)) } } },
@@ -380,6 +393,7 @@ private fun StoreSignInActions(
     var removing by remember { mutableStateOf(false) }
     var lookupError by remember { mutableStateOf<StringResource?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    val configured = service.supportsSignIn(store)
     val expired = failure == Res.string.store_session_expired
     LaunchedEffect(refresh, expired) {
         lookupError = null
@@ -401,7 +415,7 @@ private fun StoreSignInActions(
     }
     val saved = account.takeUnless { expired }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(saved) { focus.focusAfterLayout() }
+    LaunchedEffect(saved) { if (saved != null || configured) focus.focusAfterLayout() }
     if (saved != null) {
         Text(stringResource(Res.string.store_session_account, saved), Modifier.testTag("storeSignedInAccount"),
             style = MaterialTheme.typography.titleSmall)
@@ -424,20 +438,25 @@ private fun StoreSignInActions(
             }
         }
     }
-    Text(stringResource(option.help), style = MaterialTheme.typography.bodyMedium)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("storeRememberSignIn")
-        .toggleable(keep, idle, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(keep, null, enabled = idle)
-        Text(stringResource(Res.string.store_session_remember))
+    if (configured) {
+        Text(stringResource(option.help), style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("storeRememberSignIn")
+            .toggleable(keep, idle, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(keep, null, enabled = idle)
+            Text(stringResource(Res.string.store_session_remember))
+        }
+        val modifier = Modifier.fillMaxWidth().testTag("storeSignIn")
+        Button({
+            start(false, keep)
+            keep = false
+        }, if (saved == null) modifier.focusRequester(focus) else modifier, enabled = idle, shape = PanelShape) {
+            Text(stringResource(if (saved == null) option.action else Res.string.store_session_again))
+        }
     }
-    val modifier = Modifier.fillMaxWidth().testTag("storeSignIn")
-    Button({
-        start(false, keep)
-        keep = false
-    }, if (saved == null) modifier.focusRequester(focus) else modifier, enabled = idle, shape = PanelShape) {
-        Text(stringResource(if (saved == null) option.action else Res.string.store_session_again))
+    if (configured || saved != null) {
+        HorizontalDivider()
+        Text(stringResource(Res.string.store_other_options), style = MaterialTheme.typography.titleSmall)
     }
-    if (failure == option.unavailable) option.setup?.invoke()
     if (removing) AlertDialog(onDismissRequest = { removing = false },
         text = { Text(stringResource(Res.string.store_session_forget_help, store.label)) },
         confirmButton = {

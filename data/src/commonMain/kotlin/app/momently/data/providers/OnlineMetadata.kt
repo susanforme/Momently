@@ -149,6 +149,7 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
 
 internal interface AdditionalStoreLogin {
     val store: GameStore
+    val configured: Boolean
     suspend fun login(client: HttpClient, save: suspend (StoreSession) -> Unit): StoreBatch
     suspend fun sync(client: HttpClient, session: StoreSession): StoreBatch
 }
@@ -210,7 +211,8 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
         availableReleases(transport, recordingId)
     }
 
-    override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM || store == additionalStoreLogin?.store
+    override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM ||
+        additionalStoreLogin?.let { it.store == store && it.configured } == true
 
     private suspend fun <T> secure(block: suspend TokenVault.() -> T): T = try {
         checkNotNull(vault).block()
@@ -231,7 +233,8 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
     }
 
     override suspend fun signedInAccount(store: GameStore) =
-        if (vault == null || !supportsSignIn(store)) null else secure { storeSession(store)?.account }
+        if (vault == null || (store != GameStore.STEAM && additionalStoreLogin?.store != store)) null
+        else secure { storeSession(store)?.account }
 
     override suspend fun forgetSignIn(store: GameStore) = secure { removeStoreSession(store) }
 
