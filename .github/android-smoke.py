@@ -1,10 +1,12 @@
 """Verify the packaged Android app on the disposable CI emulator."""
+from pathlib import Path
 import re
 import subprocess
 import time
 from xml.etree import ElementTree
 
 PACKAGE = "app.momently"
+RESOURCES = Path(__file__).resolve().parents[1] / "shared/src/commonMain/composeResources"
 
 
 def adb(*args):
@@ -66,6 +68,31 @@ def capture(screen):
         image.write(data)
 
 
+def vault_labels(name):
+    return tuple(
+        ElementTree.parse(RESOURCES / locale / "vault.xml").findtext(f"string[@name='{name}']")
+        for locale in ("values", "values-zh")
+    )
+
+
+def verify_vault():
+    tap(wait_for("Import and export", "归档导入与导出", scroll=True))
+    wait_for("Backup and restore", "备份与恢复")
+    tap(wait_for(*vault_labels("vault_open")))
+    # The hint and warning are mutually exclusive. Verify the visible state even
+    # when Compose exposes the checkbox and its text as separate accessibility nodes.
+    wait_for(*vault_labels("vault_password_hint"), scroll=True)
+    capture("vault-encrypted")
+    tap(wait_for("Encrypt with a password", "使用密码加密"))
+    wait_for(*vault_labels("vault_plain"), scroll=True)
+    capture("vault-plaintext-warning")
+    # Leave without creating a backup, saving credentials or enabling a schedule.
+    adb("shell", "input", "keyevent", "BACK")
+    wait_for("Backup and restore", "备份与恢复")
+    adb("shell", "input", "keyevent", "BACK")
+    wait_for("Settings", "设置")
+
+
 def verify():
     wait_for("Add your first movie", "添加第一部电影")
     capture("movies")
@@ -92,6 +119,7 @@ def verify():
     wait_for("Stitch · 100%")
     adb("shell", "input", "keyevent", "BACK")
     wait_for("Settings", "设置")
+    verify_vault()
     tap(wait_for("Servers", "服务器", scroll=True))
     wait_for("Media servers", "媒体服务器")
     tap(wait_for("Add server", "添加服务器"))
