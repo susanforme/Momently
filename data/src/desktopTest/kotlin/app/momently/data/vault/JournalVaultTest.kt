@@ -200,6 +200,86 @@ class JournalVaultTest {
         assertFailsWith<VaultChanged> { reopen().syncSaved(second) }
     }
 
+    @Test fun localScheduleFollowsConfirmedPolicyWithoutUnlockingOrPruning() = devices { pc, _, root ->
+        var clock = 1_800_000_000_000L
+        var locked = false
+        var reads = 0
+        val secure = object : ScheduleKey {
+            override suspend fun getOrCreate(id: String): String {
+                reads++
+                if (locked) throw VaultUnavailable()
+                return "device-only-schedule-secret"
+            }
+            override suspend fun delete(id: String) = Unit
+        }
+        fun reopen() = JournalVault(pc.backup as SqlLibraryBackup, VaultHome(root.toString(), secure)) { clock }
+        val config = VaultSettings(location = "personal", password = "private test passphrase")
+        suspend fun editor() = reopen().openRetention(config, reopen().history(config))
+        assertFailsWith<IllegalArgumentException> { reopen().scheduleLocal(config, 24, 5) }
+        assertFailsWith<IllegalArgumentException> { reopen().scheduleLocal(config, 48, 3) }
+        assertFailsWith<IllegalArgumentException> { reopen().scheduleLocal(VaultSettings(encrypted = false), 24, 3) }
+        assertFailsWith<IllegalArgumentException> { reopen().scheduleLocal(VaultSettings(VaultTarget.GITHUB), 24, 3) }
+        assertEquals(0, reads)
+
+        val first = reopen().backup(config)
+        val pins = setOf(first.id)
+        editor().preview(10, pins).save()
+        pc.movies.addMovie("New", null, null, null)
+        reopen().scheduleLocal(config, 24, 7)
+        val initial = reopen().status()
+        assertEquals(7, initial.keepRecent)
+        assertEquals(7, editor().keepRecent)
+        assertEquals(pins, editor().pinned)
+        val history = reopen().history(config)
+        assertEquals(2, history.size)
+        reopen().watchDestination(reopen().savedDestination())
+        assertEquals(initial, reopen().status())
+
+        editor().preview(10, pins).save()
+        reopen().updateLocalSchedule(reopen().status(), 6, 10)
+        assertEquals(10, reopen().status().keepRecent)
+        assertEquals(6, reopen().status().hours)
+        editor().preview(14, pins).save()
+        val before = reads
+        locked = true
+        val advanced = reopen().status()
+        assertEquals(14, advanced.keepRecent)
+        assertFailsWith<VaultChanged> { reopen().updateLocalSchedule(initial, 168, 3) }
+        assertFailsWith<VaultChanged> { reopen().scheduleLocal(config, 24, 7) }
+        assertEquals(before, reads)
+        assertFailsWith<VaultUnavailable> { reopen().updateLocalSchedule(advanced, 168, 3) }
+        assertEquals(advanced, reopen().status())
+        locked = false
+
+        reopen().updateLocalSchedule(advanced, 168, 3)
+        val weekly = reopen().status()
+        assertEquals(168, weekly.hours)
+        assertEquals(3, weekly.keepRecent)
+        assertEquals(initial.lastMillis, weekly.lastMillis)
+        assertTrue(reopen().watchStatus().enabled)
+        reopen().updateLocalSchedule(weekly, 720, 30)
+        assertEquals(720, reopen().status().hours)
+        assertEquals(30, editor().keepRecent)
+        assertEquals(pins, editor().pinned)
+        assertEquals(history, reopen().history(config))
+        pc.movies.addMovie("Next", null, null, null)
+        clock += 720 * 3_600_000L - 1
+        reopen().runIfDue()
+        assertEquals(history, reopen().history(config))
+        clock++
+        reopen().runIfDue()
+        assertEquals(30, reopen().status().keepRecent)
+        assertEquals(clock, reopen().status().lastMillis)
+        assertEquals(history, reopen().history(config).drop(1))
+        reopen().schedule(config, 720)
+        val generic = reopen().status()
+        assertNull(generic.keepRecent)
+        assertFailsWith<VaultChanged> { reopen().updateLocalSchedule(generic, 24, 3) }
+        assertFailsWith<VaultChanged> { reopen().scheduleLocal(config, 24, 3) }
+        assertEquals(30, editor().keepRecent)
+        assertEquals(generic, reopen().status())
+    }
+
     @Test fun scheduledBackupRunsOncePerIntervalAndStoresNoPlaintextSecrets() = devices { pc, phone, dir ->
         var clock = 1_800_000_000_000L
         val secure = object : ScheduleKey {

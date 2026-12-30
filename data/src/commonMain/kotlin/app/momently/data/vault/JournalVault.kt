@@ -12,6 +12,8 @@ import kotlin.time.Clock
 // A single process can have a foreground library and a background worker open together.
 // Other devices use conditional writes at the destination, never this mutex.
 private val gate = Mutex()
+private val intervals = setOf(1, 6, 24, 168, 720)
+private val retentionCounts = setOf(3, 7, 14, 30)
 
 @Serializable
 private class Plan(
@@ -25,8 +27,19 @@ private class Plan(
 private class Schedule(
     val hours: Int, val sealed: String, val last: Long?, val failure: Long?,
     val watch: PointerWatch = PointerWatch(),
+    // Device-local digest only. Reading a schedule must never unlock credentials or connect a vault.
+    val localPolicy: String? = null,
 ) {
-    fun withWatch(value: PointerWatch) = Schedule(hours, sealed, last, failure, value)
+    init {
+        require(localPolicy == null || Regex("retention/[a-f0-9]{64}").matches(localPolicy))
+    }
+
+    fun withWatch(value: PointerWatch) = Schedule(hours, sealed, last, failure, value, localPolicy)
+    fun finished(at: Long, success: Boolean) =
+        Schedule(hours, sealed, if (success) at else last, if (success) null else at, watch, localPolicy)
+
+    fun status(policy: ByteArray?): VaultSchedule = VaultSchedule(hours, last, failure != null,
+        policy?.let { RetentionPolicy.read(it).keepRecent }, localPolicy?.let { sealed.encodeToByteArray().digest() })
 }
 
 private class SavedDestination(plan: Plan, val sealed: String) :
@@ -139,10 +152,16 @@ internal class JournalVault(
         }
     }
 
-    private suspend fun unlock(schedule: Schedule): Plan {
-        val text = BackupCipher.decrypt(schedule.sealed, home.keys.getOrCreate(keyId))
+    private suspend fun seal(settings: VaultSettings, hours: Int, secret: String): String {
+        val plan = Plan(settings.target, settings.location, settings.username, settings.token,
+            settings.encrypted, settings.password, settings.artwork, hours)
+        return BackupCipher.encrypt(Json.encodeToString(Plan.serializer(), plan), secret)
+    }
+
+    private suspend fun unlock(schedule: Schedule, secret: String? = null): Plan {
+        val text = BackupCipher.decrypt(schedule.sealed, secret ?: home.keys.getOrCreate(keyId))
         val saved = Json.decodeFromString(Plan.serializer(), text)
-        check(saved.hours == schedule.hours && saved.hours in setOf(1, 6, 24, 168))
+        check(saved.hours == schedule.hours && saved.hours in intervals)
         return saved
     }
 
@@ -242,30 +261,67 @@ internal class JournalVault(
     private fun plan(bytes: ByteArray) = Json.decodeFromString(Schedule.serializer(), bytes.decodeToString())
 
     private suspend fun save(value: Schedule, expected: ByteArray?) {
-        val bytes = Json.encodeToString(Schedule.serializer(), value).encodeToByteArray()
-        home.state.write("schedule", bytes, expected)
+        home.state.write("schedule", value.encode(), expected)
     }
 
     override suspend fun schedule(settings: VaultSettings, hours: Int): Unit = exclusive {
-        require(hours in setOf(0, 1, 6, 24, 168))
+        require(hours == 0 || hours in intervals)
         if (hours == 0) {
             home.state.delete("schedule")
             home.keys.delete(keyId)
         } else {
             val existing = home.state.read("schedule")
-            val plan = Plan(settings.target, settings.location, settings.username, settings.token,
-                settings.encrypted, settings.password, settings.artwork, hours)
-            val secret = home.keys.getOrCreate(keyId)
-            val sealed = BackupCipher.encrypt(Json.encodeToString(Plan.serializer(), plan), secret)
+            val sealed = seal(settings, hours, home.keys.getOrCreate(keyId))
             // The user explicitly confirms this first backup. Validate credentials before enabling a timer.
             takeSnapshot(settings)
             save(Schedule(hours, sealed, now(), null), existing)
         }
     }
 
+    private fun Schedule.encode() = Json.encodeToString(Schedule.serializer(), this).encodeToByteArray()
+
+    override suspend fun scheduleLocal(settings: VaultSettings, hours: Int, keepRecent: Int): Unit = exclusive {
+        require(settings.target == VaultTarget.LOCAL && settings.encrypted)
+        require(hours in intervals && keepRecent in retentionCounts)
+        if (home.state.read("schedule") != null) throw VaultChanged()
+        val sealed = seal(settings, hours, home.keys.getOrCreate(keyId))
+        val versions = open(settings)
+        val path = retentionPath(settings, versions.namespace)
+        val previous = home.state.read(path)
+        val policy = verifiedPolicy(versions, previous, keepRecent)
+        // Only enabling takes a first snapshot. Changing preferences must not create a new version.
+        versions.publish(library.exportVersion(settings.artwork), settings.artwork)
+        val schedule = Schedule(hours, sealed, now(), null, localPolicy = path)
+        home.state.writeLocalSchedule(schedule.encode(), null, path, policy, previous)
+    }
+
+    override suspend fun updateLocalSchedule(expected: VaultSchedule, hours: Int, keepRecent: Int): Unit = exclusive {
+        require(hours in intervals && (keepRecent in retentionCounts || keepRecent == expected.keepRecent))
+        val bytes = home.state.read("schedule") ?: throw VaultChanged()
+        val current = plan(bytes)
+        val path = current.localPolicy ?: throw VaultChanged()
+        val previous = home.state.read(path) ?: throw VaultChanged()
+        if (current.status(previous) != expected) throw VaultChanged()
+        val secret = home.keys.getOrCreate(keyId)
+        val settings = unlock(current, secret).settings()
+        if (settings.target != VaultTarget.LOCAL || !settings.encrypted) throw VaultChanged()
+        val versions = Versions.open(RetentionSource(home.connect(settings)), settings, "head")
+        if (versions.current == null || retentionPath(settings, versions.namespace) != path) throw VaultChanged()
+        val sealed = if (current.hours == hours) current.sealed else seal(settings, hours, secret)
+        val policy = verifiedPolicy(versions, previous, keepRecent)
+        val schedule = Schedule(hours, sealed, current.last, current.failure, current.watch, path)
+        home.state.writeLocalSchedule(schedule.encode(), bytes, path, policy, previous)
+    }
+
+    private suspend fun verifiedPolicy(versions: Versions, previous: ByteArray?, count: Int): ByteArray {
+        val policy = RetentionPolicy(1, count, RetentionPolicy.read(previous).pins)
+        versions.previewRetention(count, policy.pins.toSet())
+        return policy.encode()
+    }
+
     override suspend fun status() = exclusive {
-        val schedule = home.state.read("schedule")?.let(::plan)
-        VaultSchedule(schedule?.hours ?: 0, schedule?.last, schedule?.failure != null)
+        val schedule = home.state.read("schedule")?.let(::plan) ?: return@exclusive VaultSchedule()
+        schedule.status(schedule.localPolicy?.let { home.state.read(it) })
     }
 
     override suspend fun runIfDue(): Unit = exclusive {
@@ -276,11 +332,11 @@ internal class JournalVault(
         if (schedule.failure != null && now() - schedule.failure in 0 until 900_000L) return@exclusive
         try {
             takeSnapshot(unlock(schedule).settings())
-            save(Schedule(schedule.hours, schedule.sealed, now(), null, schedule.watch), bytes)
+            save(schedule.finished(now(), success = true), bytes)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {
-            save(Schedule(schedule.hours, schedule.sealed, schedule.last, now(), schedule.watch), bytes)
+            save(schedule.finished(now(), success = false), bytes)
             throw failure
         }
     }
