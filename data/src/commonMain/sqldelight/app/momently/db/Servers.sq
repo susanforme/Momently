@@ -193,6 +193,18 @@ WHERE profile_id = ? AND media_kind = 'MOVIE' AND remote_id = ? AND local_id = ?
 updateSeriesRating:
 UPDATE personal_series SET rating = ? WHERE series_id = ?;
 
+-- Look up the linked identity for one visible card using server_item_local.
+-- Personal ratings and watch progress do not invalidate an unchanged poster.
+shelfPosterLinks:
+SELECT p.id, p.kind, p.name, p.base_url, p.server_id, p.user_id, p.username,
+       s.remote_id, s.title, s.release_year, e.provider, e.external_id
+FROM server_item AS s
+JOIN server_profile AS p ON p.id = s.profile_id
+LEFT JOIN server_external AS e ON e.profile_id = s.profile_id AND e.media_kind = s.media_kind AND e.remote_id = s.remote_id
+WHERE s.media_kind = ? AND s.local_id = ? AND s.sync_conflict = 0
+  AND NOT EXISTS (SELECT 1 FROM media_trash AS d WHERE d.media_kind = s.media_kind AND d.media_id = s.local_id)
+ORDER BY s.profile_id, s.remote_id, e.provider;
+
 -- Read only this movie's local snapshots, even when several accounts share a library.
 movieSources:
 SELECT s.profile_id, s.view_id, s.remote_id, m.title AS local_title, s.title AS remote_title,

@@ -7,6 +7,7 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -169,7 +170,23 @@ private class ImportIndex(database: MomentlyDatabase, profileId: String, screens
     }
 }
 
-internal class SqlServers(private val database: MomentlyDatabase, private val files: ArtworkFiles) : ServerStore {
+internal interface ShelfPosterStore {
+    fun shelfPosterLinks(ref: MediaRef): Flow<List<ShelfPosterLink>>
+}
+
+internal data class ShelfPosterLink(
+    val profile: ServerProfile, val ref: MediaRef, val remoteId: String, val title: String, val year: Int?,
+    val externalIds: Map<String, String> = emptyMap(),
+) {
+    fun matches(item: RemoteItem): Boolean {
+        if (item.kind != ref.kind || item.id != remoteId || item.title != title) return false
+        val prior = LinkedIdentity(ref, title, year)
+        for ((provider, id) in externalIds) prior.keys.add(externalKey(ref.kind, provider, id) ?: return false)
+        return !prior.conflicts(item, item.identities())
+    }
+}
+
+internal class SqlServers(private val database: MomentlyDatabase, private val files: ArtworkFiles) : ServerStore, ShelfPosterStore {
     private val queries = database.serversQueries
     private val sync = database.syncQueries
     private val writes = Mutex()
@@ -371,6 +388,18 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
     }
 
     override val movieDifferences get() = queries.movieDifferences().asFlow().mapToList(Dispatchers.IO).map { it.toSet() }
+
+    override fun shelfPosterLinks(ref: MediaRef) = queries.shelfPosterLinks(ref.kind.name, ref.id) {
+        id, kind, name, baseUrl, serverId, userId, username, remoteId, title, year, provider, externalId ->
+        val profile = ServerProfile(id, ServerKind.valueOf(kind), name, baseUrl, serverId, userId, username)
+        val link = ShelfPosterLink(profile, ref, remoteId, title, year?.toInt())
+        val identity = if (provider != null && externalId != null) provider to externalId else null
+        link to identity
+    }.asFlow().mapToList(Dispatchers.IO).map { rows ->
+        rows.groupBy({ it.first }, { it.second }).map { (link, ids) ->
+            link.copy(externalIds = ids.filterNotNull().toMap())
+        }
+    }
 
     override fun movieSources(movieId: String) = queries.movieSources(movieId) {
         profile, view, remote, title, remoteTitle, favorite, remoteFavorite, played, position,

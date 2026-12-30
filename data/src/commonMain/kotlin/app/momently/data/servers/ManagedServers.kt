@@ -1,5 +1,6 @@
 package app.momently.data.servers
 
+import app.momently.data.ShelfPosterStore
 import app.momently.data.privateHttpClient
 import app.momently.media.*
 import io.ktor.client.plugins.HttpTimeout
@@ -29,6 +30,8 @@ private class PosterConsent(val row: ServerBinding, val artwork: Artwork) {
 }
 
 private class Connection(val api: ServerApi, val session: ServerSession) {
+    // Queue cards separately so sign-out and interactive reviews wait for at most one card.
+    val shelfReads = Mutex()
     val poster = MutableStateFlow<PosterConsent?>(null)
     val unavailable = MutableStateFlow<UnavailableLink?>(null)
     var views: List<ServerView> = emptyList()
@@ -408,15 +411,59 @@ class ManagedServers internal constructor(
         poster.value = null
         // Image endpoints can serve public data. First prove this user can read the bound item.
         verifyItem(expected)
-        val image = api.poster(session, expected.remoteId)
-        try {
+        downloadPoster(expected.remoteId).also { poster.value = PosterConsent(expected, it) }
+    }
+
+    private suspend fun Connection.downloadPoster(remoteId: String): Artwork {
+        val image = api.poster(session, remoteId)
+        return try {
             inspectArtwork(image.bytes, ArtworkSource.SERVER).copy(
-                linkedId = profile.id + ":" + expected.remoteId, expiresAtMillis = image.expiresAt,
+                linkedId = session.profile.id + ":" + remoteId, expiresAtMillis = image.expiresAt,
             )
-                .also { poster.value = PosterConsent(expected, it) }
         } catch (_: IllegalArgumentException) {
             throw ServerFailure(ServerError.RESPONSE)
         }
+    }
+
+    /** A visible card can borrow an authenticated image but never receives consent to save it. */
+    fun shelfPoster(ref: MediaRef): Flow<Artwork?> {
+        if (ref.kind != MediaKind.MOVIE && ref.kind != MediaKind.SERIES) return flowOf(null)
+        val links = (store as? ShelfPosterStore)?.shelfPosterLinks(ref) ?: return flowOf(null)
+        return channelFlow<Artwork?> {
+            var showing = false
+            combine(connections, links) { active, rows ->
+                rows.mapNotNull { row ->
+                    val owner = active?.get(row.profile.id) ?: return@mapNotNull null
+                    if (owner.session.profile == row.profile) row to owner else null
+                }
+            }.distinctUntilChanged().collectLatest { candidates ->
+                // Never show the previous account's bytes while a replacement is loading.
+                if (showing) send(null)
+                showing = false
+                for ((link, owner) in candidates) {
+                    val artwork = try {
+                        owner.shelfReads.withLock {
+                            online(link.profile) {
+                                if (this !== owner) stale()
+                                // Primary image endpoints may be public even when the item is private.
+                                if (!link.matches(api.item(session, link.remoteId))) stale()
+                                downloadPoster(link.remoteId)
+                            }
+                        }
+                    } catch (_: ServerFailure) {
+                        continue
+                    }
+                    val deadline = artwork.expiresAtMillis ?: continue
+                    if (deadline <= nowMillis() || connections.value?.get(link.profile.id) !== owner) continue
+                    showing = true
+                    send(artwork)
+                    delay((deadline - nowMillis()).coerceAtLeast(0))
+                    showing = false
+                    break
+                }
+                send(null)
+            }
+        }.buffer(0).distinctUntilChanged()
     }
 
     override fun posterActive(profile: ServerProfile, artwork: Artwork): Flow<Boolean> {

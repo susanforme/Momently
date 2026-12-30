@@ -10,6 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -32,13 +33,14 @@ class ManagedServersTest {
         val favoriteWrites = mutableListOf<Pair<String, Boolean>>()
         val playedWrites = mutableListOf<String>()
         var posterReads = 0
+        var posterLifetime = 60_000L
         override suspend fun poster(session: ServerSession, remoteId: String): DownloadedImage {
             assertEquals(remote.id, remoteId)
             posterReads++
             if (expiredId == session.profile.id) throw ServerFailure(ServerError.AUTH)
             val output = java.io.ByteArrayOutputStream()
             javax.imageio.ImageIO.write(java.awt.image.BufferedImage(12, 18, 1), "png", output)
-            return DownloadedImage(output.toByteArray(), artworkNow() + 60_000)
+            return DownloadedImage(output.toByteArray(), artworkNow() + posterLifetime)
         }
 
         val fieldWrites = mutableListOf<Pair<PlaybackField, Long>>()
@@ -858,6 +860,67 @@ class ManagedServersTest {
         val episode = library.series.entries.first().single().seasons.single().episodes.single()
         assertEquals(2, episode.progressMinutes)
         assertEquals("Keep", episode.watches.single().note)
+    }
+
+    @Test
+    fun shelfMovieUsesOnlyTheLinkedSessionWithoutConsumingPreviewConsent() = withLibrary {
+        val profile = link()
+        val row = binding(profile)
+        val manual = manager.previewPoster(profile, row)
+        val other = login("Bob")
+        kotlinx.coroutines.withTimeout(10_000) {
+            val images = manager.shelfPoster(row.ref).produceIn(this)
+            try {
+                val image = assertNotNull(images.receive())
+                assertEquals(ArtworkSource.SERVER, image.source)
+                assertEquals(profile.id + ":" + row.remoteId, image.linkedId)
+                assertNull(image.url)
+                assertNotNull(image.bytes)
+                assertNull(library.enrichment.artwork(row.ref).first())
+                rejected(ServerError.STALE) { manager.confirmPoster(profile, row, image, library.enrichment) }
+                assertTrue(manager.posterActive(profile, manual).first())
+                manager.signOut(profile)
+                assertNull(images.receive())
+                assertEquals(setOf(other.id), manager.connected.first())
+                manager.reconnect(profile, "synthetic")
+                assertNotNull(images.receive())
+                manager.unlink(profile, row)
+                assertNull(images.receive())
+                assertEquals(3, jelly.posterReads)
+                assertNull(library.enrichment.artwork(row.ref).first())
+            } finally {
+                images.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun shelfSeriesPreviewExpiresAndRejectsReusedOrConflictingServerIds() = withLibrary {
+        emby.remote = emby.remote.copy(kind = MediaKind.SERIES, externalIds = mapOf("tmdb" to "12", "tvdb" to "134"))
+        val profile = link(emby)
+        val row = binding(profile)
+        val original = emby.remote
+        emby.remote = original.copy(externalIds = mapOf("tvdb" to "135"))
+        assertNull(manager.shelfPoster(row.ref).first())
+        assertEquals(0, emby.posterReads)
+        emby.remote = original
+        emby.posterLifetime = 500L
+        kotlinx.coroutines.withTimeout(10_000) {
+            val images = manager.shelfPoster(row.ref).produceIn(this)
+            try {
+                assertNotNull(images.receive())
+                assertNull(images.receive())
+            } finally {
+                images.cancel()
+            }
+        }
+        emby.itemError = ServerError.ITEM_UNAVAILABLE
+        assertEquals(1, manager.runSync(profile).conflicts)
+        emby.itemError = null
+        assertNull(manager.shelfPoster(row.ref).first())
+        assertEquals(1, emby.posterReads)
+        assertNull(library.enrichment.artwork(row.ref).first())
+        assertTrue(emby.favoriteWrites.isEmpty() && emby.playedWrites.isEmpty() && emby.fieldWrites.isEmpty())
     }
 
     @Test
