@@ -311,4 +311,50 @@ class EnrichmentTest {
             }
         }
     }
+    private val film = MetadataCandidate(
+        ProviderId.TMDB, "42", "Selected title", "Remote synopsis", "en-US",
+        "https://www.themoviedb.org/movie/42", "https://image.tmdb.org/t/p/w342/film.jpg",
+        ScreenInfo(original = "Title", scoreTenths = 83, votes = 74, complete = true),
+    )
+
+    @Test
+    fun screenSnapshotsAndPostersAreScopedExpiringAndExcludedFromBackups() = withDatabase { db ->
+        val show = film.copy(sourceUrl = "https://www.themoviedb.org/tv/42")
+        val poster = remote.copy(source = ArtworkSource.TMDB, url = film.imageUrl)
+        val (movie, series) = db.useLibrary {
+            val movie = MediaRef(MediaKind.MOVIE, movies.addMovie("My movie", 2014, 15, null, film))
+            val series = MediaRef(MediaKind.SERIES, this.series.addSeries(SeriesDraft("My show", 9), show))
+            enrichment.setArtwork(movie, poster)
+            assertFailsWith<AlreadyLinked> { movies.addMovie("Other", null, null, null, film) }
+            assertFailsWith<IllegalArgumentException> { this.series.addSeries(SeriesDraft("Wrong"), film) }
+            val exported = backup.exportJson(includeArtwork = true)
+            assertFalse("Remote synopsis" in exported || "tmdb.org" in exported || "TMDB" in exported)
+            assertEquals(0, backup.preview(exported).sources)
+            movie to series
+        }
+        db.useLibrary {
+            assertEquals(film, enrichment.links(movie).first().single())
+            assertEquals(show, enrichment.links(series).first().single())
+            assertContentEquals(poster.bytes, enrichment.artwork(movie).first()?.bytes)
+            assertEquals(15, movies.entries.first().single().rating)
+            assertEquals(9, this.series.entries.first().single().details.rating)
+            enrichment.setArtwork(series, file)
+            assertFailsWith<IllegalStateException> { enrichment.setArtwork(series, poster) }
+            enrichment.link(series, show.copy(description = "Updated"))
+            assertEquals("Updated", enrichment.links(series).first().single().description)
+        }
+        DriverManager.getConnection("jdbc:sqlite:$db").use { connection ->
+            connection.createStatement().use { it.execute("UPDATE metadata_link SET screen_expires = 1 WHERE media_kind='MOVIE'") }
+        }
+        db.useLibrary {
+            assertTrue(enrichment.links(movie).first().isEmpty())
+            assertNull(enrichment.artwork(movie).first())
+            assertEquals(1, enrichment.links(series).first().size)
+            enrichment.clearTmdb()
+            assertTrue(enrichment.links(series).first().isEmpty())
+            assertEquals(ArtworkSource.FILE, enrichment.artwork(series).first()?.source)
+            assertEquals("My movie", movies.entries.first().single().title)
+            assertEquals("My show", this.series.entries.first().single().details.title)
+        }
+    }
 }

@@ -89,8 +89,8 @@ internal class SqlEnrichment(
     }
 
     private fun snapshots(ref: MediaRef) = queries.metadataLinks(ref.kind.name, ref.id) {
-        provider, id, title, description, language, source, image ->
-        MetadataCandidate(ProviderId.valueOf(provider), id, title, description, language, source, image)
+        provider, id, title, description, language, source, image, screen ->
+        MetadataCandidate(ProviderId.valueOf(provider), id, title, description, language, source, image, screen?.let { ScreenInfo.decode(it) })
     }
 
     private fun linked(ref: MediaRef, provider: ProviderId) =
@@ -161,6 +161,11 @@ internal class SqlEnrichment(
         if (candidate.provider != ProviderId.WIKIDATA || linked(ref, candidate.provider)?.externalId != candidate.externalId) {
             queries.deleteLink(ref.kind.name, ref.id, candidate.provider.name)
         }
+        if (candidate.provider == ProviderId.TMDB) {
+            check(database.managementQueries.ownerState(ref.kind.name, ref.id).executeAsOneOrNull() == false)
+            database.saveScreen(ref.kind, ref.id, candidate)
+            return@change
+        }
         val language = snapshots(ref).executeAsList().firstOrNull {
             it.provider == candidate.provider && it.language.equals(candidate.language, ignoreCase = true)
         }?.language ?: candidate.language
@@ -175,8 +180,17 @@ internal class SqlEnrichment(
         queries.deleteLink(ref.kind.name, ref.id, provider.name)
     }
 
-    private fun purgeExpired() {
+    override suspend fun clearTmdb() = withContext(Dispatchers.IO) {
+        artworkWrites.withLock { purgeExpired(clearScreens = true) }
+    }
+
+    private fun purgeExpired(clearScreens: Boolean = false) {
         val keys = database.transactionWithResult {
+            val screens = queries.expiredScreens(if (clearScreens) Long.MAX_VALUE else artworkNow()).executeAsList()
+            for (row in screens) {
+                queries.deleteScreenCover(row.media_kind, row.media_id)
+                queries.deleteLink(row.media_kind, row.media_id, ProviderId.TMDB.name)
+            }
             val expired = queries.expiredDownloads(artworkNow()).executeAsList() +
                 queries.missingDownloads().executeAsList().filterNotNull()
             for (key in expired) {
@@ -184,7 +198,7 @@ internal class SqlEnrichment(
                 queries.evictCacheEntry(key)
                 queries.evictRemote(key)
             }
-            expired
+            expired + screens.mapNotNull { it.file_key }
         }
         for (key in keys) files.remove(false, key)
     }
@@ -301,6 +315,11 @@ internal class SqlEnrichment(
                             .executeAsOne() == 1L)
                     }
                     val old = selected(ref, role).executeAsOneOrNull()
+                    if (artwork.source == ArtworkSource.TMDB) {
+                        // An automatic fetch must not replace a cover selected during the request.
+                        check(old == null || old.art_source == ArtworkSource.TMDB.name)
+                        check(database.managementQueries.ownerState(kind, ref.id).executeAsOneOrNull() == false)
+                    }
                     old?.file_key?.let { retired += old.local to it }
                     queries.deleteArtwork(kind, ref.id, role.name)
                     queries.saveArtwork(kind, ref.id, role.name, artwork.source.name, artwork.url,

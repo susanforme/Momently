@@ -8,6 +8,8 @@ CREATE TABLE metadata_link (
     language TEXT NOT NULL,
     source_url TEXT NOT NULL,
     image_url TEXT,
+    screen_info TEXT,
+    screen_expires INTEGER,
     PRIMARY KEY (media_kind, media_id, provider, language)
 );
 
@@ -64,13 +66,26 @@ SELECT COUNT(*) FROM (
 ) AS owner WHERE owner.kind = ? AND owner.id = ?;
 
 metadataLinks:
-SELECT provider, external_id, title, description, language, source_url, image_url
+SELECT provider, external_id, title, description, language, source_url, image_url, screen_info
 FROM metadata_link WHERE media_kind = ? AND media_id = ? ORDER BY provider, language;
 
 saveLink:
 INSERT OR REPLACE INTO metadata_link
 (media_kind, media_id, provider, external_id, title, description, language, source_url, image_url)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+saveScreen:
+INSERT OR REPLACE INTO metadata_link
+(media_kind, media_id, provider, external_id, title, description, language, source_url, image_url, screen_info, screen_expires)
+VALUES (?, ?, 'TMDB', ?, ?, ?, ?, ?, ?, ?, ?);
+
+expiredScreens:
+SELECT l.media_kind, l.media_id, a.file_key FROM metadata_link l
+LEFT JOIN artwork a ON a.media_kind = l.media_kind AND a.media_id = l.media_id AND a.art_source = 'TMDB'
+WHERE l.provider = 'TMDB' AND (l.screen_expires IS NULL OR l.screen_expires <= ?);
+
+deleteScreenCover:
+DELETE FROM artwork WHERE media_kind = ? AND media_id = ? AND art_source = 'TMDB';
 
 deleteLink:
 DELETE FROM metadata_link WHERE media_kind = ? AND media_id = ? AND provider = ?;
@@ -156,7 +171,7 @@ clearThumbnails:
 DELETE FROM thumbnail_cache;
 
 exportCovers:
-SELECT * FROM artwork WHERE art_source <> 'SERVER' ORDER BY media_kind, media_id, role;
+SELECT * FROM artwork WHERE art_source NOT IN ('SERVER', 'TMDB') ORDER BY media_kind, media_id, role;
 
 -- Keep trash visible here: restoring an entry must not silently hide missing originals.
 importedOriginals:
@@ -174,7 +189,8 @@ WHERE a.art_source = 'FILE'
 ORDER BY m.title COLLATE NOCASE, a.media_kind, a.media_id, a.role;
 
 exportLinks:
-SELECT * FROM metadata_link ORDER BY media_kind, media_id, provider, language;
+SELECT media_kind, media_id, provider, external_id, title, description, language, source_url, image_url
+FROM metadata_link WHERE provider <> 'TMDB' ORDER BY media_kind, media_id, provider, language;
 
 removeBoundCover:
 DELETE FROM artwork WHERE server_profile_id = ? AND media_kind = ? AND server_remote_id = ? AND media_id = ?;

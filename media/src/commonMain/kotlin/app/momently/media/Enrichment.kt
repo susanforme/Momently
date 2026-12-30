@@ -105,6 +105,7 @@ data class CandidateOwner(val id: String, val externalId: String, val trashed: B
 class AlreadyLinked : Exception()
 
 interface EnrichmentStore {
+    suspend fun clearTmdb(): Unit = throw ProviderAccessException()
     fun owners(kind: MediaKind, provider: ProviderId, ids: List<String>): Flow<List<CandidateOwner>> =
         kotlinx.coroutines.flow.flowOf(emptyList())
 
