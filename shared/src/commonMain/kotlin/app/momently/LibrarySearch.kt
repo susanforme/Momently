@@ -69,7 +69,7 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
     val fill = if (desktop && session.visible) colors.surfaceContainerLowest else colors.surfaceContainerLow
     val height = if (desktop) WindowSearchHeight else 40.dp
     Row(modifier.heightIn(min = height).background(fill, shape)
-        .then(if (session.focused) Modifier.border(1.dp, if (desktop) colors.outlineVariant else colors.primary, shape) else Modifier)
+        .then(if (session.focused) Modifier.border(1.dp, colors.primary, shape) else Modifier)
         .pointerInput(session) { detectTapGestures { session.show() } }
         .padding(start = 12.dp, end = if (session.visible) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,7 +106,7 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
 
 @Composable
 internal fun SearchAction(icon: Glyph, label: String, tag: String, onClick: () -> Unit) {
-    StitchIconButton(onClick, Modifier.size(if (LocalShellCompact.current) 48.dp else 32.dp)
+    StitchIconButton(onClick, Modifier.size(32.dp)
         .testTag(tag).semantics { contentDescription = label }) {
         StitchIcon(icon, Modifier.size(18.dp))
     }
@@ -136,7 +136,7 @@ internal fun LibrarySearch(library: MediaLibrary, session: LibrarySearchSession)
     val showFilters = term.isEmpty() || filter.active || expanded
     Column(Modifier.fillMaxWidth().imePadding()) {
         if (compact) {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 16.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 ShellButton(Glyph.Back, stringResource(Res.string.shell_back), "shellBack", session::close)
                 GlobalSearchInput(session, Modifier.weight(1f), desktop = false)
@@ -185,7 +185,7 @@ internal fun LibrarySearch(library: MediaLibrary, session: LibrarySearchSession)
             }
         }
         if (!compact) {
-            FlowRow(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(12.dp).testTag("indexShortcuts"),
+            FlowRow(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 10.dp).testTag("indexShortcuts"),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(Res.string.index_shortcuts), style = MaterialTheme.typography.labelSmall)
                 if (LocalShelfSession.current?.focus != null) Text(stringResource(Res.string.index_filter),
@@ -323,7 +323,7 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, h
             .then(if (highlighted) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .semantics { selected = true } else Modifier)
             .clickable(role = Role.Button) { open(hit) }
-            .padding(horizontal = if (card) 8.dp else 12.dp, vertical = 8.dp),
+            .padding(horizontal = if (card) 9.dp else 12.dp, vertical = if (card) 9.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 8.dp),
     ) {
         val width = when {

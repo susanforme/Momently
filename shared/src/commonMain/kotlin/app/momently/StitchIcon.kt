@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.dp
 internal enum class Glyph(val outline: String) {
     Movie("M3 10H21V19Q21 21 19 21H5Q3 21 3 19ZM3 10L2 6L20 2L21 6L3 10M7 5L10 8M13 4L16 7"),
     Game("M8 5H16Q20 5 21 11L22 17Q22 22 18 19L15 16H9L6 19Q2 22 2 17L3 11Q4 5 8 5ZM6 11H10M8 9V13M15 12H15.3M18 10H18.3"),
-    Series("M4 4H20Q22 4 22 6V16Q22 18 20 18H4Q2 18 2 16V6Q2 4 4 4ZM8 21H16M10 8L15 11L10 14Z"),
-    Music("M9 17V6L21 3V15M9 10L21 7M9 17C9 21 2 22 2 18C2 15 9 14 9 17ZM21 15C21 19 14 20 14 16C14 13 21 12 21 15Z"),
+    Series("M4 4H20Q22 4 22 6V16Q22 18 20 18H4Q2 18 2 16V6Q2 4 4 4ZM8 21H16"),
+    Music("M12 3H19V7H14V16A4.5 4.5 0 1 1 12 12.25Z"),
     Search("M18 10.5A7.5 7.5 0 1 1 3 10.5A7.5 7.5 0 1 1 18 10.5ZM16 16L21 21"),
     Settings("M3 6H6M10 6H21M3 12H14M18 12H21M3 18H7M11 18H21M10 6A2 2 0 1 1 6 6A2 2 0 1 1 10 6M18 12A2 2 0 1 1 14 12A2 2 0 1 1 18 12M11 18A2 2 0 1 1 7 18A2 2 0 1 1 11 18"),
     Backup("M4 9H20V20H4ZM3 4H21V9H3ZM9 13H15"),
@@ -31,7 +31,7 @@ internal enum class Glyph(val outline: String) {
     Crown("M3 6L8 11L12 4L16 11L21 6L19 17H5ZM6 20H18"),
     Stats("M5 20V11H8V20ZM11 20V4H14V20ZM17 20V8H20V20Z"),
     Grid("M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z"),
-    List("M4 6H5M9 6H21M4 12H5M9 12H21M4 18H5M9 18H21"),
+    List("M3 5H21V19H3ZM3 10H21M3 14.5H21M9 5V19"),
     Back("M20 12H4M11 5L4 12L11 19"),
     More("M4 12H5M11.5 12H12.5M19 12H20"),
     Star("M12 2.5L15 8.7L22 9.6L17 14.4L18.2 21.3L12 18L5.8 21.3L7 14.4L2 9.6L9 8.7Z"),
@@ -63,7 +63,7 @@ internal fun StitchIcon(glyph: Glyph, modifier: Modifier = Modifier, tint: Color
     val path = remember(glyph) { PathParser().parsePathString(glyph.outline).toPath() }
     Canvas(modifier.size(20.dp)) {
         scale(size.minDimension / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) {
-            if (glyph == Glyph.Star) drawPath(path, tint)
+            if (glyph == Glyph.Star || glyph == Glyph.Stats || glyph == Glyph.Music) drawPath(path, tint)
             else drawPath(path, tint, style = Stroke(if (glyph == Glyph.More) 3f else 1.8f,
                 cap = StrokeCap.Round, join = StrokeJoin.Round))
         }

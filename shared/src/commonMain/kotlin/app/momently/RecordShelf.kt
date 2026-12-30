@@ -195,14 +195,16 @@ internal fun <T : Any> RecordShelf(
             Column(Modifier.fillMaxSize().then(behind)) {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
-                        .padding(start = gutter, end = gutter, top = if (!compact) 16.dp else if (kind == MediaKind.SERIES) 12.dp else 6.dp,
-                            bottom = if (!compact || empty) 16.dp else if (kind == MediaKind.SERIES) 12.dp else 4.dp),
+                        .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
+                            bottom = if (!compact || empty) 16.dp else 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CollectionBar(kind.label(), compact, empty, grid, { grid = it }, null, addLabel, "addEntry", onAdd,
-                        platformImport = platformImport, gameSearch = openSearch.takeIf { gameHeader },
-                        titleContent = if (!compact && kind == MediaKind.MUSIC) tabs else null)
-                    if (compact) ShellCategories()
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CollectionBar(kind.label(), compact, empty, grid, { grid = it }, null, addLabel, "addEntry", onAdd,
+                            platformImport = platformImport, gameSearch = openSearch.takeIf { gameHeader },
+                            titleContent = if (!compact && kind == MediaKind.MUSIC) tabs else null)
+                        if (compact) ShellCategories()
+                    }
                     if (compact && platformImport?.hasSavedAccount == true) SavedStoreStrip(platformImport.launch)
                     if (compact || kind != MediaKind.MUSIC) tabs?.invoke()
                     if (!empty) {

@@ -26,9 +26,9 @@ import org.jetbrains.compose.resources.stringResource
 internal val WindowSearchHeight = 32.dp
 private val WindowSearchInset = 8.dp
 
-internal fun windowSearchWidth(width: Dp, mac: Boolean): Dp {
+internal fun windowSearchWidth(width: Dp, mac: Boolean, expanded: Boolean = false): Dp {
     val reserve = if (mac) 212.dp else 158.dp
-    return (width - reserve * 2).coerceIn(40.dp, 448.dp)
+    return (width - reserve * 2).coerceIn(40.dp, if (expanded) 576.dp else 448.dp)
 }
 
 internal enum class DesktopPlatform { Linux, Windows, Mac }
@@ -62,7 +62,8 @@ internal fun DesktopBar(page: ShellPage, search: (() -> Unit)?) {
             else -> 24.dp
         }
         val right = if (windows) 0.dp else 16.dp
-        val fieldWidth = windowSearchWidth(width, mac)
+        val session = LocalLibrarySearch.current
+        val fieldWidth = windowSearchWidth(width, mac, expanded = session?.visible == true)
         if (width >= 400.dp) {
             Text("Momently", Modifier.align(Alignment.CenterStart).padding(start = left),
                 style = MaterialTheme.typography.headlineMedium, maxLines = 1)
@@ -78,7 +79,6 @@ internal fun DesktopBar(page: ShellPage, search: (() -> Unit)?) {
                 Modifier.align(Alignment.CenterEnd).padding(end = end).width(40.dp)
             } else Modifier.width(fieldWidth)
             val insetField = field.padding(vertical = WindowSearchInset)
-            val session = LocalLibrarySearch.current
             if (session != null && !LocalShellCompact.current) {
                 GlobalSearchInput(session, insetField.testTag("librarySearch"), desktop = true, mac = mac)
             } else SearchLauncher(insetField, search, session?.visible == true, mac, narrow)
@@ -125,8 +125,8 @@ internal fun SearchShortcut(mac: Boolean) {
     Text(if (mac) "⌘K" else "Ctrl K",
         Modifier.background(colors.surfaceContainerLowest, shape)
             .border(1.dp, colors.outlineVariant, shape)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
         color = colors.onSurfaceVariant, maxLines = 1)
 }
 

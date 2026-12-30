@@ -119,11 +119,11 @@ internal fun BoxScope.SearchLayer(library: MediaLibrary, session: LibrarySearchS
     // The window field already has 8 dp below it. Anchor the results at the divider.
     val frame = if (compact) Modifier.fillMaxSize()
         else Modifier.align(Alignment.TopCenter)
-            .width(windowSearchWidth(windowWidth, LocalDesktopWindow.current?.platform == DesktopPlatform.Mac))
+            .width(windowSearchWidth(windowWidth, LocalDesktopWindow.current?.platform == DesktopPlatform.Mac, expanded = true))
             .heightIn(max = 580.dp)
     Surface(frame.testTag("searchLayer").semantics { paneTitle = label },
         shape = if (compact) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 10.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = if (compact) 0.dp else 6.dp,
         border = if (compact) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         LibrarySearch(library, session)
     }

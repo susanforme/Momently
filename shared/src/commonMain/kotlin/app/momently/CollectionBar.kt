@@ -32,7 +32,7 @@ private val ControlShape = RoundedCornerShape(12.dp)
 @Composable
 internal fun CollectionAdd(label: String, tag: String, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val compact = LocalShellCompact.current
-    val size = if (compact) 48.dp else 32.dp
+    val size = if (compact) 44.dp else 32.dp
     StitchButton(
         onClick = onAdd,
         modifier = modifier.testTag(tag).then(if (layoutFontScale > 1f) Modifier.heightIn(min = size) else Modifier.height(size)),
@@ -74,7 +74,7 @@ internal fun CollectionBar(
             style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Row(
             Modifier.align(Alignment.CenterVertically).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (compact && gameSearch != null) CompactDetailSearch()
             if (onHistory != null && empty) {
@@ -210,8 +210,8 @@ internal fun CollectionSearch(
                 .focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag(searchTag)
                 .semantics { contentDescription = placeholder }
                 .clip(ControlShape).background(if (focused) colors.surfaceContainerLowest else colors.surfaceContainerLow)
-                .then(if (focused) Modifier.border(1.dp, colors.outlineVariant, ControlShape) else Modifier),
-            textStyle = (if (compact || directFilters) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall).copy(color = colors.onSurface),
+                .then(if (focused) Modifier.border(1.dp, colors.primary, ControlShape) else Modifier),
+            textStyle = (MaterialTheme.typography.bodyMedium).copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary), lineLimits = TextFieldLineLimits.SingleLine,
             decorator = { text ->
                 Row(
@@ -222,7 +222,7 @@ internal fun CollectionSearch(
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = if (compact || directFilters) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall)
+                            style = MaterialTheme.typography.bodyMedium)
                         text()
                     }
                     if (query.isNotEmpty()) {
@@ -244,7 +244,7 @@ internal fun CollectionSearch(
     }
     val filterLabels = listOf(stringResource(Res.string.filter_all)) + filters.map { it.label }
     val filterControls = @Composable { modifier: Modifier, narrow: Boolean ->
-        val height = if (compact || directFilters) 32.dp else 36.dp
+        val height = if (directFilters) 32.dp else if (compact) 28.dp else 36.dp
         val menuTag = searchTag + "Filter"
         val description = stringResource(Res.string.shelf_filter_count, filter.size)
         val iconsOnly = directFilters || layoutFontScale > 1.25f || narrow
@@ -305,7 +305,7 @@ internal fun CollectionSearch(
             val choices = if (sortInFilter) options + orders else options
             val actions = if (organize == null) choices else choices +
                 SelectOption(stringResource(Res.string.manage_select), "libraryManage", false, dividerBefore = true)
-            StitchSelect(stringResource(filterName), menuTag, actions, icon = Glyph.Filter,
+            StitchSelect(stringResource(filterName), menuTag, actions, icon = Glyph.Settings,
                 description = label, iconOnly = iconsOnly && visible.isNotEmpty(), compact = compact, shelfPill = true) {
                 when {
                     it < indices.size -> onFilter(indices[it])
@@ -327,7 +327,7 @@ internal fun CollectionSearch(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (compact || maxWidth < 580.dp || layoutFontScale > 1.25f) {
-                Column(verticalArrangement = Arrangement.spacedBy(if (compact && !sortInFilter) 4.dp else 12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp)) {
                     if (searchVisible) field(Modifier.fillMaxWidth())
                     filterControls(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxWidth < 350.dp * layoutFontScale)
                 }

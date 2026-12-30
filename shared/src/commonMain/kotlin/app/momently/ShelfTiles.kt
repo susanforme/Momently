@@ -117,6 +117,7 @@ private fun ShelfTitle(
                 .then(if (marquee) Modifier.basicMarquee() else Modifier),
             style = if (detail) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
+            minLines = if (grid && lines == 2 && !stackYear) 2 else 1,
             maxLines = if (detail || reveal && !marquee) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
         )

@@ -52,7 +52,7 @@ class CanvasNavigationTest {
                 val field = await("librarySearch").fetchSemanticsNode().boundsInRoot
                 assertEquals(48f, bar.height)
                 assertEquals(32f, field.height)
-                assertEquals(448f, field.width)
+                assertEquals(if (open) 576f else 448f, field.width)
                 assertEquals(8f, field.top - bar.top)
                 assertEquals(8f, bar.bottom - field.bottom)
                 assertEquals(bar.center.x, field.center.x)

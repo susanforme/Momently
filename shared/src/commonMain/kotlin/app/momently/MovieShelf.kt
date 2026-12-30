@@ -159,10 +159,12 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                     .padding(start = margin, end = margin, top = if (compact) 6.dp else 16.dp,
                         bottom = if (compact && !empty) 4.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CollectionBar(stringResource(Res.string.category_movie), compact, empty, grid,
-                        { grid = it; listState.requestScrollToItem(0) }, { timeline = true },
-                        stringResource(Res.string.add_movie), "addMovie", add)
-                    if (compact) ShellCategories()
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CollectionBar(stringResource(Res.string.category_movie), compact, empty, grid,
+                            { grid = it; listState.requestScrollToItem(0) }, { timeline = true },
+                            stringResource(Res.string.add_movie), "addMovie", add)
+                        if (compact) ShellCategories()
+                    }
                     if (!empty) CollectionSearch(
                         compact, field, search,
                         stringResource(Res.string.film_search), "search",
