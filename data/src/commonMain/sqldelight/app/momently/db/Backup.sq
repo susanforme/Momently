@@ -20,7 +20,18 @@ SELECT movie_id, original_title, premiere_date, genres, synopsis, directors, cas
 FROM movie_details ORDER BY movie_id;
 
 backupMovieWatches:
-SELECT id, movie_id, watched_on, note, trashed_at FROM viewing ORDER BY sequence;
+SELECT v.id, v.movie_id, v.watched_on, v.note, v.trashed_at, e.edition_id
+FROM viewing v LEFT JOIN viewing_edition e ON e.viewing_id = v.id ORDER BY v.sequence;
+
+-- File references and server bindings stay on the device.
+backupMovieEditions:
+SELECT id, movie_id, name, runtime_minutes, position_ticks FROM movie_edition ORDER BY id;
+
+restoreEditionAssignment:
+INSERT INTO viewing_edition(viewing_id, edition_id) VALUES (?, ?);
+
+mergeEdition:
+UPDATE movie_edition SET name = ?, runtime_minutes = ?, position_ticks = ? WHERE id = ? AND movie_id = ?;
 
 backupGames:
 SELECT id, title, platform, edition, play_status, prior_minutes, rating, favorite, notes,
@@ -95,3 +106,18 @@ INSERT INTO tv_viewing(id, episode_id, watched_on, note, trashed_at) VALUES (?, 
 
 restoreListen:
 INSERT INTO music_listen(id, song_id, listened_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);
+
+backupArtistProfiles:
+SELECT artist_id, aliases, bio, avatar, source FROM music_artist_profile ORDER BY artist_id;
+
+backupAlbumProfiles:
+SELECT album_id, edition, rating, favorite, review, trashed_at FROM music_album_profile ORDER BY album_id;
+
+backupAlbumListens:
+SELECT id, album_id, listened_on, note, trashed_at FROM music_album_listen ORDER BY sequence;
+
+restoreAlbumListen:
+INSERT INTO music_album_listen(id, album_id, listened_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);
+
+mergeAlbumListen:
+UPDATE music_album_listen SET listened_on = ?, note = ?, trashed_at = ? WHERE id = ?;

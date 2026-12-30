@@ -12,6 +12,9 @@ data class BackupSummary(
     val originals: Int = 0,
     val sources: Int = 0,
     val uncheckedOriginals: Boolean = false,
+    val artists: Int = 0,
+    val albums: Int = 0,
+    val omitted: Int = 0,
 )
 
 class OriginalUnavailableException(val ref: MediaRef, val role: ArtworkRole) :

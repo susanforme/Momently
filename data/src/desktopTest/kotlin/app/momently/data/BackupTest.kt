@@ -58,24 +58,31 @@ class BackupTest {
     }
 
     @Test
-    fun customFieldsPreserveOwnersAndRejectMalformedBackups() = withFolder { folder ->
+    fun legacyFieldsStayOnTheOriginalDeviceAndCannotResurfaceFromAnArchive() = withFolder { folder ->
         val field = CustomField("渠道", "100%_Live")
         val (ref, json) = folder.resolve("source.db").useLibrary {
             val ref = MediaRef(MediaKind.MUSIC, music.addSong(SongDraft("Song", "Artist")))
             enrichment.saveCustomField(ref, field)
-            management.trash(setOf(ref))
-            ref to backup.exportJson(includeArtwork = true)
-        }
-        folder.resolve("target.db").useLibrary {
-            for (invalid in listOf(json.replace("MUSIC", "MOVIE"), json.replace("渠道", " "), json.replace("100%_Live", ""))) {
-                assertFailsWith<IllegalArgumentException> { backup.restore(invalid) }
+            val record = backup.exportJson()
+            val artwork = backup.exportJson(true)
+            for (payload in listOf(record, artwork, backup.exportSelection(setOf(ref), true))) {
+                assertFalse("customFields" in payload || field.value in payload)
             }
-            backup.restore(json)
-            assertEquals(json, backup.exportJson(includeArtwork = true))
-            assertTrue(search("渠道").first().isEmpty())
-            management.restore(setOf(ref))
+            backup.applyMerged(record, record.replace("Song", "Updated"))
             assertEquals(listOf(field), enrichment.customFields(ref).first())
+            ref to artwork
+        }
+        val legacy = json.dropLast(1) +
+            ""","customFields":[{"kind":"MUSIC","mediaId":"${ref.id}","name":"渠道","value":"100%_Live"}]}"""
+        folder.resolve("target.db").useLibrary {
+            val review = backup.review(legacy)
+            assertEquals(backup.preview(json), review.summary)
+            review.confirm()
+            assertEquals(json, backup.exportJson(true))
+            assertTrue(enrichment.customFields(ref).first().isEmpty())
             assertTrue(search("渠道").first().isEmpty())
+            management.trash(setOf(ref))
+            management.restore(setOf(ref))
             assertTrue(search("%_").first().isEmpty())
             assertEquals(ref.id, search("Song").first().single().id)
         }

@@ -40,6 +40,10 @@ internal class Protection private constructor(private val cipher: AuthenticatedC
     suspend fun seal(bytes: ByteArray, purpose: String): ByteArray =
         cipher?.encrypt(bytes, purpose.encodeToByteArray()) ?: bytes
 
+    // During a full restore the SQLite transaction must stay on its IO worker.
+    fun openBlocking(bytes: ByteArray, purpose: String): ByteArray =
+        cipher?.decryptBlocking(bytes, purpose.encodeToByteArray()) ?: bytes
+
     suspend fun open(bytes: ByteArray, purpose: String): ByteArray = try {
         cipher?.decrypt(bytes, purpose.encodeToByteArray()) ?: bytes
     } catch (cancel: CancellationException) {

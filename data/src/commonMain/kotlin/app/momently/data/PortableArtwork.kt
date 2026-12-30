@@ -121,6 +121,7 @@ internal fun MomentlyDatabase.portableArtwork(
     files: ArtworkFiles,
     refs: Set<MediaRef>?,
     maxBytes: Int,
+    embedFiles: Boolean = true,
 ): PortableArtwork {
     fun include(kind: String, id: String) = refs == null || MediaRef(MediaKind.valueOf(kind), id) in refs
     val links = enrichmentQueries.exportLinks(::PortableLink).executeAsList().filter { include(it.kind, it.owner) }
@@ -128,6 +129,7 @@ internal fun MomentlyDatabase.portableArtwork(
     val covers = enrichmentQueries.exportCovers().executeAsList().mapNotNull { row ->
         if (!include(row.media_kind, row.media_id)) return@mapNotNull null
         val bytes = if (row.art_source == ArtworkSource.FILE.name) {
+            if (!embedFiles) return@mapNotNull null
             val bytes = row.file_key?.let { readOriginal(files, it) }
                 ?: throw OriginalUnavailableException(
                     MediaRef(MediaKind.valueOf(row.media_kind), row.media_id), ArtworkRole.valueOf(row.role),
