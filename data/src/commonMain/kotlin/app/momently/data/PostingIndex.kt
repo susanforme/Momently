@@ -63,7 +63,19 @@ internal class SearchDocument(
     }
 }
 
-// A static B+ tree. Each lexicon leaf maps packed 1–3 character keys to sorted document ordinals.
+// Kotlin/Native lacks the JVM primitive-array binarySearch overloads.
+// Return the first non-smaller position in [start, end), including end for a miss.
+private inline fun lowerBound(start: Int, end: Int, smaller: (Int) -> Boolean): Int {
+    var lo = start
+    var hi = end
+    while (lo < hi) {
+        val mid = lo + (hi - lo) / 2
+        if (smaller(mid)) lo = mid + 1 else hi = mid
+    }
+    return lo
+}
+
+// Each lexicon leaf maps packed 1–3 character keys to sorted document ordinals.
 // There is no dependency on an optional SQLite tokenizer and no second on-disk copy of personal notes.
 private class Posting {
     var size = 0
@@ -77,10 +89,7 @@ private class Posting {
         rows[size++] = row
     }
 
-    fun startAt(min: Int): Int {
-        val i = rows.binarySearch(min, 0, size)
-        return if (i < 0) i.inv() else i
-    }
+    fun startAt(min: Int) = lowerBound(0, size) { rows[it] < min }
 }
 
 private class Lexicon(entries: Map<Long, Posting>) {
@@ -90,11 +99,11 @@ private class Lexicon(entries: Map<Long, Posting>) {
     val arrayBytes get() = (keys.size + maxima.size) * 8L + postings.sumOf { it.rows.size.toLong() * 4 }
 
     operator fun get(key: Long): Posting? {
-        val i = maxima.binarySearch(key)
-        val page = if (i < 0) i.inv() else i
-        if (page >= maxima.size) return null
-        val slot = keys.binarySearch(key, page * 64, minOf(page * 64 + 64, keys.size))
-        return postings.getOrNull(slot)
+        val page = lowerBound(0, maxima.size) { maxima[it] < key }
+        if (page == maxima.size) return null
+        val start = page * 64
+        val slot = lowerBound(start, minOf(start + 64, keys.size)) { keys[it] < key }
+        return if (keys.getOrNull(slot) == key) postings[slot] else null
     }
 }
 
