@@ -34,11 +34,16 @@ class DraftSourceTest {
             override suspend fun download(source: ArtworkSource, url: String): Artwork = error("Unexpected download")
         }
         val sources = EntrySources(library.enrichment, service, NoDocuments)
+        val appearance = AppearanceState(object : AppearanceStore {
+            private val saved = mutableMapOf("data.GAME" to "WIKIDATA,FREETOGAME")
+            override fun read(key: String) = saved[key]
+            override fun write(key: String, value: String) { saved[key] = value }
+        })
         try {
             runComposeUiTest {
                 var category by mutableStateOf(MediaKind.GAME)
                 setContent {
-                    CompositionLocalProvider(LocalSources provides sources) {
+                    CompositionLocalProvider(LocalSources provides sources, LocalAppearance provides appearance) {
                         MomentlyTheme {
                             when (category) {
                                 MediaKind.GAME -> GameShelf(library.games, library.management, null)
@@ -79,10 +84,13 @@ class DraftSourceTest {
                 click("entryRemoveSource")
                 assertTrue(requests.isEmpty())
                 click("entryLookup")
+                await("metadataProvider-WIKIDATA").assertIsSelected()
+                click("metadataProvider-FREETOGAME")
                 await("metadataQuery").performTextInput("Snow")
                 choose(game)
                 await("gameTitle").assertTextContains(game.title)
                 click("entryLookup")
+                await("metadataProvider-WIKIDATA").assertIsSelected()
                 await("metadataClose").performClick()
                 await("entrySource").assertTextContains(game.externalId, substring = true)
                 assertTrue(runBlocking { library.games.games.first().isEmpty() })

@@ -257,7 +257,8 @@ internal actual fun ArchiveLocation(backup: LibraryBackup, scheduled: Boolean) {
             runCatching { rollingBackups(backup, scheduled).directory.toString() }.getOrNull()
         }
     }
-    val path = resolved ?: return
+    // Keep the row in the first layout so finishing the lookup cannot move a control under the pointer.
+    val path = resolved
     var copied by remember(path) { mutableStateOf<Boolean?>(null) }
     FlowRow(Modifier.fillMaxWidth().testTag("homeArchiveLocation").padding(horizontal = 16.dp, vertical = 14.dp),
         itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -267,7 +268,7 @@ internal actual fun ArchiveLocation(backup: LibraryBackup, scheduled: Boolean) {
             Text(stringResource(if (scheduled) Res.string.rolling_policy else Res.string.local_policy),
                 style = MaterialTheme.typography.bodySmall)
             SelectionContainer {
-                Text(path, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
+                Text(path ?: "—", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             copied?.let { ok ->
@@ -276,7 +277,8 @@ internal actual fun ArchiveLocation(backup: LibraryBackup, scheduled: Boolean) {
                     color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
         }
-        SettingsAction(stringResource(Res.string.home_copy_path), "homeCopyPath") {
+        SettingsAction(stringResource(Res.string.home_copy_path), "homeCopyPath", enabled = path != null) {
+            if (path == null) return@SettingsAction
             copied = try {
                 val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
                 clipboard.setContents(java.awt.datatransfer.StringSelection(path), null)
