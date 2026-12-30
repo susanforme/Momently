@@ -42,7 +42,7 @@ internal fun GameArchivePlatforms(
     val selected = rows.firstOrNull { it.name == filter }
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().testTag("gamePlatforms"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("gamePlatforms"), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -51,13 +51,16 @@ internal fun GameArchivePlatforms(
                 if (!compact) Text(stringResource(Res.string.archive_platform_explain),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            OutlinedButton(add, Modifier.testTag("gamePlatformAdd"), shape = PanelShape,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+            val addLabel: @Composable RowScope.() -> Unit = {
                 StitchIcon(Glyph.Plus, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(if (compact) Res.string.archive_platform_add_short else Res.string.archive_platform_add),
-                    style = MaterialTheme.typography.labelMedium)
+                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
             }
+            if (compact) TextButton(add, Modifier.testTag("gamePlatformAdd"), contentPadding = PaddingValues(0.dp),
+                content = addLabel)
+            else OutlinedButton(add, Modifier.testTag("gamePlatformAdd"), shape = PanelShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), content = addLabel)
         }
         ShelfRows {
             rows.forEachIndexed { index, row ->
@@ -152,7 +155,10 @@ private fun PlatformIdentity(row: ArchivePlatform, name: String) {
             if (single == null) {
                 PlatformBadge(stringResource(Res.string.archive_platform_editions, row.games.size))
             } else {
-                if (!compact) PlatformBadge(if (imported) stringResource(Res.string.archive_platform_owned) else single.details.ownership?.label() ?: single.details.status.label())
+                if (!compact) {
+                    if (imported) PlatformBadge(stringResource(Res.string.archive_platform_owned))
+                    else single.details.ownership?.let { PlatformBadge(it.label()) }
+                }
                 PlatformBadge(stringResource(if (imported) Res.string.archive_platform_imported else Res.string.archive_platform_manual))
                 if (steam != null && !compact) PlatformBadge("AppID " + steam.externalId)
             }
@@ -179,7 +185,7 @@ private fun EditionDetails(game: Game, name: String, holdings: List<GameHolding>
         info.edition.takeIf { showEdition && it.isNotBlank() },
         if (!showEdition) stringResource(if (imported) Res.string.archive_platform_imported else Res.string.archive_platform_manual) else null,
         if (!showEdition || compact) {
-            if (imported) stringResource(Res.string.archive_platform_owned) else info.ownership?.label() ?: info.status.label()
+            if (imported) stringResource(Res.string.archive_platform_owned) else info.ownership?.label()
         } else null,
         if (game.sessions.isNotEmpty()) stringResource(Res.string.v2_game_sessions, game.sessions.size) else null,
         if (info.priorMinutes > 0) stringResource(Res.string.game_prior_display, mediaDuration(info.priorMinutes.toLong())) else null,

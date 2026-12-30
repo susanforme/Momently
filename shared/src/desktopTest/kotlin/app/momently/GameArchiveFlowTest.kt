@@ -121,8 +121,18 @@ class GameArchiveFlowTest {
                 node("categoryGames").performClick()
                 node("entry-$base").performClick()
                 node("gameTabRecords").assertIsSelected()
+                val header = hasAnyAncestor(hasTestTag("gameArchiveBar"))
+                onNode(hasTestTag("gameLog") and header).assertIsDisplayed()
+                onNode(hasTestTag("gameGallery") and header).assertDoesNotExist()
+                onNode(hasTestTag("detailSearch") and header).assertDoesNotExist()
+                if (width < 840) {
+                    onNode(hasTestTag("gameEdit") and header).assertDoesNotExist()
+                } else {
+                    onNode(hasTestTag("gameEdit") and header).assertIsDisplayed()
+                }
                 click("gameTabPersonal")
                 node("gameArchivePersonal").assertExists()
+                node("gameEdit").assertExists()
                 click("gameTabAnalytics")
                 node("gameAnalysis").assertExists()
                 click("gameTabRecords")

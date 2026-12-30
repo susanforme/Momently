@@ -45,7 +45,7 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
         BoardHeading(stringResource(Res.string.personal_game_title))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (maxWidth >= 640.dp * layoutFontScale) 2 else 1,
-                horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PersonalItem(Modifier.weight(1f), PersonalField.Status) {
                     StatusOptions(info.status, "gamePersonalStatus") { open(PersonalField.Status, it.name) }
                 }
@@ -64,6 +64,13 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
                         }
                     }
                 }
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val pair = maxWidth >= 330.dp * layoutFontScale
+            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (pair) 2 else 1,
+                horizontalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 8.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PersonalItem(Modifier.weight(1f), PersonalField.Started) {
                     PersonalDate(info.startedOn, PersonalField.Started, "gamePersonalStart") { open(PersonalField.Started, it) }
                 }
@@ -126,8 +133,8 @@ private fun StatusOptions(value: GameStatus, tag: String, select: (GameStatus) -
 private fun PersonalDate(value: LocalDate?, field: PersonalField, tag: String, edit: (String) -> Unit) {
     val label = stringResource(field.title)
     val date = value?.toString() ?: stringResource(Res.string.personal_game_no_date)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (LocalShellCompact.current) 1 else 2) {
         OutlinedButton({ edit(value?.toString().orEmpty()) }, Modifier.weight(1f).testTag(tag)
             .semantics { contentDescription = "$label · $date" }, shape = PanelShape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {

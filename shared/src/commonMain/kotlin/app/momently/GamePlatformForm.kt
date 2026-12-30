@@ -32,17 +32,17 @@ internal fun OwnershipField(value: GameOwnership?, change: (GameOwnership) -> Un
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(Res.string.game_form_ownership), style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(Res.string.game_form_ownership), style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             GameOwnership.entries.forEach { option ->
                 val selected = option == value
                 Box(Modifier.testTag("gameOwnership-" + option.name).clip(PanelShape)
                     .selectable(selected, enabled = LocalGameRecordEnabled.current, role = Role.RadioButton) { change(option) }
-                    .heightIn(min = if (compact) 48.dp else 32.dp), contentAlignment = Alignment.Center) {
+                    .heightIn(min = if (compact) 44.dp else 32.dp), contentAlignment = Alignment.Center) {
                     Text(option.label(), Modifier.background(if (selected) colors.primary else colors.surfaceContainerLowest, PanelShape)
                         .border(1.dp, if (selected) colors.primary else colors.outlineVariant, PanelShape)
-                        .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 8.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (selected) colors.onPrimary else colors.onSurfaceVariant)
                 }

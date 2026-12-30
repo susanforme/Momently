@@ -99,7 +99,7 @@ internal fun GameRecordDialog(
                     }) {
                         if (compact) Spacer(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)
                             .size(36.dp, 4.dp).background(colors.outlineVariant, CircleShape))
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = if (compact) 0.dp else 4.dp, bottom = if (compact) 0.dp else 4.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!compact) StitchIcon(glyph)
                             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
@@ -155,7 +155,7 @@ internal fun GameField(
     val style = if (numeric || decimal || mono) MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
         else MaterialTheme.typography.bodySmall
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelMedium)
+        if (label.isNotBlank()) Text(label, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
         BasicTextField(state, Modifier.fillMaxWidth().testTag(tag)
             .semantics { contentDescription = label.ifBlank { unit.orEmpty() } }
             .onFocusChanged { focused = it.isFocused }.border(1.dp, outline, PanelShape),
@@ -170,7 +170,7 @@ internal fun GameField(
                 },
                 imeAction = if (multiline) ImeAction.Default else ImeAction.Next,
             ), decorator = { input ->
-                Row(Modifier.heightIn(min = if (compact) 48.dp else 40.dp)
+                Row(Modifier.heightIn(min = if (multiline) 64.dp else 40.dp)
                     .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (multiline) 10.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.weight(1f)) {
@@ -208,13 +208,13 @@ internal fun PlatformTiles(
     val foldable = compact && collapseOnPhone && items.size > 3 && items.take(3).any { it.checked }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val choices = if (foldable && !expanded) items.take(3) else items
-    Column(Modifier.selectableGroup().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.selectableGroup().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (foldable) {
             val state = stringResource(if (expanded) Res.string.record_expanded else Res.string.record_collapsed)
             Row(Modifier.fillMaxWidth().testTag("gamePlatformExpand")
                 .semantics { stateDescription = state }
                 .clickable(enabled = LocalGameRecordEnabled.current, role = Role.Button) { expanded = !expanded }
-                .heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                .heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                 StitchIcon(if (expanded) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(18.dp))
             }
@@ -223,7 +223,8 @@ internal fun PlatformTiles(
         val labelStyle = MaterialTheme.typography.labelSmall
         val longest = choices.maxOfOrNull { measurer.measure(it.label, style = labelStyle, maxLines = 1).size.width } ?: 0
         val padding = if (compact) 6.dp else 12.dp
-        val cell = with(LocalDensity.current) { longest.toDp() } + 20.dp + 6.dp + padding * 2 + 2.dp
+        val logoSize = if (compact) 16.dp else 20.dp
+        val cell = with(LocalDensity.current) { longest.toDp() } + logoSize + 6.dp + padding * 2 + 2.dp
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = ((maxWidth + 8.dp) / (cell + 8.dp)).toInt().coerceIn(1, 3)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,12 +236,12 @@ internal fun PlatformTiles(
                                 .border(if (item.checked) 2.dp else 1.dp,
                                     if (item.checked) colors.primary else colors.outlineVariant, PanelShape)
                                 .selectable(item.checked, enabled = LocalGameRecordEnabled.current, role = Role.RadioButton) { select(row * columns + index) }
-                                .heightIn(min = if (compact) 48.dp else 42.dp)
+                                .heightIn(min = if (compact) 44.dp else 40.dp)
                                 .padding(horizontal = padding, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, if (compact) Alignment.CenterHorizontally else Alignment.Start)) {
                                 if (item.logo.isEmpty()) StitchIcon(Glyph.System, Modifier.size(18.dp))
-                                else ArchivePlatformLogo(item.logo, Modifier.size(20.dp))
+                                else ArchivePlatformLogo(item.logo, Modifier.size(logoSize))
                                 Text(item.label, style = labelStyle)
                             }
                         }

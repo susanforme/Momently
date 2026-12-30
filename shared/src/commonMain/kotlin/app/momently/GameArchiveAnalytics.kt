@@ -59,17 +59,21 @@ private fun AnalysisSummary(archive: GameArchive, stats: ArchiveSessionStats, wi
     )
     FlowRow(Modifier.fillMaxWidth().testTag("gameAnalysisSummary"),
         maxItemsInEachRow = if (wide) 4 else if (single) 1 else 2,
-        horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((label, value, tag) in metrics) {
             Column(Modifier.weight(1f).testTag("gameAnalysis$tag").semantics(mergeDescendants = true) {}
                 .background(colors.surfaceContainerLow, MaterialTheme.shapes.small)
                 .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+    if (stats.days.isEmpty() && archive.games.any { it.details.priorMinutes > 0 || it.storeMinutes != null }) {
+        Text(stringResource(Res.string.archive_undated), style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant)
     }
     if (!stats.complete && stats.days.isNotEmpty()) Text(stringResource(Res.string.analysis_partial), Modifier.testTag("gameAnalysisPartial"),
         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

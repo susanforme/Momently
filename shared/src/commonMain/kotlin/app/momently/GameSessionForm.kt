@@ -106,7 +106,7 @@ internal fun SessionEditor(
         if (badTime) Text(stringResource(Res.string.game_form_clock_error), color = MaterialTheme.colorScheme.error)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(Res.string.game_form_duration), style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(Res.string.game_form_duration), style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
                 if (projected != null) Text(
                     stringResource(if (compact) Res.string.game_form_total_short else Res.string.game_form_total,
                         mediaDuration(projected, if (compact) DurationStyle.Compact else DurationStyle.Standard)),
@@ -138,7 +138,7 @@ internal fun SessionEditor(
 private fun SessionContext(game: Game, current: Long?) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
-        .border(1.dp, colors.outlineVariant, PanelShape).padding(12.dp),
+        .border(1.dp, colors.outlineVariant, PanelShape).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         MediaArtwork(MediaRef(MediaKind.GAME, game.id), game.details.title,
             Modifier.size(40.dp, 56.dp).clip(MaterialTheme.shapes.extraSmall))

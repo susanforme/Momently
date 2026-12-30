@@ -65,12 +65,12 @@ internal fun GameDetailPage(
     Surface(Modifier.fillMaxSize().testTag("gameDetails").semantics { paneTitle = game.details.title },
         color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column {
-            ArchiveBar(game, close, { editing = game.id }, { log(game) }, showGallery)
+            ArchiveBar(game, close, { editing = game.id }, { log(game) })
             HorizontalDivider()
-            Column(Modifier.weight(1f).widthIn(max = 1160.dp).fillMaxWidth()
-                .align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(pad),
-                verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                ArchiveHeader(library, game, archive)
+            Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
+                .align(Alignment.Start).verticalScroll(rememberScrollState()).padding(pad),
+                verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 12.dp else 16.dp)) {
+                ArchiveHeader(library, game, archive, showGallery)
                 ArchiveTabs(tab) { tabName = it.name }
                 pages.SaveableStateProvider(tab.name) {
                     when (tab) {
@@ -82,7 +82,21 @@ internal fun GameDetailPage(
                             GameLinks(library, game, games, open)
                         }
                         ArchiveTab.Analytics -> GameArchiveAnalytics(archive)
-                        ArchiveTab.Personal -> GameArchivePersonal(library, game, showGallery)
+                        ArchiveTab.Personal -> {
+                            if (LocalShellCompact.current) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton({ editing = game.id }, Modifier.weight(1f).testTag("gameEdit"),
+                                        shape = PanelShape) {
+                                        StitchIcon(Glyph.Edit, Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(Res.string.archive_edit))
+                                    }
+                                    CompactDetailSearch()
+                                }
+                            }
+                            GameArchivePersonal(library, game, showGallery)
+                        }
                     }
                     if (tab != ArchiveTab.Analytics) {
                         HorizontalDivider()
@@ -127,38 +141,32 @@ internal fun GameDetailPage(
 }
 
 @Composable
-private fun ArchiveBar(game: Game, close: () -> Unit, edit: () -> Unit, log: () -> Unit, gallery: ((Screenshot?) -> Unit)?) {
+private fun ArchiveBar(game: Game, close: () -> Unit, edit: () -> Unit, log: () -> Unit) {
     val compact = LocalShellCompact.current
     val focus = remember { FocusRequester() }
     val back = stringResource(Res.string.shelf_back)
     val editLabel = stringResource(Res.string.archive_edit)
-    val pictures = stringResource(Res.string.v2_shots_compact)
     val action = stringResource(Res.string.record_play)
-    Row(Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState())
-        .padding(horizontal = if (compact) 4.dp else 16.dp, vertical = if (compact) 4.dp else 8.dp),
+    Row(Modifier.fillMaxWidth().testTag("gameArchiveBar").heightIn(max = 112.dp).verticalScroll(rememberScrollState())
+        .padding(start = if (compact) 4.dp else 10.dp, end = if (compact) 16.dp else 24.dp, top = if (compact) 4.dp else 8.dp, bottom = if (compact) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
         IconButton(close, Modifier.focusRequester(focus).testTag("entryBack").semantics { contentDescription = back }) {
             StitchIcon(Glyph.Back)
         }
-        Text(game.details.title, Modifier.weight(1f).semantics { heading() }, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge)
-        if (gallery != null) IconButton({ gallery(null) }, Modifier.testTag("gameGallery")) {
-            StitchIcon(Glyph.Grid, Modifier.size(19.dp).semantics { contentDescription = pictures })
-        }
-        if (compact) IconButton(edit, Modifier.testTag("gameEdit")) {
-            StitchIcon(Glyph.Edit, Modifier.size(18.dp).semantics { contentDescription = editLabel })
-        } else OutlinedButton(edit, Modifier.testTag("gameEdit"), shape = PanelShape) {
+        Text(game.details.title, Modifier.weight(1f).semantics { heading() }, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+        if (!compact) OutlinedButton(edit, Modifier.testTag("gameEdit"), shape = PanelShape,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
             StitchIcon(Glyph.Edit, Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text(editLabel)
+            Text(editLabel, style = MaterialTheme.typography.labelMedium)
         }
-        Button(log, Modifier.testTag("gameLog").heightIn(min = if (compact) 44.dp else 36.dp), shape = PanelShape,
-            contentPadding = PaddingValues(horizontal = if (compact) 9.dp else 14.dp, vertical = 8.dp)) {
+        Button(log, Modifier.testTag("gameLog"), shape = PanelShape,
+            contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 12.dp, vertical = 6.dp)) {
             StitchIcon(Glyph.Plus, Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text(action, style = MaterialTheme.typography.labelMedium)
+            Text(action, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
         }
-        CompactDetailSearch()
     }
     LaunchedEffect(game.id) { focus.requestFocus() }
 }
@@ -168,20 +176,20 @@ private fun ArchiveTabs(current: ArchiveTab, select: (ArchiveTab) -> Unit) {
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     Column {
-        Row(Modifier.selectableGroup().fillMaxWidth()) {
+        Row(Modifier.selectableGroup().fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
             ArchiveTab.entries.forEach { tab ->
                 val selected = current == tab
                 Tab(selected, { select(tab) },
-                    (if (compact) Modifier.weight(1f) else Modifier.width(156.dp))
+                    (if (compact) Modifier.weight(1f) else Modifier.width(IntrinsicSize.Max))
                         .testTag("gameTab" + tab.name), selectedContentColor = colors.onSurface,
                     unselectedContentColor = colors.onSurfaceVariant) {
-                    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = if (compact) 2.dp else 16.dp),
+                    Row(Modifier.heightIn(min = if (compact) 44.dp else 38.dp).padding(horizontal = if (compact) 2.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         if (!compact) {
-                            StitchIcon(tab.icon, Modifier.size(18.dp))
+                            StitchIcon(tab.icon, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                         }
-                        Text(stringResource(tab.label), style = MaterialTheme.typography.titleSmall,
+                        Text(stringResource(tab.label), style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                     }
                     Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) colors.primary else colors.surfaceContainerLowest))
