@@ -6,6 +6,8 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import app.momently.data.ArchiveInput
+import app.momently.data.ArchiveReport
 import app.momently.media.MAX_ARTWORK_BYTES
 import app.momently.media.MAX_BACKUP_BYTES
 import app.momently.media.inspectArtwork
@@ -24,7 +26,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** One set of launchers per activity, registered before the activity starts. */
-internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
+internal class AndroidBackupFiles(private val activity: ComponentActivity) :
+    BackupFiles, CompleteFiles, ScreenshotPicker by AndroidScreenshotPicker(activity), ScreenshotShare {
+    override suspend fun shareScreenshot(bytes: ByteArray) = shareAndroidScreenshot(activity, bytes)
+
     private val app = activity.applicationContext
     private val resolver = activity.contentResolver
     private val requests = DocumentRequests()
@@ -91,6 +96,30 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
         read(arrayOf("application/json", "text/plain"), MAX_BACKUP_BYTES) {
             it.decodeToString(throwOnInvalidSequence = true)
         }
+
+    private val createArchive = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { requests.deliver(it) }
+
+    override suspend fun saveArchive(write: suspend ((ByteArray) -> Unit) -> ArchiveReport): ArchiveReport? {
+        val uri = requests.pick { createArchive.launch("Momently.zip") } ?: return null
+        return withContext(Dispatchers.IO) {
+            val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open output")
+            stream.buffered().use { output -> write(output::write) }
+        }
+    }
+
+    override suspend fun openArchive(): (() -> ArchiveInput)? {
+        val uri = requests.pick { choose.launch(arrayOf("application/zip", "application/octet-stream")) } ?: return null
+        return {
+            val stream = DataInputStream(checkNotNull(resolver.openInputStream(uri)).buffered())
+            object : ArchiveInput {
+                override fun readFully(bytes: ByteArray) = stream.readFully(bytes)
+                override fun exhausted() = stream.read() == -1
+                override fun close() = stream.close()
+            }
+        }
+    }
 
     override suspend fun openImage(): ByteArray? =
         read(arrayOf("image/png", "image/jpeg"), MAX_ARTWORK_BYTES) { bytes ->
