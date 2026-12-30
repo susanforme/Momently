@@ -84,17 +84,27 @@ internal fun vaultDate(millis: Long): String {
     return date.date.toString() + " " + date.time.toString().take(8)
 }
 
-internal enum class VaultAction { Snapshot, Schedule, Disable, Merge }
+internal enum class VaultAction { Snapshot, Schedule, Disable, Connect, Merge }
+
+private class SyncPreview(val review: VaultReview, val destination: VaultDestination)
+
+@Composable
+private fun VaultDestination.description(): String {
+    val folder = location.ifBlank { stringResource(Res.string.vault_default) }
+    val protection = stringResource(if (encrypted) Res.string.vault_encrypted else Res.string.vault_plain)
+    return stringResource(Res.string.vault_sync_location) + " · " + stringResource(target.label) +
+        " · " + folder + "\n" + protection
+}
 
 internal class VaultPrompt(
-    val action: VaultAction, val description: String, val confirm: () -> Unit,
+    val action: VaultAction, val description: String, val saved: VaultDestination? = null, val confirm: () -> Unit,
 )
 
 @Composable
 internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportReview) -> Unit) {
     var target by remember { mutableStateOf(VaultTarget.LOCAL) }
     var versions by remember { mutableStateOf<List<VaultVersion>?>(null) }
-    var review by remember { mutableStateOf<VaultReview?>(null) }
+    var review by remember { mutableStateOf<SyncPreview?>(null) }
     var prompt by remember { mutableStateOf<VaultPrompt?>(null) }
     var schedule by remember { mutableStateOf<VaultSchedule?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -134,6 +144,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             } catch (_: VaultChanged) {
                 failure = Res.string.vault_changed
                 versions = null
+                refresh++
             } catch (_: VaultLocked) {
                 failure = Res.string.vault_locked
             } catch (_: VaultUnavailable) {
@@ -198,21 +209,34 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                     color = if (failure == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
             created?.let { VersionLabel(it) }
+            if (comparison == null && history == null && !statusFailed && (schedule?.hours ?: 0) > 0) {
+                val explanation = stringResource(Res.string.vault_connect_info)
+                OutlinedButton({
+                    launchVault {
+                        val saved = vault.savedDestination()
+                        prompt = VaultPrompt(VaultAction.Connect, explanation, saved) {
+                            launchVault {
+                                review = SyncPreview(vault.syncSaved(saved), saved)
+                            }
+                        }
+                    }
+                }, Modifier.testTag("vaultSyncSaved"), enabled = idle) {
+                    Text(stringResource(Res.string.vault_sync_saved))
+                }
+                HorizontalDivider()
+            }
             // Keep the form mounted but hidden while browsing. Credentials live only in the screen.
             key(target) {
                 val form = rememberVaultForm(target)
                 when {
                     comparison != null -> key(comparison) {
-                        val destination = stringResource(Res.string.vault_sync_location) + " · " +
-                            stringResource(target.label) + " · " +
-                            form.location.text.toString().trim().ifBlank { stringResource(Res.string.vault_default) }
-                        Text(destination, style = MaterialTheme.typography.titleSmall)
-                        val disclosure = stringResource(if (form.encrypted) Res.string.vault_encrypted else Res.string.vault_plain)
-                        VaultChanges(comparison, idle, ::up) { description, remote ->
-                            prompt = VaultPrompt(VaultAction.Merge, "$destination\n$disclosure\n$description") {
+                        val destination = comparison.destination.description()
+                        Text(destination, Modifier.testTag("vaultSyncLocation"), style = MaterialTheme.typography.titleSmall)
+                        VaultChanges(comparison.review, idle, ::up) { description, remote ->
+                            prompt = VaultPrompt(VaultAction.Merge, "$destination\n$description") {
                                 review = null
                                 launchVault {
-                                    comparison.confirm(remote)
+                                    comparison.review.confirm(remote)
                                     notice = Res.string.vault_synced
                                 }
                             }
@@ -237,7 +261,13 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         retry = { refresh++ },
                         changeTarget = { clear(); target = it },
                         history = { launchVault { versions = vault.history(form.settings()) } },
-                        sync = { launchVault { review = vault.sync(form.settings()) } },
+                        sync = {
+                            launchVault {
+                                val settings = form.settings()
+                                val destination = VaultDestination(settings.target, settings.location, settings.encrypted)
+                                review = SyncPreview(vault.sync(settings), destination)
+                            }
+                        },
                         approve = { action, label, hours ->
                             prompt = VaultPrompt(action, label) {
                                 launchVault {
@@ -269,10 +299,13 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         VaultAction.Snapshot -> Res.string.vault_snapshot
                         VaultAction.Schedule -> Res.string.vault_enable
                         VaultAction.Disable -> Res.string.vault_disable
+                        VaultAction.Connect -> Res.string.vault_connect
                         VaultAction.Merge -> Res.string.vault_sync_apply
                     }
                     Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    Text(request.description, Modifier.testTag("vaultQuestion"))
+                    val saved = request.saved?.description()
+                    Text(if (saved == null) request.description else "$saved\n\n${request.description}",
+                        Modifier.testTag("vaultQuestion"))
                     Button({
                         if (prompt === request) {
                             prompt = null

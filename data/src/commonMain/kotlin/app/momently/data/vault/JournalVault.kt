@@ -24,6 +24,9 @@ private class Plan(
 @Serializable
 private class Schedule(val hours: Int, val sealed: String, val last: Long?, val failure: Long?)
 
+private class SavedDestination(plan: Plan, val sealed: String) :
+    VaultDestination(plan.target, plan.location.trim(), plan.encrypted)
+
 internal class JournalVault(
     private val library: SqlLibraryBackup,
     private val home: VaultHome,
@@ -51,7 +54,31 @@ internal class JournalVault(
         library.reviewVersion(versions.read(version.id))
     }
 
-    override suspend fun sync(settings: VaultSettings): VaultReview = exclusive {
+    override suspend fun sync(settings: VaultSettings): VaultReview = exclusive { preview(settings) }
+
+    private suspend fun unlock(schedule: Schedule): Plan {
+        val text = BackupCipher.decrypt(schedule.sealed, home.keys.getOrCreate(keyId))
+        val saved = Json.decodeFromString(Plan.serializer(), text)
+        check(saved.hours == schedule.hours && saved.hours in setOf(1, 6, 24, 168))
+        return saved
+    }
+
+    private suspend fun currentSchedule() = home.state.read("schedule")?.let(::plan) ?: throw VaultChanged()
+
+    override suspend fun savedDestination(): VaultDestination = exclusive {
+        val schedule = currentSchedule()
+        SavedDestination(unlock(schedule), schedule.sealed)
+    }
+
+    override suspend fun syncSaved(destination: VaultDestination): VaultReview = exclusive {
+        val schedule = currentSchedule()
+        if (destination !is SavedDestination || destination.sealed != schedule.sealed) throw VaultChanged()
+        preview(unlock(schedule).settings(), schedule.sealed)
+    }
+
+    // Replacing or disabling the plan invalidates pending reviews. Background runs update
+    // timestamps only, so they cannot redirect a review or unnecessarily invalidate it.
+    private suspend fun preview(settings: VaultSettings, sealed: String? = null): VaultReview {
         val versions = open(settings, "sync")
         val anchor = "anchors/" + versions.namespace
         val mark = home.state.read(anchor)
@@ -63,10 +90,11 @@ internal class JournalVault(
         }
         val merge = JournalMerge(local, remote, base)
         val incoming = merge.changes.count { it.incoming }
-        VaultReview(merge.changes.size - incoming, incoming, merge.conflicts.toList(), merge.changes.toList()) { keys ->
+        return VaultReview(merge.changes.size - incoming, incoming, merge.conflicts.toList(), merge.changes.toList()) { keys ->
             val selected = keys.toSet()
             exclusive {
                 suspend fun checkLocal() {
+                    if (sealed != null && currentSchedule().sealed != sealed) throw VaultChanged()
                     if (!mark.contentEquals(home.state.read(anchor)) || library.exportVersion(false) != local)
                         throw VaultChanged()
                 }
@@ -126,11 +154,7 @@ internal class JournalVault(
         if (elapsed in 0 until schedule.hours * 3_600_000L) return@exclusive
         if (schedule.failure != null && now() - schedule.failure in 0 until 900_000L) return@exclusive
         try {
-            val secret = home.keys.getOrCreate(keyId)
-            val text = BackupCipher.decrypt(schedule.sealed, secret)
-            val plan = Json.decodeFromString(Plan.serializer(), text)
-            check(plan.hours == schedule.hours && plan.hours in setOf(1, 6, 24, 168))
-            takeSnapshot(plan.settings())
+            takeSnapshot(unlock(schedule).settings())
             save(Schedule(schedule.hours, schedule.sealed, now(), null), bytes)
         } catch (cancel: CancellationException) {
             throw cancel

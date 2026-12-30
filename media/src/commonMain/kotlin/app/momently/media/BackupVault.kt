@@ -23,6 +23,9 @@ class VaultSettings(
     val artwork: Boolean = false,
 )
 
+// An inert description. Displaying it must never open a connection or expose credentials.
+open class VaultDestination(val target: VaultTarget, val location: String, val encrypted: Boolean)
+
 data class VaultSchedule(val hours: Int = 0, val lastMillis: Long? = null, val failed: Boolean = false)
 data class VaultVersion(val id: String, val millis: Long, val changedBlocks: Int, val artwork: Boolean)
 data class VaultConflict(val key: String, val title: String, val field: String, val local: String?, val remote: String?)
@@ -41,6 +44,8 @@ interface BackupVault {
     suspend fun history(settings: VaultSettings): List<VaultVersion>
     suspend fun restore(settings: VaultSettings, version: VaultVersion): ImportReview
     suspend fun sync(settings: VaultSettings): VaultReview
+    suspend fun savedDestination(): VaultDestination
+    suspend fun syncSaved(destination: VaultDestination): VaultReview
     suspend fun schedule(settings: VaultSettings, hours: Int)
     suspend fun status(): VaultSchedule
     suspend fun runIfDue()

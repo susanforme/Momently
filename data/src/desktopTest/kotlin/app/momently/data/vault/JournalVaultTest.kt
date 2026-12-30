@@ -126,6 +126,39 @@ class JournalVaultTest {
         assertEquals(prefix + "2}", open().read(second.id))
     }
 
+    @Test fun savedTargetBindsReviewToTheConfirmedScheduleAcrossRestarts() = devices { pc, phone, dir ->
+        val secure = object : ScheduleKey {
+            override suspend fun getOrCreate(id: String) = "device-only-passphrase"
+            override suspend fun delete(id: String) = Unit
+        }
+        val root = dir.resolve("state")
+        fun reopen() = JournalVault(pc.backup as SqlLibraryBackup, VaultHome(root.toString(), secure))
+        val config = VaultSettings(location = "private", password = "private test passphrase")
+        val sync = root.resolve("backups/private/momently-v1/sync")
+        pc.movies.addMovie("Film", null, 18, null)
+        assertFailsWith<VaultChanged> { reopen().savedDestination() }
+        reopen().schedule(config, 1)
+        val first = reopen().savedDestination()
+        assertEquals(VaultTarget.LOCAL, first.target)
+        assertEquals("private", first.location)
+        assertTrue(first.encrypted)
+        assertFalse(first.toString().contains(config.password))
+        val old = reopen().syncSaved(first)
+        assertFalse(Files.exists(sync))
+        reopen().schedule(config, 6)
+        assertFailsWith<VaultChanged> { reopen().syncSaved(first) }
+        assertFailsWith<VaultChanged> { old.confirm(emptySet()) }
+        assertFalse(Files.exists(sync))
+        val second = reopen().savedDestination()
+        reopen().syncSaved(second).confirm(emptySet())
+        phone.publish(VaultSettings(location = sync.parent.parent.toString(), password = config.password))
+        assertEquals(18, phone.movies.entries.first().single().rating)
+        val pending = reopen().syncSaved(second)
+        reopen().schedule(config, 0)
+        assertFailsWith<VaultChanged> { pending.confirm(emptySet()) }
+        assertFailsWith<VaultChanged> { reopen().syncSaved(second) }
+    }
+
     @Test fun scheduledBackupRunsOncePerIntervalAndStoresNoPlaintextSecrets() = devices { pc, phone, dir ->
         var clock = 1_800_000_000_000L
         val secure = object : ScheduleKey {

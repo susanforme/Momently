@@ -31,12 +31,15 @@
     <string name="vault_empty">No saved versions here yet.</string>
     <string name="vault_preview">Preview %1$s</string>
     <string name="vault_version">%1$d changed blocks · %2$s · %3$s</string>
+    <string name="vault_sync_saved">Sync with saved backup location</string>
+    <string name="vault_connect">Connect and preview</string>
+    <string name="vault_connect_info">Use the scheduled backup location and its saved credentials, ignoring the form. Compare records, activity and trash. Artwork and provider links are excluded. Review changes before applying them.</string>
     <string name="vault_manual">Manual sync</string>
     <string name="vault_sync_info">Compare items, activity, ratings, notes, tags and trash with this location. Artwork and provider links stay separate. Run sync on each device. Scheduled snapshots do not sync changes.</string>
     <string name="vault_devices">On Windows and Android, choose the same private GitHub repository or WebDAV folder, encryption setting and password. Sync on the first device, then on the second. Items entered separately have different IDs and may appear twice. Sync before entering them again.</string>
     <string name="vault_compare">Review sync changes</string>
     <string name="vault_schedule">Scheduled backups</string>
-    <string name="vault_schedule_info">Checks when Momently resumes and every minute while active. Android and iOS may also run backups in the background when the system allows. Timing is not guaranteed. Desktop backups stop on exit. Saved destinations are not shown here.</string>
+    <string name="vault_schedule_info">Checks when Momently resumes and every minute while active. Android and iOS may also run backups in the background when the system allows. Timing is not guaranteed. Desktop backups stop on exit. Saved destinations are kept separate from the form.</string>
     <string name="vault_status_failed">Cannot read the schedule. Check device secure storage.</string>
     <string name="vault_active">Enabled · every %1$d h</string>
     <string name="vault_inactive">Scheduled backups are off.</string>

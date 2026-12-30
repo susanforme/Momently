@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -23,6 +24,9 @@ class VaultScreenTest {
         var interval = 0
         val callbacks = mutableListOf<Int>()
         var syncCalls = 0
+        var savedReads = 0
+        var savedCalls = 0
+        var saved = VaultDestination(VaultTarget.GITHUB, "person/saved", true)
         private val version = VaultVersion("one", 1700000000000, 7, true)
         private val summary = BackupSummary(1, 2, 3, 4, 5, true)
         override suspend fun backup(settings: VaultSettings): VaultVersion {
@@ -36,6 +40,18 @@ class VaultScreenTest {
         }
         override suspend fun sync(settings: VaultSettings): VaultReview {
             syncCalls++
+            return comparison()
+        }
+        override suspend fun savedDestination(): VaultDestination {
+            savedReads++
+            return saved
+        }
+        override suspend fun syncSaved(destination: VaultDestination): VaultReview {
+            if (destination !== saved) throw VaultChanged()
+            savedCalls++
+            return comparison()
+        }
+        private fun comparison(): VaultReview {
             return VaultReview(1, 1,
                 listOf(VaultConflict("a", "Sun", "note", "One", "Two"),
                     VaultConflict("b", "Moon", "favorite", "1", "0")),
@@ -62,6 +78,10 @@ class VaultScreenTest {
         return onNodeWithTag(tag)
     }
     private fun ComposeUiTest.click(tag: String) = await(tag).performScrollTo().performClick()
+    // Conflict rows sit in a lazy list nested in the scrollable preview.
+    private fun ComposeUiTest.choose(tag: String) =
+        await(tag).performSemanticsAction(SemanticsActions.OnClick).assertIsSelected()
+    private fun ComposeUiTest.applyChanges() = await("vaultApply").assertIsEnabled().performScrollTo().performClick()
     private fun ComposeUiTest.input(tag: String, text: String) = await(tag).performScrollTo().performTextInput(text)
     private fun ComposeUiTest.open(store: Store) {
         setContent {
@@ -144,18 +164,18 @@ class VaultScreenTest {
         await("vaultIncoming")
         await("vaultOutgoing")
         await("vaultApply").assertIsNotEnabled()
-        click("vaultRemote-0")
+        choose("vaultRemote-0")
         click("vaultSkip")
         assertNull(store.applied)
         click("vaultSync")
-        click("vaultRemote-0")
+        choose("vaultRemote-0")
         await("vaultApply").assertIsNotEnabled()
-        click("vaultLocal-1")
-        click("vaultApply")
+        choose("vaultLocal-1")
+        applyChanges()
         click("vaultCancel")
         assertNull(store.applied)
         store.stale = true
-        click("vaultApply")
+        applyChanges()
         click("vaultConfirm")
         await("vaultNotice")
         assertNull(store.applied)
@@ -163,9 +183,9 @@ class VaultScreenTest {
         store.stale = false
         click("vaultSync")
         await("vaultApply").assertIsNotEnabled()
-        click("vaultLocal-0")
-        click("vaultRemote-1")
-        click("vaultApply")
+        choose("vaultLocal-0")
+        choose("vaultRemote-1")
+        applyChanges()
         click("vaultConfirm")
         await("vaultNotice")
         assertEquals(setOf("b"), store.applied)
@@ -173,10 +193,62 @@ class VaultScreenTest {
     }
 
     @Test
+    fun scheduledSyncUsesOnlyTheConfirmedSavedLocationAndStillNeedsReview() = runComposeUiTest {
+        val store = Store().apply { interval = 6 }
+        open(store)
+        input("vaultLocation", "unrelated-folder")
+        await("vaultSync").assertIsNotEnabled()
+        assertEquals(0, store.savedReads)
+        click("vaultSyncSaved")
+        await("vaultQuestion").assertTextContains("person/saved", substring = true)
+            .assert(!hasText("unrelated-folder", substring = true))
+        click("vaultCancel")
+        assertEquals(0, store.savedCalls)
+        click("vaultSyncSaved")
+        click("vaultConfirm")
+        await("vaultSyncLocation").assertTextContains("person/saved", substring = true)
+        click("vaultSkip")
+        await("vaultLocation").assertTextContains("unrelated-folder")
+        assertNull(store.applied)
+
+        click("vaultSyncSaved")
+        click("vaultConfirm")
+        choose("vaultLocal-0")
+        choose("vaultRemote-1")
+        applyChanges()
+        await("vaultQuestion").assertTextContains("person/saved", substring = true)
+            .assert(!hasText("unrelated-folder", substring = true))
+        assertNull(store.applied)
+        click("vaultConfirm")
+        await("vaultNotice")
+        assertEquals(setOf("b"), store.applied)
+        assertEquals(2, store.savedCalls)
+        assertEquals(0, store.syncCalls)
+    }
+
+    @Test
+    fun changedScheduledDestinationRequiresFreshConsentAndDoesNotFallbackToTheForm() = runComposeUiTest {
+        val store = Store().apply { interval = 1 }
+        open(store)
+        click("vaultSyncSaved")
+        await("vaultQuestion").assertTextContains("person/saved", substring = true)
+        store.saved = VaultDestination(VaultTarget.LOCAL, "another", false)
+        click("vaultConfirm")
+        await("vaultNotice")
+        onNodeWithTag("vaultApply").assertDoesNotExist()
+        click("vaultSyncSaved")
+        await("vaultQuestion").assertTextContains("another", substring = true)
+        click("vaultCancel")
+        assertEquals(0, store.savedCalls)
+        assertEquals(0, store.syncCalls)
+    }
+
+    @Test
     fun changingAnIntervalDoesNotEnableOrStopAnythingWithoutConsent() = runComposeUiTest {
         val store = Store()
         open(store)
         click("vaultEncrypt")
+        onNodeWithTag("vaultSyncSaved").assertDoesNotExist()
         click("vaultHours-6")
         click("vaultEnable")
         click("vaultCancel")
@@ -191,6 +263,7 @@ class VaultScreenTest {
         click("vaultConfirm")
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("vaultDisable").fetchSemanticsNodes().isEmpty() }
         assertEquals(0, store.interval)
+        onNodeWithTag("vaultSyncSaved").assertDoesNotExist()
         assertNull(store.snapshot)
         assertEquals(0, store.syncCalls)
         assertEquals(listOf(6, 0), store.callbacks)
