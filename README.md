@@ -2,6 +2,8 @@
 
 A local-first personal media journal for Android, iOS, macOS, Windows and Linux. No Momently account, service or network connection is required.
 
+[Release Momently](https://github.com/susanforme/Momently/actions/workflows/release.yml) builds a selected branch. Leave all platform boxes empty to build all five. Choose `artifacts` for a dry run. The default publishes a prerelease. See the [packaging and signing guide](docs/RELEASE.md).
+
 ## What works offline
 
 Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. Under **Settings → Language**, choose Chinese, English or the system default. Set a separate metadata language or follow the interface. Individual searches can override that preference. Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. Turn on **Reduce motion** for instant Material transitions and static loading feedback. A zero animation duration scale also enables reduced motion. On desktop, Momently follows the macOS and Windows motion preferences and the Linux desktop animation preference when available. Display preferences stay on the device and are independent of library backups.
