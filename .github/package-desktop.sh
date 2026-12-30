@@ -47,18 +47,31 @@ case "$os:$arch:$TARGET" in
     *) fail "Cannot build $TARGET on $os with JDK architecture $arch" ;;
 esac
 
-./gradlew --no-daemon :desktopApp:packageDistributionForCurrentOS
+tasks=(:desktopApp:packageDistributionForCurrentOS)
+if [[ $format == msi ]]; then
+    tasks=(:desktopApp:packageCompactMsi)
+    if [[ ${COMPARE_MSI:-false} == true ]]; then tasks+=(:desktopApp:packageMsi); fi
+fi
+./gradlew --no-daemon "${tasks[@]}"
 out=desktopApp/build/compose/binaries/main
 python_cmd=python3
 if [[ $format == msi ]]; then python_cmd=python; fi
 "$python_cmd" -B .github/check_package.py "$TARGET" "$out/app"
 shopt -s nullglob
-files=("$out/$format"/*."$format")
+if [[ $format == msi ]]; then
+    files=("$out/compact-msi/Momently-$RELEASE_VERSION.msi")
+else
+    files=("$out/$format"/*."$format")
+fi
 [[ ${#files[@]} -eq 1 && -s "${files[0]}" ]] || fail "Expected exactly one non-empty .$format"
 if [[ $format == deb ]]; then
     [[ $(dpkg-deb -f "${files[0]}" Architecture) == amd64 ]] || fail "Wrong DEB architecture"
     [[ $(dpkg-deb -f "${files[0]}" Version) == "$RELEASE_VERSION-$RELEASE_BUILD" ]] ||
         fail "Wrong DEB version"
+elif [[ $format == msi ]]; then
+    check_args=("${files[0]}" "$out/app/Momently")
+    if [[ ${COMPARE_MSI:-false} == true ]]; then check_args+=("$out/msi/Momently-$RELEASE_VERSION.msi"); fi
+    "$python_cmd" -B .github/check_msi.py "${check_args[@]}"
 elif [[ $format == dmg ]]; then
     expected=${TARGET#macos-}
     if [[ $expected == x64 ]]; then expected=x86_64; fi

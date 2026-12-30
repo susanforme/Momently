@@ -125,6 +125,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends fakeroot
       - name: Build and check desktop installer
         if: matrix.platform != 'android' && matrix.platform != 'ios'
+        env:
+          COMPARE_MSI: ${{ inputs.mode == 'artifacts' && matrix.platform == 'windows' }}
+          PYTHONUTF8: "1"
         run: bash .github/package-desktop.sh
       - name: Build and check iOS device archive
         if: matrix.platform == 'ios'

@@ -53,6 +53,12 @@ ANDROID_APKS=split bash .github/package-android.sh build
 python3 -B -m unittest discover -s .github -p 'test_*.py'
 ```
 
+### Windows MSI 压缩
+
+Windows 发布使用 `:desktopApp:packageCompactMsi`。该任务从当前 Windows JDK 21 提取 [jpackage 的 WiX 模板](https://github.com/openjdk/jdk21u/blob/master/src/jdk.jpackage/windows/classes/jdk/jpackage/internal/resources/main.wxs)，为内嵌 CAB 设置 `CompressionLevel="high"`。沿用 Compose 的应用目录、图标、开始菜单和升级标识。此项优化只减少下载量，安装后仍保留全部文件。需要 WiX 3 的 `candle.exe` 与 `light.exe` 在 PATH 中。
+
+在 Release Momently 勾选 Windows 并选择 `artifacts`，同一次编译会额外生成一份默认压缩的 MSI 作对照。摘要记录两份 MSI 的实际字节数，仅上传体积更小的高压缩包。发布流程会通过 `msiexec /a` 解包，核对应用文件的 SHA-256，并从解包目录启动应用检查窗口和空库。此项验证不覆盖用户机器上的安装、升级和卸载。
+
 ### 同版对照
 
 以 `1a7d27a` 的业务代码为基准，仅改变构建与打包配置。Linux x64、JDK 21、Gradle 9.3.1、版本 0.1.0、构建号 42。表中 Android 使用未签名 Release 文件，MiB 按 1,048,576 字节计算。
