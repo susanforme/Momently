@@ -2,6 +2,7 @@ package app.momently.data
 
 import app.momently.media.GameDraft
 import app.momently.media.MediaHit
+import app.momently.media.ProgressFilter
 import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
 import app.momently.media.MediaRef
@@ -52,7 +53,7 @@ class MediaSearchTest {
                     MediaHit(MediaKind.MOVIE, movieId, "Dawn", "1982"),
                     MediaHit(MediaKind.GAME, gameId, "Dawn", "Switch · Deluxe"),
                     MediaHit(MediaKind.SERIES, seriesId, "Dawn", ""),
-                    MediaHit(MediaKind.MUSIC, songId, "Dawn", "云海 · 山间"),
+                    MediaHit(MediaKind.MUSIC, songId, "Dawn", "云海 · 山间", lastActivity = LocalDate(2024, 1, 1)),
                 ),
                 hits.toSet(),
             )
@@ -110,6 +111,28 @@ class MediaSearchTest {
             }.take(2).toList()
             assertEquals(MediaHit(MediaKind.MUSIC, songId, "100xyz", "Night"), snapshots.first().single())
             assertTrue(snapshots.last().isEmpty())
+        }
+    }
+
+    @Test
+    fun quickFiltersCountDistinctRegularEpisodesAndIgnoreRemovedDates() = runTest {
+        withLibrary {
+            val show = series.addSeries(SeriesDraft("Station"))
+            val day = LocalDate(2025, 5, 4)
+            series.recordEpisode(show, 1, 1, WatchDraft(day))
+            series.recordEpisode(show, 1, 1, WatchDraft(day))
+            series.recordEpisode(show, 0, 1, WatchDraft(day))
+            val active = SearchFilter(progress = ProgressFilter.ACTIVE)
+            val finished = SearchFilter(progress = ProgressFilter.FINISHED)
+            assertEquals(1L, search("", active).first().single().watchedEpisodes)
+            assertEquals(emptyList(), search("", finished).first())
+            series.saveSeasonDetails(show, 1, 1)
+            assertEquals(day, search("", finished).first().single().lastActivity)
+            assertEquals(emptyList(), search("", active).first())
+            val id = movies.addMovie("Station", 2000, null, WatchDraft(day))
+            val watch = movies.entries.first().single().watches.single()
+            management.trashEvent(MediaRef(MediaKind.MOVIE, id), watch.id)
+            assertEquals(null, search("Station").first().single { it.id == id }.lastActivity)
         }
     }
 }

@@ -7,6 +7,9 @@ enum class MediaKind { MOVIE, GAME, SERIES, MUSIC }
 data class MediaHit(
     val kind: MediaKind, val id: String, val title: String, val subtitle: String,
     val rating: Int? = null, val favorite: Boolean = false,
+    val lastActivity: kotlinx.datetime.LocalDate? = null,
+    val watchedEpisodes: Long? = null,
+    val releaseYear: Int? = null,
 )
 
 /** A consistent prefix of the sorted matches. No separate count query is needed. */

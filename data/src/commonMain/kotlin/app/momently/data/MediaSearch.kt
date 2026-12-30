@@ -43,6 +43,7 @@ internal fun MomentlyDatabase.searchMedia(
         lowYear = if (includeUndated) 0L else filter.fromYear?.toLong() ?: 1L,
         highYear = filter.toYear?.toLong() ?: 9999L,
         tagCount = filter.tags.size.toLong(), tags = filter.tags,
+        progress = filter.progress?.name ?: "ALL",
         statusCount = filter.statuses.size.toLong(),
         statuses = filter.statuses.map { it.name },
         progressKinds = filter.statuses.filter {
@@ -53,8 +54,10 @@ internal fun MomentlyDatabase.searchMedia(
         lastDate = filter.activityTo?.toString() ?: "9999-12-31",
         pattern = "%$literal%",
         rowLimit = rowLimit,
-    ) { kind, id, title, detail, extra, rating, favorite ->
+    ) { kind, id, title, detail, extra, rating, favorite, date, episodes, year ->
         val subtitle = listOf(detail, extra).filter { it.isNotBlank() }.joinToString(" · ")
-        MediaHit(MediaKind.valueOf(kind), id, title, subtitle, rating?.toInt(), favorite == 1L)
+        MediaHit(MediaKind.valueOf(kind), id, title, subtitle, rating?.toInt(), favorite == 1L,
+            date?.let { kotlinx.datetime.LocalDate.parse(it) }, episodes?.takeIf { it > 0 },
+            year?.toInt()?.takeIf { kind == MediaKind.GAME.name })
     }.asFlow().mapToList(Dispatchers.IO)
 }
