@@ -1,0 +1,6 @@
+<resources>
+    <string name="theme_palette_title">Color palette</string>
+    <string name="theme_palette_stitch">Stitch</string>
+    <string name="theme_palette_sakura">Sakura</string>
+    <string name="theme_palette_temporary">This palette only applies until you close the app. Select it again to retry saving.</string>
+</resources>

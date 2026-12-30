@@ -104,14 +104,18 @@ private fun stitchTypography(): Typography {
 }
 
 @Composable
-internal fun MomentlyTheme(style: MomentlyStyle = StitchStyle, content: @Composable () -> Unit) {
+internal fun MomentlyTheme(style: MomentlyStyle? = null, content: @Composable () -> Unit) {
     val appearance = LocalAppearance.current ?: rememberAppearance()
-    val typography = style.typography()
+    val selected = style ?: when (appearance.palette) {
+        ThemePalette.Stitch -> StitchStyle
+        ThemePalette.Sakura -> SakuraStyle
+    }
+    val typography = selected.typography()
     val fonts = LocalFonts.current
     val family = fonts?.resolvedFamily()
     val percent = fonts?.percent ?: 100
     val customized = remember(typography, family, percent) { typography.adjustText(family, percent) }
-    val colors = style.colors(appearance.mode, isSystemInDarkTheme())
+    val colors = selected.colors(appearance.mode, isSystemInDarkTheme())
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val reduced = LocalSystemReducedMotion.current == true || appearance.reducedMotion || scale?.scaleFactor == 0f
     CompositionLocalProvider(LocalAppearance provides appearance, LocalReducedMotion provides reduced) {
@@ -119,7 +123,7 @@ internal fun MomentlyTheme(style: MomentlyStyle = StitchStyle, content: @Composa
             MaterialTheme(
                 colorScheme = colors,
                 motionScheme = if (reduced) StillMotion else MotionScheme.standard(),
-                shapes = style.shapes,
+                shapes = selected.shapes,
                 typography = customized,
                 content = content,
             )

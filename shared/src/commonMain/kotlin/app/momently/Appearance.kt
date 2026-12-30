@@ -9,6 +9,15 @@ internal enum class AppearanceMode(val key: String, val icon: Glyph) {
     }
 }
 
+internal enum class ThemePalette(val key: String) {
+    Stitch("stitch"), Sakura("sakura");
+
+    companion object {
+        fun parse(key: String?) = entries.firstOrNull { it.key == key } ?: Stitch
+    }
+}
+
+private const val PaletteKey = "appearance.palette"
 private const val ReducedMotionKey = "accessibility.reduceMotion"
 private const val AppearanceKey = "appearance.mode"
 internal const val UiLanguageKey = "language.ui"
@@ -42,6 +51,16 @@ internal class AppearanceState(internal val store: AppearanceStore) {
         private set
     var temporary by mutableStateOf(false)
         private set
+
+    var palette by mutableStateOf(ThemePalette.parse(saved(PaletteKey)))
+        private set
+    var paletteTemporary by mutableStateOf(false)
+        private set
+
+    fun selectPalette(next: ThemePalette) {
+        palette = next
+        paletteTemporary = runCatching { store.write(PaletteKey, next.key) }.isFailure
+    }
 
     var reducedMotion by mutableStateOf(saved(ReducedMotionKey) == "true")
         private set

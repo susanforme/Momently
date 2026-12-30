@@ -189,6 +189,19 @@ private fun DisplayPreferences(state: AppearanceState) {
     if (state.temporary) Text(stringResource(Res.string.appearance_failed),
         Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
     HorizontalDivider()
+    val palettes = ThemePalette.entries.map { palette ->
+        "palette" + palette.name to stringResource(when (palette) {
+            ThemePalette.Stitch -> Res.string.theme_palette_stitch
+            ThemePalette.Sakura -> Res.string.theme_palette_sakura
+        })
+    }
+    SettingsSegments(stringResource(Res.string.theme_palette_title), palettes, "palette" + state.palette.name) { id ->
+        state.selectPalette(ThemePalette.entries.first { "palette" + it.name == id })
+    }
+    if (state.paletteTemporary) Text(stringResource(Res.string.theme_palette_temporary),
+        Modifier.testTag("paletteTemporary").padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        color = colors.error, style = MaterialTheme.typography.bodySmall)
+    HorizontalDivider()
     Row(Modifier.fillMaxWidth().testTag("reduceMotion")
         .toggleable(state.reducedMotion, role = Role.Switch, onValueChange = state::changeMotion)
         .heightIn(min = 48.dp).padding(horizontal = if (compact) 14.dp else 16.dp, vertical = 14.dp),
