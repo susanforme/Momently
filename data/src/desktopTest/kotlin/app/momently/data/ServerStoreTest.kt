@@ -430,7 +430,8 @@ class ServerStoreTest {
             val show = series.entries.first().single()
             assertEquals(1, show.watchedCount)
             assertTrue(show.seasons.flatMap { it.episodes }.all { it.watches.isEmpty() })
-            backup.exportJson().also { assertFalse(it.contains(firstEpisode.title)) }
+            assertTrue(show.seasons.flatMap { it.episodes }.all { it.title == firstEpisode.title })
+            backup.exportJson().also { assertTrue(it.contains(firstEpisode.title)) }
         }
         path.resolveSibling("restored.db").useLibrary {
             assertEquals(0, backup.restore(json).events)
@@ -439,11 +440,39 @@ class ServerStoreTest {
             assertEquals(1, show.watchedCount)
             val episode = show.seasons.last().episodes.first()
             assertTrue(episode.seenWithoutHistory)
+            assertEquals(firstEpisode.title, episode.title)
             series.clearSeenFlag(episode.id)
             val updated = series.entries.first().single()
             assertEquals(0, updated.watchedCount)
             assertEquals(episode.copy(seenWithoutHistory = false), updated.seasons.last().episodes.first())
             assertFailsWith<IllegalStateException> { series.clearSeenFlag(episode.id) }
+        }
+    }
+
+    @Test
+    fun episodeTitlesSurviveUnlinkAndBackupWithoutServerIdentifiersOrAuthenticationData() = withDatabase { path ->
+        val json = path.useLibrary {
+            val show = boundShow()
+            val rows = listOf(
+                firstEpisode.copy(id = "private-remote-episode", title = "  第一章  "),
+                firstEpisode.copy(id = "secret-identifier", number = 2, title = "secret-identifier"),
+                firstEpisode.copy(id = "third", number = 3, title = "https://example.net/?api_key=private-value"),
+                firstEpisode.copy(id = "fourth", number = 4, title = "X-Emby-Token: private-value"),
+            )
+            assertEquals(4, servers.addEpisodes(show, rows))
+            val snapshot = backup.exportJson()
+            for (value in listOf("private-remote-episode", "secret-identifier", "private-value", jelly.baseUrl)) {
+                assertFalse(snapshot.contains(value))
+            }
+            servers.unlink(show)
+            assertEquals(snapshot, backup.exportJson())
+            snapshot
+        }
+        path.resolveSibling("offline.db").useLibrary {
+            backup.restore(json)
+            val episodes = series.entries.first().single().seasons.single().episodes
+            assertEquals(listOf("第一章", "", "", ""), episodes.map { it.title })
+            assertTrue(servers.profiles.first().isEmpty())
         }
     }
 
@@ -455,6 +484,7 @@ class ServerStoreTest {
             val id = series.entries.first().single().seasons.single().episodes.single().id
             series.recordEpisode(show.ref.id, 1, 1, WatchDraft(null, "Private"))
             series.saveProgress(show.ref.id, 1, 1, 18)
+            series.saveEpisodeDetails(show.ref.id, 1, 1, "Local edit", null)
             series.saveProgress(show.ref.id, 1, 2, 0)
             val before = series.entries.first()
             assertFailsWith<IllegalStateException> { series.clearSeenFlag(id) }
@@ -480,6 +510,7 @@ class ServerStoreTest {
             }
             for (invalid in listOf(
                 firstEpisode.copy(season = -1), firstEpisode.copy(number = 0),
+                firstEpisode.copy(title = " "), firstEpisode.copy(title = "x".repeat(513)),
                 firstEpisode.copy(positionTicks = -1), firstEpisode.copy(positionTicks = Long.MAX_VALUE),
             )) {
                 assertEquals(ServerError.RESPONSE, assertFailsWith<ServerFailure> {

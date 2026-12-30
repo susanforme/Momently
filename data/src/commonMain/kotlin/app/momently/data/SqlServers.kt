@@ -25,6 +25,9 @@ private fun Boolean.flag() = if (this) 1L else 0L
 private data class ExternalKey(val kind: MediaKind, val provider: String, val id: String)
 
 private val serverKey = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+private val credentialInTitle = Regex(
+    """(?i)(?:[a-z]+://|(?:x-(?:emby|mediabrowser)-token|api[_-]?key|access[_-]?token|authorization|password|token)\s*[:=]|bearer\s+\S+)""",
+)
 private val imdbId = Regex("tt[0-9]{7,12}")
 private val wikiId = Regex("Q[1-9][0-9]{0,17}")
 private val numericId = Regex("[1-9][0-9]{0,17}")
@@ -398,7 +401,9 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
         for (episode in episodes) {
             val ticks = episode.positionTicks ?: 0L
             val minutes = ticks / TICKS_PER_MINUTE
+            val title = episode.title.trim()
             if (!serverKey.matches(episode.id) || episode.season < 0 || episode.number <= 0 ||
+                title.length !in 1..512 || title.any { it.isISOControl() } ||
                 ticks < 0 || minutes > Int.MAX_VALUE
             ) throw ServerFailure(ServerError.RESPONSE)
             if (!ids.add(episode.id) || !numbers.add(episode.season to episode.number)) {
@@ -414,6 +419,10 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
                 episodeId, seasonId, episode.number.toLong(), minutes, (episode.played == true).flag(),
             )
             requireCurrent(added.value == 1L)
+            // Only the newly created episode gets a local title. Keep server keys and credentials out of exports.
+            if (title != episode.id && title != expected.remoteId && !credentialInTitle.containsMatchIn(title)) {
+                database.episodeDetailsQueries.saveEpisodeInfo(episodeId, title, null)
+            }
             val linked = sync.bindEpisode(expected.profileId, expected.remoteId, episode.id, episode.title, episodeId)
             requireCurrent(linked.value == 1L)
         }

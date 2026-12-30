@@ -1,6 +1,6 @@
 <resources>
     <string name="episodes_open">Import and sync episodes</string>
-    <string name="episodes_hint">Only missing episodes can be added. Check the season and episode numbers. Select specials individually.</string>
+    <string name="episodes_hint">Add missing episodes only. Check the season and episode numbers. Select specials individually. Imported titles are saved locally and included in backups.</string>
     <string name="episodes_history">Watched episodes get a status only. No viewing dates or counts are added. Resume positions are rounded down to whole minutes.</string>
     <string name="episodes_select">Select missing regular episodes</string>
     <string name="episodes_clear">Clear selection</string>
