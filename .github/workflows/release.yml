@@ -115,7 +115,13 @@ jobs:
         run: bash .github/package-desktop.sh
       - name: Build and check iOS device archive
         if: matrix.platform == 'ios'
-        run: bash .github/package-ios.sh
+        run: |
+          # Kotlin/Native Release linking exceeds the development heap. Configure
+          # this disposable runner only, including Gradle launched by Xcode.
+          mkdir -p "$GRADLE_USER_HOME"
+          printf '\n%s\n' 'org.gradle.jvmargs=-Xmx7g -Dfile.encoding=UTF-8' 'org.gradle.workers.max=2' \
+            'org.gradle.parallel=false' >> "$GRADLE_USER_HOME/gradle.properties"
+          bash .github/package-ios.sh
       - name: Build and verify Android binaries
         if: matrix.platform == 'android'
         env:

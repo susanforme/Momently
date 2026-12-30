@@ -90,7 +90,10 @@ jobs:
               sudo apt-get install -y --no-install-recommends fakeroot
               format=deb ;;
             Windows)
-              if [[ -n "${WIX:-}" ]]; then export PATH="$(cygpath -u "$WIX")/bin:$PATH"; fi
+              if [[ -n "${WIX:-}" ]]; then
+                wix_home=$(cygpath -u "$WIX")
+                export PATH="$wix_home/bin:$PATH"
+              fi
               format=msi ;;
             macOS) format=dmg ;;
             *) exit 1 ;;
