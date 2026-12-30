@@ -136,6 +136,8 @@ Use a full JDK 21 and the checked-in Gradle wrapper. First builds require access
 
 For iOS, install XcodeGen and run `cd iosApp && xcodegen generate && open Momently.xcodeproj`. Select the Momently scheme and a simulator. The build phase creates and embeds the shared framework. Signing a physical-device build requires a development team.
 
+Regular runs test the Intel Mac desktop build and use Apple Silicon for iOS. A manual run also exercises the Apple Silicon desktop build. Choose the installer option to retain separate unsigned Mac installers for both architectures. The simulator checks the actual app database and foreign keys before capturing a screenshot.
+
 The [verification workflow](.github/workflows/verify.yml) defines the cross-platform checks. A green desktop test does not establish Android or iOS behavior. Test reports are in each module's `build/test-results` directory.
 
 ### Optional Stitch MCP

@@ -25,7 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # Reserve the scarce ARM pool for the iOS simulator on regular pushes.
+        # Manual builds also test and package the Apple Silicon desktop app.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest","macos-15-intel","macos-15"]' || '["ubuntu-latest","windows-latest","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     steps:
@@ -202,7 +204,8 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Momently.app
           pid=$(xcrun simctl launch "$device" app.momently | awk '{print $NF}')
-          sleep 6
+          container=$(xcrun simctl get_app_container "$device" app.momently data)
+          python3 ../.github/ios-smoke.py "$container" "$pid"
           kill -0 "$pid"
           xcrun simctl io "$device" screenshot launch.png
       - uses: actions/upload-artifact@v6
