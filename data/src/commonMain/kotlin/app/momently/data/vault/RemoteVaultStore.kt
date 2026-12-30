@@ -151,6 +151,8 @@ private class GithubStore(private val http: RemoteHttp, private val repo: String
     private suspend fun branch(): String {
         val metadata = http.request(root, limit = 128 * 1024).json()
         check(metadata["private"] == JsonPrimitive(true) && metadata.string("full_name").equals(repo, true))
+        // Enterprise internal repositories can be visible to the entire organization.
+        if ("visibility" in metadata) check(metadata.string("visibility") == "private")
         val current = metadata.string("default_branch")
         check(current.isNotBlank() && current.length <= 255 && current.none { it.isISOControl() })
         lock.withLock {
@@ -242,7 +244,9 @@ private class DavStore(private val http: RemoteHttp, private val root: String) :
         // One requested property, no XML entity expansion and no following server-supplied hrefs.
         val xml = reply.text()
         check("<!" !in xml && Regex("<(?:[\\w.-]+:)?collection[\\s/>]").containsMatchIn(xml))
-        check(Regex("HTTP/\\d(?:\\.\\d)? 200(?:\\s|<)").containsMatchIn(xml))
+        check(Regex("""<(?:[\w.-]+:)?response[\s>]""").findAll(xml).singleOrNull() != null)
+        val status = Regex("""HTTP/\d(?:\.\d)? (\d{3})(?:\s|<)""").findAll(xml).singleOrNull()
+        check(status?.groupValues?.get(1) == "200")
     }
 
     override suspend fun put(path: String, bytes: ByteArray, previous: Snapshot?) {

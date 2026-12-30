@@ -21,7 +21,7 @@ private const val STORE = "AndroidKeyStore"
 private const val IV_SIZE = 12
 private const val TAG_BITS = 128
 
-private class AndroidVault(private val directory: File) : VaultStore {
+internal class AndroidVault(private val directory: File) : VaultStore {
     private val keys = KeyStore.getInstance(STORE).apply { load(null) }
     private fun alias(key: String) = "$VAULT_SERVICE.$key"
     private fun file(key: String) = AtomicFile(File(directory, alias(key)))

@@ -98,6 +98,8 @@ class RemoteVaultStoreTest {
             if (request.url.encodedPath == repo) respondOk(response) else respond("", HttpStatusCode.NotFound)
         }) {
             assertFailsWith<IllegalStateException> { read("config") }
+            response = metadata.dropLast(1) + ""","visibility":"internal"}"""
+            assertFailsWith<IllegalStateException> { read("head") }
             response = metadata.replace("User/Library", "Other/Library")
             assertFailsWith<IllegalStateException> { read("config") }
             response = metadata
@@ -145,6 +147,26 @@ class RemoteVaultStoreTest {
             write(block, fresh, null)
             assertFailsWith<VaultChanged> { write(block, fresh, null) }
             assertEquals(2, writes)
+        }
+    }
+
+    @Test
+    fun davRejectsMixedDeniedAndAmbiguousMultiStatusRoots() = runTest {
+        for (response in listOf(
+            listing.replace("200 OK", "403 Forbidden"),
+            listing.replace("</d:response>", "<d:status>HTTP/1.1 401 Unauthorized</d:status></d:response>"),
+            listing + listing,
+            listing.replace("<d:collection/>", ""),
+        )) {
+            fixture(false, { request ->
+                when (request.method.value) {
+                    "GET" -> respond("", HttpStatusCode.NotFound)
+                    "PROPFIND" -> respond(response, HttpStatusCode.fromValue(207))
+                    else -> fail("An unreadable root must never trigger creation")
+                }
+            }) {
+                assertFailsWith<IllegalStateException> { write(block, fresh, null) }
+            }
         }
     }
 

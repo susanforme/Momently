@@ -8,7 +8,7 @@ import platform.Security.*
 
 fun platformVault(): TokenVault = BoundVault { AppleVault() }
 
-private class AppleVault : VaultStore {
+internal class AppleVault : VaultStore {
     // The query borrows its keys and values until the synchronous Security call returns.
     private fun MemScope.dictionary(): CFMutableDictionaryRef {
         val result = checkNotNull(CFDictionaryCreateMutable(null, 0, null, null))

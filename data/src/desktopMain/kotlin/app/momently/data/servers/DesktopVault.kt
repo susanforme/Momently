@@ -4,13 +4,13 @@ import com.sun.jna.Memory
 import com.sun.jna.Platform
 import com.sun.jna.Pointer
 
-fun platformVault(): TokenVault = BoundVault {
-    when {
-        Platform.isWindows() -> WindowsVault()
-        Platform.isMac() -> MacVault()
-        Platform.isLinux() -> LinuxVault()
-        else -> error("No native vault")
-    }
+fun platformVault(): TokenVault = BoundVault(::desktopCredentialStore)
+
+internal fun desktopCredentialStore(): VaultStore = when {
+    Platform.isWindows() -> WindowsVault()
+    Platform.isMac() -> MacVault()
+    Platform.isLinux() -> LinuxVault()
+    else -> error("No native vault")
 }
 
 internal fun <T> String.withSecretBytes(block: (Memory, Int) -> T): T {

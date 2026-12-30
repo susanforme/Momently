@@ -25,7 +25,7 @@ internal interface VaultStore {
     fun delete(key: String)
 }
 
-private val storageLock = Mutex()
+internal val storageLock = Mutex()
 private val tokenFormat = Regex("[A-Za-z0-9._~+/=-]{1,1024}")
 
 // Keep exact address (including proxy path) and account details out of keyring labels.
