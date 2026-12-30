@@ -50,7 +50,7 @@ internal fun MovieDetails(
     val colors = MaterialTheme.colorScheme
     val space = if (compact) 16.dp else 24.dp
     var more by remember { mutableStateOf(false) }
-    var history by rememberSaveable(movie.id) { mutableStateOf(true) }
+    var history by rememberSaveable(movie.id) { mutableStateOf(false) }
     fun update(action: suspend () -> Unit) {
         if (saving) return
         saving = true
@@ -62,10 +62,10 @@ internal fun MovieDetails(
             finally { saving = false }
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxWidth()) {
         if (compact) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp)
             .size(40.dp, 4.dp).background(colors.outlineVariant, CircleShape))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("movieDetails"),
+        LazyColumn(Modifier.weight(1f, fill = !compact).fillMaxWidth().testTag("movieDetails"),
             contentPadding = PaddingValues(start = space, end = space, top = if (compact) 4.dp else space, bottom = if (compact) 96.dp else 24.dp)) {
             item(key = "movieHeader") {
                 val stackTitle = layoutFontScale > 1.25f
@@ -179,7 +179,7 @@ internal fun MovieDetails(
                 ViewingRows(movie, watches) { onEdit(Editor.Edit, it) }
             }
             item(key = "movieMetadata") {
-                HorizontalDivider(Modifier.padding(top = space, bottom = 8.dp))
+                if (history && watches.isNotEmpty()) HorizontalDivider(Modifier.padding(top = space, bottom = 8.dp))
                 MovieEditions(movie, library)
                 TmdbRecord(MediaRef(MediaKind.MOVIE, movie.id))
                 EntryMetadata(MediaKind.MOVIE, movie.id, movie.title)

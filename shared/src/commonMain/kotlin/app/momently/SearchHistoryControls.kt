@@ -97,11 +97,11 @@ internal fun SearchHistoryButtons(actions: SearchHistoryActions, query: String, 
     var showing by remember(actions) { mutableStateOf(false) }
     LaunchedEffect(query) { actions.feedback = null }
     if (actions.snapshot?.enabled == true && query.isNotBlank()) {
-        ShellButton(Glyph.Check, stringResource(Res.string.search_history_confirm), "confirmSearch") {
+        SearchAction(Glyph.Check, stringResource(Res.string.search_history_confirm), "confirmSearch") {
             actions.confirm(query)
         }
     }
-    ShellButton(Glyph.Clock, stringResource(Res.string.search_history), "searchHistory") {
+    SearchAction(Glyph.Clock, stringResource(Res.string.search_history), "searchHistory") {
         actions.feedback = null
         showing = true
     }

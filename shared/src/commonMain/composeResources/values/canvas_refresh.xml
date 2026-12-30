@@ -1,4 +1,5 @@
 <resources>
+    <string name="index_count_compact">Matches · %1$d</string>
     <string name="index_label">Local index</string>
     <string name="index_elapsed">%1$d ms</string>
     <string name="index_shortcuts">↑↓ Select    Enter Open    Esc Close</string>

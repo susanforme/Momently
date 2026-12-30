@@ -156,7 +156,8 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             val behind = if (selected == null) Modifier else Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false }
             Column(Modifier.fillMaxSize().then(behind)) {
                 Column(Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
-                    .padding(horizontal = margin, vertical = if (compact) 12.dp else 16.dp),
+                    .padding(start = margin, end = margin, top = if (compact) 6.dp else 16.dp,
+                        bottom = if (compact && !empty) 4.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CollectionBar(stringResource(Res.string.category_movie), compact, empty, grid,
                         { grid = it; listState.requestScrollToItem(0) }, { timeline = true },
@@ -172,7 +173,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                             Res.string.shelf_high_rating, Res.string.shelf_low_rating, Res.string.shelves_newest)
                             .map { stringResource(it) },
                         order, { browsing.order = it; listState.requestScrollToItem(0) },
-                        history = if (compact) ({ timeline = true }) else null,
+                        history = { timeline = true },
                     )
                 }
                 HorizontalDivider()
@@ -224,11 +225,11 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                 }
             }
             if (selected != null) key(selected.id) {
-                ShelfModal(close)
+                ShelfDetail(close)
                 val backLabel = stringResource(Res.string.back_library)
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (compact) .45f else .25f))
                     .clickable(interactionSource = null, indication = null, onClickLabel = backLabel, onClick = close))
-                val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.88f)
+                val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * .88f)
                     else Modifier.align(Alignment.CenterEnd).width(400.dp).fillMaxHeight()
                 Surface(
                     panel.semantics { paneTitle = selected.title },

@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
@@ -24,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,16 +91,18 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
     val focused by interaction.collectIsFocusedAsState()
     val revealTitle = (hovered || focused) && !compact
     val still = !allowTitleMarquee
-    Column(modifier.fillMaxWidth().testTag("movieCard").clickable(
+    val favorite = if (movie.favorite) stringResource(Res.string.favorite_label) else null
+    Column(modifier.fillMaxWidth().testTag("movieCard").semantics {
+        if (favorite != null) stateDescription = favorite
+    }.clickable(
         interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick,
     )) {
         Box {
             MovieArt(movie, Modifier.fillMaxWidth(), if (hovered || focused) 6.dp else 2.dp)
-            if (movie.favorite) {
-                val favorite = stringResource(Res.string.favorite_label)
+            if (movie.favorite && (hovered || focused)) {
                 Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
                     color = colors.surfaceContainerLowest.copy(alpha = .94f)) {
-                    StitchIcon(Glyph.Heart, Modifier.padding(6.dp).size(16.dp).semantics { contentDescription = favorite })
+                    StitchIcon(Glyph.Heart, Modifier.padding(6.dp).size(16.dp))
                 }
             }
         }
@@ -222,11 +226,14 @@ internal fun MovieListRow(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val actionInteraction = remember { MutableInteractionSource() }
+    val actionHovered by actionInteraction.collectIsHoveredAsState()
+    val actionFocused by actionInteraction.collectIsFocusedAsState()
     val score = movie.rating?.let { personalRatingScale.label(it, decimal = true) }
     val stackScore = compact && layoutFontScale > 1.25f
     Column {
         Row(modifier.fillMaxWidth().testTag("movieCard").clip(MovieCorner)
-            .background(if (hovered || focused) colors.surfaceContainerLow else colors.surfaceContainerLowest)
+            .background(if (hovered || focused || actionFocused || actionHovered) colors.surfaceContainerLow else colors.surfaceContainerLowest)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -262,8 +269,12 @@ internal fun MovieListRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 if (!compact) {
                     val label = stringResource(Res.string.record_watch)
-                    OutlinedButton(onWatch, Modifier.widthIn(max = 106.dp).testTag("movieListWatch-" + movie.id)
+                    val showAction = hasDifference || hovered || focused || actionHovered || actionFocused
+                    OutlinedButton(onWatch, Modifier.widthIn(max = 106.dp)
+                        .then(if (layoutFontScale > 1f) Modifier.heightIn(min = 28.dp) else Modifier.height(28.dp))
+                        .alpha(if (showAction) 1f else 0f).testTag("movieListWatch-" + movie.id)
                         .semantics { contentDescription = label + " · " + movie.title },
+                        interactionSource = actionInteraction,
                         border = BorderStroke(1.dp, colors.outlineVariant), shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                         Text(label, style = MaterialTheme.typography.labelSmall)

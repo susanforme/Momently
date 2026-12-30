@@ -55,7 +55,8 @@ private fun AnalysisSummary(archive: GameArchive, stats: ArchiveSessionStats, wi
             stringResource(Res.string.analysis_sessions_count, archive.sessions.size), "Sessions") else null,
         if (stats.days.isNotEmpty()) Triple(Res.string.analysis_days,
             stringResource(Res.string.analysis_days_count, stats.days.size), "Days") else null,
-        stats.averageMinutes?.let { Triple(Res.string.analysis_average, mediaDuration(it), "Average") },
+        if (stats.days.isNotEmpty()) Triple(Res.string.analysis_average,
+            stats.averageMinutes?.let { mediaDuration(it) } ?: "—", "Average") else null,
     )
     FlowRow(Modifier.fillMaxWidth().testTag("gameAnalysisSummary"),
         maxItemsInEachRow = if (wide) 4 else if (single) 1 else 2,

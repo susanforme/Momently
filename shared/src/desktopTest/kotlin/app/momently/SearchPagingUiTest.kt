@@ -69,6 +69,7 @@ class SearchPagingUiTest {
                 count(53)
                 await("searchResults").performScrollToNode(hasTestTag("hit-$song"))
                 await("hit-$song").assertIsDisplayed()
+                await("showSearchFilters").performClick()
                 await("searchFilter-GAME").performScrollTo().performClick()
                 count(50)
                 onNodeWithText("Ocean 00").assertIsDisplayed()

@@ -61,7 +61,7 @@ internal fun GameDetailPage(
         logging = owner.id
         sessionId = session?.id
     }
-    ShelfModal(close)
+    ShelfDetail(close, blocksRail = false)
     Surface(Modifier.fillMaxSize().testTag("gameDetails").semantics { paneTitle = game.details.title },
         color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column {
@@ -155,20 +155,27 @@ private fun ArchiveBar(game: Game, close: () -> Unit, edit: () -> Unit, log: () 
         }
         Text(game.details.title, Modifier.weight(1f).semantics { heading() }, maxLines = 1,
             overflow = TextOverflow.Ellipsis, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
-        if (!compact) OutlinedButton(edit, Modifier.testTag("gameEdit"), shape = PanelShape,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-            StitchIcon(Glyph.Edit, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(editLabel, style = MaterialTheme.typography.labelMedium)
-        }
-        Button(log, Modifier.testTag("gameLog"), shape = PanelShape,
-            contentPadding = PaddingValues(horizontal = if (compact) 10.dp else 12.dp, vertical = 6.dp)) {
-            StitchIcon(Glyph.Plus, Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(action, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
-        }
+        if (!compact) ArchiveAction(editLabel, Glyph.Edit, "gameEdit", edit, primary = false)
+        ArchiveAction(action, Glyph.Plus, "gameLog", log, primary = true)
     }
     LaunchedEffect(game.id) { focus.requestFocus() }
+}
+
+@Composable
+private fun ArchiveAction(label: String, icon: Glyph, tag: String, click: () -> Unit, primary: Boolean) {
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    // The clickable surface reserves the touch target outside the smaller visible button.
+    Surface(onClick = click, modifier = Modifier.testTag(tag).semantics { role = Role.Button },
+        shape = PanelShape, border = if (primary) null else BorderStroke(1.dp, colors.outlineVariant),
+        color = if (primary) colors.primary else colors.surfaceContainerLowest,
+        contentColor = if (primary) colors.onPrimary else colors.onSurface) {
+        Row(Modifier.heightIn(min = 32.dp).padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            StitchIcon(icon, Modifier.size(16.dp))
+            Text(label, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
+        }
+    }
 }
 
 @Composable

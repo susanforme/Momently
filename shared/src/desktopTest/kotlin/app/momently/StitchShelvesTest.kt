@@ -70,5 +70,8 @@ class StitchShelvesTest {
         onNodeWithText("/10").assertDoesNotExist()
         runOnIdle { compact = false }
         onNodeWithTag("entry-test").assertTextContains("2024").assertTextContains("/10")
+        onNodeWithTag("tileTime-test", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("entry-test").requestFocus()
+        onNodeWithTag("tileTime-test", useUnmergedTree = true).assertTextEquals("20.0 h")
     }
 }

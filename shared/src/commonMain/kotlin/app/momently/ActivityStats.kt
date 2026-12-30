@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
@@ -24,6 +25,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.datetime.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
+
+private val StatsMaxWidth = 1152.dp
 
 internal fun currentStatsMonth() = Clock.System.todayIn(TimeZone.currentSystemDefault()).periodFor(StatsSpan.Month)
 
@@ -60,13 +63,14 @@ internal fun ActivityStats(
         val (range, dashboard) = data.single()
         val compact = LocalShellCompact.current
         BoxWithConstraints(Modifier.fillMaxSize().testTag("statsDashboard")) {
-            val wide = maxWidth >= 760.dp && layoutFontScale <= 1.25f
+            val wide = !compact && maxWidth >= 760.dp && layoutFontScale <= 1.25f
             val stackFavorites = maxWidth < 360.dp
+            val inlinePeriod = !compact && maxWidth >= 520.dp * layoutFontScale
             val gutter = if (compact) 16.dp else 24.dp
             Column(Modifier.fillMaxSize()) {
-                StatsHeader(range, dashboard, onPeriodChange, wide)
+                StatsHeader(range, dashboard, onPeriodChange, inlinePeriod)
                 HorizontalDivider()
-                Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
+                Column(Modifier.weight(1f).widthIn(max = StatsMaxWidth).fillMaxWidth()
                     .verticalScroll(scroll).testTag("overviewScroll")
                     .padding(horizontal = gutter, vertical = if (compact) 16.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -130,7 +134,7 @@ private fun StatsHeader(
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val switcher = @Composable { modifier: Modifier ->
         Row(modifier.clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerLow)
-            .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (wide) 2.dp else 4.dp)) {
             for (span in StatsSpan.entries) {
                 val active = !period.undated && span == period.span
                 val label = stringResource(when (span) {
@@ -139,36 +143,42 @@ private fun StatsHeader(
                     StatsSpan.Year -> Res.string.overview_year
                     StatsSpan.All -> Res.string.overview_all
                 })
-                Box(Modifier.weight(1f).heightIn(min = if (compact) 48.dp else 32.dp)
+                val cell = if (wide) Modifier else Modifier.weight(1f)
+                Box(cell.heightIn(min = if (wide) 24.dp else 32.dp)
                     .testTag("overview" + span.name).clip(RoundedCornerShape(4.dp))
                     .background(if (active) colors.surfaceContainerLowest else colors.surfaceContainerLow)
-                    .selectable(active, role = Role.Tab) { select(period.anchor(today).periodFor(span)) },
+                    .selectable(active, role = Role.Tab) { select(period.anchor(today).periodFor(span)) }
+                    .padding(horizontal = if (wide) 12.dp else 2.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) colors.onSurface else colors.onSurfaceVariant)
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) colors.onSurface else colors.onSurfaceVariant)
                 }
             }
         }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 16.dp else 24.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.widthIn(max = StatsMaxWidth).fillMaxWidth().testTag("overviewHeader")
+        .padding(horizontal = if (compact) 16.dp else 24.dp)
+        .padding(top = if (compact) 4.dp else 16.dp, bottom = if (compact) 12.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.overview_dashboard), Modifier.weight(1f, fill = !wide).semantics { heading() },
-                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+            Text(stringResource(Res.string.overview_dashboard),
+                (if (wide) Modifier else Modifier.weight(1f)).testTag("overviewTitle").semantics { heading() },
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold)
             if (wide) {
-                Spacer(Modifier.width(16.dp))
-                switcher(Modifier.width(264.dp))
+                Spacer(Modifier.width(12.dp))
+                switcher(Modifier)
                 Spacer(Modifier.weight(1f))
             }
-            OutlinedButton({ calendar = true }, Modifier.testTag("overviewDate"), shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                border = BorderStroke(1.dp, colors.outlineVariant)) {
-                StitchIcon(Glyph.Calendar, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(period.overviewLabel(), style = MaterialTheme.typography.labelMedium)
-                if (compact) StitchIcon(Glyph.ChevronDown, Modifier.size(16.dp))
+            val shape = RoundedCornerShape(8.dp)
+            Row(Modifier.testTag("overviewDate").clip(shape).clickable(role = Role.Button) { calendar = true }
+                .padding(vertical = if (compact) 8.dp else 0.dp).border(1.dp, colors.outlineVariant, shape)
+                .heightIn(min = 32.dp).padding(horizontal = if (compact) 10.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 4.dp)) {
+                StitchIcon(Glyph.Calendar, Modifier.size(16.dp), colors.onSurfaceVariant)
+                Text(period.overviewLabel(), style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+                if (compact) StitchIcon(Glyph.ChevronDown, Modifier.size(16.dp), colors.onSurfaceVariant)
             }
-            CompactDetailSearch()
         }
         if (!wide) switcher(Modifier.fillMaxWidth())
     }

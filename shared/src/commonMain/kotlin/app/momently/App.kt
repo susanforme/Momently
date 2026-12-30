@@ -67,6 +67,7 @@ fun App(
     val navigation = remember(utility) { DetailNavigation() }
     fun visit(destination: ShellPage) {
         if (!navigation.enabled) return
+        overlay.leavePage()
         utility = null
         search.close()
         if (page == ShellPage.Stats && destination == page) statsBack?.invoke()
@@ -74,6 +75,7 @@ fun App(
     }
     fun select(kind: MediaKind, id: String? = null) {
         if (!navigation.enabled) return
+        overlay.leavePage()
         utility = null
         category = kind
         pendingId = id
@@ -88,7 +90,8 @@ fun App(
         val receipt = remember(library) { AddReceipt() }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                val compact = maxWidth < 840.dp
+                val windowWidth = maxWidth
+                val compact = windowWidth < 840.dp
                 val showBar = LocalDesktopWindow.current != null || !compact
                 if (utility == null && page != ShellPage.Library && LocalNavigationEventDispatcherOwner.current != null) {
                     NavigationBackHandler(
@@ -160,7 +163,7 @@ fun App(
                             Column(Modifier.fillMaxSize().focusRequester(search.origin).focusGroup().then(guard)) {
                                 Row(Modifier.weight(1f).fillMaxWidth()) {
                                     if (!compact) {
-                                        ModalRail(overlay.close) {
+                                        ModalRail(overlay.close.takeIf { overlay.blocksRail }) {
                                             ShellRail(page, category, firstTab, ::visit) { select(it) }
                                         }
                                         LaunchedEffect(page) {
@@ -201,7 +204,7 @@ fun App(
                                     BottomTabs(page, ::visit)
                                 }
                             }
-                            SearchLayer(library, search)
+                            SearchLayer(library, search, windowWidth)
                         }
                     }
                 }

@@ -51,6 +51,7 @@ class SearchMemoryTest {
             setContent { App(current.value, NoDocuments) }
             await("librarySearch").performClick()
             await("libraryQuery").performTextInput("ocean")
+            await("showSearchFilters").performClick()
             await("searchFilter-MOVIE").performClick()
             await("searchAdvanced").performClick()
             await("searchOnlyFavorites").performClick()
@@ -67,6 +68,7 @@ class SearchMemoryTest {
             await("hit-$other").assertIsDisplayed()
             onNodeWithTag("libraryQuery").assertTextContains("ocean")
 
+            await("showSearchFilters").performClick()
             await("searchFilter-MOVIE").performClick()
             await("clearQuery").performClick()
             await("shellBack").performClick()

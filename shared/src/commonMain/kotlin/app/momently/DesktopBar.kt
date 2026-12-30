@@ -17,9 +17,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
+
+// DesktopWindowHeaders uses a 32 dp field centered in a 48 dp window bar.
+internal val WindowSearchHeight = 32.dp
+private val WindowSearchInset = 8.dp
+
+internal fun windowSearchWidth(width: Dp, mac: Boolean): Dp {
+    val reserve = if (mac) 212.dp else 158.dp
+    return (width - reserve * 2).coerceIn(40.dp, 448.dp)
+}
 
 internal enum class DesktopPlatform { Linux, Windows, Mac }
 
@@ -52,8 +62,7 @@ internal fun DesktopBar(page: ShellPage, search: (() -> Unit)?) {
             else -> 24.dp
         }
         val right = if (windows) 0.dp else 16.dp
-        val reserve = if (mac) 212.dp else 158.dp
-        val fieldWidth = (width - reserve * 2).coerceIn(40.dp, 576.dp)
+        val fieldWidth = windowSearchWidth(width, mac)
         if (width >= 400.dp) {
             Text("Momently", Modifier.align(Alignment.CenterStart).padding(start = left),
                 style = MaterialTheme.typography.headlineMedium, maxLines = 1)
@@ -68,10 +77,11 @@ internal fun DesktopBar(page: ShellPage, search: (() -> Unit)?) {
                 }
                 Modifier.align(Alignment.CenterEnd).padding(end = end).width(40.dp)
             } else Modifier.width(fieldWidth)
+            val insetField = field.padding(vertical = WindowSearchInset)
             val session = LocalLibrarySearch.current
             if (session != null && !LocalShellCompact.current) {
-                GlobalSearchInput(session, field.testTag("librarySearch"), desktop = true, mac = mac)
-            } else SearchLauncher(field, search, session?.visible == true, mac, narrow)
+                GlobalSearchInput(session, insetField.testTag("librarySearch"), desktop = true, mac = mac)
+            } else SearchLauncher(insetField, search, session?.visible == true, mac, narrow)
         }
         if (controls != null && !mac) {
             Row(Modifier.align(Alignment.CenterEnd).padding(end = right),
@@ -94,7 +104,7 @@ private fun SearchLauncher(modifier: Modifier, search: () -> Unit, active: Boole
     Row(modifier.clip(shape).background(if (active) colors.surfaceContainerLowest else colors.surfaceContainerLow)
         .then(if (active) Modifier.border(1.dp, colors.outlineVariant, shape) else Modifier)
         .testTag("librarySearch").semantics { contentDescription = label }
-        .clickable(role = Role.Button, onClick = search).heightIn(min = 32.dp)
+        .clickable(role = Role.Button, onClick = search).heightIn(min = WindowSearchHeight)
         .padding(horizontal = if (narrow) 4.dp else 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
@@ -103,14 +113,21 @@ private fun SearchLauncher(modifier: Modifier, search: () -> Unit, active: Boole
             Text(stringResource(Res.string.window_search), Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (mac) "⌘K" else "Ctrl K",
-                Modifier.background(colors.surfaceContainerLowest, MaterialTheme.shapes.extraSmall)
-                    .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.extraSmall)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
-                color = colors.onSurfaceVariant, maxLines = 1)
+            SearchShortcut(mac)
         }
     }
+}
+
+@Composable
+internal fun SearchShortcut(mac: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.extraSmall
+    Text(if (mac) "⌘K" else "Ctrl K",
+        Modifier.background(colors.surfaceContainerLowest, shape)
+            .border(1.dp, colors.outlineVariant, shape)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
+        color = colors.onSurfaceVariant, maxLines = 1)
 }
 
 @Composable

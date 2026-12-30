@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -89,12 +90,12 @@ internal class LibrarySearchSession(val history: SearchHistoryActions) {
 internal fun CompactDetailSearch() {
     val session = LocalLibrarySearch.current ?: return
     if (LocalShellCompact.current && LocalDesktopWindow.current == null && !LocalSearchPreview.current) {
-        ShellButton(Glyph.Search, stringResource(Res.string.library_search), "librarySearch", session::show)
+        ShellButton(Glyph.Search, stringResource(Res.string.library_search), "detailSearch", session::show)
     }
 }
 
 @Composable
-internal fun BoxScope.SearchLayer(library: MediaLibrary, session: LibrarySearchSession) {
+internal fun BoxScope.SearchLayer(library: MediaLibrary, session: LibrarySearchSession, windowWidth: Dp) {
     val compact = LocalShellCompact.current
     val manager = LocalFocusManager.current
     if (session.restore) LaunchedEffect(session) {
@@ -115,9 +116,11 @@ internal fun BoxScope.SearchLayer(library: MediaLibrary, session: LibrarySearchS
     val label = stringResource(Res.string.library_search)
     if (!compact) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null,
         onClick = session::close).clearAndSetSemantics {})
+    // The window field already has 8 dp below it. Anchor the results at the divider.
     val frame = if (compact) Modifier.fillMaxSize()
-        else Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 4.dp)
-            .widthIn(max = 576.dp).heightIn(max = 580.dp).fillMaxWidth()
+        else Modifier.align(Alignment.TopCenter)
+            .width(windowSearchWidth(windowWidth, LocalDesktopWindow.current?.platform == DesktopPlatform.Mac))
+            .heightIn(max = 580.dp)
     Surface(frame.testTag("searchLayer").semantics { paneTitle = label },
         shape = if (compact) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 10.dp,

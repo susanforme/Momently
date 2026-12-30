@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import app.momently.data.openMediaLibrary
 import app.momently.media.*
 import java.nio.file.Files
@@ -118,7 +119,16 @@ class ActivityStatsTest {
                 return onNodeWithTag(tag)
             }
             node("libraryStats").performClick().assertIsSelected()
-            node("overviewHero").assertTextContains("5.0", substring = true)
+            val phone = width < 840
+            val hero = node("overviewHero").assertTextContains("5.0", substring = true)
+            val banner = hero.fetchSemanticsNode().boundsInRoot
+            // The header and banner share the same page inset even at the desktop width cap.
+            assertEquals(banner.left, node("overviewTitle").fetchSemanticsNode().boundsInRoot.left, 1f)
+            assertEquals(banner.right, node("overviewDate").fetchSemanticsNode().boundsInRoot.right, 1f)
+            hero.assertWidthIsEqualTo(if (phone) 358.dp else 1104.dp)
+            node("overviewHeader").assertHeightIsEqualTo(if (phone) 104.dp else 64.dp)
+            node("overviewRing").assertWidthIsEqualTo(if (phone) 112.dp else 144.dp)
+            node("overviewPlot").performScrollTo().assertHeightIsEqualTo(if (phone) 144.dp else 160.dp)
             onNodeWithTag("libraryRecords").assertDoesNotExist()
             onNodeWithTag("activityDashboard").assertDoesNotExist()
             onNodeWithTag("overviewBack").assertDoesNotExist()

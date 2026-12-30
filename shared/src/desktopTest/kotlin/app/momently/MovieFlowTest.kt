@@ -39,7 +39,10 @@ class MovieFlowTest {
                     return onNodeWithTag(tag)
                 }
                 node("movieCard").performClick()
-                node("movieHistory").assertTextContains("4")
+                node("movieHistory").assertTextContains("4", substring = true)
+                onNodeWithTag("editWatch").assertDoesNotExist()
+                node("movieHistory").performScrollTo().performClick()
+                node("editWatch").assertExists()
                 onNodeWithTag("movieWatch-$unknown").assertDoesNotExist()
                 node("movieMoreHistory").performScrollTo().performClick()
                 node("editWatch-$unknown").performScrollTo().performClick()
@@ -51,7 +54,7 @@ class MovieFlowTest {
                 node("draftQuestion").assertExists()
                 node("draftConfirm").performClick()
                 waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("draftQuestion").fetchSemanticsNodes().isEmpty() }
-                node("movieHistory").assertTextContains("4")
+                node("movieHistory").assertTextContains("4", substring = true)
             }
             val watches = runBlocking { library.movies.entries.first().single().watches }
             assertEquals(4, watches.size)
@@ -96,7 +99,7 @@ class MovieFlowTest {
 
                     awaitNode(hasTestTag("logWatch"))
                     onNodeWithTag("movieSeen").assertIsSelected()
-                    onNodeWithTag("movieHistory").assertTextContains("0")
+                    onNodeWithTag("movieHistory").assertTextContains("0", substring = true)
                     val saved = runBlocking { library.movies.entries.first() }.single()
                     assertEquals(true, saved.seenWithoutHistory)
                     assertEquals(0, saved.watches.size)
@@ -106,6 +109,8 @@ class MovieFlowTest {
                     onNodeWithTag("watchNote").performTextInput("Friday show")
                     saveAndClose()
 
+                    awaitNode(hasTestTag("movieHistory") and hasClickAction())
+                    onNodeWithTag("movieHistory").performScrollTo().performClick()
                     awaitNode(hasTestTag("editWatch"))
                     onNodeWithTag("editWatch").performClick()
                     onNodeWithTag("watchNote").assertTextContains("Friday show")
@@ -113,7 +118,7 @@ class MovieFlowTest {
                     saveAndClose()
 
                     awaitNode(hasText("2025-03-14", substring = true) and !hasSetTextAction())
-                    onNodeWithTag("movieHistory").assertTextContains("1").performScrollTo().performClick()
+                    onNodeWithTag("movieHistory").assertTextContains("1", substring = true).performScrollTo().performClick()
                     onNodeWithTag("editWatch").assertDoesNotExist()
                     onNodeWithTag("movieHistory").performClick()
                     onNodeWithTag("editWatch").assertExists()
@@ -130,7 +135,7 @@ class MovieFlowTest {
                     onNodeWithTag("watchDate").assertTextContains("2025-03-14")
                     onNodeWithTag("cancelEntry").performScrollTo().performClick()
                     onNodeWithTag("draftConfirm").performClick()
-                    onNodeWithTag("movieHistory").assertTextContains("1")
+                    onNodeWithTag("movieHistory").assertTextContains("1", substring = true)
                 }
             } finally {
                 library.close()

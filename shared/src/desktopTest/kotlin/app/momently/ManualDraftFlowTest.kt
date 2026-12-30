@@ -53,7 +53,7 @@ class ManualDraftFlowTest {
                 await("movieDetails").performScrollToNode(hasTestTag("movieBack"))
                 await("movieBack").performClick()
                 await("movieCard").performClick()
-                await("movieHistory").assertTextContains("0")
+                await("movieHistory").assertTextContains("0", substring = true)
                 click("logWatch")
                 await("watchNote").assert(!hasText("Festival matinee"))
                 click("cancelEntry")
