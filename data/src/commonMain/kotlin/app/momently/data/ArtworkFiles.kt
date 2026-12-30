@@ -11,7 +11,7 @@ import okio.Path.Companion.toPath
 /** Keys are generated internally. Neither provider URLs nor media IDs become file names. */
 internal class ArtworkFiles(originals: String, cache: String) {
     private val fs = FileSystem.SYSTEM
-    private val library = originals.toPath()
+    internal val library = originals.toPath()
     private val cacheRoot = cache.toPath()
     private val downloads = cacheRoot / "downloads"
     private val previews = cacheRoot / "thumbs-480-v1"
@@ -65,18 +65,23 @@ internal class ArtworkFiles(originals: String, cache: String) {
 
     private fun path(local: Boolean, key: String) = (if (local) library else downloads).asset(key)
 
-    fun read(local: Boolean, key: String, preview: Boolean = false): ByteArray? {
+    fun hasDownload(key: String): Boolean =
+        directoryExists(downloads) && (regularSize(downloads.asset(key)) ?: 0L) in 1L..MAX_ARTWORK_BYTES
+
+    fun readThumbnail(key: String): ByteArray? = readFile(previews, key)
+
+    fun read(local: Boolean, key: String, preview: Boolean = false): ByteArray? =
+        readFile(if (local) library else downloads, key, preview)
+
+    private fun readFile(folder: Path, key: String, preview: Boolean = false): ByteArray? {
         return try {
-            if (!directoryExists(if (local) library else downloads)) return null
-            val original = path(local, key)
+            if (!directoryExists(folder)) return null
+            val original = folder.asset(key)
             val size = regularSize(original) ?: return null
             if (size !in 1L..MAX_ARTWORK_BYTES) return null
-            if (preview && !directoryExists(previews)) return null
-            val source = if (preview) previews.asset(key) else original
-            val expected = if (preview) regularSize(source) ?: return null else size
-            if (expected !in 1L..MAX_ARTWORK_BYTES) return null
-            fs.read(source) {
-                if (request(expected + 1L)) null else readByteArray().takeIf { it.size.toLong() == expected }
+            if (preview) return readThumbnail(key)
+            fs.read(original) {
+                if (request(size + 1L)) null else readByteArray().takeIf { it.size.toLong() == size }
             }
         } catch (_: IOException) {
             // System cache reclamation can race an open.

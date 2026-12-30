@@ -30,7 +30,11 @@ private fun String.provider() = when (this) {
 internal class SqlEnrichment(
     private val database: MomentlyDatabase,
     private val files: ArtworkFiles,
-) : EnrichmentStore {
+) : EnrichmentStore, ScreenshotOwner {
+    override val screenshots = ScreenshotStore(database, files)
+    val coverBatch: CoverBatch = CoverBatch(database, files) { offer, image ->
+        storeArtwork(offer.ref, image, ArtworkRole.COVER, offer)
+    }
     private val queries = database.enrichmentQueries
 
     init {
@@ -285,7 +289,12 @@ internal class SqlEnrichment(
     private fun Cover.fresh(key: String): Boolean =
         local || (queries.cacheDeadline(key).executeAsOneOrNull() ?: 0L) > artworkNow()
 
-    override suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole) = withContext(Dispatchers.IO) {
+    override suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole) =
+        storeArtwork(ref, artwork, role, null)
+
+    private suspend fun storeArtwork(
+        ref: MediaRef, artwork: Artwork, role: ArtworkRole, expected: CoverOffer?,
+    ) = withContext(Dispatchers.IO) {
         val bytes = requireNotNull(artwork.bytes)
         require(bytes.size in 1..MAX_ARTWORK_BYTES && artwork.width > 0 && artwork.height > 0)
         val local = artwork.source == ArtworkSource.FILE
@@ -303,6 +312,7 @@ internal class SqlEnrichment(
             val retired = mutableListOf<Pair<Boolean, String>>()
             try {
                 database.transaction {
+                    if (expected != null) coverBatch.checkCurrent(expected)
                     requireOwner(ref)
                     artwork.source.name.provider()?.let { provider ->
                         val candidate = requireNotNull(linked(ref, provider))
@@ -358,9 +368,10 @@ internal class SqlEnrichment(
             purgeExpired()
             val sizes = files.originalSizes()
             val usage = files.usage(
-                sizes.values.sum(),
+                sizes.values.sum() + screenshots.originalBytes(),
                 queries.cachedCovers().executeAsList().mapTo(mutableSetOf()) { it.file_key },
-                queries.cachedThumbnails().executeAsList().mapTo(mutableSetOf()) { it.file_key },
+                queries.cachedThumbnails().executeAsList().mapTo(mutableSetOf()) { it.file_key } +
+                    database.screenshotsQueries.cachedPreviews().executeAsList().map { it.file_key },
             )
             Triple(usage, sizes, queries.importedOriginals().executeAsList())
         }
@@ -385,6 +396,7 @@ internal class SqlEnrichment(
         artworkWrites.withLock {
             database.transaction {
                 queries.clearThumbnails()
+                database.screenshotsQueries.clearPreviews()
                 queries.clearCacheIndex()
                 queries.clearRemoteKeys()
             }
