@@ -8,7 +8,9 @@
     <string name="appearance_failed">This change only applies to the current session. Select a mode to try saving again.</string>
     <string name="appearance_local">Local database and backup</string>
     <string name="appearance_files">Backup and restore</string>
-    <string name="appearance_files_detail">Manage backups, restore your library or export spreadsheets.</string>
+    <string name="appearance_files_detail">Automatic snapshots · Import and restore archives · Export JSON / XLSX / CSV</string>
+    <string name="appearance_files_mobile">Snapshots · Restore archives · Export JSON / XLSX / CSV</string>
+    <string name="appearance_files_manage">Manage</string>
     <string name="appearance_sync">Data</string>
     <string name="appearance_servers_detail">Manage Emby and Jellyfin, import media and review changes.</string>
     <string name="window_search">Search…</string>

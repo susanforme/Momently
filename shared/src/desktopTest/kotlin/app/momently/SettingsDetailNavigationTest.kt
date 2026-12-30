@@ -35,13 +35,34 @@ class SettingsDetailNavigationTest {
                 }
                 fun enter(tag: String) = find(tag).performScrollTo().performClick()
 
+                fun verifyBackupEntry() {
+                    find("appearanceBackup").assertHasClickAction()
+                    find("appearanceQuickBackup").assertHasClickAction()
+                    listOf("settingsOpen", "settingsExport", "settingsCsv").forEach {
+                        onNodeWithTag(it).assertDoesNotExist()
+                    }
+                }
+                fun verifyArchiveActions() {
+                    listOf("backupOpen", "backupExport", "backupCsv", "backupXlsx").forEach {
+                        find(it).assertHasClickAction()
+                    }
+                }
+
                 find("librarySettings").performClick()
+                verifyBackupEntry()
+                onNodeWithTag("appearanceVault").assertDoesNotExist()
+                onNodeWithTag("backupSchedule").assertDoesNotExist()
                 enter("appearanceLogs")
                 find("homeLogs").assertExists()
                 enter("appearanceLogs")
                 onNodeWithTag("homeLogs").assertDoesNotExist()
                 enter("appearanceBackup")
                 find("backupVault").assertIsDisplayed()
+                verifyArchiveActions()
+                find("backupSchedule").performScrollTo().assertIsOff().performClick()
+                find("snapshotConfirm").assertIsNotEnabled()
+                find("snapshotCancel").performClick()
+                find("backupSchedule").assertIsOff()
                 find("backupBack").assertHasClickAction()
                     .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
                     .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
@@ -56,6 +77,7 @@ class SettingsDetailNavigationTest {
                 runOnIdle { width = 1024.dp }
                 find("categoryGames").assertIsDisplayed()
                 find("librarySettings").assertIsSelected()
+                find("backupSchedule").performScrollTo().assertIsOff()
                 enter("backupVault")
                 find("vaultLocation").performScrollTo().performTextInput("my-private-folder")
                 find("categoryGames").assertIsNotEnabled()
@@ -67,6 +89,10 @@ class SettingsDetailNavigationTest {
                 find("librarySettings").performClick()
                 find("homeArchiveLocation").performScrollTo().assertIsDisplayed()
                 find("homeCopyPath").assertHasClickAction()
+                verifyBackupEntry()
+                enter("appearanceBackup")
+                verifyArchiveActions()
+                find("backupBack").performClick()
                 enter("appearanceManage")
                 find("manageBack").assertIsDisplayed()
                 find("librarySettings").assertIsSelected().performClick()

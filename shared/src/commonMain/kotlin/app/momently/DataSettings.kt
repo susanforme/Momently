@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
@@ -151,43 +152,44 @@ internal fun CompactSources(enabled: Boolean, open: () -> Unit) {
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
             }
             val track = if (data.vaultArtwork) colors.primary else colors.surfaceVariant
-            Box(Modifier.size(40.dp, 24.dp).background(track, CircleShape).padding(2.dp),
+            Box(Modifier.size(44.dp, 24.dp).background(track, CircleShape).padding(4.dp),
                 contentAlignment = if (data.vaultArtwork) Alignment.CenterEnd else Alignment.CenterStart) {
-                Spacer(Modifier.size(20.dp).background(
-                    if (data.vaultArtwork) colors.onPrimary else colors.onSurfaceVariant, CircleShape))
+                Spacer(Modifier.size(16.dp).background(
+                    if (data.vaultArtwork) colors.onPrimary else colors.surfaceContainerLowest, CircleShape))
             }
         }
     }
     SettingsSection(Res.string.source_catalog_title) {
-        SourceStatusRow("Steam / IGDB / SteamGridDB", "sourceGames", stringResource(Res.string.source_game_features),
+        SourceStatusRow("Steam / IGDB / SteamGridDB", "sourceGames", SourceMark.Steam, stringResource(Res.string.source_game_features),
             stringResource(Res.string.source_personal), enabled = enabled, open = open)
         HorizontalDivider()
-        SourceStatusRow(stringResource(Res.string.sync_film), "sourceFilm",
+        SourceStatusRow(stringResource(Res.string.sync_film), "sourceFilm", SourceMark.Tmdb,
             stringResource(if (status == Res.string.source_locked) Res.string.tmdb_secure else Res.string.source_film_features),
             status?.let { stringResource(it) }, warning = status == Res.string.source_locked, enabled = enabled, open = open)
         HorizontalDivider()
-        SourceStatusRow("Giant Bomb / PCGamingWiki", "sourceRestricted", stringResource(Res.string.source_links_only),
+        SourceStatusRow("Giant Bomb / PCGamingWiki", "sourceRestricted", SourceMark.Public, stringResource(Res.string.source_links_only),
             stringResource(Res.string.source_blocked), warning = true)
         HorizontalDivider()
-        SourceStatusRow(stringResource(Res.string.stitch_settings_source_music), "sourceMusic",
+        SourceStatusRow(stringResource(Res.string.stitch_settings_source_music), "sourceMusic", SourceMark.MusicBrainz,
             "MusicBrainz · Cover Art Archive · Wikidata", stringResource(Res.string.source_public), enabled = enabled, open = open)
     }
 }
 
 @Composable
 private fun SourceStatusRow(
-    title: String, tag: String, detail: String, badge: String?, warning: Boolean = false,
+    title: String, tag: String, mark: SourceMark, detail: String, badge: String?, warning: Boolean = false,
     enabled: Boolean = true, open: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val click = if (open != null) Modifier.clickable(enabled, role = Role.Button, onClick = open)
         else Modifier.semantics(mergeDescendants = true) {}
-    FlowRow(Modifier.fillMaxWidth().testTag(tag).then(click).padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).widthIn(min = 145.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().testTag(tag).then(click).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SourceBadge(mark, compact = true)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (badge != null) Text(badge, Modifier
             .background(if (warning) colors.errorContainer else colors.surfaceContainerLow, CircleShape)

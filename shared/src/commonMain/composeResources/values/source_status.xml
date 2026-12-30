@@ -12,4 +12,6 @@
     <string name="source_add_compact">Add server</string>
     <string name="storage_used_total">%1$s used</string>
     <string name="storage_change_folder">Change location</string>
+    <string name="source_default_port">Default HTTP port 8096</string>
+    <string name="source_review_title">Sync review and logs</string>
 </resources>

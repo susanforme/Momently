@@ -8,11 +8,6 @@
     <string name="stitch_settings_chinese">中文</string>
     <string name="stitch_settings_backup">Backup</string>
     <string name="stitch_settings_backup_now">Back up now</string>
-    <string name="stitch_settings_archive">Import and export</string>
-    <string name="stitch_settings_import">Import</string>
-    <string name="stitch_settings_export">Export</string>
-    <string name="stitch_settings_import_mobile">Import archive</string>
-    <string name="stitch_settings_export_mobile">Export archive</string>
     <string name="stitch_settings_snapshot">Scheduled backups</string>
     <string name="stitch_settings_snapshot_off">Off</string>
     <string name="stitch_settings_storage">Images and cache</string>

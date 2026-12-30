@@ -1,9 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
@@ -24,22 +23,29 @@ internal fun SourceTabs(
     manager: ServerManager, selected: ServerProfile?, enabled: Boolean, choose: (ServerProfile?) -> Unit,
 ) {
     val profiles by remember(manager) { manager.profiles.catch { emit(emptyList()) } }.collectAsState(emptyList())
+    val connected by remember(manager) { manager.connected.catch { emit(emptySet()) } }.collectAsState(emptySet())
+    val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup()
-        .background(colors.surfaceContainerLow, PanelShape).padding(3.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (profile in profiles + listOf(null)) {
             val active = profile?.id == selected?.id
             val sameName = profile != null && profiles.count { it.kind == profile.kind && it.name == profile.name } > 1
-            val label = if (profile == null) stringResource(Res.string.stitch_settings_sources)
+            val label = if (profile == null) stringResource(if (compact) Res.string.stitch_settings_sources else Res.string.home_provider_title)
                 else profile.kind.label + " · " + profile.name + if (sameName) " · " + profile.username else ""
-            Text(label, Modifier.testTag("sourceTab-" + (profile?.id ?: "providers"))
-                .clip(MaterialTheme.shapes.small)
-                .background(if (active) colors.surfaceContainerLowest else colors.surfaceContainerLow)
+            Row(Modifier.testTag("sourceTab-" + (profile?.id ?: "providers"))
+                .clip(CircleShape)
+                .background(if (active) colors.primary else colors.surfaceContainerLow)
                 .selectable(active, enabled, Role.Tab) { if (!active) choose(profile) }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-                color = if (active) colors.onSurface else colors.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium)
+                .heightIn(min = if (compact) 44.dp else 32.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val ink = if (active) colors.onPrimary else colors.onSurfaceVariant
+                SourceIcon(profile?.kind?.mark ?: SourceMark.Database, 16.dp, ink)
+                Text(label, Modifier.weight(1f, fill = false), color = ink, style = MaterialTheme.typography.labelMedium)
+                if (profile != null && profile.id !in connected) {
+                    Spacer(Modifier.size(8.dp).background(if (active) colors.onPrimary else colors.outline, CircleShape))
+                }
+            }
         }
     }
 }
@@ -60,7 +66,11 @@ internal fun ConnectionDetails(profile: ServerProfile, online: Boolean) {
                     Text(title, modifier, style = MaterialTheme.typography.labelLarge)
                 }
                 val content = @Composable {
-                    Text(value, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(value, Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurface)
+                    }
                 }
                 if (maxWidth < 400.dp * layoutFontScale) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     label(Modifier)

@@ -188,11 +188,15 @@ internal fun SyncSettingsScreen(
     }, contentAlignment = Alignment.TopStart) {
         Column(Modifier.fillMaxSize()) {
             SettingsDetailHeader(
-                stringResource(Res.string.appearance_sync), stringResource(Res.string.server_up),
+                stringResource(Res.string.home_sources_title), stringResource(Res.string.server_up),
                 ::back, Modifier.testTag("settingsBack").focusRequester(focus), enabled = !localBusy,
                 action = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsAction(stringResource(Res.string.settings_run), "settingsRun", Glyph.Refresh,
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!LocalShellCompact.current) Text(profile.kind.label + " · " + profile.name,
+                            Modifier.widthIn(max = 156.dp), maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SettingsAction(stringResource(Res.string.home_check_now), "settingsRun", Glyph.Refresh,
                             enabled = editable && !dirty && (online || status?.options?.remember == true), click = ::start)
                         if (onAdd != null && !LocalShellCompact.current) {
                             SettingsAction(stringResource(Res.string.stitch_settings_server_add), "settingsAdd", Glyph.Plus,
@@ -234,8 +238,8 @@ internal fun SyncSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) else BusyBar(Modifier.fillMaxWidth())
                 } else if (localBusy || status == null && !loadFailed) BusyBar(Modifier.fillMaxWidth())
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = Gap),
-                    verticalArrangement = Arrangement.spacedBy(Gap)) body@{
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = inset, bottom = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) body@{
                     if (onSelect != null) SourceTabs(manager, profile, !localBusy && !dirty, onSelect)
                     ConnectionDetails(profile, online)
                     val snapshot = status ?: return@body
@@ -272,6 +276,35 @@ internal fun SyncSettingsScreen(
                         HorizontalDivider()
                         PolicyRow(Res.string.settings_checks, Res.string.settings_scope)
                     }
+                    SettingsSection(Res.string.settings_interval) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!options.remember) Text(stringResource(Res.string.settings_requires_saved))
+                            val selectedInterval = intervalDraft?.second?.intervalMinutes ?: options.intervalMinutes
+                            val choices = intervals.map { (minutes, label) ->
+                                SelectOption(stringResource(label), "settingsInterval-$minutes", selectedInterval == minutes,
+                                    hint = when (minutes) {
+                                        360 -> stringResource(Res.string.select_recommended)
+                                        1440 -> stringResource(Res.string.select_power_saving)
+                                        else -> null
+                                    })
+                            }
+                            StitchSelect(choices.first { it.checked }.label, "settingsInterval", choices,
+                                Modifier.widthIn(max = 320.dp).fillMaxWidth(), field = true, enabled = editable && options.remember,
+                                description = stringResource(Res.string.settings_interval)) { index ->
+                                val minutes = intervals[index].first
+                                notice = null
+                                error = null
+                                val proposed = options.copy(intervalMinutes = minutes)
+                                if (compact && !dirty) {
+                                    if (options != proposed) save(options, proposed)
+                                } else intervalDraft = (options to proposed).takeUnless { options == proposed }
+                            }
+                            if (!dirty && options.intervalMinutes > 0 && snapshot.nextAt > 0L) {
+                                Text(stringResource(Res.string.settings_next, localTime(snapshot.nextAt)))
+                            }
+                            Text(stringResource(Res.string.settings_limits), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     val reports = snapshot.history.sortedByDescending { it.at }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { SettingsHeading(Res.string.settings_last) }
@@ -288,33 +321,6 @@ internal fun SyncSettingsScreen(
                             Text(stringResource(Res.string.settings_conflicts) + " (" + snapshot.unresolved + ")")
                         }
                     }
-                    HorizontalDivider()
-                    SettingsHeading(Res.string.settings_interval)
-                    if (!options.remember) Text(stringResource(Res.string.settings_requires_saved))
-                    val selectedInterval = intervalDraft?.second?.intervalMinutes ?: options.intervalMinutes
-                    val choices = intervals.map { (minutes, label) ->
-                        SelectOption(stringResource(label), "settingsInterval-$minutes", selectedInterval == minutes,
-                            hint = when (minutes) {
-                                360 -> stringResource(Res.string.select_recommended)
-                                1440 -> stringResource(Res.string.select_power_saving)
-                                else -> null
-                            })
-                    }
-                    StitchSelect(choices.first { it.checked }.label, "settingsInterval", choices,
-                        Modifier.widthIn(max = 320.dp).fillMaxWidth(), field = true, enabled = editable && options.remember,
-                        description = stringResource(Res.string.settings_interval)) { index ->
-                        val minutes = intervals[index].first
-                        notice = null
-                        error = null
-                        val proposed = options.copy(intervalMinutes = minutes)
-                        if (compact && !dirty) {
-                            if (options != proposed) save(options, proposed)
-                        } else intervalDraft = (options to proposed).takeUnless { options == proposed }
-                    }
-                    if (!dirty && options.intervalMinutes > 0 && snapshot.nextAt > 0L) {
-                        Text(stringResource(Res.string.settings_next, localTime(snapshot.nextAt)))
-                    }
-                    Text(stringResource(Res.string.settings_limits), style = MaterialTheme.typography.bodySmall)
                     if (reports.size > 1) {
                         HorizontalDivider()
                         SettingsHeading(Res.string.settings_history)

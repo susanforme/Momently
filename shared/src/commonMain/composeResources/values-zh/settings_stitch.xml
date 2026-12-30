@@ -8,11 +8,6 @@
     <string name="stitch_settings_chinese">中文</string>
     <string name="stitch_settings_backup">备份</string>
     <string name="stitch_settings_backup_now">立即备份</string>
-    <string name="stitch_settings_archive">归档导入与导出</string>
-    <string name="stitch_settings_import">导入</string>
-    <string name="stitch_settings_export">导出</string>
-    <string name="stitch_settings_import_mobile">导入归档</string>
-    <string name="stitch_settings_export_mobile">导出归档</string>
     <string name="stitch_settings_snapshot">自动备份</string>
     <string name="stitch_settings_snapshot_off">未启用</string>
     <string name="stitch_settings_storage">图片与缓存</string>

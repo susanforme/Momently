@@ -12,4 +12,10 @@
     <string name="home_copy_failure">Copy failed. Select the path to copy it manually.</string>
     <string name="home_snapshot">Automatic snapshots</string>
     <string name="home_snapshot_unavailable">Schedule unavailable</string>
+    <string name="home_more">Library management</string>
+    <string name="snapshot_title">Automatic backups</string>
+    <string name="snapshot_local">Automatic local snapshots</string>
+    <string name="snapshot_help">Create a password-protected snapshot in the default local folder. You can configure other destinations and protection options in Backup vault and sync.</string>
+    <string name="snapshot_current">Current backup schedule</string>
+    <string name="snapshot_stop">The existing schedule may use a remote destination. Turning it off also stops checks that use its saved credentials.</string>
 </resources>

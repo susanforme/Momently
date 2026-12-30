@@ -265,6 +265,7 @@ internal fun ServerScreen(
             SettingsDetailHeader(
                 stringResource(when {
                     page == Step.Index && LocalShellCompact.current -> Res.string.sync_sources_title
+                    page == Step.Index || (page == Step.Providers && !LocalShellCompact.current) -> Res.string.home_sources_title
                     page is Step.Login && page.profile == null -> Res.string.stitch_settings_server_add
                     else -> page.title
                 }),
@@ -303,7 +304,7 @@ internal fun ServerScreen(
                 when (val step = page) {
                     is Step.Sync, is Step.Settings -> Unit
                     Step.Providers -> item {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 16.dp else 24.dp)) {
                             SourceTabs(manager, null, flow.idle) { if (it != null) flow.navigate(Step.Settings(it)) }
                             DataSettings()
                             LocalAppearance.current?.let { state ->
@@ -421,9 +422,7 @@ internal fun ServerScreen(
 internal fun ProfileLabel(profile: ServerProfile) {
     val colors = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(Gap), verticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerLow) {
-            StitchIcon(Glyph.Server, Modifier.padding(10.dp))
-        }
+        SourceBadge(profile.kind.mark, LocalShellCompact.current)
         Column(Modifier.weight(1f)) {
             Text(profile.name, style = MaterialTheme.typography.titleMedium)
             Text(profile.kind.label + " · " + profile.username, style = MaterialTheme.typography.bodyMedium)

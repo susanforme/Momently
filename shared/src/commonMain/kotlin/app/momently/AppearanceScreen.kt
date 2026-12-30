@@ -8,6 +8,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -32,8 +35,8 @@ internal fun AppearanceScreen(
     val home = LocalSettingsHome.current
     val compact = LocalShellCompact.current
     val inset = if (compact) 16.dp else 24.dp
-    fun openBackup(shortcut: BackupShortcut?) {
-        home?.backupShortcut = shortcut
+    fun openBackup(quick: Boolean = false) {
+        home?.quickBackup = quick
         backup()
     }
     fun openSources(shortcut: SourceShortcut?) {
@@ -41,15 +44,14 @@ internal fun AppearanceScreen(
         servers()
     }
     Column(Modifier.fillMaxSize().testTag("appearance").background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (compact) 6.dp else 16.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (compact) 12.dp else 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val back = stringResource(Res.string.server_up)
             Text(stringResource(Res.string.appearance_title), Modifier.weight(1f).testTag("appearanceBack")
                 .semantics { heading() }.clickable(onClickLabel = back, onClick = onBack),
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
-            CompactDetailSearch()
             SettingsAction(stringResource(if (compact) Res.string.stitch_settings_backup else Res.string.stitch_settings_backup_now),
-                "appearanceQuickBackup", Glyph.Backup) { openBackup(BackupShortcut.Export) }
+                "appearanceQuickBackup", Glyph.Backup, condensed = true) { openBackup(quick = true) }
         }
         HorizontalDivider()
         Column(Modifier.widthIn(max = DesktopSettingsMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -60,115 +62,77 @@ internal fun AppearanceScreen(
                 LanguageSettings(state)
                 HorizontalDivider()
                 RecordPreferences(enabled = true)
-                HorizontalDivider()
-                DisplayPreferences(state)
             }
             SettingsSection(Res.string.appearance_local) {
                 if (!compact && home != null) ArchiveLocation(home.backup)
-                home?.backup?.vault?.let { vault ->
-                    SnapshotLink(vault) { openBackup(BackupShortcut.Versions) }
-                    HorizontalDivider()
-                }
-                SettingsEntry(stringResource(Res.string.appearance_files), "appearanceBackup", glyph = Glyph.Backup) {
-                    openBackup(null)
-                }
-                if (home != null) {
-                    HorizontalDivider()
-                    if (compact) {
-                        SettingsEntry(stringResource(Res.string.stitch_settings_import_mobile), "settingsOpen") {
-                            openBackup(BackupShortcut.Open)
-                        }
-                        HorizontalDivider()
-                    }
-                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = if (compact) 14.dp else 16.dp,
-                        vertical = if (compact) 6.dp else 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(if (compact) Res.string.stitch_settings_export_mobile else Res.string.stitch_settings_archive),
-                            Modifier.weight(1f).widthIn(min = 100.dp).align(Alignment.CenterVertically),
-                            style = MaterialTheme.typography.labelLarge)
-                        if (!compact) SettingsAction(stringResource(Res.string.stitch_settings_import), "settingsOpen") {
-                            openBackup(BackupShortcut.Open)
-                        }
-                        SettingsAction(if (compact) "JSON" else stringResource(Res.string.backup_export), "settingsExport") {
-                            openBackup(BackupShortcut.Export)
-                        }
-                        SettingsAction(if (compact) "CSV" else stringResource(Res.string.csv_export), "settingsCsv") {
-                            openBackup(BackupShortcut.Csv)
-                        }
-                    }
-                }
-                LocalOrganize.current?.let { open ->
-                    HorizontalDivider()
-                    SettingsEntry(stringResource(Res.string.manage_settings), "appearanceManage", glyph = Glyph.Library) { open(true) }
-                }
+                BackupManagementRow(compact) { openBackup() }
             }
-            SettingsSection(Res.string.home_sources_title, action = {
-                SettingsAction(stringResource(if (compact) Res.string.stitch_settings_add else Res.string.stitch_settings_server_add),
+            if (home != null) SettingsSection(Res.string.home_sources_title, action = {
+                if (compact) Text("+ " + stringResource(Res.string.stitch_settings_add),
+                    Modifier.testTag("appearanceAddServer").clickable(role = Role.Button) { openSources(SourceShortcut.Add) },
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                else SettingsAction(stringResource(Res.string.stitch_settings_server_add),
                     "appearanceAddServer", Glyph.Plus) { openSources(SourceShortcut.Add) }
             }) {
-                if (home != null) {
-                    ProviderLink(compact) { openSources(SourceShortcut.Providers) }
-                    val accounts by remember(home) {
-                        home.servers.profiles.catch { emit(emptyList()) }
-                    }.collectAsState(emptyList())
-                    val active by remember(home) {
-                        home.servers.connected.catch { emit(emptySet()) }
-                    }.collectAsState(emptySet())
-                    accounts.forEach { profile ->
-                        key(profile.id) {
-                            HorizontalDivider()
-                            SourceSummary(home.servers, profile, profile.id in active, onClick = {
-                                openSources(SourceShortcut.Settings(profile))
-                            }, onReview = { openSources(SourceShortcut.Review(profile)) })
-                        }
+                ProviderLink(compact) { openSources(SourceShortcut.Providers) }
+                val accounts by remember(home) {
+                    home.servers.profiles.catch { emit(emptyList()) }
+                }.collectAsState(emptyList())
+                val active by remember(home) {
+                    home.servers.connected.catch { emit(emptySet()) }
+                }.collectAsState(emptySet())
+                accounts.forEach { profile ->
+                    key(profile.id) {
+                        HorizontalDivider()
+                        SourceSummary(home.servers, profile, profile.id in active, onClick = {
+                            openSources(SourceShortcut.Settings(profile))
+                        }, onReview = { openSources(SourceShortcut.Review(profile)) })
                     }
-                    HorizontalDivider()
-                    HomeSyncLogs(home.servers, accounts, compact) { openSources(SourceShortcut.Settings(it)) }
+                }
+                HorizontalDivider()
+                HomeSyncLogs(home.servers, accounts, compact) { openSources(SourceShortcut.Settings(it)) }
+            }
+            if (artwork != null) SettingsMaintenance(compact, artwork, management) { organize?.invoke(true) }
+            SettingsSection(Res.string.appearance_display) { DisplayPreferences(state) }
+            SettingsSection(Res.string.home_more) {
+                if (organize != null) {
+                    SettingsEntry(stringResource(Res.string.manage_settings), "appearanceManage", glyph = Glyph.Library) {
+                        organize(true)
+                    }
                     HorizontalDivider()
                 }
                 SettingsEntry(stringResource(Res.string.stitch_settings_source_settings), "appearanceServers",
                     stringResource(Res.string.appearance_servers_detail), Glyph.Server) { openSources(null) }
             }
-            if (artwork != null) SettingsMaintenance(compact, artwork, management) { organize?.invoke(true) }
             LocalDeviceSettings.current?.DirectorySettings()
         }
     }
 }
 
 @Composable
-private fun SnapshotLink(vault: BackupVault, open: () -> Unit) {
-    val schedule by produceState<VaultSchedule?>(null, vault) {
-        try {
-            value = vault.status()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Neither an enabled plan nor a disabled one can be inferred from an unavailable vault.
-        }
-    }
-    val caption = schedule?.let {
-        when {
-            it.failed -> stringResource(Res.string.vault_last_failed)
-            it.hours > 0 -> stringResource(Res.string.vault_active, it.hours)
-            else -> stringResource(Res.string.stitch_settings_snapshot_off)
-        }
-    }
+private fun BackupManagementRow(compact: Boolean, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val active = (schedule?.hours ?: 0) > 0
-    Row(Modifier.fillMaxWidth().testTag("appearanceVault").clickable(role = Role.Button, onClick = open)
-        .padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val label = stringResource(Res.string.appearance_files)
+    val action = Modifier.testTag("appearanceBackup").pointerHoverIcon(PointerIcon.Hand)
+        .clickable(role = Role.Button, onClick = open)
+    Row(Modifier.fillMaxWidth().then(if (compact) action else Modifier)
+        .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 12.dp else 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(Res.string.home_snapshot), style = MaterialTheme.typography.labelLarge)
-            Text(caption ?: stringResource(Res.string.home_snapshot_unavailable), style = MaterialTheme.typography.bodySmall,
-                color = if (schedule?.failed == true) colors.error else colors.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(if (compact) Res.string.appearance_files_mobile else Res.string.appearance_files_detail),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (schedule != null) Box(Modifier.size(44.dp, 24.dp)
-            .background(if (active) colors.primary else colors.surfaceContainerHighest, CircleShape)
-            .padding(4.dp), contentAlignment = if (active) Alignment.CenterEnd else Alignment.CenterStart) {
-            Spacer(Modifier.size(16.dp).background(if (active) colors.onPrimary else colors.onSurfaceVariant, CircleShape))
+        if (compact) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
+        else Row(Modifier.clip(PanelShape).border(1.dp, colors.outlineVariant, PanelShape)
+            .then(action).semantics { contentDescription = label }.heightIn(min = 32.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.appearance_files_manage), style = MaterialTheme.typography.labelMedium)
+            StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp), colors.onSurfaceVariant)
         }
-        StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
     }
 }
 

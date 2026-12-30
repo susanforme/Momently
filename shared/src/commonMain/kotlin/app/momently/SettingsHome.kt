@@ -6,8 +6,6 @@ import app.momently.media.ServerBinding
 import app.momently.media.ServerManager
 import app.momently.media.ServerProfile
 
-internal enum class BackupShortcut { Versions, Open, Export, Csv }
-
 internal sealed interface SourceShortcut {
     data object Add : SourceShortcut
     data object Providers : SourceShortcut
@@ -17,7 +15,7 @@ internal sealed interface SourceShortcut {
 
 // One-shot navigation only. Never persist a private server identity in saved UI state.
 internal class SettingsHome(val servers: ServerManager, val backup: LibraryBackup) {
-    var backupShortcut: BackupShortcut? = null
+    var quickBackup = false
     var sourceShortcut: SourceShortcut? = null
 
     fun review(profile: ServerProfile, binding: ServerBinding) {

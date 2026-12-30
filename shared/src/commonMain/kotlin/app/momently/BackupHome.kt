@@ -21,10 +21,13 @@ import androidx.compose.ui.unit.dp
 import app.momently.resources.*
 import org.jetbrains.compose.resources.StringResource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import app.momently.media.BackupVault
 import app.momently.media.VaultSchedule
 import org.jetbrains.compose.resources.stringResource
 
 internal class BackupActions(
+    val scheduler: BackupVault?,
     val back: () -> Unit,
     val vault: (() -> Unit)?,
     val artwork: (Boolean) -> Unit,
@@ -49,9 +52,26 @@ internal fun BackupHome(
         val compact = LocalShellCompact.current || maxWidth < 600.dp
         val sticky = compact && maxHeight >= 320.dp * layoutFontScale
         val vault = actions.vault
+        val scheduler = actions.scheduler
+        var revision by remember(scheduler) { mutableIntStateOf(0) }
+        val schedule by produceState<Result<VaultSchedule>?>(null, scheduler, revision) {
+            if (scheduler == null) return@produceState
+            while (true) {
+                value = try { Result.success(scheduler.status()) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { Result.failure(error) }
+                delay(60_000)
+            }
+        }
+        val automatic = @Composable {
+            if (scheduler != null) {
+                AutomaticBackup(scheduler, schedule, compact, idle) { revision++ }
+                if (!compact) HorizontalDivider()
+            }
+        }
         val header = @Composable {
             SettingsDetailHeader(
-                stringResource(if (compact) Res.string.backup_title else Res.string.storage_title), stringResource(Res.string.backup_back),
+                stringResource(Res.string.backup_title), stringResource(Res.string.backup_back),
                 actions.back, Modifier.focusRequester(back).testTag("backupBack"), idle,
                 action = if (compact || vault == null) null else ({
                     BackupPill(Res.string.vault_open, "backupVault", idle, vault,
@@ -72,12 +92,10 @@ internal fun BackupHome(
                             .semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
                     }
                     if (compact) {
-                        MobileBackup(actions, choose, idle, artwork, encrypted)
+                        MobileBackup(actions, choose, idle, artwork, encrypted, automatic)
                     } else {
-                        LocalSettingsHome.current?.backup?.let { backup ->
-                            WorkingDirectorySettings(backup, idle)
-                        }
-                        DesktopBackup(actions, choose, idle, artwork, encrypted)
+                        automatic()
+                        DesktopBackup(actions, choose, idle, artwork, encrypted, schedule?.getOrNull())
                     }
                     if (compact && actions.archive != null && actions.restoreArchive != null) {
                         HorizontalDivider()
@@ -112,11 +130,48 @@ internal fun BackupHome(
 @Composable
 private fun DesktopBackup(
     actions: BackupActions, choose: FocusRequester, idle: Boolean, artwork: Boolean, encrypted: Boolean,
+    schedule: VaultSchedule?,
 ) {
     val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DesktopIntro(Res.string.backup_export_title, Res.string.backup_export_info)
+        Row(Modifier.fillMaxWidth().testTag("backupArtwork")
+            .toggleable(artwork, enabled = idle, role = Role.Checkbox, onValueChange = actions.artwork),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val fill = if (artwork) colors.primary else colors.surfaceContainerLowest
+            val outline = if (artwork) colors.primary else colors.outline
+            Box(Modifier.padding(top = 2.dp).size(16.dp).background(fill, MaterialTheme.shapes.extraSmall)
+                .border(1.dp, outline, MaterialTheme.shapes.extraSmall)) {
+                if (artwork) StitchIcon(Glyph.Check, Modifier.size(16.dp), colors.onPrimary)
+            }
+            Text(stringResource(Res.string.backup_artwork), style = MaterialTheme.typography.bodyMedium)
+        }
+        Box(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
+            .padding(horizontal = 16.dp, vertical = 12.dp)) {
+            ProtectionLine(actions.protect, encrypted, idle, compact = false)
+        }
+        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BackupPill(Res.string.backup_export, "backupExport", idle, actions.export, primary = true)
+            BackupPill(Res.string.selection_open, "backupChoose", idle, actions.choose, Modifier.focusRequester(choose))
+        }
+    }
+    HorizontalDivider()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DesktopIntro(Res.string.backup_restore_title, Res.string.backup_restore_info)
+        BackupPill(Res.string.backup_open, "backupOpen", idle, actions.open)
+    }
+    HorizontalDivider()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        DesktopIntro(Res.string.csv_title, Res.string.backup_sheets)
+        BackupSheetActions(idle, actions.workbook, actions.csv)
+    }
+    LocalSettingsHome.current?.backup?.let { backup ->
+        HorizontalDivider()
+        WorkingDirectorySettings(backup, idle)
+    }
     val archive = actions.archive
     val restore = actions.restoreArchive
-    val complete = archive != null && restore != null
     if (archive != null && restore != null) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.storage_export), Modifier.semantics { heading() },
@@ -126,8 +181,7 @@ private fun DesktopBackup(
                 itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.storage_export_info), Modifier.weight(1f).widthIn(min = 160.dp),
                     style = MaterialTheme.typography.bodySmall)
-                BackupPill(Res.string.storage_subset, "backupChoose", idle, actions.choose,
-                    Modifier.focusRequester(choose), small = true)
+                BackupPill(Res.string.storage_subset, "archiveChoose", idle, actions.choose, small = true)
                 BackupPill(Res.string.storage_complete, "archiveSave", idle, archive, primary = true, small = true)
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -140,12 +194,6 @@ private fun DesktopBackup(
         }
     }
     actions.vault?.let { open ->
-        val vault = LocalSettingsHome.current?.backup?.vault
-        val schedule by produceState<VaultSchedule?>(null, vault) {
-            value = try { vault?.status() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
-        }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.storage_versions), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium)
@@ -167,43 +215,6 @@ private fun DesktopBackup(
             }
         }
     }
-    StorageCard {
-        DesktopIntro(Res.string.backup_export_title, Res.string.backup_export_info)
-        Row(Modifier.fillMaxWidth().testTag("backupArtwork")
-            .toggleable(artwork, enabled = idle, role = Role.Checkbox, onValueChange = actions.artwork),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val fill = if (artwork) colors.primary else colors.surfaceContainerLowest
-            val outline = if (artwork) colors.primary else colors.outline
-            Box(Modifier.padding(top = 2.dp).size(16.dp).background(fill, MaterialTheme.shapes.extraSmall)
-                .border(1.dp, outline, MaterialTheme.shapes.extraSmall)) {
-                if (artwork) StitchIcon(Glyph.Check, Modifier.size(16.dp), colors.onPrimary)
-            }
-            Text(stringResource(Res.string.backup_artwork), style = MaterialTheme.typography.bodyMedium)
-        }
-        Box(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
-            .padding(horizontal = 16.dp, vertical = 12.dp)) {
-            ProtectionLine(actions.protect, encrypted, idle, compact = false)
-        }
-        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BackupPill(Res.string.backup_export, "backupExport", idle, actions.export, primary = true)
-            if (!complete) BackupPill(Res.string.selection_open, "backupChoose", idle, actions.choose, Modifier.focusRequester(choose))
-        }
-    }
-    StorageCard {
-        DesktopIntro(Res.string.backup_restore_title, Res.string.backup_restore_info)
-        BackupPill(Res.string.backup_open, "backupOpen", idle, actions.open)
-    }
-    StorageCard {
-        DesktopIntro(Res.string.csv_title, Res.string.backup_sheets)
-        BackupSheetActions(idle, actions.workbook, actions.csv)
-    }
-}
-
-@Composable
-internal fun StorageCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, PanelShape)
-        .padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
 @Composable
@@ -249,6 +260,7 @@ private fun BackupPill(
 @Composable
 private fun MobileBackup(
     actions: BackupActions, choose: FocusRequester, idle: Boolean, artwork: Boolean, encrypted: Boolean,
+    automatic: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -257,6 +269,7 @@ private fun MobileBackup(
             BackupRow(Res.string.vault_open, "backupVault", open, idle, cloud = true)
         }
     }
+    automatic()
     BackupSection(Res.string.backup_export_title, Res.string.backup_mobile_details) {
         Row(Modifier.fillMaxWidth().testTag("backupArtwork")
             .toggleable(artwork, enabled = idle, role = Role.Switch, onValueChange = actions.artwork)
@@ -360,7 +373,7 @@ private fun ProtectionLine(change: ((Boolean) -> Unit)?, encrypted: Boolean, ena
                 Box(Modifier.testTag(if (protect) "backupModePassword" else "backupModePlain")
                     .then(highlight).clip(shape)
                     .selectable(active, enabled, role = Role.RadioButton) { change(protect) }
-                    .heightIn(min = if (compact) 48.dp else 28.dp)
+                    .heightIn(min = 22.dp)
                     .padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(if (protect) Res.string.backup_encrypted else Res.string.backup_once),
                         style = type.labelSmall, color = if (active) colors.onSurface else colors.onSurfaceVariant)
