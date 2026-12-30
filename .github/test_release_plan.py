@@ -51,7 +51,7 @@ class ReleasePlan(unittest.TestCase):
                     file.write_bytes(name.encode())
                 collect(matrix, signed, "v1.0.0", source, output)
                 lines = (output / "SHA256SUMS").read_text().splitlines()
-                self.assertEqual(len(lines), 7 if signed else 8)
+                self.assertEqual(len(lines), 10 if signed else 11)
                 for line in lines:
                     digest, filename = line.split("  ")
                     self.assertIn("Momently-v1.0.0-", filename)
@@ -67,7 +67,26 @@ class ReleasePlan(unittest.TestCase):
                     (source / name).write_bytes(b"package")
                 collect(matrix, False, "v1.0.0", source, output)
                 self.assertEqual(len((output / "SHA256SUMS").read_text().splitlines()),
-                                 3 if platform == "android" else 1)
+                                 6 if platform == "android" else 1)
+
+    def test_select_native_macos_and_android_variants(self):
+        for arch in ("x64", "arm64"):
+            matrix = plan(inputs("macos", MACOS_ARCH=arch))["matrix"]
+            self.assertEqual(list(assets(matrix, False)), [(f"macos-{arch}", f"Momently-macos-{arch}.dmg")])
+        for signed in (True, False):
+            suffix = "" if signed else "-unsigned"
+            for mode in ("universal", "split"):
+                matrix = plan(inputs("android", ANDROID_APKS=mode))["matrix"]
+                files = [name for _, name in assets(matrix, signed)]
+                self.assertEqual([f for f in files if f.endswith(".aab")], [f"Momently-android{suffix}.aab"])
+                variants = [""] if mode == "universal" else ["-armeabi-v7a", "-arm64-v8a", "-x86_64", "-x86"]
+                expected = [f"Momently-android{v}{suffix}.apk" for v in variants]
+                if not signed:
+                    expected.append("Momently-android-debug.apk")
+                self.assertCountEqual([f for f in files if f.endswith(".apk")], expected)
+        for options in (dict(MACOS_ARCH="fat"), dict(ANDROID_APKS="../")):
+            with self.assertRaises(ValueError):
+                plan(inputs(**options))
 
     def test_reject_incomplete_or_unexpected_upload(self):
         for files in ({}, {"linux-x64.deb": b""}, {"linux-x64.deb": b"ok", "secret": b"not a binary"}):

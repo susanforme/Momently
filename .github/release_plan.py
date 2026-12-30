@@ -17,6 +17,7 @@ TARGETS = {
     # still targets an arm64 iPhone and is checked with lipo and vtool.
     "ios": [("ios-arm64", "macos-15-intel")],
 }
+ANDROID_ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 FILES = {
     "linux-x64": ["linux-x64.deb"],
     "windows-x64": ["windows-x64.msi"],
@@ -44,10 +45,18 @@ def plan(env):
     signed = env["SIGN_ANDROID"] == "true"
     if signed and ("android" not in selected or env["GITHUB_REF_NAME"] != env["DEFAULT_BRANCH"]):
         raise ValueError("Android signing requires Android on the default branch")
+    macos = env.get("MACOS_ARCH", "both")
+    apks = env.get("ANDROID_APKS", "split")
+    if macos not in ("both", "arm64", "x64") or apks not in ("split", "universal"):
+        raise ValueError("Invalid architecture selection")
     items = [
         {"target": target, "runner": runner, "platform": platform}
         for platform in selected for target, runner in TARGETS[platform]
+        if platform != "macos" or macos == "both" or target == f"macos-{macos}"
     ]
+    for item in items:
+        if item["platform"] == "android":
+            item["apks"] = apks
     tag = f"v{version}" + (f"-preview.{run}" if mode in ("prerelease", "artifacts") else "")
     return {"matrix": {"include": items}, "version": version, "tag": tag, "build": str(run + 1)}
 
@@ -56,8 +65,12 @@ def assets(matrix, signed):
     for item in matrix["include"]:
         target = item["target"]
         if target == "android":
-            names = (["android.apk", "android.aab"] if signed else
-                     ["android-unsigned.apk", "android-unsigned.aab", "android-debug.apk"])
+            suffix = "" if signed else "-unsigned"
+            variants = [f"-{abi}" for abi in ANDROID_ABIS] if item["apks"] == "split" else [""]
+            names = [f"android{variant}{suffix}.apk" for variant in variants]
+            names.append(f"android{suffix}.aab")
+            if not signed:
+                names.append("android-debug.apk")
         else:
             names = FILES[target]
         for name in names:

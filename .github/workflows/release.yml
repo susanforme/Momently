@@ -24,13 +24,23 @@ on:
         type: boolean
         default: false
       macos:
-        description: "macOS · Intel and Apple Silicon DMG"
+        description: "macOS · separate DMGs"
         type: boolean
         default: false
+      macos_arch:
+        description: "macOS architecture (when selected)"
+        type: choice
+        options: [both, arm64, x64]
+        default: both
       android:
         description: "Android · APK and AAB"
         type: boolean
         default: false
+      android_apks:
+        description: "Android direct APKs (one Play AAB in either mode)"
+        type: choice
+        options: [split, universal]
+        default: split
       ios:
         description: "iOS arm64 · unsigned IPA for re-signing"
         type: boolean
@@ -66,11 +76,13 @@ jobs:
           LINUX: ${{ inputs.linux }}
           WINDOWS: ${{ inputs.windows }}
           MACOS: ${{ inputs.macos }}
+          MACOS_ARCH: ${{ inputs.macos_arch }}
+          ANDROID_APKS: ${{ inputs.android_apks }}
           ANDROID: ${{ inputs.android }}
           IOS: ${{ inputs.ios }}
           SIGN_ANDROID: ${{ inputs.sign_android }}
         run: |
-          python3 .github/test_release_plan.py
+          python3 -B -m unittest discover -s .github -p 'test_*.py'
           python3 .github/release_plan.py plan
 
   package:
@@ -85,6 +97,7 @@ jobs:
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       RELEASE_BUILD: ${{ needs.plan.outputs.build }}
       TARGET: ${{ matrix.target }}
+      ANDROID_APKS: ${{ matrix.apks }}
     defaults:
       run:
         shell: bash
@@ -126,9 +139,19 @@ jobs:
         if: matrix.platform == 'android'
         env:
           ANDROID_SIGNING: ${{ inputs.sign_android }}
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx5g
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"
           bash .github/package-android.sh build
+      - name: Keep R8 diagnostics outside public assets
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-r8-mapping-${{ github.sha }}
+          path: androidApp/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
       - name: Sign checked Android binaries
         if: matrix.platform == 'android' && inputs.sign_android && github.ref_name == github.event.repository.default_branch
         env:
@@ -171,6 +194,11 @@ jobs:
           sha256sum --check --strict SHA256SUMS
           {
             echo "### $TAG · $GITHUB_SHA"
+            echo '| File | MiB |'
+            echo '|---|---:|'
+            for file in Momently-*; do
+              awk -v file="$file" -v bytes="$(stat -c %s "$file")" 'BEGIN {printf "| %s | %.2f |\n", file, bytes / 1048576}'
+            done
             echo '~~~'
             cat SHA256SUMS
             echo '~~~'
@@ -221,6 +249,7 @@ jobs:
             exit 1
           fi
           notes="Built from $GITHUB_SHA · [Workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Verify downloads with SHA256SUMS."
+          if compgen -G '*-android-arm64-v8a*.apk' >/dev/null; then notes+=" Choose the APK matching your Android ABI. Most recent phones use arm64-v8a."; fi
           if compgen -G '*.ipa' >/dev/null; then notes+=" The iOS IPA requires re-signing."; fi
           if compgen -G '*-android-debug.apk' >/dev/null; then
             notes+=" Android release APK and AAB are unsigned. Only the debug APK is installable for testing."

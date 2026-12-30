@@ -23,7 +23,23 @@ done
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/momently-android.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 out=androidApp/build/outputs
-apk=$out/apk/release/androidApp-release-unsigned.apk
+case "${ANDROID_APKS:-split}" in
+    split) variants=(arm64-v8a armeabi-v7a x86_64 x86) ;;
+    universal) variants=(universal) ;;
+    *) fail 'ANDROID_APKS must be split or universal' ;;
+esac
+universal=$out/apk/release/androidApp-release-unsigned.apk
+apks=()
+names=()
+for abi in "${variants[@]}"; do
+    if [[ $abi == universal ]]; then
+        apks+=("$universal")
+        names+=("Momently-android")
+    else
+        apks+=("$out/momently-apks/$abi.apk")
+        names+=("Momently-android-$abi")
+    fi
+done
 aab=$out/bundle/release/androidApp-release.aab
 debug=$out/apk/debug/androidApp-debug.apk
 mkdir -p dist
@@ -33,6 +49,8 @@ check_apk() {
     "$tools/zipalign" -c -P 16 4 "$1"
     "$tools/aapt" dump badging "$1" > "$work/badging"
     grep -Fq "package: name='app.momently'" "$work/badging"
+    grep -Fq "versionCode='$RELEASE_BUILD' versionName='$RELEASE_VERSION'" "$work/badging"
+    python3 -B .github/check_package.py "$3" "$1"
     if [[ $2 == debug ]]; then
         grep -qx application-debuggable "$work/badging"
     elif grep -qx application-debuggable "$work/badging"; then
@@ -47,6 +65,7 @@ check_apk() {
 
 check_bundle() {
     unzip -tq "$1" >/dev/null
+    python3 -B .github/check_package.py bundle "$1"
     unzip -Z1 "$1" > "$work/entries"
     grep -Fxq 'BundleConfig.pb' "$work/entries"
     grep -Fxq 'base/manifest/AndroidManifest.xml' "$work/entries"
@@ -62,44 +81,57 @@ if [[ $1 == build ]]; then
     tasks=(:androidApp:assembleRelease :androidApp:bundleRelease)
     case "${ANDROID_SIGNING:-false}" in
         true) ;;
-        false) tasks+=(:androidApp:assembleDebug) ;;
+        false)
+            # A single installable debug build works on phones and emulators.
+            tasks+=(:androidApp:assembleDebug)
+            ;;
         *) fail 'ANDROID_SIGNING must be true or false' ;;
     esac
-    ./gradlew --no-daemon "${tasks[@]}"
-    check_apk "$apk" unsigned
-    grep -Fq "versionCode='$RELEASE_BUILD' versionName='$RELEASE_VERSION'" "$work/badging"
+    ./gradlew --max-workers=2 "${tasks[@]}"
+    if [[ ${ANDROID_SIGNING:-false} == false ]]; then check_apk "$debug" debug universal; fi
+    check_apk "$universal" unsigned universal
+    if [[ ${variants[0]} != universal ]]; then
+        mkdir -p "$out/momently-apks"
+        for i in "${!apks[@]}"; do
+            python3 -B .github/split_apk.py "$universal" "${apks[i]}" "${variants[i]}" "$tools"
+            check_apk "${apks[i]}" unsigned "${variants[i]}"
+        done
+    fi
     check_bundle "$aab"
     if [[ ${ANDROID_SIGNING:-false} == true ]]; then
-        sha256sum "$apk" "$aab" > "$out/momently-signing.sha256"
-        echo 'Release APK and AAB checked. Waiting for the signing step.'
+        sha256sum "${apks[@]}" "$aab" > "$out/momently-signing.sha256"
+        echo 'Release APKs and AAB checked. Waiting for the signing step.'
         exit 0
     fi
-    check_apk "$debug" debug
-    grep -Fq "versionCode='$RELEASE_BUILD' versionName='$RELEASE_VERSION'" "$work/badging"
-    cp "$apk" dist/Momently-android-unsigned.apk
+    for i in "${!apks[@]}"; do
+        cp "${apks[i]}" "dist/${names[i]}-unsigned.apk"
+    done
     cp "$aab" dist/Momently-android-unsigned.aab
     cp "$debug" dist/Momently-android-debug.apk
-    echo 'Unsigned release APK and AAB. Only the debug APK is installable for testing.'
+    echo 'Unsigned release APKs and AAB. Only the debug APK is installable for testing.'
     exit 0
 fi
 
-# The signed APK and Play bundle are built from exactly the checked release inputs.
-sha256sum "$apk" "$aab" | cmp - "$out/momently-signing.sha256"
-check_apk "$apk" unsigned
+# The signed APKs and Play bundle are built from exactly the checked release inputs.
+sha256sum "${apks[@]}" "$aab" | cmp - "$out/momently-signing.sha256"
 check_bundle "$aab"
 printf '%s' "$encoded" | base64 --decode > "$work/keystore"
 unset encoded
+for i in "${!apks[@]}"; do
+    check_apk "${apks[i]}" unsigned "${variants[i]}"
+    output="$work/${names[i]}.apk"
+    STORE_PASS="$store_pass" KEY_PASS="$key_pass" "$tools/apksigner" sign \
+        --ks "$work/keystore" --ks-key-alias "$alias_name" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
+        --v4-signing-enabled false --out "$output" "${apks[i]}" > "$work/apk.log" 2>&1 || fail 'APK signing'
+    check_apk "$output" signed "${variants[i]}"
+done
 signed="$work/Momently-android"
-STORE_PASS="$store_pass" KEY_PASS="$key_pass" "$tools/apksigner" sign \
-    --ks "$work/keystore" --ks-key-alias "$alias_name" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
-    --v4-signing-enabled false --out "$signed.apk" "$apk" > "$work/apk.log" 2>&1 || fail 'APK signing'
 STORE_PASS="$store_pass" KEY_PASS="$key_pass" jarsigner \
     -keystore "$work/keystore" -storepass:env STORE_PASS -keypass:env KEY_PASS \
     -signedjar "$signed.aab" "$aab" "$alias_name" > "$work/bundle.log" 2>&1 || fail 'bundle signing'
 unset store_pass key_pass alias_name
-check_apk "$signed.apk" signed
 unzip -tq "$signed.aab" >/dev/null
 jarsigner -J-Duser.language=en -verify "$signed.aab" > "$work/verify.log"
 grep -Fq 'jar verified.' "$work/verify.log" || fail 'bundle signature'
-cp "$signed.apk" "$signed.aab" dist/
+cp "$work"/*.apk "$signed.aab" dist/
 echo 'Signed release APK and AAB verified.'

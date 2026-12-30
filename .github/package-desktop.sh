@@ -49,6 +49,9 @@ esac
 
 ./gradlew --no-daemon :desktopApp:packageDistributionForCurrentOS
 out=desktopApp/build/compose/binaries/main
+python_cmd=python3
+if [[ $format == msi ]]; then python_cmd=python; fi
+"$python_cmd" -B .github/check_package.py "$TARGET" "$out/app"
 shopt -s nullglob
 files=("$out/$format"/*."$format")
 [[ ${#files[@]} -eq 1 && -s "${files[0]}" ]] || fail "Expected exactly one non-empty .$format"
@@ -57,7 +60,12 @@ if [[ $format == deb ]]; then
     [[ $(dpkg-deb -f "${files[0]}" Version) == "$RELEASE_VERSION-$RELEASE_BUILD" ]] ||
         fail "Wrong DEB version"
 elif [[ $format == dmg ]]; then
-    xcrun lipo "$out/app/Momently.app/Contents/MacOS/Momently" -verify_arch "$(uname -m)"
+    expected=${TARGET#macos-}
+    if [[ $expected == x64 ]]; then expected=x86_64; fi
+    contents="$out/app/Momently.app/Contents"
+    for binary in "$contents/MacOS/Momently" "$contents/runtime/Contents/Home/lib/server/libjvm.dylib"; do
+        [[ $(xcrun lipo -archs "$binary") == "$expected" ]] || fail "Wrong or mixed architecture: $binary"
+    done
 fi
 mkdir -p dist
 cp "${files[0]}" "dist/Momently-$TARGET.$format"

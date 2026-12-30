@@ -1,4 +1,5 @@
 """Verify the packaged Android app on the disposable CI emulator."""
+import argparse
 import os
 from pathlib import Path
 import re
@@ -249,8 +250,10 @@ def verify_sources():
     wait_for(*labels("appearance", "appearance_theme"))
 
 
-def verify():
-    verify_launcher()
+def verify(optimized):
+    # R8 shortens the paths verified by the debug launcher check.
+    if not optimized:
+        verify_launcher()
     verify_library()
     verify_display()
     verify_backup()
@@ -258,8 +261,11 @@ def verify():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--optimized", action="store_true")
+    options = parser.parse_args()
     try:
-        verify()
+        verify(options.optimized)
     except Exception:
         with open("android-failure.png", "wb") as screenshot:
             screenshot.write(adb("exec-out", "screencap", "-p"))
