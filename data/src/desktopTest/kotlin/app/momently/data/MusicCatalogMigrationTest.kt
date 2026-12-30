@@ -109,7 +109,13 @@ class MusicCatalogMigrationTest {
             previous.close()
         }
         DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
-            db.createStatement().use { it.execute("PRAGMA user_version = 31") }
+            db.createStatement().use { sql ->
+                // The fixture predates platform details and session start times.
+                sql.execute("ALTER TABLE game_entry DROP COLUMN ownership")
+                sql.execute("ALTER TABLE game_entry DROP COLUMN device")
+                sql.execute("ALTER TABLE game_session DROP COLUMN started_at")
+                sql.execute("PRAGMA user_version = 31")
+            }
         }
         val current = openMediaLibrary(path)
         try {
