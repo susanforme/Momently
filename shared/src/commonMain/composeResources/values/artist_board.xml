@@ -1,0 +1,13 @@
+<resources>
+    <string name="board_artist">%1$s · Artist profile</string>
+    <string name="board_correct">Correct links</string>
+    <string name="board_correct_help">Choose the album or song to correct. Select the right artist and save.</string>
+    <string name="board_aliases">Also known as %1$s</string>
+    <string name="board_releases">Albums and editions</string>
+    <string name="board_switch_edition">Switch edition (%1$d)</string>
+    <string name="board_no_tracks">No track list</string>
+    <string name="board_album_rating">Album rating %1$s / 10</string>
+    <string name="board_album_plays">Full listens · %1$d</string>
+    <string name="board_correct_album">Change album artist</string>
+    <string name="board_correct_song">Correct credits</string>
+</resources>

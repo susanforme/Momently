@@ -97,7 +97,7 @@ internal fun MusicCatalogActions(
 }
 
 @Composable
-private fun ArtistForm(
+internal fun ArtistForm(
     library: MusicLibrary, artist: MusicArtist?, entries: List<Song>, dismiss: () -> Unit, saved: (String) -> Unit = {},
 ) {
     val original = artist?.let { ArtistDraft(it.name, it.aliases, it.bio, it.avatar, it.source) } ?: ArtistDraft("")
@@ -135,7 +135,7 @@ private fun ArtistForm(
 }
 
 @Composable
-private fun AlbumForm(
+internal fun AlbumForm(
     library: MusicLibrary, album: MusicAlbum?, people: List<MusicArtist>, entries: List<Song>,
     created: (String) -> Unit = {}, dismiss: () -> Unit,
 ) {

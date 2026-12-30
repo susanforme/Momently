@@ -1,0 +1,13 @@
+<resources>
+    <string name="board_artist">%1$s · 艺人档案</string>
+    <string name="board_correct">纠正关联</string>
+    <string name="board_correct_help">选择需要纠正的专辑或单曲，更换艺人后保存。</string>
+    <string name="board_aliases">别名：%1$s</string>
+    <string name="board_releases">专辑与发行版</string>
+    <string name="board_switch_edition">切换发行版 (%1$d)</string>
+    <string name="board_no_tracks">无曲目清单</string>
+    <string name="board_album_rating">专辑评分 %1$s / 10</string>
+    <string name="board_album_plays">整张收听 %1$d 次</string>
+    <string name="board_correct_album">更换专辑艺人</string>
+    <string name="board_correct_song">纠正署名</string>
+</resources>

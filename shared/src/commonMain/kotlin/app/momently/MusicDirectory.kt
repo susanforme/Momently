@@ -261,7 +261,17 @@ private fun DirectoryContent(
                     group.artist == null -> Res.string.music_artists
                     else -> Res.string.stitch_album_details
                 })
-                ShelfDrawer(group.title, label, ::back, "musicDirectoryBack", choosingTrack || artistId != null && albumId != null) {
+                if (group.person != null) states.SaveableStateProvider(group.key) {
+                    returning.Fallback(searchFocus, false) { key ->
+                        albums.any { it.key == key } || group.songs.any { "directorySong-" + it.id == key }
+                    }
+                    MusicArtistBoard(library, group.person, group.songs, albums, people, entries, returning,
+                        ::back, { albumId = it }) {
+                        originSong = it
+                        songAlbum = null
+                        songId = it
+                    }
+                } else ShelfDrawer(group.title, label, ::back, "musicDirectoryBack", choosingTrack || artistId != null) {
                     states.SaveableStateProvider(group.key) {
                         returning.Fallback(searchFocus, false) { key ->
                             albums.any { it.key == key } || group.songs.any { "directorySong-" + it.id == key }
@@ -320,8 +330,11 @@ private fun ArtistDirectory(
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = if (compact) 16.dp else 24.dp)) {
-        Text(MediaKind.MUSIC.label(), Modifier.padding(vertical = 12.dp).semantics { heading() },
-            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(MediaKind.MUSIC.label(), Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() },
+                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+            CompactDetailSearch()
+        }
         if (compact) Box(Modifier.padding(bottom = 12.dp)) { ShellCategories() }
         tabs()
         OutlinedTextField(

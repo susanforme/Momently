@@ -1,0 +1,65 @@
+package app.momently
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import app.momently.data.openMediaLibrary
+import app.momently.media.*
+import java.nio.file.Files
+import kotlin.test.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+
+@OptIn(ExperimentalTestApi::class)
+class MusicArtistBoardTest {
+    @Test fun compactArtistEditionSelection() = verify(390)
+    @Test fun desktopArtistEditionSelection() = verify(1120)
+
+    private fun verify(width: Int) {
+        val dir = Files.createTempDirectory("artist-board")
+        val library = openMediaLibrary(dir.resolve("library.db"))
+        try {
+            val artist = runBlocking {
+                val id = library.music.saveArtist(null, ArtistDraft("River", listOf("Stream")))
+                library.music.saveAlbum(null, AlbumDraft("Tides", id, "CD"))
+                library.music.saveAlbum(null, AlbumDraft("Tides", id, "LP"))
+                id
+            }
+            val albums = runBlocking { library.music.albums.first() }
+            val (first, other) = albums.sortedBy { it.id }
+            runDesktopComposeUiTest(width, 844) {
+                val target = OpenEntry("artist:$artist") {}
+                setContent {
+                    CompositionLocalProvider(LocalShellCompact provides (width < 840)) {
+                        WithMetadata(library.enrichment, NoDocuments) { MusicShelf(library.music, target) }
+                    }
+                }
+                fun node(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                node("artistBoard").assertIsDisplayed()
+                node("editionMenu-" + first.id).performClick()
+                node("pickEdition-" + other.id).performClick()
+                node("listenAlbum-" + other.id).performClick()
+                node("albumListenNote").performTextInput("An entire album")
+                node("saveEntry").performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10000) { onAllNodesWithTag("saveEntry").fetchSemanticsNodes().isEmpty() }
+                node("correctArtist").performClick()
+                node("fixArtist-" + other.id).performClick()
+                node("switchArtist").assertExists()
+            }
+            runBlocking {
+                val saved = library.music.albums.first()
+                assertTrue(saved.single { it.id == first.id }.listens.isEmpty())
+                assertEquals("An entire album", saved.single { it.id == other.id }.listens.single().note)
+                assertTrue(library.music.songs.first().isEmpty())
+            }
+        } finally {
+            library.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+}
