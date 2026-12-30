@@ -95,7 +95,7 @@ internal fun SearchFilterBar(
                 onChange(filter.copy(tags = filter.tags - tag))
             }
         }
-        FilterChip(
+        ChoiceChip(
             selected = advanced, onClick = { editing = true },
             label = { Text(stringResource(Res.string.query_filters), style = MaterialTheme.typography.labelMedium) },
             leadingIcon = { StitchIcon(Glyph.Filter, Modifier.size(16.dp)) },
@@ -165,7 +165,7 @@ private fun FilterEditor(
                     style = MaterialTheme.typography.titleLarge)
                 LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("searchFilterOptions")) {
                     item {
-                        FilterChip(
+                        ChoiceChip(
                             selected = favorite, onClick = { favorite = !favorite },
                             label = { Text(stringResource(Res.string.filter_favorites)) },
                             leadingIcon = { StitchIcon(if (favorite) Glyph.Check else Glyph.Heart, Modifier.size(16.dp)) },
@@ -205,7 +205,7 @@ private fun FilterEditor(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (status in SearchStatus.entries.filter { it.kind == kind }) {
                                 val active = status in statuses
-                                FilterChip(
+                                ChoiceChip(
                                     active, { statuses = if (active) statuses - status else statuses + status },
                                     label = { Text(status.label()) },
                                     modifier = Modifier.testTag("searchStatus-" + status.name),

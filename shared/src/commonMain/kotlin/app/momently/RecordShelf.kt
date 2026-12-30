@@ -461,5 +461,5 @@ internal fun RatingField(value: String, onChange: (String) -> Unit) {
 
 @Composable
 internal fun FavoriteField(value: Boolean, onChange: (Boolean) -> Unit) {
-    FilterChip(value, { onChange(!value) }, { Text(stringResource(Res.string.filter_favorites)) })
+    ChoiceChip(value, { onChange(!value) }, { Text(stringResource(Res.string.filter_favorites)) })
 }

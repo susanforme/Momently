@@ -119,7 +119,7 @@ private fun PanelBody(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 for (item in roles) {
-                    FilterChip(item == role, { role = item }, { Text(stringResource(item.labelResource)) },
+                    ChoiceChip(item == role, { role = item }, { Text(stringResource(item.labelResource)) },
                         Modifier.testTag("artRole-$item"), enabled = !actions.busy)
                 }
             }
@@ -480,8 +480,13 @@ private fun SearchSources(
         MediaKind.GAME -> listOf(ProviderId.FREETOGAME, ProviderId.WIKIDATA) + GamePage.entries.map { it.provider }
         else -> listOf(ProviderId.WIKIDATA)
     }
-    val defaultProvider = LocalAppearance.current?.data?.get(kind)?.takeIf { it != ProviderId.TMDB || allowTmdb }
-    var provider by remember(defaultProvider) { mutableStateOf(defaultProvider ?: providers.first()) }
+    val connected by produceState(false, allowTmdb, screenKind, service) {
+        if (allowTmdb && screenKind) value = try { service.hasTmdbToken() }
+        catch (c: CancellationException) { throw c } catch (_: Exception) { false }
+    }
+    val defaultProvider = LocalAppearance.current?.data?.get(kind)?.firstOrNull { it != ProviderId.TMDB || connected }
+    var overrideProvider by remember(kind) { mutableStateOf<ProviderId?>(null) }
+    val provider = overrideProvider ?: defaultProvider ?: providers.first()
     val tmdb = provider == ProviderId.TMDB
     // A per-search override never changes the saved default or a linked snapshot.
     val preferred = preferredMetadataLanguage()
@@ -492,11 +497,11 @@ private fun SearchSources(
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         providers.forEach {
-            FilterChip(!tmdb && provider == it, { provider = it }, { Text(it.label) },
+            ChoiceChip(!tmdb && provider == it, { overrideProvider = it }, { Text(it.label) },
                 Modifier.testTag("metadataProvider-" + it.name), enabled = idle)
         }
         if (allowTmdb && screenKind) {
-            FilterChip(tmdb, { provider = ProviderId.TMDB }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
+            ChoiceChip(tmdb, { overrideProvider = ProviderId.TMDB }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
         }
     }
     val page = GamePage.forProvider(provider)
@@ -519,19 +524,15 @@ private fun SearchSources(
         if (!tmdb) Text(stringResource(Res.string.metadata_unfiltered), style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.Center) {
             Text(stringResource(Res.string.metadata_language), Modifier.align(Alignment.CenterVertically))
-            FilterChip(language == "en", { language = "en" }, { Text(stringResource(Res.string.metadata_english)) },
+            ChoiceChip(language == "en", { language = "en" }, { Text(stringResource(Res.string.metadata_english)) },
                 Modifier.testTag("metadataLanguage-en"), enabled = idle)
-            FilterChip(language == "zh", { language = "zh" }, { Text(stringResource(Res.string.metadata_chinese)) },
+            ChoiceChip(language == "zh", { language = "zh" }, { Text(stringResource(Res.string.metadata_chinese)) },
                 Modifier.testTag("metadataLanguage-zh"), enabled = idle)
         }
     }
     OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth().testTag("metadataQuery"),
         singleLine = true, enabled = idle, label = { Text(stringResource(Res.string.metadata_query)) })
-    val connected by produceState<Boolean?>(null, tmdb, service) {
-        if (tmdb) value = try { service.hasTmdbToken() }
-        catch (c: CancellationException) { throw c } catch (_: Exception) { false }
-    }
-    if (tmdb && connected != true) {
+    if (tmdb && !connected) {
         Text(stringResource(Res.string.tmdb_setup), Modifier.testTag("tmdbSetup"))
         return
     }

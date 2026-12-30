@@ -302,15 +302,7 @@ internal fun ServerScreen(
                 }
                 when (val step = page) {
                     is Step.Sync, is Step.Settings -> Unit
-                    Step.Providers -> item {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            SourceTabs(manager, null, flow.idle) { if (it != null) flow.navigate(Step.Settings(it)) }
-                            DataSettings()
-                            LocalAppearance.current?.let { state ->
-                                SettingsSection(Res.string.language_title) { LanguageSettings(state) }
-                            }
-                        }
-                    }
+                    Step.Providers -> item { DataSettings() }
                     Step.Index -> {
                         item(key = "serverAccounts") { ServerAccounts(flow) }
                         item { serverPermissions() }
@@ -367,7 +359,7 @@ internal fun ServerScreen(
                                 MediaKind.MOVIE -> Res.string.server_movie
                                 else -> Res.string.server_series
                             })
-                            FilterChip(event.id in step.selected, {
+                            ChoiceChip(event.id in step.selected, {
                                 if (step.selected.remove(event.id) == null) step.selected[event.id] = true
                             }, { Text("$kind · ${event.date} · ${event.title} · ${event.id}") },
                                 Modifier.heightIn(min = 48.dp), enabled = flow.idle && !step.expired)
@@ -689,18 +681,18 @@ private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean, f
                     val suffix = candidate.id.takeLast(8).takeIf { row.candidates.size > 1 }
                     val label = listOfNotNull(candidate.title, candidate.year, suffix).joinToString(" · ")
                     val target = if (row.match == MatchKind.LINKED) Res.string.server_refresh_target else Res.string.server_target
-                    FilterChip(selected?.localId == candidate.id,
+                    ChoiceChip(selected?.localId == candidate.id,
                         { review.choices[item] = ImportChoice(item, candidate.id, row) },
                         { Text(stringResource(target, label)) },
                         Modifier.testTag("serverMatch-" + item.id + "-" + candidate.id), enabled = enabled)
                 }
                 if (row.match != MatchKind.LINKED) {
-                    FilterChip(selected != null && selected.localId == null,
+                    ChoiceChip(selected != null && selected.localId == null,
                         { review.choices[item] = ImportChoice(item, null, row) },
                         { Text(stringResource(Res.string.server_new)) },
                         Modifier.testTag("serverCreate-" + item.id), enabled = enabled)
                 }
-                FilterChip(selected == null, { review.choices.remove(item) },
+                ChoiceChip(selected == null, { review.choices.remove(item) },
                     { Text(stringResource(Res.string.server_skip)) },
                     Modifier.testTag("serverSkip-" + item.id), enabled = enabled)
                 if (row.match != MatchKind.LINKED) {

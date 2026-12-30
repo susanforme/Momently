@@ -235,7 +235,7 @@ internal fun GameEditor(
         Text(stringResource(Res.string.game_status))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             GameStatus.entries.forEach { option ->
-                FilterChip(status == option.name, { status = option.name }, label = { Text(option.label()) })
+                ChoiceChip(status == option.name, { status = option.name }, label = { Text(option.label()) })
             }
         }
         OutlinedTextField(

@@ -339,7 +339,7 @@ internal fun MovieEditor(
                     )
                     if (validated && badDate) ErrorLabel(stringResource(Res.string.date_error))
                 }
-                FilterChip(unknown, { unknown = !unknown }, {
+                ChoiceChip(unknown, { unknown = !unknown }, {
                     Text(stringResource(Res.string.unknown_date))
                 }, enabled = !saving, modifier = Modifier.testTag("watchUnknownDate"))
                 if (movie != null && movie.editions.isNotEmpty()) {

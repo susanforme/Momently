@@ -24,11 +24,11 @@ internal fun MediaKind.searchProviders() = when (this) {
     MediaKind.MUSIC -> listOf(ProviderId.MUSICBRAINZ, ProviderId.WIKIDATA)
 }
 
-// Only provider names and opt-ins live here. A missing/invalid preference is offline.
+// Missing choices select all. An explicit offline choice survives restarts.
 @Stable
 internal class DataPreferences(private val store: AppearanceStore) {
     private fun read(key: String) = runCatching { store.read("data.$key") }.getOrNull()
-    private val choices = mutableStateMapOf<MediaKind, ProviderId>()
+    private val choices = mutableStateMapOf<MediaKind, List<ProviderId>>()
     var tmdbConnected by mutableStateOf(false)
     var automatic by mutableStateOf(read("automatic") == "true")
         private set
@@ -39,23 +39,26 @@ internal class DataPreferences(private val store: AppearanceStore) {
 
     init {
         MediaKind.entries.forEach { kind ->
-            val raw = read(kind.name)
-            kind.searchProviders().firstOrNull { it.name == raw }?.let { choices[kind] = it }
+            val available = kind.searchProviders()
+            val raw = runCatching { store.read("data." + kind.name) }.getOrDefault("off")
+            choices[kind] = raw?.split(',')?.mapNotNull { name -> available.find { it.name == name } }
+                ?.distinct() ?: available
         }
     }
 
-    operator fun get(kind: MediaKind) = choices[kind]
+    operator fun get(kind: MediaKind) = choices.getValue(kind)
 
     private fun persist(key: String, value: String): Boolean {
         failed = runCatching { store.write("data.$key", value) }.isFailure
         return !failed
     }
 
-    fun choose(kind: MediaKind, provider: ProviderId?) {
-        require(provider == null || provider in kind.searchProviders())
-        if (persist(kind.name, provider?.name ?: "off") || provider == null) {
-            if (provider == null) choices.remove(kind) else choices[kind] = provider
-        }
+    fun select(kind: MediaKind, providers: List<ProviderId>) {
+        require(providers.all { it in kind.searchProviders() })
+        val next = providers.distinct()
+        val stored = persist(kind.name, next.joinToString(",") { it.name }.ifEmpty { "off" })
+        // A failed write may narrow network access for this session, never expand it.
+        choices[kind] = if (stored) next else this[kind].filter { it in next }
     }
 
     fun chooseVaultArtwork(enabled: Boolean) {
@@ -71,7 +74,7 @@ internal class DataPreferences(private val store: AppearanceStore) {
 internal fun DataSettings() {
     val data = LocalAppearance.current?.data ?: return
     val colors = MaterialTheme.colorScheme
-    SettingsSection(Res.string.stitch_settings_sources) {
+    SettingsSection(Res.string.data_priority) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.data_privacy), style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant)
@@ -84,22 +87,81 @@ internal fun DataSettings() {
             if (data.failed) Text(stringResource(Res.string.data_failed),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
             TmdbConnection(data)
+            LocalAppearance.current?.let { MetadataPriority(it) }
             MediaKind.entries.forEach { kind ->
                 HorizontalDivider()
-                Text(kind.label(), style = MaterialTheme.typography.titleSmall)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (option in listOf(null) + kind.searchProviders()) {
-                        FilterChip(data[kind] == option, { data.choose(kind, option) },
-                            { Text(option?.label ?: stringResource(Res.string.data_local)) },
-                            Modifier.testTag("data-${kind.name}-${option?.name ?: "off"}"),
-                            enabled = option != ProviderId.TMDB || data.tmdbConnected)
-                    }
-                }
-                data[kind]?.let { provider -> key(kind, provider) { TestProvider(kind, provider) } }
+                ProviderChoices(data, kind)
             }
         }
     }
     Text(stringResource(Res.string.data_limits), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+}
+
+@Composable
+private fun MetadataPriority(state: AppearanceState) {
+    HorizontalDivider()
+    val chinese = preferredMetadataLanguage().startsWith("zh")
+    val order = if (chinese) "简体中文 → English" else "English → 简体中文"
+    Text(stringResource(Res.string.data_languages), style = MaterialTheme.typography.titleSmall)
+    FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(order, style = MaterialTheme.typography.bodyMedium)
+        SettingsAction(stringResource(Res.string.data_swap), "metadataSwap") {
+            state.selectMetadataLanguage(if (chinese) LanguageChoice.English else LanguageChoice.Chinese)
+        }
+        SettingsAction(stringResource(Res.string.data_follow), "metadataFollow",
+            enabled = state.metadataLanguage != LanguageChoice.Follow) { state.selectMetadataLanguage(LanguageChoice.Follow) }
+    }
+    if (state.metadataTemporary) Text(stringResource(Res.string.language_temporary), color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
+private fun ProviderChoices(data: DataPreferences, kind: MediaKind) {
+    val selected = data[kind]
+    val available = kind.searchProviders()
+    val tag = "data-" + kind.name
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(kind.label(), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        SettingsAction(stringResource(Res.string.data_all), "$tag-all", enabled = selected.size < available.size) {
+            data.select(kind, selected + (available - selected.toSet()))
+        }
+        SettingsAction(stringResource(Res.string.data_local), "$tag-off", enabled = selected.isNotEmpty()) {
+            data.select(kind, emptyList())
+        }
+    }
+    for (source in selected + (available - selected.toSet())) key(kind, source) {
+        val index = selected.indexOf(source)
+        val id = "$tag-" + source.name
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).testTag(id)
+                .toggleable(index >= 0, role = Role.Checkbox) {
+                    data.select(kind, if (it) selected + source else selected - source)
+                }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(index >= 0, null)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(if (index < 0) source.label else "${index + 1}. ${source.label}")
+                    if (source == ProviderId.TMDB && !data.tmdbConnected)
+                        Text(stringResource(Res.string.source_connect), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (index >= 0 && selected.size > 1) {
+                for (delta in listOf(-1, 1)) {
+                    val label = stringResource(if (delta < 0) Res.string.data_up else Res.string.data_down, source.label)
+                    IconButton({
+                        val next = selected.toMutableList()
+                        next.add(index + delta, next.removeAt(index))
+                        data.select(kind, next)
+                    }, Modifier.testTag("$id-$delta").semantics { contentDescription = label },
+                        enabled = index + delta in selected.indices) {
+                        Text(if (delta < 0) "↑" else "↓", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
+        }
+        if (index >= 0 && (source != ProviderId.TMDB || data.tmdbConnected)) TestProvider(kind, source)
+    }
 }
 
 @Composable
@@ -116,7 +178,7 @@ private fun TestProvider(kind: MediaKind, provider: ProviderId) {
         } catch (c: CancellationException) { throw c } catch (_: Exception) { false }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton({ result = null; count++ }, Modifier.testTag("test-${kind.name}"), enabled = !pending) {
+        TextButton({ result = null; count++ }, Modifier.testTag("test-${kind.name}-${provider.name}"), enabled = !pending) {
             Text(stringResource(Res.string.data_test))
         }
         if (pending) BusySpinner(Modifier.size(20.dp))

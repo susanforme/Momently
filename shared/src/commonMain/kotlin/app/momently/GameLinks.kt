@@ -116,7 +116,7 @@ internal fun LinkGameDialog(
         Text(stringResource(Res.string.game_link_explainer, game.linkTitle))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LinkChoice.entries.forEach { item ->
-                FilterChip(choice == item, { choiceName = item.name }, { Text(stringResource(item.label)) },
+                ChoiceChip(choice == item, { choiceName = item.name }, { Text(stringResource(item.label)) },
                     Modifier.testTag("gameLinkType-" + item.name))
             }
         }

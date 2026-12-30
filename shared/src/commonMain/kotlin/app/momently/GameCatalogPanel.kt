@@ -102,7 +102,7 @@ private fun CatalogDialog(
                 .filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GameCatalog.entries.filter { linked != null || it != GameCatalog.WIKI }.forEach {
-                    FilterChip(source == it, { source = it }, { Text(it.label) }, Modifier.testTag("catalog-" + it.name),
+                    ChoiceChip(source == it, { source = it }, { Text(it.label) }, Modifier.testTag("catalog-" + it.name),
                         enabled = !saving)
                 }
             }
@@ -203,8 +203,8 @@ private fun CatalogSearch(
             secret.clearText()
             clear()
         }
-        FilterChip(local, { switchMode(true) }, { Text("JSON") }, enabled = !busy)
-        FilterChip(!local, { switchMode(false) }, { Text("API v2") }, enabled = !busy)
+        ChoiceChip(local, { switchMode(true) }, { Text("JSON") }, enabled = !busy)
+        ChoiceChip(!local, { switchMode(false) }, { Text("API v2") }, enabled = !busy)
     }
     if (needsKey) {
         if (source == GameCatalog.IGDB) OutlinedTextField(
@@ -230,7 +230,7 @@ private fun CatalogSearch(
     }
     if (source == GameCatalog.GRID) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         GridRole.entries.forEach { option ->
-            FilterChip(role == option, {
+            ChoiceChip(role == option, {
                 role = option
                 selected?.let { run(Res.string.metadata_search_failed) { select(it) } }
             }, { Text(stringResource(option.label)) }, enabled = !busy)
@@ -256,7 +256,7 @@ private fun CatalogSearch(
         val title = listOf(item.title, item.original.takeIf { it != item.title }, item.edition, item.released?.toString(),
             item.platforms.joinToString(" / ")).filterNotNull().filter(String::isNotEmpty).joinToString(" · ")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected?.identity == item.identity, {
+            ChoiceChip(selected?.identity == item.identity, {
                 run(Res.string.metadata_search_failed) { select(item) }
             }, { Text(title) }, Modifier.weight(1f), enabled = !busy)
             PublicLink("${item.identity.credit} #${item.identity.id}", item.identity.page)

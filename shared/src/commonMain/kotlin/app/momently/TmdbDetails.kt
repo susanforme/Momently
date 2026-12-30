@@ -61,7 +61,7 @@ private fun TmdbRecordContent(ref: MediaRef) {
     val store = sources.store
     val links by remember(store, ref) { store.links(ref).catch { emit(emptyList()) } }.collectAsState(emptyList())
     val item = links.firstOrNull { it.provider == ProviderId.TMDB } ?: return
-    val enabled = !LocalSearchPreview.current && LocalAppearance.current?.data?.get(ref.kind) == ProviderId.TMDB
+    val enabled = !LocalSearchPreview.current && ProviderId.TMDB in LocalAppearance.current?.data?.get(ref.kind).orEmpty()
     val language = preferredMetadataLanguage()
     val scope = rememberCoroutineScope()
     var failed by remember { mutableStateOf(false) }

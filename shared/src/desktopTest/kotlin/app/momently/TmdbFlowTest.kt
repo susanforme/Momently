@@ -100,7 +100,7 @@ class TmdbFlowTest {
                         }
                         node("addEntry").performClick()
                     }
-                    assertEquals(ProviderId.TMDB, settings.data[kind])
+                    assertEquals(kind.searchProviders(), settings.data[kind])
                     node("addQuery").performTextInput(if (movie) "Interstellar" else "Star Trek")
                     node("addSearchNow").performScrollTo().performClick()
                     node("addResult-42").performScrollTo().performClick()
@@ -181,7 +181,7 @@ class TmdbFlowTest {
                     }
                 }
                 assertEquals(2, runBlocking { library.management.entries.first().size })
-                assertNull(AppearanceState(storage).data[MediaKind.SERIES])
+                assertEquals(MediaKind.SERIES.searchProviders(), AppearanceState(storage).data[MediaKind.SERIES])
             }
         } finally {
             library.close()

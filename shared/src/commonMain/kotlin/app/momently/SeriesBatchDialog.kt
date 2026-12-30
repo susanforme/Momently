@@ -60,9 +60,9 @@ internal fun SeriesBatchDialog(
     ) {
         Text(entry.details.title, style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(mark, { mark = true }, label = { Text(stringResource(Res.string.series_mark_many)) },
+            ChoiceChip(mark, { mark = true }, label = { Text(stringResource(Res.string.series_mark_many)) },
                 modifier = Modifier.testTag("seriesMark"))
-            FilterChip(!mark, { mark = false }, label = { Text(stringResource(Res.string.series_unmark_many)) },
+            ChoiceChip(!mark, { mark = false }, label = { Text(stringResource(Res.string.series_unmark_many)) },
                 modifier = Modifier.testTag("seriesUnmark"))
         }
         OutlinedTextField(season, { season = it; through = "" }, Modifier.fillMaxWidth().testTag("seriesBatchSeason"),

@@ -364,7 +364,7 @@ internal fun ServerSyncScreen(
                         }
                         if (!online) item { Text(stringResource(Res.string.sync_offline)) }
                         if (rows != null && (count > 0 || conflictsOnly)) item {
-                            FilterChip(
+                            ChoiceChip(
                                 selected = conflictsOnly,
                                 onClick = { conflictsOnly = !conflictsOnly },
                                 label = { Text(stringResource(Res.string.sync_conflicts_filter, count)) },

@@ -71,7 +71,7 @@ internal fun VaultFormContent(
     Text(stringResource(Res.string.vault_intro))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (option in VaultTarget.entries) {
-            FilterChip(target == option, { changeTarget(option) }, { Text(stringResource(option.label)) },
+            ChoiceChip(target == option, { changeTarget(option) }, { Text(stringResource(option.label)) },
                 Modifier.testTag("vaultTarget-" + option.name), enabled = idle)
         }
     }

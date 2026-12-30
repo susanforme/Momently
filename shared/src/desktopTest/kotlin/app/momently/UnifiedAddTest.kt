@@ -29,21 +29,62 @@ class UnifiedAddTest {
         val store = Memory()
         val data = DataPreferences(store)
         assertFalse(data.automatic)
-        assertTrue(MediaKind.entries.all { data[it] == null })
-        data.choose(MediaKind.MUSIC, ProviderId.MUSICBRAINZ)
+        assertTrue(MediaKind.entries.all { data[it] == it.searchProviders() })
+        data.select(MediaKind.MUSIC, listOf(ProviderId.MUSICBRAINZ))
         data.setAuto(true)
-        assertFailsWith<IllegalArgumentException> { data.choose(MediaKind.MOVIE, ProviderId.TVMAZE) }
+        assertFailsWith<IllegalArgumentException> { data.select(MediaKind.MOVIE, listOf(ProviderId.TVMAZE)) }
         store.saved["data.MOVIE"] = "TVMAZE"
         val next = DataPreferences(store)
         assertTrue(next.automatic)
-        assertEquals(ProviderId.MUSICBRAINZ, next[MediaKind.MUSIC])
-        assertNull(next[MediaKind.MOVIE])
+        assertEquals(listOf(ProviderId.MUSICBRAINZ), next[MediaKind.MUSIC])
+        assertTrue(next[MediaKind.MOVIE].isEmpty())
         store.writable = false
-        next.choose(MediaKind.GAME, ProviderId.WIKIDATA)
-        assertNull(next[MediaKind.GAME])
+        next.select(MediaKind.GAME, listOf(ProviderId.WIKIDATA))
+        assertEquals(listOf(ProviderId.WIKIDATA), next[MediaKind.GAME])
         assertTrue(next.failed)
-        next.choose(MediaKind.MUSIC, null)
-        assertNull(next[MediaKind.MUSIC])
+        next.select(MediaKind.MUSIC, emptyList())
+        assertTrue(next[MediaKind.MUSIC].isEmpty())
+    }
+
+    @Test
+    fun selectedOrderPersistsAndOfflineDoesNotRevertToAll() {
+        val store = Memory()
+        val kind = MediaKind.SERIES
+        val order = kind.searchProviders().reversed()
+        DataPreferences(store).select(kind, order + order)
+        assertEquals(order, DataPreferences(store)[kind])
+        DataPreferences(store).select(kind, emptyList())
+        assertTrue(DataPreferences(store)[kind].isEmpty())
+    }
+
+    @Test
+    fun sourcesKeepOrderAcrossFallbackFailuresAndOverlappingIds() = runBlocking {
+        val calls = CopyOnWriteArrayList<String>()
+        var connected = false
+        val service = object : MetadataService {
+            override suspend fun hasTmdbToken() = connected
+            override suspend fun search(
+                provider: ProviderId, kind: MediaKind, query: String, language: String,
+            ): List<MetadataCandidate> {
+                calls += "$provider-$language"
+                if (provider == ProviderId.WIKIDATA && language == "zh") return emptyList()
+                if (provider == ProviderId.TMDB) error("Unavailable")
+                if (provider == ProviderId.WIKIDATA) kotlinx.coroutines.delay(10)
+                val match = catalogs.getValue(kind).copy(provider = provider)
+                return listOf(match, match)
+            }
+            override suspend fun download(source: ArtworkSource, url: String): Artwork = error("Unexpected download")
+        }
+        val kind = MediaKind.SERIES
+        val order = kind.searchProviders().reversed()
+        val results = service.searchSelected(order, kind, "Ocean", "zh")
+        assertEquals(order.take(2), results.matches.map { it.candidate.provider })
+        assertNull(results.error)
+        assertEquals(setOf("WIKIDATA-zh", "WIKIDATA-en", "TVMAZE-zh"), calls.toSet())
+        connected = true
+        val partial = service.searchSelected(order, kind, "Ocean", "en")
+        assertNotNull(partial.error)
+        assertEquals(results.matches, partial.matches)
     }
 
     private val catalogs = mapOf(
@@ -103,7 +144,7 @@ class UnifiedAddTest {
                 for ((kind, match) in catalogs) {
                     runOnIdle {
                         category = kind
-                        if (kind != MediaKind.MOVIE) preferences.data.choose(kind, match.provider)
+                        preferences.data.select(kind, if (kind == MediaKind.MOVIE) emptyList() else listOf(match.provider))
                     }
                     if (kind == MediaKind.MUSIC) await("musicSongs").performClick()
                     val film = kind == MediaKind.MOVIE
@@ -196,7 +237,10 @@ class UnifiedAddTest {
                 await("librarySettings").performClick()
                 await("appearanceProviders").performScrollTo().performClick()
                 await("data-MOVIE-WIKIDATA").performScrollTo().performClick()
-                runOnIdle { assertEquals(ProviderId.WIKIDATA, state.data[MediaKind.MOVIE]) }
+                runOnIdle { assertEquals(listOf(ProviderId.TMDB), state.data[MediaKind.MOVIE]) }
+                await("data-MOVIE-all").performScrollTo().performClick()
+                await("data-MOVIE-TMDB-1").performScrollTo().performClick()
+                runOnIdle { assertEquals(MediaKind.MOVIE.searchProviders().reversed(), state.data[MediaKind.MOVIE]) }
                 await("serverBack").performClick()
                 await("categoryMovies").assertIsEnabled().performClick()
                 await("addMovie").performClick()

@@ -490,8 +490,8 @@ internal fun EpisodeEditor(
             }
             Text(stringResource(if (validEpisode) Res.string.series_special else Res.string.series_bad_number))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                FilterChip(complete, { complete = true }, { Text(stringResource(Res.string.series_complete)) })
-                FilterChip(!complete, { complete = false }, { Text(stringResource(Res.string.series_progress)) },
+                ChoiceChip(complete, { complete = true }, { Text(stringResource(Res.string.series_complete)) })
+                ChoiceChip(!complete, { complete = false }, { Text(stringResource(Res.string.series_progress)) },
                     Modifier.testTag("seriesProgress"))
             }
         }
@@ -506,7 +506,7 @@ internal fun EpisodeEditor(
                     label = { Text(stringResource(Res.string.watched_on)) }, singleLine = true, isError = !validDate)
                 if (!validDate) Text(stringResource(Res.string.date_error), color = MaterialTheme.colorScheme.error)
             }
-            FilterChip(unknown, { unknown = !unknown }, { Text(stringResource(Res.string.unknown_date)) })
+            ChoiceChip(unknown, { unknown = !unknown }, { Text(stringResource(Res.string.unknown_date)) })
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().testTag("episodeWatchNote"),
                 label = { Text(stringResource(Res.string.record_note)) }, maxLines = 5)
         } else {

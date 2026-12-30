@@ -36,7 +36,6 @@ internal fun TmdbConnection(data: DataPreferences) {
     var removed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<StringResource?>(null) }
     val connected = data.tmdbConnected
-    val kinds = listOf(MediaKind.MOVIE, MediaKind.SERIES)
     LaunchedEffect(service) {
         try {
             data.tmdbConnected = service.hasTmdbToken()
@@ -59,12 +58,10 @@ internal fun TmdbConnection(data: DataPreferences) {
                 if (step == ConnectionStep.Remove) {
                     service.disconnectTmdb()
                     data.tmdbConnected = false
-                    kinds.filter { data[it] == ProviderId.TMDB }.forEach { data.choose(it, null) }
                     sources.store.clearTmdb()
                     removed = true
                 } else {
                     service.connectTmdb(token.text.toString().trim())
-                    if (!connected) kinds.forEach { data.choose(it, ProviderId.TMDB) }
                     data.tmdbConnected = true
                     removed = false
                 }
@@ -93,7 +90,7 @@ internal fun TmdbConnection(data: DataPreferences) {
             OutlinedButton({ switch(ConnectionStep.Edit) }, Modifier.testTag("tmdbConnect"), enabled = !busy) {
                 Text(stringResource(if (connected) Res.string.tmdb_change else Res.string.tmdb_connect))
             }
-            if (connected || kinds.any { data[it] == ProviderId.TMDB }) {
+            if (connected) {
                 TextButton({ switch(ConnectionStep.Remove) }, Modifier.testTag("tmdbDisconnect"), enabled = !busy) {
                     Text(stringResource(Res.string.tmdb_remove))
                 }

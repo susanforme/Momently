@@ -157,7 +157,7 @@ private fun WikiReview(
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 choices.forEachIndexed { index, value ->
-                                    FilterChip(value in picked, {
+                                    ChoiceChip(value in picked, {
                                         val change = when {
                                             value in picked -> picked - value
                                             field.single -> setOf(value)

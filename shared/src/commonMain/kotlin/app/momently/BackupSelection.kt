@@ -88,7 +88,7 @@ internal fun BackupSelection(
                 ExportGroup.Trash -> Res.string.manage_trash
                 ExportGroup.Selected -> Res.string.selection_review
             }
-            FilterChip(group == tab, {
+            ChoiceChip(group == tab, {
                 group = tab
                 kind = null
                 query = ""
@@ -101,7 +101,7 @@ internal fun BackupSelection(
         label = { Text(stringResource(Res.string.manage_query)) }, leadingIcon = { StitchIcon(Glyph.Search) })
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (category in listOf(null) + MediaKind.entries) {
-            FilterChip(kind == category, { kind = category }, enabled = enabled,
+            ChoiceChip(kind == category, { kind = category }, enabled = enabled,
                 modifier = Modifier.testTag("backupKind-" + (category?.name ?: "all")),
                 label = { Text(category?.label() ?: stringResource(Res.string.manage_all_kinds)) })
         }

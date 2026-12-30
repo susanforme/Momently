@@ -33,7 +33,7 @@ internal fun ImportPicker(review: ImportReview, idle: Boolean, choose: (Set<Medi
         label = { Text(stringResource(Res.string.import_query)) }, singleLine = true, enabled = idle)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         if ((review.skipped ?: 0) > 0) {
-            FilterChip(conflictsOnly, { conflictsOnly = !conflictsOnly }, enabled = idle,
+            ChoiceChip(conflictsOnly, { conflictsOnly = !conflictsOnly }, enabled = idle,
                 label = { Text(stringResource(Res.string.import_conflicts)) },
                 modifier = Modifier.testTag("importConflicts"))
         }

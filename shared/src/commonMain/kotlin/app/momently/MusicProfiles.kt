@@ -40,7 +40,7 @@ internal fun ArtistChoices(options: List<MusicArtist>, selected: String?, choose
     var limit by rememberSaveable { mutableIntStateOf(10) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.take(limit).forEach { artist ->
-            FilterChip(selected == artist.id, { choose(artist.id) }, {
+            ChoiceChip(selected == artist.id, { choose(artist.id) }, {
                 Text(artist.name + " · " + artist.disambiguation())
             }, Modifier.testTag("chooseArtist-" + artist.id))
         }
@@ -53,7 +53,7 @@ internal fun AlbumChoices(options: List<MusicAlbum>, selected: String?, choose: 
     Text(stringResource(Res.string.catalog_pick_album), style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { album ->
-            FilterChip(selected == album.id, { choose(album.id) }, {
+            ChoiceChip(selected == album.id, { choose(album.id) }, {
                 Text(listOf(album.title, album.edition, album.id.take(8)).filter(String::isNotBlank).joinToString(" · "))
             }, Modifier.testTag("chooseAlbum-" + album.id))
         }
@@ -88,7 +88,7 @@ internal fun MusicCatalogActions(
             { removed = false }, { library.setAlbumTrashed(requireNotNull(choice), false) }) {
             Text(stringResource(Res.string.catalog_restore))
             trash.forEach { album ->
-                FilterChip(choice == album.id, { choice = album.id }, {
+                ChoiceChip(choice == album.id, { choice = album.id }, {
                     Text(listOf(album.artist, album.title, album.edition, album.id.take(8)).filter(String::isNotBlank).joinToString(" · "))
                 }, Modifier.testTag("restoreAlbum-" + album.id))
             }
@@ -124,7 +124,7 @@ internal fun ArtistForm(
         if (picker) {
             CatalogText(filter, Res.string.music_title, "portraitFilter") { filter = it }
             entries.filter { it.matches(filter) }.take(10).forEach { song ->
-                FilterChip(avatar == song.id, { avatar = song.id }, { Text(song.details.title + " · " + song.details.artist) })
+                ChoiceChip(avatar == song.id, { avatar = song.id }, { Text(song.details.title + " · " + song.details.artist) })
             }
         }
         if (avatar != null) {

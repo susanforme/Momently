@@ -142,7 +142,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(false, true).forEach { bin ->
                             val label = stringResource(if (bin) Res.string.manage_trash else Res.string.manage_library)
-                            FilterChip(trash == bin, { trash = bin },
+                            ChoiceChip(trash == bin, { trash = bin },
                                 label = { Text(label) }, shape = MaterialTheme.shapes.large,
                                 modifier = Modifier.testTag(if (bin) "manageTrash" else "manageLibrary"))
                         }
@@ -418,7 +418,7 @@ private fun BatchConfirmation(
                         supportingText = { Text(stringResource(Res.string.manage_tag_hint, MAX_TAG_LENGTH)) })
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         names.filter { it.contains(name, ignoreCase = true) }.take(12).forEach { candidate ->
-                            FilterChip(candidate == name, { tag = candidate }, enabled = !busy, label = { Text(candidate) })
+                            ChoiceChip(candidate == name, { tag = candidate }, enabled = !busy, label = { Text(candidate) })
                         }
                     }
                 }

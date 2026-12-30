@@ -179,7 +179,7 @@ internal fun EpisodeImportScreen(
                     item {
                         EpisodeHeader(current, editable, positionsOnly)
                         if (current.submitted == null && (positionsOnly || current.differences.isNotEmpty() || current.unknown > 0)) {
-                            FilterChip(
+                            ChoiceChip(
                                 selected = positionsOnly,
                                 onClick = { positionsOnly = !positionsOnly; skipped = emptySet() },
                                 label = { Text(stringResource(Res.string.episode_review_positions, differences.size)) },

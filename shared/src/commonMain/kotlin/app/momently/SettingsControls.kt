@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -10,8 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -44,9 +41,9 @@ internal fun SettingsAction(
     val colors = MaterialTheme.colorScheme
     val active = if (filled) colors.onPrimary else colors.onSurface
     val ink = if (enabled) active else active.copy(alpha = .48f)
-    val button = Modifier.testTag(tag).pointerHoverIcon(PointerIcon.Hand).clip(PanelShape)
+    val button = Modifier.testTag(tag).clip(PanelShape)
         .then(if (filled) Modifier.background(colors.primary) else Modifier.border(1.dp, colors.outlineVariant, PanelShape))
-    Row(button.clickable(enabled = enabled, role = Role.Button, onClick = click)
+    Row(button.controlInput(PanelShape, enabled, if (filled) colors.onPrimary else colors.primary, onClick = click)
         .heightIn(min = if (LocalShellCompact.current) 44.dp else 32.dp)
         .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -61,8 +58,8 @@ internal fun SettingsEntry(
 ) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
-    Row(Modifier.fillMaxWidth().testTag(tag).pointerHoverIcon(PointerIcon.Hand)
-        .clickable(enabled = enabled, role = Role.Button, onClick = click).heightIn(min = 48.dp)
+    Row(Modifier.fillMaxWidth().testTag(tag)
+        .controlInput(PanelShape, enabled, colors.primary, onClick = click).heightIn(min = 48.dp)
         .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 12.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (glyph != null && !compact) StitchIcon(glyph, Modifier.size(20.dp), colors.onSurfaceVariant)
@@ -93,8 +90,8 @@ internal fun SettingsSegments(
                     val shape = MaterialTheme.shapes.small
                     val button = if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest)
                         else Modifier
-                    Box(Modifier.testTag(id).clip(shape).pointerHoverIcon(PointerIcon.Hand)
-                        .selectable(active, enabled = enabled, role = Role.RadioButton) { select(id) }
+                    Box(Modifier.testTag(id)
+                        .controlInput(shape, enabled, colors.primary, active, Role.RadioButton) { select(id) }
                         .heightIn(min = if (compact) 40.dp else 28.dp).then(button)
                         .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center) {

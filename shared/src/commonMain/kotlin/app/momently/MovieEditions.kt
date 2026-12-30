@@ -16,10 +16,10 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun EditionChoice(movie: Movie, selected: String?, enabled: Boolean, choose: (String?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected == null, { choose(null) }, { Text(stringResource(Res.string.edition_none)) },
+        ChoiceChip(selected == null, { choose(null) }, { Text(stringResource(Res.string.edition_none)) },
             enabled = enabled, modifier = Modifier.testTag("chooseEdition-none"))
         for (edition in movie.editions) {
-            FilterChip(selected == edition.id, { choose(edition.id) }, { Text(edition.details.name) },
+            ChoiceChip(selected == edition.id, { choose(edition.id) }, { Text(edition.details.name) },
                 enabled = enabled, modifier = Modifier.testTag("chooseEdition-" + edition.id))
         }
     }
@@ -100,9 +100,9 @@ private fun EditionServers(movie: Movie, expected: MovieEdition?, selected: Edit
     if (failed || selected != null && choices.none { it.first == selected }) Text(stringResource(Res.string.sources_failed))
     if (choices.isEmpty() && selected == null) return
     Text(stringResource(Res.string.edition_server))
-    FilterChip(selected == null, { set(null) }, { Text(stringResource(Res.string.edition_unbind)) })
+    ChoiceChip(selected == null, { set(null) }, { Text(stringResource(Res.string.edition_unbind)) })
     for ((binding, label) in choices) {
-        FilterChip(selected == binding, { set(binding) }, { Text(label) },
+        ChoiceChip(selected == binding, { set(binding) }, { Text(label) },
             enabled = movie.editions.none { it.id != expected?.id && it.details.binding == binding })
     }
 }
