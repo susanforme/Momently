@@ -1,0 +1,79 @@
+package app.momently
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import app.momently.data.openMediaLibrary
+import app.momently.media.*
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import kotlin.test.*
+import kotlinx.coroutines.runBlocking
+
+@OptIn(ExperimentalTestApi::class)
+class GameStudioTest {
+    @Test
+    fun distinguishesMissingCountersFromZeroAndSmallValues() {
+        val item = StoreGame(GameStore.EPIC, "local", "ns:one", "Test")
+        val game = Game("a", GameDraft("Test"), emptyList(), listOf(GameHolding(item, 42L)))
+        assertFalse(game.hasKnownPlaytime)
+        assertTrue(game.copy(holdings = listOf(GameHolding(item.copy(minutes = 0), 42L))).hasKnownPlaytime)
+        assertEquals("0.0", gameHours(0))
+        assertEquals("<0.1", gameHours(1))
+        assertEquals("1.5", gameHours(90))
+    }
+
+    @Test
+    fun compactDetailsAggregateOnlyExplicitLinksAndOpenFilteredGallery() {
+        val path = Files.createTempDirectory("game-studio")
+        val library = openMediaLibrary(path.resolve("test.db"))
+        try {
+            val bytes = ByteArrayOutputStream().apply {
+                ImageIO.write(BufferedImage(32, 18, BufferedImage.TYPE_INT_RGB), "png", this)
+            }.toByteArray()
+            val (id, first, other) = runBlocking {
+                val store = StoreGame(GameStore.STEAM, "local", "42", "Meadow", 900)
+                val imported = library.games.confirmStoreGames(library.games.previewStoreGames(listOf(store))).single()
+                val console = library.games.saveGame(null, GameDraft("Meadow", "Console", priorMinutes = 300))
+                library.games.addRelation(GameRelation(console, imported, GameRelationType.OTHER_PLATFORM))
+                val first = library.screenshots.add(ScreenshotDraft(console, "sky.png", "Console"), bytes)
+                val other = library.screenshots.add(ScreenshotDraft(imported, "night.png", "Desktop"), bytes)
+                Triple(console, first, other)
+            }
+            runComposeUiTest {
+                setContent { Box(Modifier.width(390.dp)) { App(library, NoDocuments) } }
+                fun node(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                node("categoryGames").performClick()
+                node("platformImport").assertExists()
+                node("entry-$id").performClick()
+                waitUntil(timeoutMillis = 10000) {
+                    onAllNodes(hasTestTag("groupMinutes") and hasText("20.0", substring = true))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                node("gameGallery").performClick()
+                node("shotOpen-" + first.id).assertExists()
+                onNodeWithTag("shotOpen-" + other.id).assertDoesNotExist()
+                onNodeWithTag("shotGame").assertDoesNotExist()
+                node("shotFilters").performClick()
+                node("shotGame").assertIsDisplayed()
+                node("shotBack").performClick()
+                node("gameLog").assertIsDisplayed()
+                node("entryBack").performClick()
+                node("entry-$id").assertExists()
+            }
+        } finally {
+            library.close()
+            path.toFile().deleteRecursively()
+        }
+    }
+}

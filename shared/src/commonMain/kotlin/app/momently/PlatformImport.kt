@@ -4,6 +4,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.input.*
@@ -21,9 +23,6 @@ import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Instant
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -31,42 +30,11 @@ internal interface StoreFolderPicker {
     suspend fun pickFolder(store: GameStore, read: suspend (String) -> StoreBatch): StoreBatch?
 }
 
-private val GameStore.label get() = if (this == GameStore.STEAM) "Steam" else "Epic Games"
+internal val GameStore.label get() = if (this == GameStore.STEAM) "Steam" else "Epic Games"
 internal fun Game.storeLabels() = holdings.map { it.item.store.label }.distinct().joinToString(" / ")
 
 @Composable
-internal fun GameTimeBreakdown(library: GameLibrary, game: Game, games: List<Game>) {
-    val relations by library.relations.collectAsState(emptyList())
-    val group = remember(game, games, relations) { gameGroup(game.id, games, relations).ifEmpty { listOf(game) } }
-    val unknown = stringResource(Res.string.store_unknown)
-    val hasKnown = group.any { it.holdings.isEmpty() || it.storeMinutes != null || it.manualMinutes > 0 }
-    Text(stringResource(if (group.size == 1) Res.string.game_total else Res.string.store_total),
-        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(if (hasKnown) durationLabel(group.sumOf { it.totalMinutes }) else unknown,
-        style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("groupMinutes"))
-    if (group.size == 1 && game.holdings.isEmpty()) return
-    for (version in group) {
-        val edition = listOf(version.details.platform, version.details.edition).filter { it.isNotEmpty() }
-        if (version.holdings.isEmpty() || version.storeMinutes == null && version.manualMinutes > 0) {
-            Text((edition.ifEmpty { listOf(stringResource(Res.string.store_manual)) } +
-                durationLabel(version.manualMinutes)).joinToString(" · "))
-        }
-        for ((item, time) in version.holdings) {
-            val stamp = Instant.fromEpochMilliseconds(time).toLocalDateTime(TimeZone.currentSystemDefault())
-            val amount = item.minutes
-            val account = if (item.accountId == "local") "" else " · …" + item.accountId.takeLast(4)
-            Text((listOf(item.store.label + account) + edition +
-                if (amount == null) unknown else durationLabel(amount)).joinToString(" · "))
-            Text(stringResource(Res.string.store_since, "${stamp.date} ${stamp.time.toString().take(5)}"),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    if (group.any { it.storeMinutes != null && it.manualMinutes > 0 })
-        Text(stringResource(Res.string.store_overlap), style = MaterialTheme.typography.bodySmall)
-}
-
-@Composable
-internal fun StoreEntry(library: GameLibrary, open: (String) -> Unit) {
+internal fun StoreEntry(library: GameLibrary, banner: Boolean = false, open: (String) -> Unit) {
     val sources = LocalSources.current
     val service = sources.service as? PlatformLibrary ?: return
     var show by remember { mutableStateOf(false) }
@@ -76,12 +44,28 @@ internal fun StoreEntry(library: GameLibrary, open: (String) -> Unit) {
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { /* One-time entry and local files still work. */ }
     }
-    Button({ show = true }, Modifier.fillMaxWidth().testTag("storeEntry")) {
-        Text(stringResource(if (saved == null) Res.string.store_entry else Res.string.store_check))
+    if (banner) {
+        Surface(onClick = { show = true }, modifier = Modifier.fillMaxWidth().testTag("platformImport"),
+            color = MaterialTheme.colorScheme.surfaceContainerLow, shape = PanelShape) {
+            Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StitchIcon(Glyph.Download, Modifier.size(18.dp))
+                Text(stringResource(if (saved != null) Res.string.v2_game_prepared else Res.string.store_help),
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(if (saved != null) Res.string.store_check else Res.string.store_entry),
+                    style = MaterialTheme.typography.labelLarge)
+                StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp))
+            }
+        }
+    } else {
+        Button({ show = true }, Modifier.fillMaxWidth().testTag("storeEntry")) {
+            Text(stringResource(if (saved == null) Res.string.store_entry else Res.string.store_check))
+        }
+        Text(stringResource(Res.string.store_help), style = MaterialTheme.typography.labelMedium)
+        HorizontalDivider()
     }
-    Text(stringResource(Res.string.store_help), style = MaterialTheme.typography.labelMedium)
-    HorizontalDivider()
-    if (show) StoreSheet(service, sources.files, library, saved, { saved = it }, { show = false }, open)
+    fun navigate(id: String) { show = false; open(id) }
+    if (show) StoreSheet(service, sources.files, library, saved, { saved = it }, { show = false }, ::navigate)
 }
 
 private data class Preview(val rows: List<StorePreview>, val skipped: Int)
@@ -138,21 +122,40 @@ private fun StoreSheet(
         if (review != null && !busy) { review = null; failure = null } else close()
     }
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.safeDrawingPadding().imePadding().padding(12.dp).widthIn(max = 580.dp)
-            .fillMaxWidth().heightIn(max = 660.dp).testTag("storeSheet"),
-            shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(Res.string.store_entry), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(::back, enabled = !committing, modifier = Modifier.testTag("storeBack")) {
-                        Text(stringResource(if (review != null && !busy) Res.string.server_up else Res.string.metadata_close))
+        val compact = LocalShellCompact.current
+        val gutter = if (compact) 16.dp else 24.dp
+        Surface(Modifier.safeDrawingPadding().imePadding().padding(if (compact) 0.dp else 20.dp).widthIn(max = 1024.dp)
+            .heightIn(max = 860.dp).fillMaxSize().testTag("storeSheet"),
+            shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Column(Modifier.padding(gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val label = stringResource(if (review != null && !busy) Res.string.server_up else Res.string.metadata_close)
+                    IconButton(::back, Modifier.testTag("storeBack").semantics { contentDescription = label }, enabled = !committing) {
+                        StitchIcon(Glyph.Back)
+                    }
+                    Text(stringResource(Res.string.v2_game_import), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge)
+                    if (!compact && review == null && result == null) {
+                        OutlinedButton({ action { files.open()?.let { preview(read(it)) } } },
+                            Modifier.testTag("storeFile"), enabled = !busy, shape = PanelShape) {
+                            StitchIcon(Glyph.Download, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(Res.string.store_file))
+                        }
                     }
                 }
+                HorizontalDivider()
                 if (busy) BusyBar(Modifier.fillMaxWidth())
                 failure?.let { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 val plan = review
                 val ids = result
+                if (!compact && plan != null) {
+                    StoreChoices(store, saved != null, !busy, plan.rows.size) { option ->
+                        back()
+                        store = option
+                    }
+                }
                 when {
                     ids != null -> {
                         Text(stringResource(Res.string.store_saved_count, ids.size),
@@ -160,7 +163,7 @@ private fun StoreSheet(
                         Button({ open(ids.first()) }, Modifier.testTag("storeOpen"), enabled = !committing) { Text(stringResource(Res.string.store_open)) }
                         if (steam) StoreEnrichment(library, ids) { committing = it }
                     }
-                    plan != null -> StoreReview(plan, !busy) { rows ->
+                    plan != null -> StoreReview(plan, !busy, ::back) { rows ->
                         committing = true
                         action {
                             result = library.confirmStoreGames(rows)
@@ -169,16 +172,11 @@ private fun StoreSheet(
                     }
                     else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                            GameStore.entries.forEach { option ->
-                                FilterChip(store == option, {
-                                    keep = false
-                                    store = option
-                                    failure = null
-                                    secret.clearText()
-                                }, label = { Text(option.label) }, enabled = !busy,
-                                    modifier = Modifier.testTag("store" + option.name))
-                            }
+                        StoreChoices(store, saved != null, !busy) {
+                            keep = false
+                            store = it
+                            failure = null
+                            secret.clearText()
                         }
                         Text(stringResource(if (steam) Res.string.store_steam else Res.string.store_epic),
                             style = MaterialTheme.typography.bodyMedium)
@@ -228,7 +226,7 @@ private fun StoreSheet(
                         }
                         Text(stringResource(if (files is StoreFolderPicker) Res.string.store_desktop_files
                             else Res.string.store_mobile_files), style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton({ action { files.open()?.let { preview(read(it)) } } },
+                        if (compact) OutlinedButton({ action { files.open()?.let { preview(read(it)) } } },
                             Modifier.fillMaxWidth().testTag("storeFile"), enabled = !busy) { Text(stringResource(Res.string.store_file)) }
                         if (files is StoreFolderPicker) OutlinedButton({
                             action { preview(files.pickFolder(store, ::read)) }
@@ -248,55 +246,133 @@ private fun StoreSheet(
 }
 
 @Composable
-private fun ColumnScope.StoreReview(plan: Preview, idle: Boolean, confirm: (List<StorePreview>) -> Unit) {
+private fun StoreChoices(
+    selected: GameStore, saved: Boolean, idle: Boolean, count: Int? = null, choose: (GameStore) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        GameStore.entries.forEach { option ->
+            val current = option == selected
+            Surface(Modifier.weight(1f).testTag("store" + option.name)
+                .selectable(current, enabled = idle, role = Role.RadioButton) { if (!current) choose(option) },
+                shape = PanelShape, color = if (current) colors.surfaceContainerLow else colors.surfaceContainerLowest,
+                border = BorderStroke(1.dp, if (current) colors.primary else colors.outlineVariant)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(option.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        if (current && count != null) {
+                            Text(stringResource(Res.string.v2_game_rows, count), style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        if (current) StitchIcon(Glyph.Check, Modifier.size(16.dp))
+                    }
+                    Text(stringResource(when {
+                        option == GameStore.EPIC -> Res.string.v2_game_epic
+                        saved -> Res.string.v2_game_prepared
+                        else -> Res.string.v2_game_account
+                    }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.StoreReview(plan: Preview, idle: Boolean, skip: () -> Unit, confirm: (List<StorePreview>) -> Unit) {
     val defaults = remember(plan) { plan.rows.filter { it.selectedByDefault }.toSet() }
     var selected by remember(plan) { mutableStateOf(defaults) }
     var term by remember(plan) { mutableStateOf("") }
+    var filter by remember(plan) { mutableStateOf<StoreAction?>(null) }
     val counts = remember(plan) { plan.rows.groupingBy { it.action }.eachCount() }
-    val visible = remember(plan, term) { plan.rows.filter {
-        it.item.title.contains(term, true) || it.item.externalId.contains(term, true) || it.localTitle?.contains(term, true) == true
+    val visible = remember(plan, term, filter) { plan.rows.filter {
+        (filter == null || it.action == filter) && (it.item.title.contains(term, true) ||
+            it.item.externalId.contains(term, true) || it.localTitle?.contains(term, true) == true)
     } }
-    Text(stringResource(Res.string.store_summary, counts[StoreAction.ADD] ?: 0, counts[StoreAction.UPDATE] ?: 0,
-        counts[StoreAction.UNCHANGED] ?: 0, counts[StoreAction.REVIEW] ?: 0, plan.skipped + (counts[StoreAction.TRASHED] ?: 0)),
-        style = MaterialTheme.typography.bodySmall)
     if (plan.rows.isEmpty()) { Text(stringResource(Res.string.store_empty)); return }
-    OutlinedTextField(term, { term = it.trimStart() }, Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text(stringResource(Res.string.store_search)) })
-    Row {
-        TextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
-        TextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
-    }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("storeRows")) {
-        items(visible, key = { it.item.externalId }) { row ->
-            val checked = row in selected
-            Row(Modifier.fillMaxWidth().toggleable(checked, idle && row.canConfirm, Role.Checkbox) {
-                selected = if (it) selected + row else selected - row
-            }.heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked, null, enabled = idle && row.canConfirm)
-                Column(Modifier.weight(1f)) {
-                    Text(listOfNotNull(row.localTitle, row.item.title).distinct().joinToString(" / "))
-                    val before = row.previousMinutes ?: row.manualMinutes.takeIf { it > 0 }
-                    val after = row.item.minutes ?: row.previousMinutes
-                    val old = if (before == null || before == after) "" else durationLabel(before) + " → "
-                    Text(row.item.store.label + " · " + row.item.externalId, style = MaterialTheme.typography.labelSmall)
-                    Text(old + if (after == null) stringResource(Res.string.store_unknown) else durationLabel(after),
-                        style = MaterialTheme.typography.bodyMedium)
+    val colors = MaterialTheme.colorScheme
+    val compact = LocalShellCompact.current
+    val options = listOf(null to Res.string.filter_all, StoreAction.ADD to Res.string.store_add,
+        StoreAction.UPDATE to Res.string.store_update, StoreAction.REVIEW to Res.string.v2_game_check,
+        StoreAction.UNCHANGED to Res.string.store_same, StoreAction.TRASHED to Res.string.store_trash)
+    Column(Modifier.weight(1f)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for ((type, label) in options) {
+                val count = if (type == null) plan.rows.size else counts[type] ?: 0
+                if (count == 0) continue
+                val active = filter == type
+                Column(Modifier.width(IntrinsicSize.Max).testTag("storeFilter-" + (type?.name ?: "ALL"))
+                    .selectable(active, role = Role.Tab) { filter = type }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(label) + " ($count)", Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (active) colors.primary else colors.onSurfaceVariant)
+                    HorizontalDivider(thickness = 2.dp, color = if (active) colors.primary else colors.outlineVariant)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(term, { term = it.trimStart() }, Modifier.weight(1f).testTag("storeFilterTerm"),
+                singleLine = true, label = { Text(stringResource(Res.string.store_search)) })
+            if (!compact) {
+                TextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
+                TextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
+            }
+        }
+        if (compact) FlowRow {
+            TextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
+            TextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
+        }
+        if (plan.skipped > 0) Text(stringResource(Res.string.store_summary, counts[StoreAction.ADD] ?: 0,
+            counts[StoreAction.UPDATE] ?: 0, counts[StoreAction.UNCHANGED] ?: 0, counts[StoreAction.REVIEW] ?: 0,
+            plan.skipped + (counts[StoreAction.TRASHED] ?: 0)), style = MaterialTheme.typography.bodySmall)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("storeRows")) {
+            if (visible.isEmpty()) item { Text(stringResource(Res.string.shelf_no_results), Modifier.padding(16.dp)) }
+            items(visible, key = { it.item.externalId }) { row ->
+                val checked = row in selected
+                Row(Modifier.fillMaxWidth().testTag("storeRow-" + row.item.externalId)
+                    .toggleable(checked, idle && row.canConfirm, Role.Checkbox) {
+                        selected = if (it) selected + row else selected - row
+                    }.heightIn(min = 60.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Checkbox(checked, null, enabled = idle && row.canConfirm)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(listOfNotNull(row.localTitle, row.item.title).distinct().joinToString(" / "),
+                            style = MaterialTheme.typography.titleMedium)
+                        val before = row.previousMinutes ?: row.manualMinutes.takeIf { it > 0 }
+                        val after = row.item.minutes ?: row.previousMinutes
+                        val old = if (before == null || before == after) "" else durationLabel(before) + " → "
+                        val amount = old + if (after == null) stringResource(Res.string.store_unknown) else durationLabel(after)
+                        Text(row.item.store.label + " · " + row.item.externalId + " · " + amount,
+                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        if (row.action == StoreAction.REVIEW) Text(stringResource(if (row.ambiguous)
+                            Res.string.store_ambiguous else Res.string.store_review), color = colors.secondary,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
                     Text(stringResource(when (row.action) {
                         StoreAction.ADD -> Res.string.store_add
                         StoreAction.UPDATE -> Res.string.store_update
                         StoreAction.UNCHANGED -> Res.string.store_same
                         StoreAction.TRASHED -> Res.string.store_trash
-                        StoreAction.REVIEW -> if (row.ambiguous) Res.string.store_ambiguous else Res.string.store_review
-                    }), style = MaterialTheme.typography.labelMedium,
-                        color = if (row.action == StoreAction.REVIEW) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        StoreAction.REVIEW -> Res.string.v2_game_check
+                    }), Modifier.widthIn(max = if (compact) 76.dp else 180.dp),
+                        style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 }
+                HorizontalDivider()
             }
-            HorizontalDivider()
         }
     }
-    if (term.isNotBlank() && visible.count { it in selected } < selected.size)
-        Text(stringResource(Res.string.store_hidden, selected.size - visible.count { it in selected }),
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-    Button({ confirm(plan.rows.filter { it in selected }) }, Modifier.fillMaxWidth().testTag("storeConfirm"),
-        enabled = idle && selected.isNotEmpty()) { Text(stringResource(Res.string.store_confirm, selected.size)) }
+    HorizontalDivider()
+    val hidden = selected.size - visible.count { it in selected }
+    if (hidden > 0) Text(stringResource(Res.string.store_hidden, hidden), style = MaterialTheme.typography.labelMedium,
+        color = colors.tertiary)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Res.string.v2_game_selected, selected.size, selected.count { it.action == StoreAction.ADD },
+            selected.count { it.action == StoreAction.UPDATE }), style = MaterialTheme.typography.bodySmall)
+        TextButton(skip, enabled = idle) { Text(stringResource(Res.string.v2_game_skip)) }
+        Button({ confirm(plan.rows.filter { it in selected }) }, Modifier.testTag("storeConfirm"),
+            shape = PanelShape, enabled = idle && selected.isNotEmpty()) {
+            Text(stringResource(Res.string.store_confirm, selected.size))
+        }
+    }
 }

@@ -1,0 +1,30 @@
+<resources>
+    <string name="v2_game_local">本机清单</string>
+    <string name="v2_game_hours">%1$s 小时</string>
+    <string name="v2_game_unknown">未知</string>
+    <string name="v2_game_known">已知合计总时长</string>
+    <string name="v2_game_unknown_sources">未知时长来源</string>
+    <string name="v2_game_updated">最近平台更新</string>
+    <string name="v2_game_editions">发行版本与平台持有记录</string>
+    <string name="v2_game_platforms">分平台与来源</string>
+    <string name="v2_game_snapshot">累计快照</string>
+    <string name="v2_game_sessions">%1$d 次本机会话</string>
+    <string name="v2_game_gallery">截图画廊（%1$d）</string>
+    <string name="v2_game_gallery_small">截图 %1$d</string>
+    <string name="v2_game_prepared">Steam 凭据已保存</string>
+    <string name="v2_game_import">从平台导入游戏</string>
+    <string name="v2_game_epic">已安装清单或 Legendary JSON</string>
+    <string name="v2_game_account">公开库或本机清单</string>
+    <string name="v2_game_rows">识别 %1$d 款游戏</string>
+    <string name="v2_game_check">需核对</string>
+    <string name="v2_game_selected">已选 %1$d 项 · 新增 %2$d 项 · 更新 %3$d 项</string>
+    <string name="v2_game_skip">跳过本次</string>
+    <string name="v2_shots_local">本机截图画廊</string>
+    <string name="v2_shots_pick">导入原件</string>
+    <string name="v2_shots_folder">扫描 Steam 截图目录</string>
+    <string name="v2_shots_linked">已归属游戏（%1$d）</string>
+    <string name="v2_shots_pending">待归类列表（%1$d）</string>
+    <string name="v2_shots_compact">截图画廊</string>
+    <string name="v2_shots_files">选择原件</string>
+    <string name="v2_shots_all">全部（%1$d）</string>
+</resources>

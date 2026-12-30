@@ -38,6 +38,7 @@ internal class ShelfCaption(
     val progress: Float? = null,
     val year: Int? = null,
     val useArtwork: Boolean = true,
+    val playTime: String? = null,
 )
 
 private val MediaRef.ratio get() = if (kind == MediaKind.MUSIC) 1f else 2f / 3f
@@ -45,7 +46,7 @@ private val TileCorner = RoundedCornerShape(12.dp)
 
 @Composable
 private fun CaptionMeta(caption: ShelfCaption) {
-    if (caption.date == null && caption.rating == null) return
+    if (caption.date == null && caption.rating == null && caption.playTime == null) return
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -57,6 +58,9 @@ private fun CaptionMeta(caption: ShelfCaption) {
                 StitchIcon(Glyph.Clock, Modifier.size(14.dp), muted)
                 Text(CollectionDate(date), color = muted, style = MaterialTheme.typography.bodySmall)
             }
+        }
+        if (caption.playTime != null && caption.rating == null) {
+            Text(stringResource(Res.string.shelf_unrated), color = muted, style = MaterialTheme.typography.bodySmall)
         }
         caption.rating?.let { rating ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -171,6 +175,14 @@ internal fun ShelfTile(
                 Box {
                     ShelfArtwork(ref, title, caption, Modifier.fillMaxWidth().aspectRatio(ref.ratio)
                         .shadow(if (hovered) 6.dp else 2.dp, TileCorner).clip(TileCorner))
+                    caption.playTime?.let { duration ->
+                        Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {
+                            Text(duration, Modifier.padding(horizontal = 6.dp, vertical = 3.dp).testTag("tileTime-" + ref.id),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                        }
+                    }
                     if (caption.favorite) {
                         val label = stringResource(Res.string.favorite_label)
                         Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
@@ -189,6 +201,7 @@ internal fun ShelfTile(
             ) {
                 ShelfArtwork(ref, title, caption, Modifier.height(68.dp).aspectRatio(ref.ratio).clip(RoundedCornerShape(6.dp)))
                 ShelfText(title, caption, false, Modifier.weight(1f))
+                caption.playTime?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
                 StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

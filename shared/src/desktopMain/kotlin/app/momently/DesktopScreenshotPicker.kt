@@ -30,7 +30,13 @@ import org.jetbrains.compose.resources.stringResource
 internal class DesktopScreenshotPicker(private val owner: Frame) : ScreenshotPicker, ScreenshotDrop {
     override val screenshotDrop: ScreenshotDrop get() = this
 
-    override suspend fun pickScreenshots(): List<ScreenshotFile>? {
+    override val steamFolderPicker: suspend () -> List<ScreenshotFile>? = {
+        pick(steamOnly = true)?.filter { it.steamAppId != null }
+    }
+
+    override suspend fun pickScreenshots() = pick(steamOnly = false)
+
+    private suspend fun pick(steamOnly: Boolean): List<ScreenshotFile>? {
         val roots = suspendCancellableCoroutine<List<Path>?> { result ->
             EventQueue.invokeLater {
                 if (!result.isActive) return@invokeLater
@@ -38,8 +44,8 @@ internal class DesktopScreenshotPicker(private val owner: Frame) : ScreenshotPic
                     if (!owner.isShowing) return@runCatching null
                     val picker = JFileChooser().apply {
                         isMultiSelectionEnabled = true
-                        fileSelectionMode = JFileChooser.FILES_AND_DIRECTORIES
-                        fileFilter = FileNameExtensionFilter("PNG, JPEG", "png", "jpg", "jpeg")
+                        fileSelectionMode = if (steamOnly) JFileChooser.DIRECTORIES_ONLY else JFileChooser.FILES_AND_DIRECTORIES
+                        if (!steamOnly) fileFilter = FileNameExtensionFilter("PNG, JPEG", "png", "jpg", "jpeg")
                     }
                     result.invokeOnCancellation { EventQueue.invokeLater { picker.cancelSelection() } }
                     if (picker.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION)

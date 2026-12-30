@@ -41,6 +41,7 @@ class GameLinksUiTest {
                 }
                 fun click(tag: String) = await(tag).performScrollTo().performClick()
                 await("categoryGames").performClick()
+                await("entryCollection").performScrollToNode(hasTestTag("entry-$base"))
                 await("entry-$base").performClick()
                 click("gameLinkAdd")
                 await("saveEntry").assertIsNotEnabled()

@@ -1,0 +1,30 @@
+<resources>
+    <string name="v2_game_local">Local files</string>
+    <string name="v2_game_hours">%1$s h</string>
+    <string name="v2_game_unknown">Unknown</string>
+    <string name="v2_game_known">Total known playtime</string>
+    <string name="v2_game_unknown_sources">Missing playtime</string>
+    <string name="v2_game_updated">Last platform update</string>
+    <string name="v2_game_editions">Editions and platform ownership</string>
+    <string name="v2_game_platforms">Platforms and sources</string>
+    <string name="v2_game_snapshot">Cumulative snapshot</string>
+    <string name="v2_game_sessions">%1$d local sessions</string>
+    <string name="v2_game_gallery">Screenshots (%1$d)</string>
+    <string name="v2_game_gallery_small">Shots %1$d</string>
+    <string name="v2_game_prepared">Steam credentials saved</string>
+    <string name="v2_game_import">Import games from a platform</string>
+    <string name="v2_game_epic">Installed games or Legendary JSON</string>
+    <string name="v2_game_account">Public library or local files</string>
+    <string name="v2_game_rows">%1$d games found</string>
+    <string name="v2_game_check">Review</string>
+    <string name="v2_game_selected">Selected %1$d · New %2$d · Updates %3$d</string>
+    <string name="v2_game_skip">Skip this batch</string>
+    <string name="v2_shots_local">Local screenshots</string>
+    <string name="v2_shots_pick">Import originals</string>
+    <string name="v2_shots_folder">Scan Steam screenshot folder</string>
+    <string name="v2_shots_linked">Assigned (%1$d)</string>
+    <string name="v2_shots_pending">Unassigned (%1$d)</string>
+    <string name="v2_shots_compact">Screenshots</string>
+    <string name="v2_shots_files">Choose originals</string>
+    <string name="v2_shots_all">All (%1$d)</string>
+</resources>

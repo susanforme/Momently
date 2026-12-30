@@ -19,6 +19,7 @@ interface ScreenshotPicker {
     suspend fun pickScreenshots(): List<ScreenshotFile>?
 
     val screenshotDrop: ScreenshotDrop? get() = null
+    val steamFolderPicker: (suspend () -> List<ScreenshotFile>?)? get() = null
 }
 
 interface ScreenshotDrop {

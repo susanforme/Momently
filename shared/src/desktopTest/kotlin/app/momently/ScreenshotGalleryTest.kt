@@ -39,7 +39,7 @@ class ScreenshotGalleryTest {
 
     @Test
     fun scansOnlyUserSelectedRootsAndIgnoresSteamThumbnailsAndDuplicates() = runBlocking {
-        val root = Files.createTempDirectory("shot-scan")
+        val root = Files.createTempDirectory("shot-scan").toRealPath()
         try {
             val selected = Files.createDirectories(root.resolve("760/remote/42/screenshots"))
             val bytes = image()
@@ -55,6 +55,19 @@ class ScreenshotGalleryTest {
             assertNull(steamScreenshotAppId(Path.of("760/remote/042/screenshots/test.jpg")))
             assertNull(steamScreenshotAppId(Path.of("remote/42/screenshots/test.jpg")))
             assertFailsWith<IllegalArgumentException> { desktopScreenshotFiles(listOf(selected.resolve("../screenshots"))) }
+            val alias = try {
+                Files.createSymbolicLink(root.resolve("alias"), selected)
+            } catch (_: UnsupportedOperationException) {
+                null
+            } catch (e: java.nio.file.FileSystemException) {
+                // Creating a symlink on Windows may require Developer Mode.
+                if (java.io.File.separatorChar != '\\') throw e
+                null
+            }
+            if (alias != null) {
+                assertFailsWith<IllegalArgumentException> { desktopScreenshotFiles(listOf(alias)) }
+                assertFailsWith<IllegalArgumentException> { desktopScreenshotFiles(listOf(alias.resolve(original.fileName))) }
+            }
             Unit
         } finally {
             root.toFile().deleteRecursively()
@@ -105,6 +118,11 @@ class ScreenshotGalleryTest {
                 }
                 node("openShotGallery").performClick()
                 node("shotPick").performClick()
+                node("shotPreviewTab-2").performClick()
+                onNodeWithTag("shotInclude").assertDoesNotExist()
+                onNodeWithTag("shotImport").assertIsNotEnabled()
+                node("shotPreviewTab-1").performClick()
+                node("shotInclude").assertIsOn()
                 node("shotSkip").performClick()
                 assertTrue(runBlocking { library.screenshots.list().first().isEmpty() })
                 node("shotPick").performClick()

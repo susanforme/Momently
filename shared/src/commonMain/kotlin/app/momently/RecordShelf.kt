@@ -84,6 +84,7 @@ internal fun <T : Any> RecordShelf(
     onAdd: () -> Unit,
     addDialog: @Composable (List<T>, (String) -> Unit) -> Unit,
     tabs: (@Composable () -> Unit)? = null,
+    fullDetails: (@Composable (T, List<T>, () -> Unit, (T) -> Unit) -> Unit)? = null,
     detailFooter: (@Composable (T) -> Unit)? = null,
     details: @Composable (T, List<T>, (T) -> Unit) -> Unit,
 ) {
@@ -245,33 +246,37 @@ internal fun <T : Any> RecordShelf(
                 }
             }
             if (selected != null) key(id(selected)) {
-                val name = title(selected)
-                val footerLimit = maxHeight * .33f
-                ShelfDrawer(
-                    title = name,
-                    label = stringResource(when (kind) {
-                        MediaKind.SERIES -> Res.string.stitch_series_progress
-                        MediaKind.GAME -> Res.string.stitch_game_details
-                        else -> Res.string.music_songs
-                    }),
-                    close = close,
-                ) {
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                        .padding(horizontal = gutter, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ShelfIdentity(MediaRef(kind, id(selected)), name, caption(selected, null))
-                        if (filtered.none { id(it) == id(selected) }) {
-                            Text(stringResource(Res.string.filtered_out))
-                            TextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
+                if (fullDetails != null) {
+                    fullDetails(selected, entries, close) { selectedId = id(it) }
+                } else {
+                    val name = title(selected)
+                    val footerLimit = maxHeight * .33f
+                    ShelfDrawer(
+                        title = name,
+                        label = stringResource(when (kind) {
+                            MediaKind.SERIES -> Res.string.stitch_series_progress
+                            MediaKind.GAME -> Res.string.stitch_game_details
+                            else -> Res.string.music_songs
+                        }),
+                        close = close,
+                    ) {
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                            .padding(horizontal = gutter, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ShelfIdentity(MediaRef(kind, id(selected)), name, caption(selected, null))
+                            if (filtered.none { id(it) == id(selected) }) {
+                                Text(stringResource(Res.string.filtered_out))
+                                TextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
+                            }
+                            details(selected, entries) { selectedId = id(it) }
+                            if (kind == MediaKind.SERIES) TmdbRecord(MediaRef(kind, id(selected)))
+                            HorizontalDivider()
+                            EntryMetadata(kind, id(selected), name)
                         }
-                        details(selected, entries) { selectedId = id(it) }
-                        if (kind == MediaKind.SERIES) TmdbRecord(MediaRef(kind, id(selected)))
-                        HorizontalDivider()
-                        EntryMetadata(kind, id(selected), name)
-                    }
-                    if (detailFooter != null) {
-                        Column(Modifier.heightIn(max = footerLimit).verticalScroll(rememberScrollState())) {
-                            detailFooter(selected)
+                        if (detailFooter != null) {
+                            Column(Modifier.heightIn(max = footerLimit).verticalScroll(rememberScrollState())) {
+                                detailFooter(selected)
+                            }
                         }
                     }
                 }

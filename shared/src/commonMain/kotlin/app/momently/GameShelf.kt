@@ -31,7 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
 @Composable
-private fun GameStatus.label() = stringResource(
+internal fun GameStatus.label() = stringResource(
     when (this) {
         GameStatus.BACKLOG -> Res.string.game_backlog
         GameStatus.PLAYING -> Res.string.game_playing
@@ -48,15 +48,18 @@ internal fun durationLabel(minutes: Long) =
 
 @Composable
 private fun Game.summary() = listOf(
-    details.platform, details.edition, details.status.label(), durationLabel(totalMinutes),
+    details.platform, details.edition, details.status.label(),
+    if (hasKnownPlaytime) durationLabel(totalMinutes) else stringResource(Res.string.store_unknown),
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
 @Composable
 internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var imported by remember { mutableStateOf<OpenEntry?>(null) }
     RecordShelf(
         kind = MediaKind.GAME,
-        request = request,
+        request = imported ?: request,
+        tabs = { StoreEntry(library, banner = true) { id -> imported = OpenEntry(id) { imported = null } } },
         records = library.games,
         id = { it.id },
         title = { it.details.title },
@@ -64,11 +67,13 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
         caption = { game, date ->
             val info = game.details
             val summary = listOf(game.storeLabels(), info.platform, info.edition, info.status.label())
-                .filter(String::isNotBlank).joinToString(" · ")
-            ShelfCaption(summary, info.rating, info.favorite, date, year = info.releaseDate?.year)
+                .filter(String::isNotBlank).distinct().joinToString(" · ")
+            ShelfCaption(summary, info.rating, info.favorite, date, year = info.releaseDate?.year,
+                playTime = if (game.hasKnownPlaytime) gameHours(game.totalMinutes) + "h"
+                    else stringResource(Res.string.v2_game_unknown))
         },
         rating = { it.details.rating },
-        metricLabel = stringResource(Res.string.shelf_play_time), metric = { it.totalMinutes },
+        metricLabel = stringResource(Res.string.shelf_play_time), metric = { if (it.hasKnownPlaytime) it.totalMinutes else -1L },
         filters = listOf(
             ShelfFilter<Game>(GameStatus.PLAYING.label()) { it.details.status == GameStatus.PLAYING },
             ShelfFilter<Game>(GameStatus.COMPLETED.label()) { it.details.status == GameStatus.COMPLETED },
@@ -97,18 +102,35 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
                     }
                 }) { saved, close -> GameEditor(library, null, entries, saved, dismiss = close) }
         },
-        details = { game, games, open -> GameDetails(library, game, games, open) },
+        fullDetails = { game, games, close, open -> GameDetails(library, game, games, close, open) },
+        details = { _, _, _ -> },
     )
 }
 
 @Composable
-private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, open: (Game) -> Unit) {
+private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, close: () -> Unit, open: (Game) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingSessionId by rememberSaveable { mutableStateOf<String?>(null) }
+    GameDetailPage(library, game, games, close, { logging = true }, { editing = true }) {
+        GameJournal(library, game, games, open, { logging = true }) { editingSessionId = it }
+    }
+    if (editing) GameEditor(library, game) { editing = false }
+    if (logging) SessionEditor(library, game, null) { logging = false }
+    editingSessionId?.let { id ->
+        game.sessions.firstOrNull { it.id == id }?.let { session ->
+            key(id) { SessionEditor(library, game, session) { editingSessionId = null } }
+        }
+    }
+}
+
+@Composable
+private fun GameJournal(
+    library: GameLibrary, game: Game, games: List<Game>, open: (Game) -> Unit, log: () -> Unit, editSession: (String) -> Unit,
+) {
     val details = game.details
     var history by rememberSaveable { mutableStateOf(true) }
-    ExperienceCard(MediaKind.GAME, game.sessions.size, game.sessions.firstOrNull()?.date, "gameLog") { logging = true }
+    if (!LocalShellCompact.current) ExperienceCard(MediaKind.GAME, game.sessions.size, game.sessions.firstOrNull()?.date, "gameLog") { log() }
     ExperienceHistory(MediaKind.GAME, game.sessions.size, "gameHistory", history) { history = !history }
     if (history && game.sessions.isNotEmpty()) {
         var limit by rememberSaveable { mutableIntStateOf(3) }
@@ -124,7 +146,7 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
                                 Text(session.date.toString(), style = MaterialTheme.typography.labelLarge)
                                 Text(duration, style = MaterialTheme.typography.bodySmall)
                             }
-                            TextButton({ editingSessionId = session.id }, Modifier.heightIn(min = 48.dp)
+                            TextButton({ editSession(session.id) }, Modifier.heightIn(min = 48.dp)
                                 .testTag("gameSessionEdit").semantics { contentDescription = edit }) {
                                 Text(stringResource(Res.string.game_edit_session))
                             }
@@ -139,16 +161,10 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
             }
         }
     }
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            GameTimeBreakdown(library, game, games)
-            if (details.priorMinutes > 0) {
-                Text(stringResource(Res.string.game_prior) + " · " + details.priorMinutes,
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
+    if (details.priorMinutes > 0) {
+        Text(stringResource(Res.string.game_prior) + " · " + details.priorMinutes,
+            style = MaterialTheme.typography.bodySmall)
     }
-    TextButton({ editing = true }, Modifier.testTag("gameEdit")) { Text(stringResource(Res.string.game_edit)) }
     if (details.notes.isNotBlank()) {
         Text(stringResource(Res.string.game_notes), style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -174,13 +190,6 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
     }
     GameCatalogPanel(library, game)
     GameLinks(library, game, games, open)
-    if (editing) GameEditor(library, game) { editing = false }
-    if (logging) SessionEditor(library, game, null) { logging = false }
-    editingSessionId?.let { id ->
-        game.sessions.firstOrNull { it.id == id }?.let { session ->
-            key(id) { SessionEditor(library, game, session) { editingSessionId = null } }
-        }
-    }
 }
 
 @Composable
