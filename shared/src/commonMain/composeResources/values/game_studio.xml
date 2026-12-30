@@ -11,7 +11,7 @@
     <string name="v2_game_gallery_small">Shots %1$d</string>
     <string name="v2_game_prepared">Steam credentials saved</string>
     <string name="v2_game_import">Import games from a platform</string>
-    <string name="v2_game_epic">Installed games or Legendary JSON</string>
+    <string name="v2_game_epic">Installed games or Epic JSON</string>
     <string name="v2_game_account">Public library or local files</string>
     <string name="v2_game_rows">%1$d games found</string>
     <string name="v2_game_check">Review</string>

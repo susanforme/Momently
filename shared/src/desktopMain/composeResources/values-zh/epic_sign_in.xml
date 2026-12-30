@@ -1,0 +1,12 @@
+<resources>
+    <string name="store_epic_options">浏览器登录或文件</string>
+    <string name="store_epic_sign_in">在浏览器登录 Epic Games</string>
+    <string name="store_epic_sign_in_help">在 Epic 页面确认授权，返回后核对游戏和累计时长。</string>
+    <string name="store_epic_wait">请在系统浏览器中登录 Epic Games，完成后返回这里。</string>
+    <string name="store_epic_safety">请先核对账号和申请的权限再授权。不要在 Momently 中粘贴密码或授权码。</string>
+    <string name="store_epic_retry">无法读取 Epic 游戏库。请检查网络和客户端授权后重新登录，或改用文件。</string>
+    <string name="store_epic_unavailable">无法打开 Epic 授权页。请检查系统默认浏览器，或选择本地文件。</string>
+    <string name="store_heroic_title">从 Heroic 数据目录读取游戏和时长</string>
+    <string name="store_heroic_help">已使用 Heroic？请选择同时包含 legendaryConfig 和 store 的 Heroic 数据目录。只读取本机记录的时长，可能与 Epic 云端不同。同一目录里的多个账号无法区分。</string>
+    <string name="store_heroic_failure">无法读取 Heroic 游戏资料或时长。请选择包含游戏资料和 store/timestamp.json 的 Heroic 数据目录。</string>
+</resources>

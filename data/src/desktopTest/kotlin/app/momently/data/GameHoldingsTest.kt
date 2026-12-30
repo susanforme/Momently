@@ -1,5 +1,7 @@
 package app.momently.data
 
+import app.momently.data.providers.epicGames
+import kotlinx.serialization.json.*
 import app.momently.media.*
 import java.nio.file.Files
 import kotlin.test.*
@@ -71,6 +73,35 @@ class GameHoldingsTest {
         assertEquals(StoreAction.TRASHED, games.previewStoreGames(listOf(steam)).single().action)
         management.restore(setOf(ref))
         assertEquals(1260, total())
+    }
+
+    @Test
+    fun epicSignInRefreshesOneSnapshotPerAccountWithoutCreatingSessions() = libraryTest {
+        suspend fun preview(account: String, seconds: Int?): StorePreview {
+            val counters = if (seconds == null) "" else """{"artifactId":"app","totalTime":$seconds}"""
+            val game = Json.parseToJsonElement("""{"namespace":"ns","catalogItemId":"item","appName":"app"}""")
+            val batch = epicGames(account, listOf(game.jsonObject), Json.parseToJsonElement("[$counters]").jsonArray) { _, _ ->
+                buildJsonObject { put("title", "Game") }
+            }
+            return games.previewStoreGames(batch.games).single()
+        }
+        val account = "a".repeat(32)
+        val initial = preview(account, 3600)
+        assertTrue(games.games.first().isEmpty())
+        val id = games.confirmStoreGames(listOf(initial)).single()
+        assertEquals(StoreAction.UNCHANGED, preview(account, 3600).action)
+        assertEquals(StoreAction.UNCHANGED, preview(account, null).action)
+        assertEquals(StoreAction.REVIEW, preview(account, 0).action)
+        val next = preview(account, 3900)
+        assertEquals(StoreAction.UPDATE, next.action)
+        assertEquals(id, games.confirmStoreGames(listOf(next)).single())
+        val other = preview("b".repeat(32), 600)
+        assertNull(other.previous)
+        assertEquals(id, games.confirmStoreGames(listOf(other)).single())
+        val game = games.games.first().single()
+        assertEquals(2, game.holdings.size)
+        assertEquals(75L, game.totalMinutes)
+        assertTrue(game.sessions.isEmpty())
     }
 
     @Test

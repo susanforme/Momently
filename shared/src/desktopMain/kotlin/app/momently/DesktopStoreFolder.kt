@@ -12,14 +12,38 @@ import kotlinx.coroutines.*
 internal suspend fun selectStoreFolder(
     owner: Frame, store: GameStore, read: suspend (String) -> StoreBatch,
 ): StoreBatch? {
-    val folder = suspendCancellableCoroutine<Path?> { result ->
+    val root = if (store == GameStore.EPIC) System.getenv("ProgramData")
+        ?.let { Path.of(it, "Epic", "EpicGamesLauncher", "Data", "Manifests") } else null
+    val folder = chooseStoreDirectory(owner, root) ?: return null
+    return readStoreFolder(folder, store, read)
+}
+
+// Suggest a directory only after a user requests the import. Never remember or scan it automatically.
+internal suspend fun chooseHeroicDirectory(owner: Frame): Path? {
+    val suggested = withContext(Dispatchers.IO) {
+        val home = Path.of(System.getProperty("user.home"))
+        val candidates = when {
+            System.getProperty("os.name").startsWith("Windows") ->
+                listOfNotNull(System.getenv("APPDATA")?.let { Path.of(it, "heroic") })
+            System.getProperty("os.name").startsWith("Mac") ->
+                listOf(home.resolve("Library/Application Support/heroic"))
+            else -> listOfNotNull(
+                System.getenv("XDG_CONFIG_HOME")?.let { Path.of(it, "heroic") },
+                home.resolve(".config/heroic"),
+                home.resolve(".var/app/com.heroicgameslauncher.hgl/config/heroic"),
+            )
+        }
+        candidates.firstOrNull { Files.isDirectory(it, NOFOLLOW_LINKS) }
+    }
+    return chooseStoreDirectory(owner, suggested)
+}
+
+private suspend fun chooseStoreDirectory(owner: Frame, root: Path?): Path? =
+    suspendCancellableCoroutine { result ->
         EventQueue.invokeLater {
             if (!result.isActive) return@invokeLater
             result.resumeWith(runCatching {
-                val root = if (store == GameStore.EPIC) System.getenv("ProgramData")
-                    ?.let { Path.of(it, "Epic", "EpicGamesLauncher", "Data", "Manifests").toFile() }
-                else null
-                val picker = JFileChooser(root).apply {
+                val picker = JFileChooser(root?.toFile()).apply {
                     fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
                     isAcceptAllFileFilterUsed = false
                 }
@@ -27,9 +51,7 @@ internal suspend fun selectStoreFolder(
                 if (picker.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) picker.selectedFile.toPath() else null
             })
         }
-    } ?: return null
-    return readStoreFolder(folder, store, read)
-}
+    }
 
 internal suspend fun readStoreFolder(
     directory: Path, store: GameStore, read: suspend (String) -> StoreBatch,

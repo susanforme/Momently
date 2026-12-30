@@ -210,6 +210,7 @@ jobs:
       - run: ./gradlew :media:testAndroidHostTest :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
       - name: Verify packaged Compose resources
         run: |
+          python3 -B .github/check_package.py mobile-stores androidApp/build/outputs/apk/debug/androidApp-debug.apk
           unzip -Z1 androidApp/build/outputs/apk/debug/androidApp-debug.apk > apk-files.txt
           grep -E '^assets/composeResources/.*/values/.*\.cvr$' apk-files.txt
           grep -E '^assets/composeResources/.*/values-zh/.*\.cvr$' apk-files.txt
@@ -313,6 +314,7 @@ jobs:
           pid=$(xcrun simctl launch "$device" app.momently | awk '{print $NF}')
           container=$(xcrun simctl get_app_container "$device" app.momently data)
           bundle=$(xcrun simctl get_app_container "$device" app.momently app)
+          python3 -B ../.github/check_package.py mobile-stores "$bundle"
           python3 ../.github/ios-smoke.py "$container" "$pid" "$bundle"
           kill -0 "$pid"
           xcrun simctl io "$device" screenshot launch.png

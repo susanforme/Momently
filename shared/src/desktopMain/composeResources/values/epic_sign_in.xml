@@ -1,0 +1,12 @@
+<resources>
+    <string name="store_epic_options">Browser sign-in or files</string>
+    <string name="store_epic_sign_in">Sign in to Epic Games in your browser</string>
+    <string name="store_epic_sign_in_help">Approve access on the Epic website, then return to review games and playtime.</string>
+    <string name="store_epic_wait">Finish signing in to Epic Games in your browser, then return here.</string>
+    <string name="store_epic_safety">Check the account and requested permissions before approving. Never paste a password or authorization code into Momently.</string>
+    <string name="store_epic_retry">Could not read your Epic library. Check your connection and client authorization, then sign in again or choose a file.</string>
+    <string name="store_epic_unavailable">Could not open Epic sign-in. Check your default browser or choose a local file.</string>
+    <string name="store_heroic_title">Read games and playtime from Heroic</string>
+    <string name="store_heroic_help">Already use Heroic? Select its data folder containing both legendaryConfig and store. Local playtime may differ from Epic totals. Accounts sharing one folder cannot be separated.</string>
+    <string name="store_heroic_failure">Could not read Heroic games or playtime. Select the Heroic data folder containing game metadata and store/timestamp.json.</string>
+</resources>

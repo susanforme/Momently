@@ -32,3 +32,4 @@ def check(root):
 
 if __name__ == "__main__":
     check(ROOT)
+    check(ROOT.parents[1] / "desktopMain/composeResources")
