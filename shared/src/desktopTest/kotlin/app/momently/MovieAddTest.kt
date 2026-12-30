@@ -145,8 +145,9 @@ class MovieAddTest {
                 }
                 onNodeWithTag("movieDetails").assertDoesNotExist()
                 await("movieCard").performClick()
-                await("movieDetails").performScrollToNode(hasTestTag("sourceReview-local"))
-                await("sourceReview-local").assertIsEnabled()
+                // Compose the records panel first. Its server row arrives asynchronously from SQLite.
+                await("movieDetails").performScrollToKey("panel")
+                await("sourceReview-local").performScrollTo().assertIsDisplayed().assertIsEnabled()
             }
             assertEquals("Sunset", runBlocking { library.movies.entries.first().single().watches.single().note })
             assertEquals(false, runBlocking { library.servers.bindings("local").single().played })
