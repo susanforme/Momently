@@ -54,12 +54,13 @@ internal fun BackupToggle(
 @Composable
 internal fun BackupPasswordDialog(
     unlock: Boolean,
+    initiallyEncrypted: Boolean,
     busy: Boolean,
     failed: Boolean,
     dismiss: () -> Unit,
     submit: (String?) -> Unit,
 ) {
-    var encrypt by remember { mutableStateOf(true) }
+    var encrypt by remember { mutableStateOf(unlock || initiallyEncrypted) }
     val password = rememberSecret()
     val confirmation = rememberSecret()
     val mismatch = !unlock && confirmation.text.isNotEmpty() && !password.text.contentEquals(confirmation.text)

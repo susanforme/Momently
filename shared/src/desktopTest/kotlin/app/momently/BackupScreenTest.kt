@@ -3,6 +3,7 @@ package app.momently
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -17,6 +18,8 @@ import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 @OptIn(ExperimentalTestApi::class)
 class BackupScreenTest {
@@ -25,6 +28,12 @@ class BackupScreenTest {
         override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
         var contents: String? = null
         var format: ExportFormat? = null
+        var workbook: ByteArray? = null
+
+        override suspend fun saveWorkbook(bytes: ByteArray): Boolean {
+            workbook = bytes
+            return true
+        }
 
         override suspend fun save(text: String, format: ExportFormat): Boolean {
             contents = text
@@ -73,6 +82,55 @@ class BackupScreenTest {
         onNodeWithTag("backupConfirm").performScrollTo().performClick()
         onNodeWithTag("backupResult").assertExists()
         assertEquals(listOf(backup.exportJson()), backup.restored)
+    }
+
+    @Test
+    fun compactModePickerRequiresConsentAndCancellingResetsProtection() = runComposeUiTest {
+        val backup = object : LibraryBackup by Snapshot(empty = true) {
+            override val protection = object : BackupProtection {
+                override fun encrypted(text: String) = false
+                override suspend fun encrypt(text: String, password: String) = error("Unexpected encryption")
+                override suspend fun decrypt(text: String, password: String) = error("Unexpected decryption")
+            }
+        }
+        val files = Document()
+        val nav = DetailNavigation()
+        setContent {
+            CompositionLocalProvider(LocalShellCompact provides true, LocalDetailNavigation provides nav) {
+                MomentlyTheme { Box(Modifier.width(340.dp)) { BackupScreen(backup, files) {} } }
+            }
+        }
+        fun tap(tag: String) = onNodeWithTag(tag).performScrollTo().performClick()
+        onNodeWithTag("backupModePassword").assertIsSelected()
+        tap("backupModePlain")
+        tap("backupExport")
+        onNodeWithTag("backupPlainWarning").assertExists()
+        onNodeWithTag("backupEncrypt").assertIsOff()
+        assertFalse(nav.enabled)
+        assertEquals(null, files.contents)
+        tap("backupDismiss")
+        onNodeWithTag("backupModePassword").assertIsSelected()
+        assertTrue(nav.enabled)
+        tap("backupModePlain")
+        tap("backupExport")
+        tap("backupProceed")
+        waitForIdle()
+        assertEquals(backup.exportJson(), files.contents)
+        onNodeWithTag("backupModePassword").assertIsSelected()
+        assertTrue(nav.enabled)
+    }
+
+    @Test
+    fun spreadsheetActionWritesAWorkbookWithoutUsingTheTextPicker() = runComposeUiTest {
+        val files = Document()
+        val backup = Snapshot(empty = true)
+        setContent { MomentlyTheme { BackupScreen(backup, files) {} } }
+        onNodeWithTag("backupXlsx").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 10_000) { files.workbook != null }
+        val bytes = checkNotNull(files.workbook)
+        assertEquals("PK", bytes.decodeToString(0, 2))
+        assertEquals(null, files.format)
+        assertEquals(null, files.contents)
     }
 
     @Test

@@ -29,9 +29,11 @@ import app.momently.media.LibraryBackup
 import app.momently.media.LibraryNotEmptyException
 import app.momently.media.MediaRef
 import app.momently.media.OriginalUnavailableException
+import app.momently.media.exportXlsx
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -41,6 +43,7 @@ private enum class Operation(val label: StringResource, val error: StringResourc
     Export(Res.string.backup_exporting, Res.string.backup_save_failed),
     Selection(Res.string.backup_exporting, Res.string.selection_failed),
     Csv(Res.string.csv_busy, Res.string.csv_failed),
+    Workbook(Res.string.backup_xlsx_busy, Res.string.backup_xlsx_failed),
     Open(Res.string.backup_reading, Res.string.backup_open_failed),
     Unlock(Res.string.protection_opening, Res.string.protection_failed),
     Choose(Res.string.import_checking, Res.string.backup_open_failed),
@@ -54,6 +57,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     var exporting by remember(backup) { mutableStateOf<Operation?>(null) }
     var sealedFile by remember(backup) { mutableStateOf<String?>(null) }
     var includeArtwork by remember(backup) { mutableStateOf(false) }
+    var encrypted by remember(backup) { mutableStateOf(true) }
     var choosing by remember(backup) { mutableStateOf(false) }
     var selected by remember(backup, choosing) { mutableStateOf(emptySet<MediaRef>()) }
     var preview by remember(backup) { mutableStateOf<ImportReview?>(null) }
@@ -73,6 +77,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     fun cancelSelection() {
         if (busy != null) return
         choosing = false
+        encrypted = true
         includeArtwork = false
         notice = null
         error = null
@@ -83,6 +88,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         if (exporting != null || sealedFile != null) {
             exporting = null
             sealedFile = null
+            encrypted = true
             error = null
         } else if (reviewing) {
             reviewing = false
@@ -121,6 +127,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     }
                     Operation.Csv -> {
                         notice = if (files.save(backup.exportCsv(), ExportFormat.CSV)) Res.string.csv_saved
+                        else Res.string.backup_cancelled
+                    }
+                    Operation.Workbook -> {
+                        notice = if (files.saveWorkbook(backup.exportXlsx())) Res.string.backup_xlsx_done
                         else Res.string.backup_cancelled
                     }
                     Operation.Open -> {
@@ -197,6 +207,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         }
         return
     }
+    SettingsNavigationGuard(busy != null || exporting != null || sealedFile != null || choosing || preview != null)
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(BackupPage), onBackCompleted = ::back)
     }
@@ -204,15 +215,18 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     val result = restored
     val idle = busy == null && sealedFile == null && exporting == null
     if (sealedFile != null || exporting != null) {
-        BackupPasswordDialog(unlock = sealedFile != null, busy = busy != null,
+        BackupPasswordDialog(unlock = sealedFile != null, initiallyEncrypted = encrypted, busy = busy != null,
             failed = error == Res.string.protection_failed, dismiss = ::back) { password ->
             val operation = exporting ?: Operation.Unlock
             exporting = null
+            encrypted = true
             start(operation, password = password)
         }
     }
     LaunchedEffect(pending, result, idle, choosing, reviewing) {
         if (idle) {
+            // Both the responsive header and the action rows subcompose during measurement.
+            withFrameNanos { }
             // The selection entry and cancel button share a requester, but never coexist.
             if (choosing != previousSelection && pending == null && result == null) {
                 if (desktop) selectionFocus.requestFocus()
@@ -222,36 +236,62 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             previousSelection = choosing
         }
     }
-    Column(
-        Modifier.fillMaxSize().onPreviewKeyEvent {
-            if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
-                back()
-                true
-            } else false
-        },
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    val screen = Modifier.fillMaxSize().onPreviewKeyEvent {
+        if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+            back()
+            true
+        } else false
+    }
+    if (result == null && pending == null && !choosing) {
+        LaunchedEffect(notice) {
+            if (notice != null) {
+                delay(2_600)
+                notice = null
+            }
+        }
+        fun resetFeedback() {
+            notice = null
+            error = null
+        }
+        val actions = BackupActions(
+            back = ::back,
+            vault = if (vault == null) null else ({
+                resetFeedback()
+                encrypted = true
+                vaultOpen = true
+            }),
+            artwork = { includeArtwork = it; resetFeedback() },
+            protect = if (backup.protection == null) null else ({ encrypted = it; resetFeedback() }),
+            export = { export(Operation.Export) },
+            choose = { choosing = true; resetFeedback() },
+            open = { encrypted = true; start(Operation.Open) },
+            workbook = { start(Operation.Workbook) },
+            csv = { start(Operation.Csv) },
+        )
+        BackupHome(screen, scroll, actions, backFocus, selectionFocus, includeArtwork, encrypted, idle,
+            busy?.label ?: error ?: notice, error = error != null, completed = notice != Res.string.backup_cancelled,
+            busy = busy != null)
+        return
+    }
+    Column(screen.verticalScroll(scroll)) {
+        SettingsDetailHeader(
+            stringResource(when {
+                result != null -> Res.string.backup_restored
+                pending != null -> Res.string.backup_preview
+                else -> Res.string.backup_title
+            }),
+            stringResource(when {
+                reviewing || fullPreview != null -> Res.string.import_return
+                pending != null -> Res.string.backup_cancel
+                choosing && result == null -> Res.string.selection_cancel
+                else -> Res.string.backup_back
+            }),
+            ::back, Modifier.focusRequester(backFocus).testTag("backupBack"), idle,
+        )
         Column(
-            Modifier.widthIn(max = 680.dp).fillMaxSize().verticalScroll(scroll).padding(Gutter),
+            Modifier.widthIn(max = 672.dp).fillMaxWidth().padding(if (LocalShellCompact.current) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
-            TextButton(::back, Modifier.focusRequester(backFocus).testTag("backupBack"), enabled = idle) {
-                Text(stringResource(when {
-                    reviewing || fullPreview != null -> Res.string.import_return
-                    pending != null -> Res.string.backup_cancel
-                    choosing && result == null -> Res.string.selection_cancel
-                    else -> Res.string.backup_back
-                }))
-            }
-            Text(
-                stringResource(when {
-                    result != null -> Res.string.backup_restored
-                    pending != null -> Res.string.backup_preview
-                    else -> Res.string.backup_title
-                }),
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-            )
             val message = busy?.label ?: error ?: notice
             if (message != null) {
                 Text(
@@ -297,18 +337,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     }
                 }
                 else -> {
-                    if (vault != null && !choosing) {
-                        OutlinedButton({
-                            notice = null
-                            error = null
-                            vaultOpen = true
-                        }, Modifier.testTag("backupVault").heightIn(min = 48.dp), enabled = idle) {
-                            Text(stringResource(Res.string.vault_open))
-                        }
-                        HorizontalDivider()
-                    }
                     SectionTitle(Res.string.backup_export_title)
-                    Text(stringResource(if (choosing) Res.string.selection_help else Res.string.backup_export_info))
+                    Text(stringResource(Res.string.selection_help))
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backupArtwork")
                         .toggleable(includeArtwork, enabled = idle, role = Role.Checkbox) {
                             includeArtwork = it
@@ -323,24 +353,11 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         Text(stringResource(if (backup.protection != null) Res.string.protection_default
                             else Res.string.backup_privacy), Modifier.fillMaxWidth().padding(Gutter))
                     }
-                    if (choosing) {
-                        BackupSelection(backup, idle, includeArtwork, selected, select = {
-                            selected = it
-                            notice = null
-                            error = null
-                        }, cancelFocus = selectionFocus, cancel = ::cancelSelection, export = { export(Operation.Selection) })
-                    } else {
-                        Button(
-                            { export(Operation.Export) },
-                            Modifier.heightIn(min = 48.dp).testTag("backupExport"),
-                            enabled = idle,
-                        ) { Text(stringResource(Res.string.backup_export)) }
-                        OutlinedButton(
-                            { choosing = true; notice = null; error = null },
-                            Modifier.heightIn(min = 48.dp).focusRequester(selectionFocus).testTag("backupChoose"),
-                            enabled = idle,
-                        ) { Text(stringResource(Res.string.selection_open)) }
-                    }
+                    BackupSelection(backup, idle, includeArtwork, selected, select = {
+                        selected = it
+                        notice = null
+                        error = null
+                    }, cancelFocus = selectionFocus, cancel = ::cancelSelection, export = { export(Operation.Selection) })
                     HorizontalDivider(Modifier.padding(vertical = Gap))
                     SectionTitle(Res.string.backup_restore_title)
                     Text(stringResource(Res.string.backup_restore_info))
@@ -351,15 +368,11 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     ) { Text(stringResource(Res.string.backup_open)) }
                     HorizontalDivider(Modifier.padding(vertical = Gap))
                     SectionTitle(Res.string.csv_title)
-                    if (choosing) Text(stringResource(Res.string.selection_csv), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(Res.string.selection_csv), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(Res.string.csv_info))
                     Text(stringResource(Res.string.csv_privacy), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(
-                        { start(Operation.Csv) },
-                        Modifier.heightIn(min = 48.dp).testTag("backupCsv"),
-                        enabled = idle,
-                    ) { Text(stringResource(Res.string.csv_export)) }
+                    BackupSheetActions(idle, { start(Operation.Workbook) }, { start(Operation.Csv) })
                 }
             }
         }

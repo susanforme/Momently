@@ -118,7 +118,7 @@ Use a test account first. The Linux client was exercised against local Emby 4.10
 
 ## Back up and restore
 
-Open **Settings → Import and export → Backup vault and sync**. [Windows and Android walkthrough, storage and recovery](docs/VAULT.md) (Chinese).
+Open **Settings → Backup and restore → Backup vault and sync**. [Windows and Android walkthrough, storage and recovery](docs/VAULT.md) (Chinese).
 
 - Use one initialized, dedicated private GitHub repository or an existing HTTPS WebDAV directory for all your devices. Desktop can also use an absolute backup path. Local named folders stay on the device.
 - Preview and confirm sync on the first device, then do the same on the second one. Offline edits merge against each device's last shared revision. Review incoming and outgoing changes, choose a side for conflicting fields, then confirm or skip. A stale preview requires a fresh comparison. Repeat on the first device to receive later changes. No automatic write to personal records or media servers.
@@ -128,9 +128,9 @@ Open **Settings → Import and export → Backup vault and sync**. [Windows and 
 
 ### Single-file transfer
 
-1. Open **Settings → Import and export**. Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
+1. Open **Settings → Backup and restore**. Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
    To split a large library, choose **Choose entries for a smaller JSON file**. Search by title or tag and select across collections. Trash is a separate tab. Under **Review selected**, check the count and artwork choice before exporting. Export related games together. Keep each entry and all its originals in one file. If one entry alone exceeds the limit, export without originals and keep its files separately. The selection only applies to JSON.
-2. Open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts. Choose **Review entries and choose what to import** to see individual conflicts or select a subset. Keep related games together, preview your selection, then confirm.
+2. Open **Settings → Backup and restore** and choose the JSON file to preview. Check the movie, game, series, song and activity counts. Choose **Review entries and choose what to import** to see individual conflicts or select a subset. Keep related games together, preview your selection, then confirm.
 3. An empty library supports full restore. In an existing library, review additions and skipped entries before confirming. Cancelling leaves the database unchanged.
 4. Append skips a whole entry if its ID or a child ID conflicts, including in the trash. Matching titles with different IDs stay separate. Exact artist names and album titles under that artist are reused. Reopen the file if the selection changes. There is no batch undo.
 

@@ -1,0 +1,72 @@
+package app.momently
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import app.momently.data.openMediaLibrary
+import java.nio.file.Files
+import kotlin.test.Test
+
+@OptIn(ExperimentalTestApi::class)
+class SettingsDetailNavigationTest {
+    @Test
+    fun settingsKeepsNavigationAndProtectsUnfinishedWorkOnBothLayouts() {
+        val directory = Files.createTempDirectory("settings-navigation")
+        val library = openMediaLibrary(directory.resolve("journal.db"))
+        try {
+            runComposeUiTest {
+                var width by mutableStateOf(390.dp)
+                setContent {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.width(width)) { App(library, NoDocuments) }
+                    }
+                }
+                fun find(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 15_000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                fun enter(tag: String) = find(tag).performScrollTo().performClick()
+
+                find("librarySettings").performClick()
+                enter("appearanceBackup")
+                find("backupVault").assertIsDisplayed()
+                find("librarySettings").assertIsSelected()
+                find("libraryModules").assertIsDisplayed()
+                enter("backupChoose")
+                find("backupSelectionCancel").assertExists()
+                find("libraryModules").assertIsNotEnabled()
+                find("backupSelectionCancel").performClick()
+                find("backupBack").assertExists()
+                find("librarySettings").assertIsEnabled()
+                runOnIdle { width = 1024.dp }
+                find("categoryGames").assertIsDisplayed()
+                find("librarySettings").assertIsSelected()
+                enter("backupVault")
+                find("vaultLocation").performScrollTo().performTextInput("my-private-folder")
+                find("categoryGames").assertIsNotEnabled()
+                find("vaultBack").performClick()
+                find("backupBack").assertExists()
+                find("categoryGames").assertIsEnabled().performClick()
+                find("categoryGames").assertIsSelected()
+                onNodeWithTag("backupBack").assertDoesNotExist()
+                find("librarySettings").performClick()
+                enter("appearanceManage")
+                find("manageBack").assertIsDisplayed()
+                find("librarySettings").assertIsSelected().performClick()
+                find("appearanceServers").performScrollTo().performClick()
+                find("serverBack").assertIsDisplayed()
+                find("librarySettings").assertIsSelected()
+            }
+        } finally {
+            library.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+}

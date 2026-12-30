@@ -1,0 +1,22 @@
+<resources>
+    <string name="backup_method">Export mode</string>
+    <string name="backup_mode">Export encryption</string>
+    <string name="backup_encrypted">Password</string>
+    <string name="backup_once">Plain once</string>
+    <string name="backup_mobile_art">Include originals and cover links</string>
+    <string name="backup_mobile_art_info">16 MiB total. Originals may contain location data.</string>
+    <string name="backup_mobile_json">Export all as JSON</string>
+    <string name="backup_mobile_action">Export</string>
+    <string name="backup_mobile_choose">Choose entries for a smaller export</string>
+    <string name="backup_mobile_details">Includes all four collections, tags, trash, ratings, private notes and history. Excludes server accounts and network caches.</string>
+    <string name="backup_mobile_restore">Preview a Momently JSON backup up to 16 MiB before restoring to an empty library or adding new entries.</string>
+    <string name="backup_mobile_sheets">One sheet per collection with ratings, favorites, tags and activity. Excludes trash.</string>
+    <string name="backup_mobile_xlsx">Export XLSX workbook</string>
+    <string name="backup_mobile_csv">Export CSV table</string>
+    <string name="backup_sheets">Separate sheets for games, movies, series and songs include personal ratings, favorites, tags and activity. Excludes trash and private attachments.</string>
+    <string name="backup_xlsx">Export spreadsheet (XLSX)</string>
+    <string name="backup_xlsx_busy">Preparing XLSX workbook…</string>
+    <string name="backup_xlsx_done">XLSX workbook exported.</string>
+    <string name="backup_xlsx_failed">Could not save the workbook. The file limit is 16 MiB and each cell can contain up to 32,767 characters. Check space and permissions or choose a new file name.</string>
+    <string name="backup_sheet_privacy">Spreadsheets are unencrypted. Keep them private. They cannot restore a library.</string>
+</resources>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="backup_method">导出方式</string>
+    <string name="backup_mode">导出加密方式</string>
+    <string name="backup_encrypted">密码加密</string>
+    <string name="backup_once">本次明文</string>
+    <string name="backup_mobile_art">包含原图与封面链接</string>
+    <string name="backup_mobile_art_info">合计上限 16 MiB，原图可能含位置信息</string>
+    <string name="backup_mobile_json">导出全部为 JSON</string>
+    <string name="backup_mobile_action">导出</string>
+    <string name="backup_mobile_choose">选择作品分批导出</string>
+    <string name="backup_mobile_details">包含四类媒体、标签、回收站、评分、私人笔记和历史，排除服务器账号和网络缓存。</string>
+    <string name="backup_mobile_restore">支持不超过 16 MiB 的 Momently JSON 备份，预览后可恢复到空库或向已有媒体库追加。</string>
+    <string name="backup_mobile_sheets">游戏、电影、剧集和歌曲各占一表，包含评分、收藏、标签与体验状态，排除回收站。</string>
+    <string name="backup_mobile_xlsx">导出 XLSX 工作簿</string>
+    <string name="backup_mobile_csv">导出 CSV 表格</string>
+    <string name="backup_sheets">游戏、电影、剧集和歌曲各占一表，每行包含个人评分、收藏、标签和体验状态，排除回收站与私人附件。</string>
+    <string name="backup_xlsx">导出电子表格（XLSX）</string>
+    <string name="backup_xlsx_busy">正在准备 XLSX 工作簿…</string>
+    <string name="backup_xlsx_done">已导出 XLSX 工作簿。</string>
+    <string name="backup_xlsx_failed">无法导出工作簿。文件上限为 16 MiB，单元格最多 32,767 个字符。请检查空间和权限，或更换文件名。</string>
+    <string name="backup_sheet_privacy">电子表格未加密，请私密保存。不能用于恢复媒体库。</string>
+</resources>
