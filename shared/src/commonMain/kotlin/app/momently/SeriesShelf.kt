@@ -123,9 +123,9 @@ private fun NextEpisode(entry: SeriesEntry, library: SeriesLibrary) {
 
 private fun SeriesEntry.displaySeason(selected: Int?): SeriesSeason? {
     seasons.firstOrNull { it.number == selected }?.let { return it }
-    return seasons.firstOrNull { season ->
-        season.number > 0 && (season.nextUnwatched != null || season.episodes.any { it.progressMinutes > 0 })
-    } ?: seasons.lastOrNull { it.number > 0 } ?: seasons.firstOrNull()
+    return seasons.firstOrNull { season -> season.number > 0 && season.episodes.any { it.progressMinutes > 0 } }
+        ?: seasons.firstOrNull { it.number > 0 && it.nextUnwatched != null }
+        ?: seasons.lastOrNull { it.number > 0 } ?: seasons.firstOrNull()
 }
 
 internal fun suggestedEpisode(show: SeriesEntry, selectedSeason: Int? = null): Pair<Int, Int> {
@@ -204,6 +204,13 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
         entry.seasons.flatMap { section ->
             section.episodes.flatMap { item -> item.watches.map { EpisodeViewing(section.number, item.number, it) } }
         }.sortedByDescending { it.watch.date }
+    }
+    group?.episodes?.firstOrNull { it.progressMinutes > 0 }?.let { paused ->
+        val name = if (group.number == 0) stringResource(Res.string.series_special_label, paused.number)
+            else stringResource(Res.string.series_label, group.number, paused.number)
+        Text(name + " · " + stringResource(Res.string.series_resume, paused.progressMinutes),
+            Modifier.testTag("seriesCurrentProgress"), style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     ExperienceCard(MediaKind.SERIES, viewings.size, viewings.firstOrNull()?.watch?.date, "seriesLog") {
         val target = suggestedEpisode(entry, openSeason)

@@ -10,4 +10,6 @@
     <string name="record_collapsed">已收起</string>
     <string name="record_note">本次笔记（可选）</string>
     <string name="record_more">显示更多记录</string>
+    <string name="album_not_logged">未整张听过</string>
+    <string name="album_logged">已整张听过</string>
 </resources>

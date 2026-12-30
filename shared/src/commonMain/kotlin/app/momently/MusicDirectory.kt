@@ -378,8 +378,8 @@ private fun GroupDetails(
         item {
             Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (group.artist != null) {
-                    val status = stringResource(if (group.album?.listens.isNullOrEmpty()) Res.string.shelf_unplayed
-                        else Res.string.shelves_listened)
+                    val status = stringResource(if (group.album?.listens.isNullOrEmpty()) Res.string.album_not_logged
+                        else Res.string.album_logged)
                     ShelfIdentity(group.coverRef, group.title, group.albumCaption(status))
                 } else {
                     Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)

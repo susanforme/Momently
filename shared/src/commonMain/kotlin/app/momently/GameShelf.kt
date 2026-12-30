@@ -43,7 +43,8 @@ private fun GameStatus.label() = stringResource(
 
 @Composable
 internal fun durationLabel(minutes: Long) =
-    stringResource(Res.string.game_time, (minutes / 60).toString(), (minutes % 60).toString())
+    if (minutes < 60) stringResource(Res.string.shell_play_time, minutes.toInt())
+    else stringResource(Res.string.game_time, (minutes / 60).toString(), (minutes % 60).toString())
 
 @Composable
 private fun Game.summary() = listOf(

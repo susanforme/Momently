@@ -10,4 +10,6 @@
     <string name="record_collapsed">Collapsed</string>
     <string name="record_note">Note (optional)</string>
     <string name="record_more">Show more entries</string>
+    <string name="album_not_logged">No full album listens</string>
+    <string name="album_logged">Full album played</string>
 </resources>

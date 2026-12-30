@@ -96,6 +96,13 @@ internal fun MovieDetails(
                             Text(stringResource(if (movie.rating == null) Res.string.add_rating else Res.string.edit_label),
                                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                         }
+                        if (watches.isNotEmpty()) {
+                            Row(Modifier.testTag("movieWatchedStatus"), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                StitchIcon(Glyph.Check, Modifier.size(16.dp), colors.primary)
+                                Text(stringResource(Res.string.filter_watched), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                     }
                 }
                 Row(Modifier.fillMaxWidth()) {
@@ -136,14 +143,9 @@ internal fun MovieDetails(
                     TextButton(clearFilters) { Text(stringResource(Res.string.clear_filters)) }
                 }
                 if (watches.isEmpty()) {
+                    Spacer(Modifier.height(12.dp))
                     MovieStatusChoice(movie.watched, !saving, inDetails = true) { seen ->
                         if (seen != movie.watched) update { onSeen(seen) }
-                    }
-                } else {
-                    Row(Modifier.testTag("movieWatchedStatus"), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StitchIcon(Glyph.Check, Modifier.size(16.dp), colors.primary)
-                        Text(stringResource(Res.string.filter_watched), style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 if (failed) Text(stringResource(Res.string.save_error),
