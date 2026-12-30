@@ -62,7 +62,7 @@ internal fun SettingsDetailHeader(
         val stack = action != null && maxWidth < 340.dp * layoutFontScale
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()
-                .padding(start = if (compact) 8.dp else 18.dp, end = if (compact) 16.dp else 24.dp)
+                .padding(start = if (compact) 2.dp else 18.dp, end = if (compact) 16.dp else 24.dp)
                 .padding(vertical = if (compact) 4.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -73,7 +73,7 @@ internal fun SettingsDetailHeader(
                         contentAlignment = Alignment.Center) {
                         StitchIcon(Glyph.Back, Modifier.size(20.dp), ink)
                     }
-                    if (!compact) Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(if (compact) 2.dp else 8.dp))
                     Text(title, Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge)
                     if (!stack && action != null) {

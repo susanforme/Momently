@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -115,6 +117,17 @@ private fun StoreSheet(
         review = Preview(rows, batch.skipped + batch.games.size - rows.size)
     }
     suspend fun read(text: String) = service.readStoreFile(store, account, text)
+    val accountFocus = remember { FocusRequester() }
+    fun openEpic(folder: Boolean) = action {
+        val alias = epicLabel.trim()
+        val batch = if (folder && files is StoreFolderPicker) {
+            files.pickFolder(GameStore.EPIC) { service.readStoreFile(GameStore.EPIC, alias, it) }
+        } else files.open()?.let { service.readStoreFile(GameStore.EPIC, alias, it) }
+        if (batch != null) {
+            preview(batch)
+            store = GameStore.EPIC
+        }
+    }
     fun back() {
         if (committing) return
         if (review != null && !busy) { review = null; failure = null } else close()
@@ -129,7 +142,8 @@ private fun StoreSheet(
         val compact = LocalShellCompact.current
         Surface(Modifier.safeDrawingPadding().imePadding().padding(if (compact) 0.dp else 20.dp).widthIn(max = 1024.dp)
             .heightIn(max = 860.dp).fillMaxSize().testTag("storeSheet"),
-            shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            shape = if (compact) androidx.compose.ui.graphics.RectangleShape else PanelShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column {
                 SettingsDetailHeader(
                     stringResource(Res.string.v2_game_import),
@@ -139,12 +153,7 @@ private fun StoreSheet(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingsAction(stringResource(Res.string.store_legendary),
                                 "storeLegendary", Glyph.Download, enabled = !busy) {
-                                action {
-                                    val text = files.open() ?: return@action
-                                    val batch = service.readStoreFile(GameStore.EPIC, epicLabel.trim(), text)
-                                    preview(batch)
-                                    store = GameStore.EPIC
-                                }
+                                openEpic(false)
                             }
                             SettingsAction(stringResource(Res.string.add_hand), "storeManual", Glyph.Edit, enabled = !busy) {
                                 secret.clearText()
@@ -181,66 +190,92 @@ private fun StoreSheet(
                             }
                         }
                         else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StoreChoices(store, saved != null, !busy, files is StoreFolderPicker) {
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp)) {
+                            StoreChoices(store, saved == steamId.trim() && secret.text.isBlank(),
+                                !busy, files is StoreFolderPicker, shortcut = { option ->
+                                if (option == GameStore.EPIC) openEpic(files is StoreFolderPicker)
+                                else if (saved != null && steamId.trim() == saved && secret.text.isBlank()) {
+                                    action {
+                                        preview(service.steamGames(saved, "", false))
+                                        store = GameStore.STEAM
+                                    }
+                                } else {
+                                    store = GameStore.STEAM
+                                    accountFocus.requestFocus()
+                                }
+                            }) {
                                 keep = false
                                 store = it
                                 failure = null
                                 secret.clearText()
                             }
-                            Text(stringResource(if (steam) Res.string.store_steam else Res.string.store_epic),
-                                style = MaterialTheme.typography.bodyMedium)
-                            OutlinedTextField(if (steam) steamId else epicLabel, {
-                                if (steam) {
-                                    if (it != steamId) { keep = false; secret.clearText() }
-                                    steamId = it.take(150)
-                                } else epicLabel = it.take(64)
-                            }, Modifier.fillMaxWidth().testTag("storeAccount"), enabled = !busy, singleLine = true,
-                                label = { Text(stringResource(if (steam) Res.string.store_id else Res.string.store_alias)) })
-                            if (steam) {
-                                val label = stringResource(Res.string.store_key)
-                                val bound = saved == account
-                                Text(stringResource(if (bound) Res.string.store_saved else Res.string.store_key),
-                                    style = MaterialTheme.typography.labelLarge)
-                                BasicSecureTextField(state = secret, enabled = !busy, textObfuscationMode = TextObfuscationMode.Hidden,
-                                    modifier = Modifier.fillMaxWidth().testTag("storeSecret").semantics { contentDescription = label }
-                                        .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small).padding(16.dp),
-                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface))
-                                FlowRow {
-                                    TextButton({
-                                        try { handler.openUri("https://steamcommunity.com/dev/apikey") }
-                                        catch (_: Exception) { failure = Res.string.metadata_browse_failed }
-                                    }) { Text(stringResource(Res.string.store_key_link)) }
-                                    if (saved != null) TextButton({ removing = true }, enabled = !busy) {
-                                        Text(stringResource(Res.string.store_forget))
+                            SettingsPanel(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(if (compact) 14.dp else 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(stringResource(if (steam) Res.string.store_steam else Res.string.store_epic),
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    OutlinedTextField(if (steam) steamId else epicLabel, {
+                                        if (steam) {
+                                            if (it != steamId) { keep = false; secret.clearText() }
+                                            steamId = it.take(150)
+                                        } else epicLabel = it.take(64)
+                                    }, Modifier.fillMaxWidth().focusRequester(accountFocus).testTag("storeAccount"), enabled = !busy, singleLine = true,
+                                        shape = PanelShape, colors = OutlinedTextFieldDefaults.colors(
+                                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                        label = { Text(stringResource(if (steam) Res.string.store_id else Res.string.store_alias)) })
+                                    if (steam) {
+                                        val label = stringResource(Res.string.store_key)
+                                        val bound = saved == account
+                                        Text(stringResource(if (bound) Res.string.store_saved else Res.string.store_key),
+                                            style = MaterialTheme.typography.labelLarge)
+                                        BasicSecureTextField(state = secret, enabled = !busy, textObfuscationMode = TextObfuscationMode.Hidden,
+                                            modifier = Modifier.fillMaxWidth().testTag("storeSecret").semantics { contentDescription = label }
+                                                .background(MaterialTheme.colorScheme.surfaceContainerLow, PanelShape)
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, PanelShape).padding(14.dp),
+                                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface))
+                                        FlowRow {
+                                            TextButton({
+                                                try { handler.openUri("https://steamcommunity.com/dev/apikey") }
+                                                catch (_: Exception) { failure = Res.string.metadata_browse_failed }
+                                            }) { Text(stringResource(Res.string.store_key_link)) }
+                                            if (saved != null) TextButton({ removing = true }, enabled = !busy) {
+                                                Text(stringResource(Res.string.store_forget))
+                                            }
+                                        }
+                                        if (secret.text.isNotBlank()) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                            .toggleable(keep, !busy, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(keep, null)
+                                            Text(stringResource(Res.string.store_save))
+                                        }
+                                        Button({ action {
+                                            val key = secret.text.toString().trim()
+                                            val batch = service.steamGames(account, key, keep)
+                                            if (keep && key.isNotBlank()) {
+                                                val id = service.steamAccount()
+                                                rememberId(id)
+                                                steamId = id.orEmpty()
+                                            }
+                                            preview(batch)
+                                        } }, Modifier.testTag("storeLoad").then(if (compact) Modifier.fillMaxWidth() else Modifier), shape = PanelShape,
+                                            enabled = !busy && account.isNotBlank() && (bound || secret.text.isNotBlank())) {
+                                            Text(stringResource(if (bound) Res.string.store_check else Res.string.store_load))
+                                        }
                                     }
-                                }
-                                if (secret.text.isNotBlank()) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .toggleable(keep, !busy, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(keep, null)
-                                    Text(stringResource(Res.string.store_save))
-                                }
-                                Button({ action {
-                                    val key = secret.text.toString().trim()
-                                    val batch = service.steamGames(account, key, keep)
-                                    if (keep && key.isNotBlank()) {
-                                        val id = service.steamAccount()
-                                        rememberId(id)
-                                        steamId = id.orEmpty()
+                                    Text(stringResource(if (files is StoreFolderPicker) Res.string.store_desktop_files
+                                        else Res.string.store_mobile_files), style = MaterialTheme.typography.bodySmall)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (compact || steam) SettingsAction(stringResource(Res.string.store_file),
+                                            "storeFile", Glyph.Download, enabled = !busy) {
+                                            action { files.open()?.let { preview(read(it)) } }
+                                        }
+                                        if (files is StoreFolderPicker) SettingsAction(stringResource(Res.string.store_folder),
+                                            "storeFolder", Glyph.Search, enabled = !busy) {
+                                            action { preview(files.pickFolder(store, ::read)) }
+                                        }
                                     }
-                                    preview(batch)
-                                } }, Modifier.fillMaxWidth().testTag("storeLoad"),
-                                    enabled = !busy && account.isNotBlank() && (bound || secret.text.isNotBlank())) {
-                                    Text(stringResource(if (bound) Res.string.store_check else Res.string.store_load))
                                 }
                             }
-                            Text(stringResource(if (files is StoreFolderPicker) Res.string.store_desktop_files
-                                else Res.string.store_mobile_files), style = MaterialTheme.typography.bodySmall)
-                            if (compact || steam) OutlinedButton({ action { files.open()?.let { preview(read(it)) } } },
-                                Modifier.fillMaxWidth().testTag("storeFile"), enabled = !busy) { Text(stringResource(Res.string.store_file)) }
-                            if (files is StoreFolderPicker) OutlinedButton({
-                                action { preview(files.pickFolder(store, ::read)) }
-                            }, Modifier.fillMaxWidth().testTag("storeFolder"), enabled = !busy) { Text(stringResource(Res.string.store_folder)) }
                         }
                     }
                 }
@@ -266,7 +301,7 @@ private fun ColumnScope.StoreBody(
         val scroll = rememberScrollState()
         LaunchedEffect(reviewing) { scroll.scrollTo(0) }
         Column(Modifier.fillMaxSize().then(if (scrollReview) Modifier.verticalScroll(scroll) else Modifier)
-            .padding(horizontal = if (compact) 16.dp else 24.dp, vertical = 12.dp),
+            .padding(if (compact) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             content(scrollReview)
         }
@@ -275,7 +310,8 @@ private fun ColumnScope.StoreBody(
 
 @Composable
 private fun StoreChoices(
-    selected: GameStore, saved: Boolean, idle: Boolean, folders: Boolean, count: Int? = null, choose: (GameStore) -> Unit,
+    selected: GameStore, saved: Boolean, idle: Boolean, folders: Boolean, count: Int? = null,
+    shortcut: ((GameStore) -> Unit)? = null, choose: (GameStore) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
@@ -292,7 +328,10 @@ private fun StoreChoices(
                             contentAlignment = Alignment.Center) { ArchivePlatformLogo(option.label) }
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (compact) ArchivePlatformLogo(option.label, Modifier.size(16.dp).padding(end = 2.dp))
+                                if (compact) {
+                                    ArchivePlatformLogo(option.label, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
                                 Text(option.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                                 if (current) StitchIcon(Glyph.Check, Modifier.size(16.dp))
                             }
@@ -302,6 +341,27 @@ private fun StoreChoices(
                                 saved -> Res.string.v2_game_prepared
                                 else -> Res.string.v2_game_account
                             }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                    if (!compact && shortcut != null) {
+                        val steam = option == GameStore.STEAM
+                        HorizontalDivider()
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(when {
+                                !steam && folders -> Res.string.import_installed
+                                !steam -> Res.string.v2_game_local
+                                saved -> Res.string.import_saved
+                                else -> Res.string.import_needs_key
+                            }), Modifier.weight(1f).widthIn(min = 90.dp), style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
+                            SettingsAction(stringResource(when {
+                                steam && saved -> Res.string.store_check
+                                steam -> Res.string.home_provider_configure
+                                folders -> Res.string.store_folder
+                                else -> Res.string.store_legendary
+                            }), "storeShortcut-" + option.name, if (steam) Glyph.Refresh else Glyph.Download,
+                                filled = steam, enabled = idle) { shortcut(option) }
                         }
                     }
                     if (current && count != null) {

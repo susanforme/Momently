@@ -166,6 +166,8 @@ class BatchCoverReviewTest {
                 return onNodeWithTag(tag)
             }
             node("openCoverReview").performClick()
+            node("coverClose").assertHasClickAction()
+            node("coverScan").assertIsEnabled()
             node("fillCheck-${ref.id}").performClick()
             onNodeWithTag("coverApply").assertIsNotEnabled()
             assertTrue(provider.calls.isEmpty())

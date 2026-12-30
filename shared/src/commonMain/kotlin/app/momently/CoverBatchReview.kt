@@ -1,6 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -107,55 +109,49 @@ internal fun CoverBatchReview(batch: CoverBatch, service: MetadataService, close
     val idle = !state.running && !state.loading
     val selected = state.selected
     @Composable fun Actions() {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (state.running) {
-                TextButton({ state.paused = true }, Modifier.testTag("coverPause"), enabled = !state.paused) {
-                    Text(stringResource(Res.string.fill_pause))
+                SettingsAction(stringResource(Res.string.fill_pause), "coverPause", enabled = !state.paused) {
+                    state.paused = true
                 }
             } else {
-                Button({ scope.launch { state.applySelection() } }, Modifier.testTag("coverApply"),
-                    enabled = idle && selected.isNotEmpty()) {
-                    Text(if (state.paused) stringResource(Res.string.fill_resume)
-                        else stringResource(Res.string.fill_apply, selected.size))
+                SettingsAction(stringResource(Res.string.fill_scan), "coverScan", enabled = idle) {
+                    scope.launch { state.scan() }
                 }
                 if (state.failures.keys.any { it in selected }) {
-                    TextButton({ scope.launch { state.applySelection(retry = true) } },
-                        Modifier.testTag("coverRetry"), enabled = idle) {
-                        Text(stringResource(Res.string.fill_retry))
+                    SettingsAction(stringResource(Res.string.fill_retry), "coverRetry", enabled = idle) {
+                        scope.launch { state.applySelection(retry = true) }
                     }
                 }
-                TextButton({ scope.launch { state.scan() } }, enabled = idle) {
-                    Text(stringResource(Res.string.fill_scan))
+                SettingsAction(if (state.paused) stringResource(Res.string.fill_resume)
+                    else stringResource(Res.string.fill_apply, selected.size), "coverApply",
+                    filled = true, enabled = idle && selected.isNotEmpty()) {
+                    scope.launch { state.applySelection() }
                 }
             }
         }
     }
     Dialog(onDismissRequest = { if (!state.running) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val frame = if (LocalShellCompact.current) Modifier else Modifier.padding(24.dp).widthIn(max = 900.dp).heightIn(max = 820.dp)
+        val frame = if (LocalShellCompact.current) Modifier else Modifier.padding(20.dp).widthIn(max = 1024.dp).heightIn(max = 820.dp)
         Surface(frame.fillMaxSize().safeDrawingPadding().testTag("coverReview"), shape = PanelShape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             BoxWithConstraints {
-                val sticky = maxWidth >= 620.dp && maxHeight >= 480.dp * layoutFontScale
-                Column(Modifier.padding(if (sticky) 24.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (sticky) {
-                            val back = stringResource(Res.string.metadata_close)
-                            IconButton(close, enabled = !state.running, modifier = Modifier.semantics { contentDescription = back }) {
-                                StitchIcon(Glyph.Back, Modifier.size(20.dp))
-                            }
-                        }
-                        Text(stringResource(if (sticky) Res.string.fill_review_title else Res.string.fill_covers), Modifier.weight(1f).semantics { heading() },
-                            style = MaterialTheme.typography.titleLarge)
-                        if (!sticky) TextButton(close, enabled = !state.running) { Text(stringResource(Res.string.metadata_close)) }
-                    }
-                    if (sticky) Actions()
+                val sticky = maxWidth >= 720.dp * layoutFontScale && maxHeight >= 480.dp * layoutFontScale
+                val inset = if (LocalShellCompact.current) 16.dp else 24.dp
+                Column {
+                    SettingsDetailHeader(stringResource(Res.string.fill_review_title),
+                        stringResource(Res.string.metadata_close), close, Modifier.testTag("coverClose"),
+                        enabled = !state.running, action = if (sticky) ({ Actions() }) else null)
                     if (!idle) BusyBar(Modifier.fillMaxWidth())
                     Text(stringResource(Res.string.fill_result, state.done.size, state.failures.size, selected.size),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.labelLarge)
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                        Modifier.padding(horizontal = inset, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyColumn(Modifier.fillMaxSize().padding(start = inset, end = inset, bottom = inset)
+                        .clip(PanelShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, PanelShape)) {
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
-                                Text(stringResource(Res.string.fill_help), style = MaterialTheme.typography.bodySmall)
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                                Text(stringResource(Res.string.fill_help), style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (state.scanFailed) Text(stringResource(Res.string.metadata_load_error),
                                     color = MaterialTheme.colorScheme.error)
                                 else if (idle && state.offers.isEmpty()) Text(stringResource(Res.string.fill_empty))
@@ -197,7 +193,7 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
     }
     HorizontalDivider()
     val wide = !LocalShellCompact.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (wide) {
             val height = if (row.ref.kind == MediaKind.MUSIC) 52.dp else 76.dp
@@ -259,9 +255,9 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
                     row.requiresPermission && !permitted -> Res.string.fill_permission
                     else -> Res.string.fill_ready
                 }
-                Surface(shape = PanelShape, color = colors.surfaceContainerLow) {
-                    Text(stringResource(status), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Surface(shape = CircleShape, color = colors.surfaceContainerLow) {
+                    Text(stringResource(status), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
             }
         }
