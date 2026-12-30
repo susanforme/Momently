@@ -59,7 +59,9 @@ Windows 发布使用 `:desktopApp:packageCompactMsi`。该任务从当前 Window
 
 在 Release Momently 勾选 Windows 并选择 `artifacts`，同一次编译会额外生成一份默认压缩的 MSI 作对照。摘要记录两份 MSI 的实际字节数，仅上传体积更小的高压缩包。发布流程会通过 `msiexec /a` 解包，核对应用文件的 SHA-256，并从解包目录启动应用检查窗口和空库。此项验证不覆盖用户机器上的安装、升级和卸载。
 
-### 同版对照
+[Windows x64 同版构建记录](https://github.com/susanforme/Momently/actions/runs/52700078912/job/163097255678)使用提交 `476a207` 的同一份应用目录。默认 MSI 为 86,690,947 字节（82.67 MiB），高压缩 MSI 为 73,344,605 字节（69.95 MiB），按原始字节数计算减少 12.73 MiB（15.40%）。解包校验覆盖 249 个文件，按 JDK 规则校验 `app/.package` 中的应用名。可见窗口、空库初始化和 SQLite 完整性检查均通过。
+
+### Linux 和 Android 同版对照
 
 以 `1a7d27a` 的业务代码为基准，仅改变构建与打包配置。Linux x64、JDK 21、Gradle 9.3.1、版本 0.1.0、构建号 42。表中 Android 使用未签名 Release 文件，MiB 按 1,048,576 字节计算。
 
