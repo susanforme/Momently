@@ -2,6 +2,7 @@
     <string name="board_artist">%1$s · Artist profile</string>
     <string name="board_correct">Correct links</string>
     <string name="board_correct_help">Choose the album or song to correct. Select the right artist and save.</string>
+    <string name="board_totals">%1$d songs · Track plays %2$d · Album plays %3$d</string>
     <string name="board_aliases">Also known as %1$s</string>
     <string name="board_releases">Albums and editions</string>
     <string name="board_switch_edition">Switch edition (%1$d)</string>

@@ -192,9 +192,15 @@ internal fun StatsRecent(data: DashboardData, wide: Boolean, drill: (MediaRef?) 
                             else item.hit.subtitle
                         Text(listOf(item.hit.title, subtitle).filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val detail = item.editions.map { (name, count) -> stringResource(Res.string.overview_edition_count, name, count) }
-                            .ifEmpty { listOf(stringResource(if (item.hit.kind == MediaKind.GAME) Res.string.overview_sessions
-                                else Res.string.overview_count, item.count)) }
+                        val unassigned = item.count - item.editions.values.sum()
+                        val detail = if (item.editions.isEmpty()) {
+                            listOf(stringResource(if (item.hit.kind == MediaKind.GAME) Res.string.overview_sessions
+                                else Res.string.overview_count, item.count))
+                        } else {
+                            item.editions.map { (name, count) -> stringResource(Res.string.overview_edition_count, name, count) } +
+                                listOfNotNull(if (unassigned > 0) stringResource(Res.string.overview_edition_count,
+                                    stringResource(Res.string.edition_none), unassigned) else null)
+                        }
                         Text((listOf(item.hit.kind.label()) + detail).joinToString(" · "),
                             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }

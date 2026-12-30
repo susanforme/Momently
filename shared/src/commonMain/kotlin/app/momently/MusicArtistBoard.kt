@@ -64,7 +64,8 @@ internal fun MusicArtistBoard(
                                 if (person.aliases.isNotEmpty()) Text(stringResource(Res.string.board_aliases,
                                     person.aliases.joinToString(" · ")), style = MaterialTheme.typography.bodyMedium)
                                 if (person.bio.isNotBlank()) Text(person.bio, style = MaterialTheme.typography.bodyMedium)
-                                Text(stringResource(Res.string.music_collection_counts, songs.size, songs.sumOf { it.listens.size }),
+                                Text(stringResource(Res.string.board_totals, songs.size,
+                                    songs.sumOf { it.listens.size }, albums.sumOf { requireNotNull(it.album).listens.size }),
                                     Modifier.testTag("musicTotals"), style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant)
                             }

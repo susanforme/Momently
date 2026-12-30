@@ -2,6 +2,7 @@
     <string name="board_artist">%1$s · 艺人档案</string>
     <string name="board_correct">纠正关联</string>
     <string name="board_correct_help">选择需要纠正的专辑或单曲，更换艺人后保存。</string>
+    <string name="board_totals">%1$d 首歌 · 单曲收听 %2$d 次 · 整张收听 %3$d 次</string>
     <string name="board_aliases">别名：%1$s</string>
     <string name="board_releases">专辑与发行版</string>
     <string name="board_switch_edition">切换发行版 (%1$d)</string>

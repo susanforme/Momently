@@ -2,6 +2,7 @@ package app.momently
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.momently.data.openMediaLibrary
 import app.momently.media.*
@@ -47,6 +48,10 @@ class MusicArtistBoardTest {
                 node("albumListenNote").performTextInput("An entire album")
                 node("saveEntry").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10000) { onAllNodesWithTag("saveEntry").fetchSemanticsNodes().isEmpty() }
+                waitUntil(conditionDescription = "Album count changes without track plays", timeoutMillis = 10000) {
+                    val label = onNodeWithTag("musicTotals").fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+                    Regex("[0-9]+").findAll(label).map { it.value }.toList() == listOf("0", "0", "1")
+                }
                 node("correctArtist").performClick()
                 node("fixArtist-" + other.id).performClick()
                 node("switchArtist").assertExists()
