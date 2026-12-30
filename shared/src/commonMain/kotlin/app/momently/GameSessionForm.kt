@@ -97,10 +97,10 @@ internal fun SessionEditor(
         if (target == null) Text(stringResource(Res.string.log_missing), color = MaterialTheme.colorScheme.error)
         GameFieldPair({
             GameField(stringResource(Res.string.game_form_date), "gameDay", dayField, hint = "YYYY-MM-DD", mono = true,
-                invalid = date == null)
+                invalid = date == null, suffix = Glyph.Calendar)
         }, {
             GameField(stringResource(Res.string.game_form_start), "gameStartTime", clockField, hint = "HH:mm", mono = true,
-                invalid = badTime)
+                invalid = badTime, suffix = Glyph.Clock)
         })
         if (date == null) Text(stringResource(Res.string.game_date_error), color = MaterialTheme.colorScheme.error)
         if (badTime) Text(stringResource(Res.string.game_form_clock_error), color = MaterialTheme.colorScheme.error)
@@ -163,9 +163,9 @@ private fun SessionPresets(minutes: Int?, select: (Int) -> Unit) {
                 Text(mediaDuration(value.toLong(), if (compact) DurationStyle.Compact else DurationStyle.Standard),
                     Modifier.background(if (selected) colors.surfaceContainer else colors.surfaceContainerLow, CircleShape)
                         .border(1.dp, if (selected) colors.outline else colors.outlineVariant, CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+                    style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
             }
         }
     }

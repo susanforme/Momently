@@ -2,6 +2,11 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,7 +17,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
@@ -180,29 +184,32 @@ private fun ArchiveAction(label: String, icon: Glyph, tag: String, click: () -> 
 
 @Composable
 private fun ArchiveTabs(current: ArchiveTab, select: (ArchiveTab) -> Unit) {
-    val compact = LocalShellCompact.current
+    val tabs = ArchiveTab.entries.map { DetailTab(stringResource(it.label), it.icon, "gameTab" + it.name) }
+    if (!LocalShellCompact.current) {
+        DesktopDetailTabs(tabs, current.ordinal) { select(ArchiveTab.entries[it]) }
+        return
+    }
     val colors = MaterialTheme.colorScheme
-    Column {
-        Row(Modifier.selectableGroup().fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
-            ArchiveTab.entries.forEach { tab ->
-                val selected = current == tab
-                Tab(selected, { select(tab) },
-                    (if (compact) Modifier.weight(1f) else Modifier.width(IntrinsicSize.Max))
-                        .testTag("gameTab" + tab.name), selectedContentColor = colors.onSurface,
-                    unselectedContentColor = colors.onSurfaceVariant) {
-                    Row(Modifier.heightIn(min = if (compact) 44.dp else 38.dp).padding(horizontal = if (compact) 2.dp else 12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (!compact) {
-                            StitchIcon(tab.icon, Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text(stringResource(tab.label), style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-                    }
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) colors.primary else colors.surfaceContainerLowest))
+    Box(Modifier.fillMaxWidth()) {
+        HorizontalDivider(Modifier.align(Alignment.BottomCenter))
+        Row(Modifier.selectableGroup().fillMaxWidth().height(IntrinsicSize.Min)) {
+            tabs.forEachIndexed { index, tab ->
+                val selected = index == current.ordinal
+                val interaction = remember { MutableInteractionSource() }
+                val focused by interaction.collectIsFocusedAsState()
+                val hovered by interaction.collectIsHoveredAsState()
+                val pressed by interaction.collectIsPressedAsState()
+                val ink = if (selected || focused || hovered) colors.onSurface else colors.onSurfaceVariant
+                Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).testTag(tab.tag)
+                    .then(if (pressed) Modifier.background(colors.surfaceContainerLow) else Modifier)
+                    .then(if (focused) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.small) else Modifier)
+                    .selectable(selected, interaction, indication = null, role = Role.Tab) { select(ArchiveTab.entries[index]) },
+                    contentAlignment = Alignment.Center) {
+                    Text(tab.label, Modifier.padding(horizontal = 2.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.labelMedium, color = ink)
+                    if (selected) HorizontalDivider(Modifier.align(Alignment.BottomCenter), thickness = 2.dp, color = colors.primary)
                 }
             }
         }
-        HorizontalDivider()
     }
 }

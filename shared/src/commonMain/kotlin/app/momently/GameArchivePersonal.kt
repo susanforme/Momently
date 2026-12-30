@@ -1,6 +1,7 @@
 package app.momently
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -41,65 +42,70 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
         editing = field.name
     }
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().testTag("gameArchivePersonal"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BoardHeading(stringResource(Res.string.personal_game_title))
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (maxWidth >= 640.dp * layoutFontScale) 2 else 1,
-                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PersonalItem(Modifier.weight(1f), PersonalField.Status) {
-                    StatusOptions(info.status, "gamePersonalStatus") { open(PersonalField.Status, it.name) }
-                }
-                PersonalItem(Modifier.weight(1f), PersonalField.Rating) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val rating = info.rating
-                        if (rating != null) StitchIcon(Glyph.Star, Modifier.size(18.dp), colors.secondary)
-                        Text(rating?.let { personalRatingScale.label(it) } ?: stringResource(Res.string.shelf_unrated),
-                            Modifier.weight(1f).testTag("gamePersonalRating"),
-                            style = if (rating == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleLarge)
-                        StitchOutlinedButton({ open(PersonalField.Rating, rating?.let(::ratingText).orEmpty()) },
-                            Modifier.testTag("gamePersonalAdjust"), shape = PanelShape,
-                            contentPadding = PaddingValues(horizontal = 12.dp)) {
-                            Text(stringResource(Res.string.personal_game_adjust))
+    val compact = LocalShellCompact.current
+    Column(Modifier.fillMaxWidth().testTag("gameArchivePersonal"),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp)) {
+        Column(Modifier.fillMaxWidth().border(1.dp, colors.outlineVariant, PanelShape)
+            .padding(if (compact) 12.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BoardHeading(stringResource(Res.string.personal_game_title))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (maxWidth >= 640.dp * layoutFontScale) 2 else 1,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PersonalItem(Modifier.weight(1f), PersonalField.Status) {
+                        StatusOptions(info.status, "gamePersonalStatus") { open(PersonalField.Status, it.name) }
+                    }
+                    PersonalItem(Modifier.weight(1f), PersonalField.Rating) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val rating = info.rating
+                            if (rating != null) StitchIcon(Glyph.Star, Modifier.size(20.dp), colors.secondary)
+                            Text(rating?.let { personalRatingScale.label(it) } ?: stringResource(Res.string.shelf_unrated),
+                                Modifier.weight(1f).testTag("gamePersonalRating"),
+                                style = if (rating == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.headlineMedium)
+                            StitchOutlinedButton({ open(PersonalField.Rating, rating?.let(::ratingText).orEmpty()) },
+                                Modifier.testTag("gamePersonalAdjust"), shape = PanelShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                Text(stringResource(Res.string.personal_game_adjust))
+                            }
                         }
                     }
                 }
             }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val pair = maxWidth >= 330.dp * layoutFontScale
-            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (pair) 2 else 1,
-                horizontalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 8.dp else 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PersonalItem(Modifier.weight(1f), PersonalField.Started) {
-                    PersonalDate(info.startedOn, PersonalField.Started, "gamePersonalStart") { open(PersonalField.Started, it) }
-                }
-                PersonalItem(Modifier.weight(1f), PersonalField.Finished) {
-                    PersonalDate(info.completedOn, PersonalField.Finished, "gamePersonalFinish") { open(PersonalField.Finished, it) }
-                }
-            }
-        }
-        val editNotes = { open(PersonalField.Notes, info.notes) }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.personal_game_notes), Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                StitchTextButton(editNotes, Modifier.testTag("gamePersonalEditNotes")) {
-                    StitchIcon(Glyph.Edit, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(Res.string.personal_game_edit_notes))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val pair = maxWidth >= 330.dp * layoutFontScale
+                FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (pair) 2 else 1,
+                    horizontalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 8.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PersonalItem(Modifier.weight(1f), PersonalField.Started) {
+                        PersonalDate(info.startedOn, PersonalField.Started, "gamePersonalStart") { open(PersonalField.Started, it) }
+                    }
+                    PersonalItem(Modifier.weight(1f), PersonalField.Finished) {
+                        PersonalDate(info.completedOn, PersonalField.Finished, "gamePersonalFinish") { open(PersonalField.Finished, it) }
+                    }
                 }
             }
-            Surface(Modifier.fillMaxWidth(), shape = BoardShape, color = colors.surfaceContainerLow,
-                border = BorderStroke(1.dp, colors.outlineVariant)) {
-                Text(info.notes.ifBlank { stringResource(Res.string.personal_game_empty_notes) },
-                    Modifier.clickable(role = Role.Button, onClick = editNotes).padding(16.dp).testTag("gamePersonalNotes"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (info.notes.isBlank()) colors.onSurfaceVariant else colors.onSurface)
+            HorizontalDivider()
+            val editNotes = { open(PersonalField.Notes, info.notes) }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(Res.string.personal_game_notes), Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    StitchTextButton(editNotes, Modifier.testTag("gamePersonalEditNotes")) {
+                        StitchIcon(Glyph.Edit, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(Res.string.personal_game_edit_notes))
+                    }
+                }
+                Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = colors.surfaceContainerLow,
+                    border = BorderStroke(1.dp, colors.outlineVariant)) {
+                    Text(info.notes.ifBlank { stringResource(Res.string.personal_game_empty_notes) },
+                        Modifier.clickable(role = Role.Button, onClick = editNotes).padding(12.dp).testTag("gamePersonalNotes"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (info.notes.isBlank()) colors.onSurfaceVariant else colors.onSurface)
+                }
             }
         }
         if (gallery != null) LocalSources.current.store.screenshots?.let {
-            HorizontalDivider()
             GameArchivePersonalMedia(it, game.id, gallery)
         }
     }
@@ -110,8 +116,8 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
 
 @Composable
 private fun PersonalItem(modifier: Modifier, field: PersonalField, content: @Composable () -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(field.title), style = MaterialTheme.typography.labelMedium,
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(field.title), style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         content()
     }

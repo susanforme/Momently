@@ -24,8 +24,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
@@ -56,7 +54,7 @@ internal class GameImportAction(val hasSavedAccount: Boolean, val launch: () -> 
 
 // Own the open sheet above both placements so resizing the library preserves the preview.
 @Composable
-internal fun rememberGameImportAction(library: GameLibrary, open: (String) -> Unit): GameImportAction? {
+internal fun rememberGameImportAction(library: GameLibrary, embedded: Boolean = false, open: (String) -> Unit): GameImportAction? {
     val sources = LocalSources.current
     val service = sources.service as? PlatformLibrary ?: return null
     var show by remember { mutableStateOf(false) }
@@ -67,7 +65,7 @@ internal fun rememberGameImportAction(library: GameLibrary, open: (String) -> Un
         catch (_: Exception) { /* One-time entry and local files still work. */ }
     }
     if (show) key(service, library) {
-        StoreSheet(service, sources.files, library, saved, { saved = it }, { show = false }) {
+        StoreSheet(service, sources.files, library, embedded, saved, { saved = it }, { show = false }) {
             show = false
             open(it)
         }
@@ -77,7 +75,7 @@ internal fun rememberGameImportAction(library: GameLibrary, open: (String) -> Un
 
 @Composable
 internal fun StoreEntry(library: GameLibrary, open: (String) -> Unit) {
-    val action = rememberGameImportAction(library, open) ?: return
+    val action = rememberGameImportAction(library, open = open) ?: return
     StitchButton(action.launch, Modifier.fillMaxWidth().testTag("storeEntry")) {
         Text(stringResource(if (action.hasSavedAccount) Res.string.store_check else Res.string.store_entry))
     }
@@ -120,7 +118,7 @@ private class SignInAttempt(val option: StoreSignInOption, val sync: Boolean) {
 
 @Composable
 private fun StoreSheet(
-    service: PlatformLibrary, files: BackupFiles, library: GameLibrary, saved: String?,
+    service: PlatformLibrary, files: BackupFiles, library: GameLibrary, embedded: Boolean, saved: String?,
     rememberId: (String?) -> Unit, close: () -> Unit, open: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -234,16 +232,15 @@ private fun StoreSheet(
         GameEditor(library, null, games, created = open, dismiss = { manual = false })
         return
     }
-    Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    GameToolPage(::back, blocked = committing, embedded = embedded) {
         val compact = LocalShellCompact.current
-        Surface(Modifier.safeDrawingPadding().imePadding().padding(if (compact) 0.dp else 20.dp).widthIn(max = 1024.dp)
-            .heightIn(max = 860.dp).fillMaxSize().testTag("storeSheet").onPreviewKeyEvent {
+        Surface(Modifier.safeDrawingPadding().imePadding().fillMaxSize().testTag("storeSheet").onPreviewKeyEvent {
                 if (login != null && it.key == Key.Escape) {
                     if (it.type == KeyEventType.KeyUp) back()
                     true
                 } else false
             },
-            shape = if (compact) androidx.compose.ui.graphics.RectangleShape else PanelShape,
+            shape = androidx.compose.ui.graphics.RectangleShape,
             color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             val attempt = login
             Column {
@@ -536,7 +533,7 @@ private fun ColumnScope.StoreSignInWait(attempt: SignInAttempt, cancel: () -> Un
 private fun ColumnScope.StoreBody(
     compact: Boolean, reviewing: Boolean, content: @Composable ColumnScope.(Boolean) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+    BoxWithConstraints(Modifier.widthIn(max = 1024.dp).fillMaxWidth().weight(1f)) {
         // Keep the list usable when the keyboard or a short window crowds out the fixed controls.
         val scrollReview = reviewing && maxHeight < (if (compact) 460.dp else 560.dp) * layoutFontScale
         val scroll = rememberScrollState()
@@ -564,7 +561,7 @@ private fun StoreChoices(
                 .selectable(current, enabled = idle, role = Role.RadioButton) { if (!current) choose(option) },
                 shape = PanelShape, color = colors.surfaceContainerLowest,
                 border = BorderStroke(1.dp, if (current) colors.primary else colors.outlineVariant)) {
-                Column(Modifier.padding(if (compact) 10.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(if (compact) 10.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!compact) Box(Modifier.size(36.dp).background(colors.surfaceContainerLow, PanelShape),
                             contentAlignment = Alignment.Center) { ArchivePlatformLogo(option.label) }

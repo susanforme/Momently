@@ -178,7 +178,7 @@ fun App(
                                                     Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
                                                     Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
                                                     Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
-                                                    else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment, management = library.management)
+                                                    else -> GameWorkspace { AppearanceScreen(::back, openServers, openBackup, library.enrichment, management = library.management) }
                                                 }
                                                 ShellPage.Stats -> ActivityStats(
                                                     library, statsPeriod, { statsPeriod = it },

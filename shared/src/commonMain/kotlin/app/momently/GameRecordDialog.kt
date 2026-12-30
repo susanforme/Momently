@@ -97,9 +97,9 @@ internal fun GameRecordDialog(
                         detectVerticalDragGestures(onDragStart = { distance = 0f },
                             onDragEnd = { if (distance > 48.dp.toPx()) requestClose() }) { _, amount -> distance += amount }
                     }) {
-                        if (compact) Spacer(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)
+                        if (compact) Spacer(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp, bottom = 4.dp)
                             .size(36.dp, 4.dp).background(colors.outlineVariant, CircleShape))
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = if (compact) 0.dp else 4.dp, bottom = if (compact) 0.dp else 4.dp),
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = if (compact) 0.dp else 8.dp, bottom = if (compact) 0.dp else 8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!compact) StitchIcon(glyph)
                             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
@@ -121,7 +121,11 @@ internal fun GameRecordDialog(
                     if (saving) BusyBar(Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        val button = (if (compact) Modifier.weight(1f) else Modifier).heightIn(min = if (compact) 48.dp else 36.dp)
+                        val button = when {
+                            compact -> Modifier.weight(1f).heightIn(min = 40.dp)
+                            layoutFontScale <= 1f -> Modifier.height(36.dp)
+                            else -> Modifier.heightIn(min = 36.dp)
+                        }
                         StitchOutlinedButton(::close, button.testTag("cancelEntry"), enabled = !saving, shape = PanelShape,
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surfaceContainerLowest),
                             border = BorderStroke(1.dp, colors.outlineVariant), contentPadding = PaddingValues(12.dp, 8.dp)) {
@@ -142,7 +146,7 @@ internal fun GameRecordDialog(
 internal fun GameField(
     label: String, tag: String, state: TextFieldState, modifier: Modifier = Modifier,
     unit: String? = null, hint: String = "", numeric: Boolean = false, decimal: Boolean = false,
-    invalid: Boolean = false, multiline: Boolean = false, mono: Boolean = false,
+    invalid: Boolean = false, multiline: Boolean = false, mono: Boolean = false, suffix: Glyph? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
@@ -178,6 +182,7 @@ internal fun GameField(
                         input()
                     }
                     if (unit != null) Text(unit, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    if (suffix != null) StitchIcon(suffix, Modifier.size(16.dp), colors.onSurfaceVariant)
                 }
             })
     }
@@ -201,7 +206,8 @@ internal data class PlatformTile(val tag: String, val label: String, val logo: S
 
 @Composable
 internal fun PlatformTiles(
-    label: String, items: List<PlatformTile>, collapseOnPhone: Boolean = false, select: (Int) -> Unit,
+    label: String, items: List<PlatformTile>, collapseOnPhone: Boolean = false,
+    secondary: (@Composable () -> Unit)? = null, select: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
@@ -209,16 +215,19 @@ internal fun PlatformTiles(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val choices = if (foldable && !expanded) items.take(3) else items
     Column(Modifier.selectableGroup().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (foldable) {
-            val state = stringResource(if (expanded) Res.string.record_expanded else Res.string.record_collapsed)
-            Row(Modifier.fillMaxWidth().testTag("gamePlatformExpand")
-                .semantics { stateDescription = state }
-                .clickable(enabled = LocalGameRecordEnabled.current, role = Role.Button) { expanded = !expanded }
-                .heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                StitchIcon(if (expanded) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(18.dp))
-            }
-        } else Text(label, style = MaterialTheme.typography.labelMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (foldable) {
+                val state = stringResource(if (expanded) Res.string.record_expanded else Res.string.record_collapsed)
+                Row(Modifier.weight(1f).testTag("gamePlatformExpand")
+                    .semantics { stateDescription = state }
+                    .clickable(enabled = LocalGameRecordEnabled.current, role = Role.Button) { expanded = !expanded }
+                    .heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    StitchIcon(if (expanded) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(18.dp))
+                }
+            } else Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            secondary?.invoke()
+        }
         val measurer = rememberTextMeasurer()
         val labelStyle = MaterialTheme.typography.labelSmall
         val longest = choices.maxOfOrNull { measurer.measure(it.label, style = labelStyle, maxLines = 1).size.width } ?: 0

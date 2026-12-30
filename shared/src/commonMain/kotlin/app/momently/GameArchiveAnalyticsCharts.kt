@@ -43,9 +43,10 @@ internal fun ArchiveTrendChart(today: LocalDate, stats: ArchiveSessionStats, wid
                     Box(Modifier.testTag("gameAnalysis" + choice.name).clip(MaterialTheme.shapes.extraSmall)
                         .background(if (active) colors.surfaceContainerLowest else colors.surfaceContainerLow)
                         .selectable(active, role = Role.Tab) { span = choice.name }
-                        .sizeIn(minWidth = 48.dp, minHeight = if (LocalShellCompact.current) 48.dp else 32.dp)
+                        .sizeIn(minWidth = if (LocalShellCompact.current) 48.dp else 36.dp,
+                            minHeight = if (LocalShellCompact.current) 48.dp else 24.dp)
                         .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                        Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
+                        Text(stringResource(label), style = MaterialTheme.typography.labelSmall,
                             color = if (active) colors.onSurface else colors.onSurfaceVariant)
                     }
                 }
@@ -58,11 +59,21 @@ internal fun ArchiveTrendChart(today: LocalDate, stats: ArchiveSessionStats, wid
         Text(range, Modifier.testTag("gameAnalysisRange").semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         val yearScale = trend == ArchiveTrend.All && bars.first().start.monthsUntil(today) >= 12
-        val height = 112.dp
+        val height = 112.dp * layoutFontScale.coerceAtLeast(1f)
         val cell = (if (LocalShellCompact.current) 48.dp else 46.dp) * layoutFontScale.coerceAtLeast(1f)
         val scroller = key(span) { rememberScrollState(Int.MAX_VALUE) }
-        Row(Modifier.fillMaxWidth().horizontalScroll(scroller).width(maxOf(width - 32.dp, cell * bars.size))
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroller).width(maxOf(width - 32.dp, cell * (bars.size + 1)))
             .selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (peak > 0) {
+                Column(Modifier.testTag("gameAnalysisAxis").padding(top = 28.dp * layoutFontScale + 4.dp)
+                    .height(height), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
+                    val ticks = if (peak > 1) listOf(peak, peak / 2, 0L) else listOf(peak, 0L)
+                    ticks.forEach { minutes ->
+                        Text(mediaDuration(minutes, DurationStyle.Compact), style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant)
+                    }
+                }
+            }
             bars.forEachIndexed { index, bucket ->
                 val current = index == bars.lastIndex
                 val active = index == selected

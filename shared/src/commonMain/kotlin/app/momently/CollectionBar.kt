@@ -85,7 +85,7 @@ internal fun CollectionBar(
             }
             if (!compact && platformImport != null) {
                 StitchOutlinedButton(platformImport.launch, Modifier.then(if (scale > 1f) Modifier.heightIn(min = controlSize) else Modifier.height(controlSize))
-                    .testTag("platformImport"),
+                    .testTag("platformImport").gameToolLauncher(),
                     shape = ControlShape, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                     StitchIcon(Glyph.Download, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))

@@ -103,7 +103,7 @@ internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             store.coverBatch?.let { batch ->
                 var open by remember(batch) { mutableStateOf(false) }
-                StitchTextButton({ open = true }, Modifier.testTag("openCoverReview"), enabled = !busy) {
+                StitchTextButton({ open = true }, Modifier.testTag("openCoverReview").gameToolLauncher(), enabled = !busy) {
                     Text(stringResource(Res.string.fill_covers))
                 }
                 if (open) CoverBatchReview(batch, LocalSources.current.service) {
@@ -113,7 +113,7 @@ internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
             }
             store.screenshots?.let { library ->
                 var open by remember(library) { mutableStateOf(false) }
-                StitchTextButton({ open = true }, Modifier.testTag("openShotGallery"), enabled = !busy) {
+                StitchTextButton({ open = true }, Modifier.testTag("openShotGallery").gameToolLauncher(), enabled = !busy) {
                     Text(stringResource(Res.string.shot_gallery))
                 }
                 if (open) ScreenshotGallery(library, LocalSources.current.files) {

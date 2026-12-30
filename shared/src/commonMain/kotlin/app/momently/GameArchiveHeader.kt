@@ -50,13 +50,13 @@ internal fun ArchiveHeader(library: GameLibrary, game: Game, archive: GameArchiv
                 val pictures = stringResource(Res.string.v2_shots_compact)
                 MediaArtwork(ref, details.title, Modifier.width(if (wide) 160.dp else if (tiny) 80.dp else 96.dp)
                     .aspectRatio(if (wide) 160f / 220 else 2f / 3).clip(PanelShape)
-                    .then(if (gallery == null) Modifier else Modifier.testTag("gameGallery")
+                    .then(if (gallery == null) Modifier else Modifier.testTag("gameGallery").gameToolLauncher()
                         .clickable(onClickLabel = pictures, role = Role.Button) { gallery(null) }))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
-                        if (!compact) Text(details.title, style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                        if (!compact) Text(details.title, style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
                         ArchiveBadge(details.status.label(), selected = true)
                         details.releaseDate?.let { ArchiveBadge(it.year.toString()) }
                         val credit = source?.credit ?: linked?.provider?.label
@@ -72,14 +72,20 @@ internal fun ArchiveHeader(library: GameLibrary, game: Game, archive: GameArchiv
                         }
                     }
                     if (failed) Text(stringResource(Res.string.metadata_browse_failed), color = colors.error)
-                    if (original != null) Text(original, style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                    if (original != null) Text(original, style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     val credits = listOf(Res.string.game_developer to details.developer, Res.string.game_publisher to details.publisher)
                         .filter { it.second.isNotBlank() }.map { (label, value) ->
                             if (compact) value else stringResource(label) + "  " + value
                         }
-                    if (credits.isNotEmpty()) Text(credits.joinToString("   ·   "), style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                    if (overview.isNotBlank()) ArchiveIntro(overview)
-                    if (wide) ArchiveMetrics(archive, true)
+                    if (credits.isNotEmpty()) Text(credits.joinToString("   ·   "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (overview.isNotBlank()) {
+                        if (wide) Spacer(Modifier.height(4.dp))
+                        ArchiveIntro(overview)
+                    }
+                    if (wide) {
+                        Spacer(Modifier.height(8.dp))
+                        ArchiveMetrics(archive, true)
+                    }
                 }
             }
             if (!wide) ArchiveMetrics(archive, false)
@@ -156,7 +162,7 @@ private fun ArchiveMetrics(archive: GameArchive, wide: Boolean) {
                             } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 itemVerticalAlignment = Alignment.CenterVertically) {
                                 Text(value, Modifier.testTag(tags[i]), fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.titleLarge)
+                                    style = if (compact && i == 3) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
                                 val change = archive.monthlyChange
                                 if (i == 3 && change != null) {
                                     val percentage = (if (change > 0) "+" else "") + change + "%"

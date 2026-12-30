@@ -42,7 +42,7 @@ internal fun OwnershipField(value: GameOwnership?, change: (GameOwnership) -> Un
                     .heightIn(min = if (compact) 44.dp else 32.dp), contentAlignment = Alignment.Center) {
                     Text(option.label(), Modifier.background(if (selected) colors.primary else colors.surfaceContainerLowest, PanelShape)
                         .border(1.dp, if (selected) colors.primary else colors.outlineVariant, PanelShape)
-                        .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (selected) colors.onPrimary else colors.onSurfaceVariant)
                 }
@@ -107,7 +107,10 @@ internal fun ArchivePlatformDialog(
         val other = stringResource(Res.string.game_form_other)
         PlatformTiles(stringResource(Res.string.game_form_choose), platforms.mapIndexed { index, name ->
             PlatformTile("gamePlatformChoice-$index", shortPlatform(name).ifEmpty { other }, name, selected == name)
-        }, collapseOnPhone = true) { selected = platforms[it] }
+        }, collapseOnPhone = true, secondary = if (canLink && !dirty && layoutFontScale <= 1.2f) ({
+            LinkExisting { linking = true }
+        }) else null) { selected = platforms[it] }
+        if (canLink && !dirty && layoutFontScale > 1.2f) LinkExisting { linking = true }
         if (selected.isBlank()) GameField(other, "gameArchivePlatform", customField)
         GameFieldPair({
             GameField(stringResource(Res.string.game_form_device), "gameArchiveDevice", deviceField)
@@ -125,7 +128,8 @@ internal fun ArchivePlatformDialog(
                 val colors = MaterialTheme.colorScheme
                 Text(stringResource(Res.string.game_form_origin), style = MaterialTheme.typography.labelMedium)
                 FlowRow(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
-                    .border(1.dp, colors.outlineVariant, PanelShape).padding(12.dp),
+                    .border(1.dp, colors.outlineVariant, PanelShape).heightIn(min = 40.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.archive_platform_manual), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(Res.string.game_form_append), style = MaterialTheme.typography.labelSmall,
@@ -134,8 +138,14 @@ internal fun ArchivePlatformDialog(
             }
         }
         if (prior == null) Text(stringResource(Res.string.game_form_prior_error), color = MaterialTheme.colorScheme.error)
-        if (canLink && !dirty) StitchTextButton({ linking = true }, Modifier.testTag("gameArchiveLink"), enabled = LocalGameRecordEnabled.current) {
-            Text(stringResource(Res.string.archive_existing))
-        }
+    }
+}
+
+@Composable
+private fun LinkExisting(open: () -> Unit) {
+    val height = if (LocalShellCompact.current) 40.dp else 24.dp
+    StitchTextButton(open, Modifier.heightIn(min = height).testTag("gameArchiveLink"),
+        enabled = LocalGameRecordEnabled.current, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(stringResource(Res.string.archive_existing), style = MaterialTheme.typography.labelSmall)
     }
 }

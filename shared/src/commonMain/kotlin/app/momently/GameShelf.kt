@@ -42,9 +42,14 @@ internal fun Game.shelfPlatforms(): List<String> =
 
 @Composable
 internal fun GameShelf(library: GameLibrary, management: LibraryManagement, request: OpenEntry?) {
+    GameWorkspace { GameCollection(library, management, request) }
+}
+
+@Composable
+private fun GameCollection(library: GameLibrary, management: LibraryManagement, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var imported by remember { mutableStateOf<OpenEntry?>(null) }
-    val importer = rememberGameImportAction(library) { id -> imported = OpenEntry(id) { imported = null } }
+    val importer = rememberGameImportAction(library, embedded = true) { id -> imported = OpenEntry(id) { imported = null } }
     RecordShelf(
         kind = MediaKind.GAME,
         request = imported ?: request,

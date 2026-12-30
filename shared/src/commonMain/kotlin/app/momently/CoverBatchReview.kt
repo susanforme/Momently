@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,8 +16,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.momently.data.*
 import app.momently.media.*
 import app.momently.resources.*
@@ -131,9 +128,8 @@ internal fun CoverBatchReview(batch: CoverBatch, service: MetadataService, close
             }
         }
     }
-    Dialog(onDismissRequest = { if (!state.running) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val frame = if (LocalShellCompact.current) Modifier else Modifier.padding(20.dp).widthIn(max = 1024.dp).heightIn(max = 820.dp)
-        Surface(frame.fillMaxSize().safeDrawingPadding().testTag("coverReview"), shape = PanelShape,
+    GameToolPage({ if (!state.running) close() }, blocked = state.running) {
+        Surface(Modifier.fillMaxSize().safeDrawingPadding().testTag("coverReview"),
             color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             BoxWithConstraints {
                 val sticky = maxWidth >= 720.dp * layoutFontScale && maxHeight >= 480.dp * layoutFontScale
@@ -146,7 +142,7 @@ internal fun CoverBatchReview(batch: CoverBatch, service: MetadataService, close
                     Text(stringResource(Res.string.fill_result, state.done.size, state.failures.size, selected.size),
                         Modifier.padding(horizontal = inset, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyColumn(Modifier.fillMaxSize().padding(start = inset, end = inset, bottom = inset)
+                    LazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxWidth().weight(1f, fill = false).padding(start = inset, end = inset, bottom = inset)
                         .clip(PanelShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, PanelShape)) {
                         item {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -178,8 +174,8 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
     val colors = MaterialTheme.colorScheme
     @Composable fun Identity() {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(row.title, style = MaterialTheme.typography.titleSmall)
-            Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(row.title, style = MaterialTheme.typography.titleMedium)
+            if (row.issue == null) Text(caption, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
     val issue = when (row.issue) {
@@ -195,16 +191,19 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
     val wide = !LocalShellCompact.current
     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (wide) {
-            val height = if (row.ref.kind == MediaKind.MUSIC) 52.dp else 76.dp
-            MediaArtwork(row.ref, row.title, Modifier.size(52.dp, height).clip(MaterialTheme.shapes.small))
+        if (wide && issue == null) {
+            val height = if (row.ref.kind == MediaKind.MUSIC) 44.dp else 64.dp
+            MediaArtwork(row.ref, row.title, Modifier.size(44.dp, height).clip(MaterialTheme.shapes.small))
+        } else if (wide) {
+            StitchIcon(Glyph.Info, Modifier.size(18.dp), colors.onSurfaceVariant)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (issue == null) Gap else 2.dp)) {
             if (issue != null || complete) {
                 Identity()
                 val page = row.gridPage
                 if (page == null) {
-                    Text(stringResource(issue ?: Res.string.fill_done), style = MaterialTheme.typography.bodySmall,
+                    Text(if (issue == null) stringResource(Res.string.fill_done) else "$caption · " + stringResource(issue),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     val browser = LocalUriHandler.current
@@ -255,8 +254,8 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
                     row.requiresPermission && !permitted -> Res.string.fill_permission
                     else -> Res.string.fill_ready
                 }
-                Surface(shape = CircleShape, color = colors.surfaceContainerLow) {
-                    Text(stringResource(status), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                Surface(shape = MaterialTheme.shapes.small, color = colors.surfaceContainerLow) {
+                    Text(stringResource(status), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
             }

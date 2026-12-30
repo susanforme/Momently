@@ -23,7 +23,7 @@ internal fun GameArchiveAnalytics(archive: GameArchive) {
         val wide = maxWidth >= 744.dp * layoutFontScale
         val single = maxWidth < 260.dp * layoutFontScale
         val chartWidth = if (wide) (maxWidth - 16.dp) / 2.35f else maxWidth
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 16.dp)) {
             AnalysisSummary(archive, stats, wide, single)
             if (stats.days.isEmpty()) {
                 PlatformChart(archive, chartWidth < 340.dp * layoutFontScale, Modifier.fillMaxWidth())
@@ -64,11 +64,11 @@ private fun AnalysisSummary(archive: GameArchive, stats: ArchiveSessionStats, wi
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((label, value, tag) in metrics) {
             Column(Modifier.weight(1f).testTag("gameAnalysis$tag").semantics(mergeDescendants = true) {}
-                .background(colors.surfaceContainerLow, MaterialTheme.shapes.small)
-                .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small).padding(12.dp),
+                .background(colors.surfaceContainerLow, PanelShape)
+                .border(1.dp, colors.outlineVariant, PanelShape).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -97,7 +97,7 @@ private fun PlatformChart(archive: GameArchive, stacked: Boolean, modifier: Modi
             itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(if (stacked) Modifier.fillMaxWidth() else Modifier, contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(if (stacked) 116.dp else 124.dp).padding(10.dp)) {
+                Canvas(Modifier.size(if (stacked) 116.dp else 128.dp).padding(10.dp)) {
                     val stroke = Stroke(size.minDimension * .15f)
                     drawCircle(colors.surfaceContainerLow, style = stroke)
                     var start = -90f

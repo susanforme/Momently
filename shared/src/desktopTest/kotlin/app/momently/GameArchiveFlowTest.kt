@@ -1,9 +1,17 @@
 package app.momently
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import app.momently.data.openMediaLibrary
 import app.momently.media.*
 import java.nio.file.Files
@@ -21,6 +29,90 @@ class GameArchiveFlowTest {
 
     @Test
     fun phoneCanCreateRatherThanLinkAnUnrelatedGame() = exercise(390, hasOtherGame = true)
+
+    @Test
+    fun pendingToolBlocksEscapeNavigationAndClicksThroughBlankSpace() = runDesktopComposeUiTest(1080, 800) {
+        val blocked = mutableStateOf(true)
+        val open = mutableStateOf(false)
+        val navigation = DetailNavigation()
+        var shelfClicks = 0
+        setContent {
+            CompositionLocalProvider(LocalDetailNavigation provides navigation) {
+                GameWorkspace {
+                    Box(Modifier.fillMaxSize().testTag("shelf").clickable {
+                        shelfClicks++
+                        open.value = true
+                    })
+                    if (open.value) GameToolPage({ open.value = false }, blocked.value) {
+                        Box(Modifier.fillMaxSize().testTag("tool")) {
+                            Box(Modifier.size(48.dp).testTag("toolFocus").clickable {})
+                        }
+                    }
+                }
+            }
+        }
+        onNodeWithTag("shelf").performClick()
+        onNodeWithTag("tool").performTouchInput { click() }
+        onNodeWithTag("toolFocus").requestFocus().performKeyInput { pressKey(Key.Escape) }
+        onNodeWithTag("tool").assertIsDisplayed()
+        runOnIdle {
+            assertEquals(1, shelfClicks)
+            assertTrue(!navigation.enabled)
+            blocked.value = false
+        }
+        onNodeWithTag("toolFocus").performKeyInput { pressKey(Key.Escape) }
+        onNodeWithTag("tool").assertDoesNotExist()
+        onNodeWithTag("shelf").assertIsDisplayed()
+        runOnIdle { assertTrue(navigation.enabled) }
+    }
+
+    @Test
+    fun desktopToolsPreserveTheRailAndReturnToThePreviousContext() {
+        val folder = Files.createTempDirectory("momently-game-tools")
+        val db = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val game = runBlocking { db.games.saveGame(null, GameDraft("Valley", "PC")) }
+            runDesktopComposeUiTest(1280, 900) {
+                setContent { App(db, NoDocuments) }
+                fun node(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                fun assertPage(tag: String, hidden: String) {
+                    val panel = node(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                    val category = node("categoryGames").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                    assertTrue(panel.left >= category.right && panel.top > 0f)
+                    onNodeWithTag(hidden).assertDoesNotExist()
+                }
+                node("categoryGames").performClick()
+                node("platformImport").requestFocus().performKeyInput { pressKey(Key.Enter) }
+                assertPage("storeSheet", "platformImport")
+                node("storeBack").requestFocus().performKeyInput { pressKey(Key.Escape) }
+                waitUntil(conditionDescription = "Focus returns to the platform launcher", timeoutMillis = 5000) {
+                    onAllNodes(hasTestTag("platformImport") and isFocused()).fetchSemanticsNodes().size == 1
+                }
+                node("platformImport").assertIsFocused()
+                node("entry-$game").performClick()
+                node("gameTabPersonal").performScrollTo().performClick()
+                node("gamePersonalGallery").performScrollTo().performClick()
+                assertPage("shotGallery", "gameDetails")
+                node("shotBack").performClick()
+                node("gameTabPersonal").assertIsSelected()
+                node("librarySettings").performClick()
+                node("maintenanceArtwork").performScrollTo()
+                    .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                node("openCoverReview").performScrollTo().performClick()
+                assertPage("coverReview", "openCoverReview")
+                node("coverClose").performClick()
+                node("openCoverReview").assertExists()
+            }
+        } finally {
+            db.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
 
     @Test
     fun phoneFitsShortLabelsInOneRowAndGivesLongEditionNamesTheirOwnRows() = runDesktopComposeUiTest(390, 600) {

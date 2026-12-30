@@ -52,13 +52,14 @@ internal fun GameArchivePersonalMedia(library: ScreenshotLibrary, gameId: String
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 BoardHeading(stringResource(Res.string.personal_game_media))
                 if (shots != null) Text(stringResource(Res.string.personal_game_images, shots.size),
                     Modifier.testTag("gamePersonalImageCount"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }
-            StitchOutlinedButton({ gallery(null) }, Modifier.testTag("gamePersonalGallery"), enabled = !busy,
+            StitchOutlinedButton({ gallery(null) }, Modifier.testTag("gamePersonalGallery").gameToolLauncher(), enabled = !busy,
                 shape = PanelShape, contentPadding = PaddingValues(horizontal = 12.dp)) {
                 val empty = shots.isNullOrEmpty()
                 StitchIcon(if (empty) Glyph.Plus else Glyph.Grid, Modifier.size(16.dp))

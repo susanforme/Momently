@@ -55,11 +55,11 @@ internal fun GameArchivePlatforms(
                 StitchIcon(Glyph.Plus, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(if (compact) Res.string.archive_platform_add_short else Res.string.archive_platform_add),
-                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
+                    style = MaterialTheme.typography.labelSmall)
             }
             if (compact) StitchTextButton(add, Modifier.testTag("gamePlatformAdd"), contentPadding = PaddingValues(0.dp),
                 content = addLabel)
-            else StitchOutlinedButton(add, Modifier.testTag("gamePlatformAdd"), shape = PanelShape,
+            else StitchOutlinedButton(add, Modifier.testTag("gamePlatformAdd").archiveActionSize(), shape = PanelShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), content = addLabel)
         }
         ShelfRows {
@@ -81,6 +81,9 @@ internal fun GameArchivePlatforms(
 }
 
 @Composable
+private fun Modifier.archiveActionSize() = if (layoutFontScale <= 1f) height(32.dp) else heightIn(min = 32.dp)
+
+@Composable
 private fun PlatformRecord(
     row: ArchivePlatform, today: LocalDate, selected: Boolean, select: () -> Unit,
     log: (Game) -> Unit, edit: (Game) -> Unit, manage: (Game) -> Unit,
@@ -88,12 +91,12 @@ private fun PlatformRecord(
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     val name = row.name.ifBlank { stringResource(Res.string.archive_platform_unassigned) }
-    val gap = if (compact) 8.dp else 16.dp
+    val gap = if (compact) 8.dp else 12.dp
     val single = row.games.singleOrNull()
     Surface(color = if (selected) colors.surfaceContainerLow else colors.surfaceContainerLowest) {
         Row(Modifier.fillMaxWidth().testTag("gamePlatform-" + row.name)
             .selectable(selected, role = Role.Button, onClick = select)
-            .padding(start = if (compact) 12.dp else 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Surface(Modifier.size(if (compact) 36.dp else 40.dp), shape = PanelShape,
                 color = if (selected) colors.surfaceContainerLowest else colors.surfaceContainerLow) {
@@ -293,24 +296,32 @@ private fun PlatformSessions(
     val state = stringResource(if (expanded) Res.string.record_expanded else Res.string.record_collapsed)
     val compact = LocalShellCompact.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        FlowRow(Modifier.weight(1f).testTag("gameHistory").semantics { stateDescription = state }
-            .clickable(role = Role.Button, onClick = toggle).heightIn(min = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(if (compact) Res.string.archive_platform_recent else Res.string.archive_platform_history),
-                style = MaterialTheme.typography.titleMedium)
-            Text(sessions.size.toString(), style = MaterialTheme.typography.labelMedium)
-            if (minutes > 0) PlatformDetail(mediaDuration(minutes, if (compact) DurationStyle.Compact else DurationStyle.Standard))
-            StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp).rotate(if (expanded) 90f else 0f))
+        Box(Modifier.weight(1f).testTag("gameHistory").semantics { stateDescription = state }
+            .clickable(role = Role.Button, onClick = toggle).heightIn(min = if (compact) 48.dp else 32.dp),
+            contentAlignment = Alignment.CenterStart) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(if (compact) Res.string.archive_platform_recent else Res.string.archive_platform_history),
+                    style = MaterialTheme.typography.titleMedium)
+                if (selected != null && selected.name.isNotBlank()) PlatformDetail(selected.name)
+                Text(sessions.size.toString(), style = MaterialTheme.typography.labelMedium)
+                if (minutes > 0) PlatformDetail(mediaDuration(minutes, if (compact) DurationStyle.Compact else DurationStyle.Standard))
+                StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp).rotate(if (expanded) 90f else 0f))
+            }
         }
         var choosing by remember(selected) { mutableStateOf(false) }
         Box {
-            StitchTextButton({
+            val start = {
                 if (selected == null) log(current) else if (games.size == 1) log(games.single()) else choosing = true
-            }, Modifier.testTag("gameSessionAdd"), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                StitchIcon(Glyph.Plus, Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(Res.string.archive_platform_new_session))
             }
+            val label: @Composable RowScope.() -> Unit = {
+                StitchIcon(if (compact) Glyph.Plus else Glyph.Clock, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(Res.string.archive_platform_new_session), style = MaterialTheme.typography.labelSmall)
+            }
+            if (compact) StitchTextButton(start, Modifier.testTag("gameSessionAdd"),
+                contentPadding = PaddingValues(horizontal = 8.dp), content = label)
+            else StitchOutlinedButton(start, Modifier.testTag("gameSessionAdd").archiveActionSize(), shape = PanelShape,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), content = label)
             StitchMenu(choosing, { choosing = false }) {
                 for (game in games) StitchMenuItem(
                     text = { Text(game.details.edition.ifBlank { game.details.title }) },
@@ -364,7 +375,7 @@ private fun SessionLine(session: GameSession, source: String, edit: () -> Unit, 
         .padding(start = if (compact) 12.dp else 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (compact && session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodyMedium)
+            if (compact && session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(date, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
