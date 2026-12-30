@@ -13,6 +13,9 @@ dependencies {
     implementation(libs.coroutines.swing)
 }
 
+val releaseVersion = providers.environmentVariable("RELEASE_VERSION").getOrElse("0.1.0")
+val releaseBuild = providers.environmentVariable("RELEASE_BUILD").orNull
+
 compose.desktop {
     application {
         mainClass = "app.momently.MainKt"
@@ -20,15 +23,19 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Momently"
-            packageVersion = "0.1.0"
+            packageVersion = releaseVersion
             description = "Personal media journal"
             modules("java.sql", "java.prefs", "jdk.unsupported", "jdk.localedata")
             macOS {
                 bundleID = "app.momently"
                 // JDK 21 jpackage requires a positive first version component on macOS.
-                packageVersion = "1.0.0"
+                packageVersion = if (releaseVersion.startsWith("0.")) "1.0.0" else releaseVersion
+                if (releaseBuild != null) packageBuildVersion = releaseBuild
             }
-            linux { packageName = "momently" }
+            linux {
+                packageName = "momently"
+                if (releaseBuild != null) appRelease = releaseBuild
+            }
             windows {
                 menu = true
                 upgradeUuid = "74d28b45-cd11-499d-949b-62426d7dff54"
