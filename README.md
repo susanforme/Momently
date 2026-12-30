@@ -27,6 +27,15 @@ When reviewing TVmaze episodes, compare changed titles, moved episodes, conflict
 
 In a series, **Next** uses gaps in a season with a consistent expected count. Otherwise it opens the first known unwatched regular episode. **Manage episodes** starts with nothing selected. Choose a season and mark or unmark specific episodes. To fill gaps, enter a last episode number (1–1000) and select the missing episodes to create. Changing the scope resets the selection. This only changes independent watched marks. Existing viewings and resume positions are protected.
 
+### Import playtime from Steam and Epic Games
+
+In **Games → Add → Import from platform**, choose a store, sign in and review the games before confirming. Sign in once or choose to remember the session in the system credential store until authorization expires. Forgetting a session keeps imported records and any separately saved Steam API key. All requests go from this device to the store. There is no Momently account or token relay. These community integrations can change when the stores change their login services.
+
+- **Steam** — Scan the temporary QR code with Steam Guard on another device. Check the account and device in Steam before approving. You can also use your SteamID or profile URL with a personal Steam Web API key. Saving the key in the device vault remains optional.
+- **Epic Games on desktop** — If you already use Heroic, choose its [data folder](docs/research/platform-library.md#epic-本机时长) to preview Epic games and local playtime without a login. These counters may differ from Epic cloud totals. Browser sign-in appears only on configured installations and requires [an authorized Epic OAuth client](docs/research/platform-library.md#epic-桌面登录) with access to the library and playtime services. A standard Epic account or basic profile grant alone does not provide that access. The application ships no shared client secret, interpreter or embedded browser. Desktop and mobile users can import Epic game lists and installation manifests. These files contain no verified playtime.
+
+Repeating an import updates the account's lifetime total. Missing times preserve known values. No dated play sessions are inferred. Cancelling before confirmation leaves your records unchanged.
+
 ### Records and statistics
 
 On phones, use the **Activity** and **Stats** tabs. On desktop, open the records view and switch to statistics. Select a week, month, year or the whole library, then choose a category to inspect the underlying entries. Counts include repeat experiences. Duration totals use dated sessions and known running times. A watched cut takes precedence over catalog data. Music listens count even when their length is unknown.

@@ -1,9 +1,9 @@
 <resources>
-    <string name="store_legendary">导入 Legendary JSON</string>
-    <string name="store_epic_folder">选择本机文件夹，仅发现已安装游戏</string>
+    <string name="store_legendary">导入 Epic 文件</string>
+    <string name="store_epic_folder">从本机文件或文件夹导入</string>
     <string name="shot_drop_pick">拖入或选择原件</string>
     <string name="store_apply_batch">确认导入所选（%1$d）</string>
     <string name="import_installed">仅已安装项</string>
     <string name="import_saved">已保存密钥</string>
-    <string name="import_needs_key">需要个人密钥</string>
+    <string name="import_needs_key">个人 API 密钥</string>
 </resources>
