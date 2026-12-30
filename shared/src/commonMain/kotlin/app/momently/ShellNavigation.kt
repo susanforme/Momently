@@ -2,6 +2,7 @@ package app.momently
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -168,11 +169,23 @@ internal fun CategoryStrip(current: MediaKind, select: (MediaKind) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically) {
                     for (kind in line) {
                         val active = current == kind
+                        val source = remember { MutableInteractionSource() }
+                        val focused by source.collectIsFocusedAsState()
+                        val pressed by source.collectIsPressedAsState()
+                        val hovered by source.collectIsHoveredAsState()
+                        val fill = when {
+                            pressed -> colors.surfaceContainerHigh
+                            active -> colors.surfaceContainerLowest
+                            hovered -> colors.surfaceContainer
+                            else -> colors.surfaceContainerLow
+                        }
                         Box(
                             Modifier.weight(1f)
-                                .testTag(kind.tabTag).selectable(active, role = Role.Tab) { select(kind) }
+                                .testTag(kind.tabTag).selectable(active, source, indication = null, role = Role.Tab) { select(kind) }
                                 .padding(vertical = 4.dp)
-                                .then(if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest) else Modifier.clip(shape))
+                                .then(if (active) Modifier.shadow(1.dp, shape) else Modifier.clip(shape))
+                                .background(fill, shape)
+                                .then(if (focused) Modifier.border(1.dp, colors.primary, shape) else Modifier)
                                 .heightIn(min = 32.dp).padding(horizontal = 4.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -215,7 +228,7 @@ internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
                 val tag = if (LocalDesktopWindow.current == null) "librarySearch" else "bottomSearch"
                 Column(Modifier.weight(1f).testTag(tag).semantics { contentDescription = label }
                     .clickable(enabled = enabled, role = Role.Button, onClick = search::show)
-                    .heightIn(min = 64.dp).padding(vertical = 6.dp),
+                    .heightIn(min = 64.dp).padding(top = 10.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                     StitchIcon(Glyph.Search, Modifier.size(22.dp), colors.onSurfaceVariant)
@@ -229,7 +242,7 @@ internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
             Column(
                 Modifier.weight(1f).testTag(tag).selectable(active, enabled = enabled,
                     role = Role.Tab) { visit(page) }
-                    .heightIn(min = 64.dp).padding(vertical = 6.dp),
+                    .heightIn(min = 64.dp).padding(top = 10.dp, bottom = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {

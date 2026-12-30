@@ -128,12 +128,12 @@ internal fun StatsTrend(data: DashboardData, modifier: Modifier, select: (Activi
                     Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.weight((peak - number).toFloat().coerceAtLeast(.001f)))
                         Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
-                            if (last) Text(label, Modifier.background(colors.primary, MaterialTheme.shapes.extraSmall).padding(3.dp),
+                            if (last) Text(label, Modifier.background(colors.primary, MaterialTheme.shapes.small).padding(horizontal = if (compact) 4.dp else 8.dp, vertical = 2.dp),
                                 maxLines = 1, color = colors.onPrimary, style = MaterialTheme.typography.labelSmall)
                         }
                         Box(Modifier.widthIn(max = if (compact) 20.dp else 28.dp).fillMaxWidth().weight(number.toFloat().coerceAtLeast(.001f))
                             .background(if (last && number > 0L) colors.primary else colors.surfaceVariant,
-                                RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                                RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
                     }
                     Text(stringResource(Res.string.overview_short_month, checkNotNull(point.period.month)),
                         style = MaterialTheme.typography.labelSmall, fontWeight = if (last) FontWeight.SemiBold else FontWeight.Medium,

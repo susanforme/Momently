@@ -27,7 +27,7 @@ internal fun StatsHero(period: ActivityPeriod, data: DashboardData, wide: Boolea
         color = MaterialTheme.colorScheme.primary, contentColor = ink) {
         Row(Modifier.padding(if (wide) 24.dp else 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 0.dp)) {
                 val title = stringResource(when {
                     period.undated -> Res.string.overview_hero_undated
                     period.week != null -> Res.string.overview_hero_week
@@ -35,16 +35,8 @@ internal fun StatsHero(period: ActivityPeriod, data: DashboardData, wide: Boolea
                     period.year != null -> Res.string.overview_hero_year
                     else -> Res.string.overview_hero_all
                 })
-                val notes = listOfNotNull(
-                    if (data.total > data.summary.minutes) stringResource(Res.string.overview_estimate) else null,
-                    if (data.unknownCount > 0) stringResource(Res.string.overview_omitted, data.unknownCount) else null,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = if (wide) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                        color = ink.copy(alpha = .8f))
-                    if (notes.isNotEmpty()) Text(notes.joinToString(" "), style = MaterialTheme.typography.labelSmall,
-                        color = ink.copy(alpha = .8f))
-                }
+                Text(title, style = if (wide) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                    color = ink.copy(alpha = .8f))
                 FlowRow(Modifier.fillMaxWidth(),
                     horizontalArrangement = if (wide) Arrangement.spacedBy(12.dp) else Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically) {
@@ -93,12 +85,12 @@ internal fun StatsCategories(data: DashboardData, wide: Boolean, select: (MediaK
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp)) {
                 for (kind in row) {
                     Surface({ select(kind) }, Modifier.weight(1f).fillMaxHeight().testTag("overviewKind-" + kind.name),
-                        shape = MaterialTheme.shapes.small, color = colors.surfaceContainerLowest,
+                        shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest,
                         border = BorderStroke(1.dp, colors.outlineVariant)) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                        Row(Modifier.heightIn(min = 80.dp).padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp)) {
                             Box(Modifier.size(if (wide) 40.dp else 36.dp).background(colors.surfaceContainerLow,
-                                MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+                                MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
                                 StitchIcon(kind.icon, Modifier.size(if (wide) 20.dp else 18.dp))
                             }
                             Column(Modifier.weight(1f)) {
@@ -109,7 +101,7 @@ internal fun StatsCategories(data: DashboardData, wide: Boolean, select: (MediaK
                                     MediaKind.MOVIE -> stringResource(Res.string.overview_movies, count.films, count.screenings)
                                     MediaKind.SERIES -> stringResource(Res.string.overview_series, count.episodes, count.rewatches)
                                     MediaKind.MUSIC -> stringResource(Res.string.overview_music, count.albums, count.songs)
-                                }, style = if (wide) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
+                                }, style = MaterialTheme.typography.titleMedium)
                                 Text(mediaDuration(minutes), style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
                             }
@@ -126,8 +118,8 @@ internal fun StatsPanel(title: String, modifier: Modifier, content: @Composable 
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     val padding = if (compact) 12.dp else 16.dp
-    Column(modifier.background(colors.surfaceContainerLowest, MaterialTheme.shapes.small)
-        .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small).padding(padding),
+    Column(modifier.background(colors.surfaceContainerLowest, MaterialTheme.shapes.large)
+        .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.large).padding(padding),
         verticalArrangement = Arrangement.spacedBy(padding)) {
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         content()
@@ -136,7 +128,7 @@ internal fun StatsPanel(title: String, modifier: Modifier, content: @Composable 
 
 @Composable
 private fun WorkImage(item: StatsWork, width: Int) {
-    val artwork = Modifier.width(width.dp).height((width * 1.36f).dp).clip(RoundedCornerShape(4.dp))
+    val artwork = Modifier.width(width.dp).height((width * 1.4f).dp).clip(MaterialTheme.shapes.medium)
     val hit = item.hit
     if (hit.kind == MediaKind.MUSIC && hit.id.startsWith("album:")) ArtworkFallback(hit.kind, hit.title, artwork)
     else MediaArtwork(MediaRef(hit.kind, hit.id), hit.title, artwork)
@@ -153,7 +145,7 @@ internal fun StatsFavorites(period: ActivityPeriod, data: DashboardData, modifie
         StatsSpan.All -> Res.string.overview_favorites
     })
     val timed = data.favorites.any { it.minutes > 0L }
-    val shape = MaterialTheme.shapes.small
+    val shape = MaterialTheme.shapes.large
     val border = BorderStroke(1.dp, colors.outlineVariant)
     Column(modifier.background(colors.surfaceContainerLow, shape).border(border, shape).padding(if (compact) 12.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
@@ -193,11 +185,11 @@ private fun RankedFavorite(item: StatsWork, rank: Int, timed: Boolean, modifier:
     val compact = LocalShellCompact.current
     val platform = item.hit.subtitle.takeIf { item.hit.kind == MediaKind.GAME && it.isNotBlank() }
     Surface(open, modifier.testTag("overviewFavorite-" + item.hit.id),
-        shape = MaterialTheme.shapes.small, color = colors.surfaceContainerLowest,
+        shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest,
         border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 1.dp) {
-        Row(Modifier.padding(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
-            WorkImage(item, if (compact) 48 else 68)
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp)) {
+            WorkImage(item, if (compact) 48 else 80)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(Res.string.overview_rank, rank),
                     Modifier.background(if (rank == 1) colors.surfaceContainer else colors.surfaceContainerLow,
@@ -228,7 +220,9 @@ internal fun StatsRecent(data: DashboardData, wide: Boolean, drill: (MediaRef?) 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.overview_recent), Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            StitchTextButton({ drill(null) }, Modifier.testTag("overviewRecords")) {
+            StitchTextButton({ drill(null) }, Modifier.testTag("overviewRecords")
+                .then(if (wide) Modifier.height(32.dp) else Modifier),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                 Text(stringResource(Res.string.overview_show))
                 StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp))
             }

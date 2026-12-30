@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -34,7 +35,7 @@ private fun FeedbackIcon(tone: FeedbackTone, modifier: Modifier) {
 @Composable
 private fun FeedbackControls(
     actions: List<FeedbackAction>, dismiss: (() -> Unit)?, closeTag: String, enabled: Boolean,
-    toast: Boolean, modifier: Modifier = Modifier,
+    toast: Boolean, modifier: Modifier = Modifier, actionInk: Color = LocalContentColor.current,
 ) {
     val compact = LocalShellCompact.current
     val size = if (compact) 44.dp else if (toast) 28.dp else 32.dp
@@ -46,7 +47,7 @@ private fun FeedbackControls(
                 .clickable(enabled = enabled, role = Role.Button, onClick = action.click)
                 .sizeIn(minWidth = size, minHeight = size).padding(horizontal = 8.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center) {
-                Text(action.label, style = MaterialTheme.typography.labelMedium, color = if (enabled) ink else ink.copy(alpha = .6f))
+                Text(action.label, style = MaterialTheme.typography.labelMedium, color = if (enabled) actionInk else actionInk.copy(alpha = .6f))
             }
         }
         if (dismiss != null) {
@@ -84,7 +85,7 @@ internal fun StitchAlert(
     }
     Surface(modifier.widthIn(max = 672.dp).fillMaxWidth().semantics(mergeDescendants = true) {
         liveRegion = if (tone == FeedbackTone.Error) LiveRegionMode.Assertive else LiveRegionMode.Polite
-    }, shape = MaterialTheme.shapes.small, color = background, contentColor = ink,
+    }, shape = MaterialTheme.shapes.large, color = background, contentColor = ink,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             val controls = action != null || dismiss != null
@@ -99,10 +100,11 @@ internal fun StitchAlert(
                         Text(message, style = MaterialTheme.typography.bodySmall,
                             color = if (ink == colors.onSurface) colors.onSurfaceVariant else ink)
                     }
-                    if (controls && !stack) FeedbackControls(listOfNotNull(action), dismiss, closeTag, enabled, false)
+                    if (controls && !stack) FeedbackControls(listOfNotNull(action), dismiss, closeTag, enabled, false,
+                        actionInk = accent)
                 }
                 if (stack) FeedbackControls(listOfNotNull(action), dismiss, closeTag, enabled, false,
-                    Modifier.align(Alignment.End))
+                    Modifier.align(Alignment.End), actionInk = accent)
             }
         }
     }
@@ -129,15 +131,15 @@ internal fun StitchToast(
     val compact = LocalShellCompact.current
     Surface(modifier.widthIn(min = 300.dp, max = 448.dp).testTag(tag).semantics {
         liveRegion = if (tone == FeedbackTone.Error) LiveRegionMode.Assertive else LiveRegionMode.Polite
-    }, color = background, contentColor = ink, shape = MaterialTheme.shapes.small, shadowElevation = 6.dp,
+    }, color = background, contentColor = ink, shape = MaterialTheme.shapes.large, shadowElevation = 6.dp,
         border = if (tone == FeedbackTone.Info) BorderStroke(1.dp, colors.outlineVariant) else null) {
         BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 12.dp)) {
             val threshold = if (actions.size > 1) 310.dp else 250.dp
             val stack = maxWidth < threshold * layoutFontScale
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                    Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         FeedbackIcon(tone, Modifier.size(18.dp))
                         Text(message, style = MaterialTheme.typography.bodyMedium, maxLines = if (stack) 3 else 2,

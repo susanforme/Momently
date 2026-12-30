@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -104,6 +103,12 @@ internal fun ActivityStats(
                     StatsRecent(dashboard, wide) { work ->
                         drill = Drill(work?.kind, ActivityFilter(work))
                     }
+                    val notes = listOfNotNull(
+                        if (dashboard.total > dashboard.summary.minutes) stringResource(Res.string.overview_estimate) else null,
+                        if (dashboard.unknownCount > 0) stringResource(Res.string.overview_omitted, dashboard.unknownCount) else null,
+                    )
+                    if (notes.isNotEmpty()) Text(notes.joinToString(" "), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (dashboard.hasUndated && !range.undated) {
                         StitchTextButton({ onPeriodChange(ActivityPeriod(undated = true)) }, Modifier.testTag("overviewUndated")) {
                             Text(stringResource(Res.string.stats_missing, dashboard.summary.undated))
@@ -133,7 +138,7 @@ private fun StatsHeader(
     val colors = MaterialTheme.colorScheme
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val switcher = @Composable { modifier: Modifier ->
-        Row(modifier.clip(RoundedCornerShape(8.dp)).background(colors.surfaceContainerLow)
+        Row(modifier.clip(MaterialTheme.shapes.large).background(colors.surfaceContainerLow)
             .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(if (wide) 2.dp else 4.dp)) {
             for (span in StatsSpan.entries) {
                 val active = !period.undated && span == period.span
@@ -145,10 +150,10 @@ private fun StatsHeader(
                 })
                 val cell = if (wide) Modifier else Modifier.weight(1f)
                 Box(cell.heightIn(min = if (wide) 24.dp else 32.dp)
-                    .testTag("overview" + span.name).clip(RoundedCornerShape(4.dp))
+                    .testTag("overview" + span.name).clip(MaterialTheme.shapes.small)
                     .background(if (active) colors.surfaceContainerLowest else colors.surfaceContainerLow)
                     .selectable(active, role = Role.Tab) { select(period.anchor(today).periodFor(span)) }
-                    .padding(horizontal = if (wide) 12.dp else 2.dp, vertical = 4.dp),
+                    .padding(horizontal = if (wide) 12.dp else 2.dp, vertical = if (wide) 3.dp else 4.dp),
                     contentAlignment = Alignment.Center) {
                     Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) colors.onSurface else colors.onSurfaceVariant)
                 }
@@ -169,7 +174,7 @@ private fun StatsHeader(
                 switcher(Modifier)
                 Spacer(Modifier.weight(1f))
             }
-            val shape = RoundedCornerShape(8.dp)
+            val shape = MaterialTheme.shapes.large
             Row(Modifier.testTag("overviewDate").clip(shape).clickable(role = Role.Button) { calendar = true }
                 .padding(vertical = if (compact) 8.dp else 0.dp).border(1.dp, colors.outlineVariant, shape)
                 .heightIn(min = 32.dp).padding(horizontal = if (compact) 10.dp else 12.dp),
