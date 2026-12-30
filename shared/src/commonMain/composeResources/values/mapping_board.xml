@@ -1,0 +1,11 @@
+<resources>
+    <string name="board_map_title">%1$s · Episode numbering and matches</string>
+    <string name="board_map_review">Review split or combined episodes</string>
+    <string name="board_map_stable">Saved matches (%1$d)</string>
+    <string name="board_map_empty">No matches for this order. Enter a source number to compare local episodes.</string>
+    <string name="board_map_multi">Confirm mapping to %1$d episodes</string>
+    <string name="board_map_special">Specials do not count toward the regular season.</string>
+    <string name="board_map_choose">Choose the corresponding local episodes.</string>
+    <string name="board_map_none">This series has no local episodes yet. Add an episode before matching.</string>
+    <string name="board_map_local_id">Linked episodes</string>
+</resources>

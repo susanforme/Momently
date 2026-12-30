@@ -1,0 +1,11 @@
+<resources>
+    <string name="board_map_title">%1$s · 季集编号映射与核对</string>
+    <string name="board_map_review">拆集与合集映射核对</string>
+    <string name="board_map_stable">已确认映射 (%1$d)</string>
+    <string name="board_map_empty">此顺序暂无映射。输入来源编号后，可核对本机分集。</string>
+    <string name="board_map_multi">确认一对多映射 (%1$d 集)</string>
+    <string name="board_map_special">特别篇不计入正片进度。</string>
+    <string name="board_map_choose">请选择对应的本机分集。</string>
+    <string name="board_map_none">本机暂无分集。请先添加分集，再核对映射。</string>
+    <string name="board_map_local_id">关联分集</string>
+</resources>

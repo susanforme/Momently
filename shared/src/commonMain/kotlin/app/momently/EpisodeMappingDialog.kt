@@ -1,6 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
@@ -80,6 +82,10 @@ internal fun EpisodeMappingDialog(
     incoming: EpisodeCandidate? = null, close: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val compact = LocalShellCompact.current
+    val local = remember(entry.seasons) {
+        entry.seasons.flatMap { section -> section.episodes.map { it.id to (section.number to it) } }.toMap()
+    }
     var order by remember { mutableStateOf(if (initialSeason == 0) EpisodeOrder.SPECIAL else EpisodeOrder.DVD) }
     var season by remember { mutableStateOf(initialSeason.coerceAtLeast(1).toString()) }
     var number by remember { mutableStateOf("") }
@@ -119,94 +125,113 @@ internal fun EpisodeMappingDialog(
         else close()
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.widthIn(max = if (target == null) 520.dp else 820.dp).fillMaxWidth().heightIn(max = 620.dp).imePadding(), shape = PanelShape) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(Res.string.emap_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                MappingRows(Modifier.weight(1f, false), store, target, comparison) {
-                    if (target == null) {
-                        item {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for (item in EpisodeOrder.entries) FilterChip(order == item, { order = item },
-                                    { Text(item.label()) }, Modifier.testTag("mapOrder-" + item.name))
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (order != EpisodeOrder.SPECIAL) OutlinedTextField(season,
-                                    { season = it.take(9).filter(Char::isDigit) }, Modifier.weight(1f).testTag("mapSeason"),
-                                    singleLine = true, label = { Text(stringResource(Res.string.emap_season)) })
-                                OutlinedTextField(number, { number = it.take(9).filter(Char::isDigit) },
-                                    Modifier.weight(1f).testTag("mapEpisode"), singleLine = true,
-                                    label = { Text(stringResource(Res.string.emap_episode)) })
-                            }
-                            OutlinedTextField(episodeInfo.value.title, { episodeInfo.value = episodeInfo.value.copy(title = it.take(512)) },
-                                Modifier.fillMaxWidth().testTag("mapTitle"), singleLine = true,
-                                label = { Text(stringResource(Res.string.emap_name)) })
-                            TextButton({ showInfo = !showInfo }, Modifier.testTag("mapInfo")) {
-                                Text(stringResource(Res.string.emap_details))
-                            }
-                            if (showInfo) {
-                                FactsFields(episodeInfo)
-                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                                Text(stringResource(Res.string.season_details))
-                                OutlinedTextField(seasonInfo.value.title,
-                                    { seasonInfo.value = seasonInfo.value.copy(title = it.take(512)) },
-                                    Modifier.fillMaxWidth(), singleLine = true,
-                                    label = { Text(stringResource(Res.string.emap_name)) })
-                                FactsFields(seasonInfo)
-                            }
-                            Button({
-                                candidate = EpisodeCandidate(localKey, s, n, episodeInfo.snapshot(), seasonInfo.snapshot())
-                            }, Modifier.testTag("mapCompare"),
-                                enabled = s >= 0 && n > 0 && episodeInfo.valid && seasonInfo.valid) {
-                                Text(stringResource(Res.string.emap_review))
-                            }
-                        }
-                        items(links) { link ->
-                            HorizontalDivider()
-                            MappingFacts(store, link.candidate)
-                            TextButton({ candidate = link.candidate }, Modifier.testTag("mapReview-" + link.candidate.key.id)) {
-                                Text(stringResource(Res.string.emap_change))
-                            }
-                        }
-                    } else if (comparison != null) {
-                        item {
-                            Text(stringResource(Res.string.emap_local), style = MaterialTheme.typography.labelLarge)
-                        }
-                        items(comparison.matches, key = { it.episode.id }) { match ->
-                            val id = match.episode.id
-                            val checked = id in selected
-                            Row(Modifier.fillMaxWidth().testTag("mapPick-" + id).heightIn(min = 48.dp)
-                                .toggleable(checked, !busy, Role.Checkbox) {
-                                    selected = if (it) selected + id else selected - id
-                                }, verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked, null)
-                                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                                    Text(listOf("S${match.season}E${match.episode.number}", match.episode.title,
-                                        match.episode.airedOn?.toString().orEmpty()).filter(String::isNotBlank).joinToString(" · "))
-                                    val evidence = listOfNotNull(
-                                        if (match.identity) stringResource(Res.string.emap_id) else null,
-                                        if (match.title) stringResource(Res.string.emap_title_match) else null,
-                                        if (match.date) stringResource(Res.string.emap_date_match) else null,
-                                        if (match.number) stringResource(Res.string.emap_number_match) else null,
-                                    )
-                                    if (evidence.isNotEmpty()) Text(evidence.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+        val title = stringResource(Res.string.board_map_title, entry.details.title)
+        Surface(Modifier.widthIn(max = 1080.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .9f)
+            .imePadding().testTag("mappingBoard").semantics { paneTitle = title }, shape = BoardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            Column {
+                BoardHeader(title, "mappingBack", ::back)
+                Column(Modifier.weight(1f).padding(horizontal = if (compact) 16.dp else 24.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (target == null) MappingOrders(order) { order = it }
+                    else BoardHeading(stringResource(Res.string.board_map_review))
+                    val matching = remember(order, links) { links.filter { it.candidate.key.order == order } }
+                    key(target?.key, order) {
+                        MappingRows(Modifier.weight(1f), store, target, comparison, selected) {
+                            if (target == null) {
+                                item {
+                                    BoardCard(Modifier.fillMaxWidth()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (order != EpisodeOrder.SPECIAL) OutlinedTextField(season,
+                                                { season = it.take(9).filter(Char::isDigit) }, Modifier.weight(1f).testTag("mapSeason"),
+                                                singleLine = true, label = { Text(stringResource(Res.string.emap_season)) })
+                                            OutlinedTextField(number, { number = it.take(9).filter(Char::isDigit) },
+                                                Modifier.weight(1f).testTag("mapEpisode"), singleLine = true,
+                                                label = { Text(stringResource(Res.string.emap_episode)) })
+                                        }
+                                        OutlinedTextField(episodeInfo.value.title, { episodeInfo.value = episodeInfo.value.copy(title = it.take(512)) },
+                                            Modifier.fillMaxWidth().testTag("mapTitle"), singleLine = true,
+                                            label = { Text(stringResource(Res.string.emap_name)) })
+                                        TextButton({ showInfo = !showInfo }, Modifier.testTag("mapInfo")) {
+                                            Text(stringResource(Res.string.emap_details))
+                                        }
+                                        if (showInfo) {
+                                            FactsFields(episodeInfo)
+                                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                            Text(stringResource(Res.string.season_details))
+                                            OutlinedTextField(seasonInfo.value.title,
+                                                { seasonInfo.value = seasonInfo.value.copy(title = it.take(512)) },
+                                                Modifier.fillMaxWidth(), singleLine = true,
+                                                label = { Text(stringResource(Res.string.emap_name)) })
+                                            FactsFields(seasonInfo)
+                                        }
+                                        Button({
+                                            candidate = EpisodeCandidate(localKey, s, n, episodeInfo.snapshot(), seasonInfo.snapshot())
+                                        }, Modifier.testTag("mapCompare"), shape = BoardShape,
+                                            enabled = s >= 0 && n > 0 && episodeInfo.valid && seasonInfo.valid) {
+                                            Text(stringResource(Res.string.emap_review))
+                                        }
+                                    }
+                                }
+                                item { BoardHeading(stringResource(Res.string.board_map_stable, matching.size)) }
+                                if (matching.isEmpty()) item { Text(stringResource(Res.string.board_map_empty),
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                items(matching) { link ->
+                                    val saved = link.localEpisodeIds.mapNotNull { local[it] }
+                                    BoardCard(Modifier.fillMaxWidth().testTag("stableMapping-" + link.candidate.key.id)) {
+                                        MappingFacts(store, link.candidate)
+                                        HorizontalDivider()
+                                        saved.forEach { (seasonNo, episode) ->
+                                            MappingIdentity(seasonNo, episode)
+                                        }
+                                        TextButton({ candidate = link.candidate }, Modifier.testTag("mapReview-" + link.candidate.key.id)) {
+                                            Text(stringResource(Res.string.emap_change))
+                                        }
+                                    }
+                                }
+                            } else if (comparison != null) {
+                                item {
+                                    BoardLabel(stringResource(Res.string.emap_local), selected = true)
+                                    if (comparison.matches.isEmpty()) Text(stringResource(Res.string.board_map_none))
+                                }
+                                items(comparison.matches, key = { it.episode.id }) { match ->
+                                    val id = match.episode.id
+                                    val checked = id in selected
+                                    Row(Modifier.fillMaxWidth().testTag("mapPick-" + id).heightIn(min = 48.dp)
+                                        .toggleable(checked, !busy, Role.Checkbox) {
+                                            selected = if (it) selected + id else selected - id
+                                        }, verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(checked, null)
+                                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                            MappingIdentity(match.season, match.episode)
+                                            val evidence = listOfNotNull(
+                                                if (match.identity) stringResource(Res.string.emap_id) else null,
+                                                if (match.title) stringResource(Res.string.emap_title_match) else null,
+                                                if (match.date) stringResource(Res.string.emap_date_match) else null,
+                                                if (match.number) stringResource(Res.string.emap_number_match) else null,
+                                            )
+                                            if (evidence.isNotEmpty()) Text(evidence.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                if (failed) Text(stringResource(Res.string.emap_error), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = MaterialTheme.colorScheme.error)
-                if (busy) BusyBar(Modifier.fillMaxWidth())
-                if (unlink) Text(stringResource(Res.string.emap_unlink_confirm))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(::back, Modifier.testTag("mapCancel"), enabled = !busy) { Text(stringResource(Res.string.cancel_label)) }
-                    if (previous != null) TextButton({ if (unlink) save(emptySet()) else unlink = true },
-                        Modifier.testTag(if (unlink) "mapUnlinkConfirm" else "mapUnlink"), enabled = !busy) {
-                        Text(stringResource(Res.string.emap_unlink))
-                    }
-                    if (!unlink && target != null) Button({ save(selected) }, Modifier.testTag("mapSave"),
-                        enabled = selected.isNotEmpty() && !busy) {
-                        Text(stringResource(Res.string.emap_save, selected.size))
+                    if (failed) Text(stringResource(Res.string.emap_error), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error)
+                    if (busy) BusyBar(Modifier.fillMaxWidth())
+                    if (unlink) Text(stringResource(Res.string.emap_unlink_confirm))
+                    HorizontalDivider()
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        TextButton(::back, Modifier.testTag("mapCancel"), enabled = !busy) { Text(stringResource(Res.string.cancel_label)) }
+                        if (previous != null) OutlinedButton({ if (unlink) save(emptySet()) else unlink = true }, shape = BoardShape,
+                            modifier = Modifier.testTag(if (unlink) "mapUnlinkConfirm" else "mapUnlink"), enabled = !busy) {
+                            Text(stringResource(Res.string.emap_unlink))
+                        }
+                        if (!unlink && target != null) Button({ save(selected) }, Modifier.testTag("mapSave"),
+                            enabled = selected.isNotEmpty() && !busy, shape = BoardShape) {
+                            Text(stringResource(if (selected.size > 1) Res.string.board_map_multi else Res.string.emap_save, selected.size))
+                        }
                     }
                 }
             }
@@ -214,31 +239,92 @@ internal fun EpisodeMappingDialog(
     }
 }
 
+
+@Composable
+private fun MappingOrders(order: EpisodeOrder, select: (EpisodeOrder) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = BoardShape, color = colors.surfaceContainerLow) {
+        FlowRow(Modifier.padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (item in listOf(EpisodeOrder.BROADCAST, EpisodeOrder.DVD, EpisodeOrder.SPECIAL)) {
+                val chosen = item == order
+                Surface(shape = BoardShape, color = if (chosen) colors.surfaceContainerLowest else colors.surfaceContainerLow,
+                    border = if (chosen) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant) else null) {
+                    Box(Modifier.testTag("mapOrder-" + item.name).selectable(chosen, role = Role.RadioButton) { select(item) }
+                        .heightIn(min = if (LocalShellCompact.current) 48.dp else 36.dp).padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(item.label(), style = MaterialTheme.typography.labelLarge,
+                            color = if (chosen) colors.onSurface else colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun episodeCode(season: Int, number: Int) =
+    "S" + season.toString().padStart(2, '0') + "E" + number.toString().padStart(2, '0')
+
+@Composable
+private fun MappingIdentity(season: Int, episode: SeriesEpisode) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            BoardLabel(episodeCode(season, episode.number), mono = true)
+            if (episode.title.isNotBlank()) Text(episode.title, style = MaterialTheme.typography.titleSmall)
+            BoardLabel(when {
+                episode.watched -> stringResource(Res.string.filter_watched)
+                episode.progressMinutes > 0 -> stringResource(Res.string.series_resume, episode.progressMinutes)
+                else -> stringResource(Res.string.series_unplayed)
+            })
+        }
+        val dates = listOfNotNull(
+            episode.airedOn?.let { stringResource(Res.string.episode_aired, it.toString()) },
+            episode.watches.mapNotNull { it.date }.maxOrNull()?.let { stringResource(Res.string.record_latest, it.toString()) },
+            if (season == 0) stringResource(Res.string.board_map_special) else null,
+        )
+        if (dates.isNotEmpty()) Text(dates.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 @Composable
 private fun MappingRows(
-    modifier: Modifier, store: EpisodeMappings, target: EpisodeCandidate?, comparison: EpisodeComparison?,
+    modifier: Modifier, store: EpisodeMappings, target: EpisodeCandidate?, comparison: EpisodeComparison?, selected: Set<String>,
     rows: LazyListScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val split = target != null && maxWidth >= 600.dp
+        val split = target != null && maxWidth >= 640.dp * layoutFontScale
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (split) {
-                Column(Modifier.weight(.9f).verticalScroll(rememberScrollState())) {
-                    MappingSource(store, target, comparison)
+            val list = @Composable {
+                LazyColumn(Modifier.fillMaxWidth().testTag("mappingRows"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!split && target != null) item {
+                        BoardCard(Modifier.fillMaxWidth(), muted = true) { MappingSource(store, target, comparison, selected) }
+                    }
+                    rows()
                 }
             }
-            LazyColumn(Modifier.weight(1f).testTag("mappingRows"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!split && target != null) item { MappingSource(store, target, comparison) }
-                rows()
-            }
+            if (split) {
+                BoardCard(Modifier.weight(1f).testTag("mappingLocal")) { list() }
+                BoardCard(Modifier.weight(1f).testTag("mappingSource"), muted = true) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MappingSource(store, target, comparison, selected)
+                    }
+                }
+            } else Box(Modifier.weight(1f)) { list() }
         }
     }
 }
 
 @Composable
-private fun MappingSource(store: EpisodeMappings, target: EpisodeCandidate, comparison: EpisodeComparison?) {
-    Text(stringResource(Res.string.emap_source), style = MaterialTheme.typography.labelLarge)
+private fun MappingSource(
+    store: EpisodeMappings, target: EpisodeCandidate, comparison: EpisodeComparison?, selected: Set<String>,
+) {
+    BoardLabel(stringResource(Res.string.emap_source) + " · " + target.key.order.label(), selected = true)
+    val selectedNames = comparison?.matches.orEmpty().filter { it.episode.id in selected }
+        .joinToString(" + ") { episodeCode(it.season, it.episode.number) }
+    Text(if (selectedNames.isBlank()) stringResource(Res.string.board_map_choose)
+        else stringResource(Res.string.board_map_local_id) + " · " + selectedNames,
+        Modifier.testTag("mappingSelection"), style = MaterialTheme.typography.titleMedium)
     MappingFacts(store, target, season = true)
     MappingFacts(store, target)
     Text(stringResource(Res.string.emap_hint), style = MaterialTheme.typography.bodySmall)
