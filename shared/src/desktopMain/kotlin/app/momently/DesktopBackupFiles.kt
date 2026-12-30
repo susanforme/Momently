@@ -1,5 +1,7 @@
 package app.momently
 
+import app.momently.data.ArchiveInput
+import app.momently.data.ArchiveReport
 import app.momently.media.MAX_ARTWORK_BYTES
 import app.momently.media.MAX_BACKUP_BYTES
 import java.awt.EventQueue
@@ -20,7 +22,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-class DesktopBackupFiles(private val owner: Frame) : BackupFiles, StoreFolderPicker {
+class DesktopBackupFiles(private val owner: Frame) :
+    BackupFiles, CompleteFiles, StoreFolderPicker, ScreenshotPicker by DesktopScreenshotPicker(owner) {
     override suspend fun pickFolder(store: app.momently.media.GameStore, read: suspend (String) -> app.momently.media.StoreBatch) =
         selectStoreFolder(owner, store, read)
 
@@ -80,6 +83,33 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles, StoreFolderPic
 
     override suspend fun saveImage(bytes: ByteArray): Boolean =
         saveDesktopOriginal(bytes) { extension -> select(FileDialog.SAVE, extension) }
+
+    override suspend fun saveArchive(write: suspend ((ByteArray) -> Unit) -> ArchiveReport): ArchiveReport? {
+        val path = select(FileDialog.SAVE, "zip") ?: return null
+        return withContext(Dispatchers.IO) {
+            val temp = Files.createTempFile(path.toAbsolutePath().parent, ".momently-", ".part")
+            try {
+                val report = Files.newOutputStream(temp).buffered().use { output -> write(output::write) }
+                ensureActive()
+                Files.move(temp, path)
+                report
+            } finally {
+                Files.deleteIfExists(temp)
+            }
+        }
+    }
+
+    override suspend fun openArchive(): (() -> ArchiveInput)? {
+        val path = select(FileDialog.LOAD) ?: return null
+        return {
+            val stream = DataInputStream(Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).buffered())
+            object : ArchiveInput {
+                override fun readFully(bytes: ByteArray) = stream.readFully(bytes)
+                override fun exhausted() = stream.read() == -1
+                override fun close() = stream.close()
+            }
+        }
+    }
 
     override suspend fun openImage(): ByteArray? {
         val path = select(FileDialog.LOAD) ?: return null

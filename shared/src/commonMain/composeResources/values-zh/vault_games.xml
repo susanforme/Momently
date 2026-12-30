@@ -1,0 +1,9 @@
+<resources>
+    <string name="vault_steam_app">Steam 应用编号</string>
+    <string name="vault_game_alias">合并游戏编号</string>
+    <string name="vault_not_trashed">保留在媒体库</string>
+    <string name="vault_trashed_at">移入回收站 · %1$s</string>
+    <string name="vault_store_totals">商店各账号累计时长（分钟）</string>
+    <string name="vault_movie_cut">电影版本</string>
+    <string name="vault_movie_runtime">片长</string>
+</resources>

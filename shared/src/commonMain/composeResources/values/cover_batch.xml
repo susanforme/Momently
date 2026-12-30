@@ -1,0 +1,19 @@
+<resources>
+    <string name="fill_covers">Fill missing covers</string>
+    <string name="fill_help">This scan stays on your device. Download a preview or confirm selected covers to contact their linked sources. Existing artwork is protected. Downloaded images use temporary cache only.</string>
+    <string name="fill_empty">No missing covers found.</string>
+    <string name="fill_scan">Scan again</string>
+    <string name="fill_not_linked">Link a source in the entry first.</string>
+    <string name="fill_missing">The linked source has no image.</string>
+    <string name="fill_unsupported">No automatic image for this source. Choose a cover in the entry.</string>
+    <string name="fill_invalid">The source address is unavailable. Refresh the link.</string>
+    <string name="fill_changed">The entry or cover changed. Scan again before applying.</string>
+    <string name="fill_apply">Cache selected · %1$d</string>
+    <string name="fill_pause">Pause after this cover</string>
+    <string name="fill_resume">Resume selected</string>
+    <string name="fill_result">Cached · %1$d   Failed · %2$d   Selected · %3$d</string>
+    <string name="fill_done">Cached</string>
+    <string name="fill_retry">Retry failures</string>
+    <string name="fill_wait">Source busy. Please retry later.</string>
+    <string name="fill_grid_rights">View the linked game on SteamGridDB. Only use images you have permission to save. Batch caching, syncing and exporting SteamGridDB images are unavailable.</string>
+</resources>

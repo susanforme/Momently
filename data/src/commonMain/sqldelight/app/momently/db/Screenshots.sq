@@ -1,0 +1,124 @@
+CREATE TABLE screenshot_asset (
+    digest TEXT NOT NULL PRIMARY KEY CHECK(length(digest) = 64),
+    relative_path TEXT NOT NULL UNIQUE,
+    byte_count INTEGER NOT NULL CHECK(byte_count > 0),
+    width INTEGER NOT NULL CHECK(width > 0),
+    height INTEGER NOT NULL CHECK(height > 0)
+);
+
+CREATE TABLE screenshot_link (
+    id TEXT NOT NULL PRIMARY KEY,
+    digest TEXT NOT NULL REFERENCES screenshot_asset(digest),
+    game_id TEXT NOT NULL REFERENCES game_entry(id) ON UPDATE CASCADE,
+    session_id TEXT REFERENCES game_session(id) ON UPDATE CASCADE ON DELETE SET NULL,
+    platform TEXT,
+    edition TEXT,
+    file_name TEXT NOT NULL,
+    captured_at TEXT,
+    time_precision TEXT NOT NULL,
+    description TEXT NOT NULL,
+    source TEXT NOT NULL CHECK(source IN ('FILE', 'STEAM')),
+    removed INTEGER NOT NULL DEFAULT 0 CHECK(removed IN (0, 1))
+);
+
+CREATE INDEX screenshot_gallery ON screenshot_link(game_id, removed, captured_at DESC);
+CREATE INDEX screenshot_references ON screenshot_link(digest);
+CREATE INDEX screenshot_session ON screenshot_link(session_id);
+
+CREATE TABLE screenshot_thumbnail (
+    sequence INTEGER PRIMARY KEY,
+    digest TEXT NOT NULL UNIQUE REFERENCES screenshot_asset(digest) ON DELETE CASCADE,
+    file_key TEXT NOT NULL UNIQUE,
+    byte_count INTEGER NOT NULL CHECK(byte_count > 0)
+);
+
+eligibleGames:
+SELECT g.id, g.title, g.platform, g.edition,
+       CASE WHEN count(DISTINCT m.external_id) = 1 THEN min(m.external_id) ELSE NULL END AS steam_id
+FROM game_entry g
+LEFT JOIN (
+    SELECT media_id AS owner, external_id FROM metadata_link WHERE media_kind = 'GAME' AND provider = 'STEAM'
+    UNION
+    SELECT game_id, external_id FROM game_holding WHERE store = 'STEAM'
+) m ON g.id = m.owner
+WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'GAME' AND t.media_id = g.id)
+GROUP BY g.id, g.title, g.platform, g.edition
+ORDER BY g.title COLLATE NOCASE, g.platform, g.edition, g.id;
+
+sessionOwner:
+SELECT game_id, trashed_at FROM game_session WHERE id = ?;
+
+listedScreenshots:
+SELECT l.id, l.game_id, l.file_name, l.platform, l.edition, l.session_id, l.captured_at, l.description,
+       l.source, a.relative_path, a.digest, a.byte_count, a.width, a.height
+FROM screenshot_link l JOIN screenshot_asset a ON a.digest = l.digest
+WHERE l.removed = :removed AND (:gameId = '' OR l.game_id = :gameId)
+ORDER BY l.captured_at DESC, l.id;
+
+assetByDigest:
+SELECT * FROM screenshot_asset WHERE digest = ?;
+
+assetByLink:
+SELECT a.* FROM screenshot_asset a JOIN screenshot_link l ON l.digest = a.digest
+WHERE l.id = ? AND l.removed = ?;
+
+allAssets:
+SELECT * FROM screenshot_asset;
+
+registerAsset:
+INSERT INTO screenshot_asset(digest, relative_path, byte_count, width, height) VALUES (?, ?, ?, ?, ?);
+
+linkScreenshot:
+INSERT INTO screenshot_link(id, digest, game_id, session_id, platform, edition, file_name, captured_at,
+                            time_precision, description, source)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+reassignScreenshot:
+UPDATE screenshot_link SET game_id = ?, platform = ?, edition = ?, session_id = ? WHERE id = ? AND removed = 0;
+
+describeScreenshot:
+UPDATE screenshot_link SET description = ? WHERE id = ? AND removed = 0;
+
+setRemoved:
+UPDATE screenshot_link SET removed = :removed WHERE id = :id AND removed <> :removed;
+
+purgeRemoved:
+DELETE FROM screenshot_link WHERE id = ? AND removed = 1;
+
+releaseAsset:
+DELETE FROM screenshot_asset WHERE digest = :digest AND NOT EXISTS
+    (SELECT 1 FROM screenshot_link WHERE digest = :digest);
+
+cachePreview:
+INSERT OR REPLACE INTO screenshot_thumbnail(digest, file_key, byte_count) VALUES (?, ?, ?);
+
+cachedPreviews:
+SELECT file_key, byte_count FROM screenshot_thumbnail ORDER BY sequence DESC;
+
+forgetPreview:
+DELETE FROM screenshot_thumbnail WHERE file_key = ?;
+
+clearPreviews:
+DELETE FROM screenshot_thumbnail;
+
+CREATE TABLE private_artwork (
+    file_key TEXT NOT NULL PRIMARY KEY REFERENCES original_integrity(file_key) ON DELETE CASCADE
+);
+
+privateDigests:
+SELECT DISTINCT i.digest FROM original_integrity i JOIN private_artwork p ON i.file_key = p.file_key;
+
+protectCopies:
+INSERT OR IGNORE INTO private_artwork(file_key)
+SELECT file_key FROM original_integrity WHERE digest = ?;
+
+inheritPrivacy:
+INSERT OR IGNORE INTO private_artwork(file_key)
+SELECT file_key FROM original_integrity WHERE digest = :digest AND (
+    EXISTS (SELECT 1 FROM screenshot_asset WHERE digest = :digest)
+    OR EXISTS (
+        SELECT 1 FROM original_integrity i JOIN artwork a ON i.file_key = a.file_key
+        LEFT JOIN private_artwork p ON p.file_key = i.file_key
+        WHERE i.digest = :digest AND (a.role = 'SCREENSHOT' OR p.file_key IS NOT NULL)
+    )
+);

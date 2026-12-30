@@ -22,6 +22,10 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import app.momently.data.ArchiveInput
+import app.momently.data.exportComplete
+import app.momently.data.reviewComplete
+import app.momently.media.VaultLocked
 import app.momently.media.BackupSummary
 import app.momently.media.ImportChangedException
 import app.momently.media.ImportReview
@@ -40,6 +44,8 @@ import org.jetbrains.compose.resources.stringResource
 private object BackupPage : NavigationEventInfo()
 
 private enum class Operation(val label: StringResource, val error: StringResource) {
+    Archive(Res.string.backup_exporting, Res.string.complete_failed),
+    ReadArchive(Res.string.backup_reading, Res.string.complete_invalid),
     Export(Res.string.backup_exporting, Res.string.backup_save_failed),
     Selection(Res.string.backup_exporting, Res.string.selection_failed),
     Csv(Res.string.csv_busy, Res.string.csv_failed),
@@ -53,6 +59,8 @@ private enum class Operation(val label: StringResource, val error: StringResourc
 // A preview owns the exact bytes the user reviewed. Never save the payload to platform UI state.
 @Composable
 internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () -> Unit) {
+    val bundles = files as? CompleteFiles
+    var archive by remember(backup) { mutableStateOf<(() -> ArchiveInput)?>(null) }
     var vaultOpen by remember(backup) { mutableStateOf(false) }
     var exporting by remember(backup) { mutableStateOf<Operation?>(null) }
     var sealedFile by remember(backup) { mutableStateOf<String?>(null) }
@@ -85,7 +93,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
 
     fun back() {
         if (busy != null) return
-        if (exporting != null || sealedFile != null) {
+        if (exporting != null || sealedFile != null || archive != null) {
+            archive = null
             exporting = null
             sealedFile = null
             encrypted = true
@@ -117,6 +126,24 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         scope.launch {
             try {
                 when (operation) {
+                    Operation.Archive -> {
+                        val report = checkNotNull(bundles).saveArchive { emit ->
+                            backup.exportComplete(if (choosing) refs else null, password, emit)
+                        }
+                        if (report == null) notice = Res.string.backup_cancelled
+                        else if (report.omissions.isNotEmpty()) error = Res.string.complete_partial
+                        else notice = Res.string.backup_saved
+                    }
+                    Operation.ReadArchive -> {
+                        val open = archive ?: checkNotNull(bundles).openArchive()
+                        if (open == null) notice = Res.string.backup_cancelled
+                        else try {
+                            preview = backup.reviewComplete(password, open)
+                            archive = null
+                        } catch (_: VaultLocked) {
+                            archive = open
+                        }
+                    }
                     Operation.Export, Operation.Selection -> {
                         val json = if (operation == Operation.Selection) backup.exportSelection(refs, artwork)
                         else backup.exportJson(artwork)
@@ -171,6 +198,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 preview = null
                 error = Res.string.backup_blocked
             } catch (_: IllegalArgumentException) {
+                if (operation == Operation.ReadArchive && archive != null) {
+                    error = Res.string.protection_failed
+                    return@launch
+                }
                 preview = null
                 error = when (operation) {
                     Operation.Open, Operation.Restore -> Res.string.backup_invalid
@@ -178,8 +209,11 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     else -> operation.error
                 }
             } catch (_: Exception) {
-                error = if (operation == Operation.Unlock && sealedFile == null) Res.string.backup_invalid
-                    else operation.error
+                error = when {
+                    operation == Operation.ReadArchive && archive != null -> Res.string.protection_failed
+                    operation == Operation.Unlock && sealedFile == null -> Res.string.backup_invalid
+                    else -> operation.error
+                }
             } finally {
                 if (preview == null) {
                     reviewing = false
@@ -220,17 +254,17 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         }
         return
     }
-    SettingsNavigationGuard(busy != null || exporting != null || sealedFile != null || choosing || preview != null)
+    SettingsNavigationGuard(archive != null || busy != null || exporting != null || sealedFile != null || choosing || preview != null)
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(BackupPage), onBackCompleted = ::back)
     }
     val pending = preview
     val result = restored
-    val idle = busy == null && sealedFile == null && exporting == null
-    if (sealedFile != null || exporting != null) {
-        BackupPasswordDialog(unlock = sealedFile != null, initiallyEncrypted = encrypted, busy = busy != null,
+    val idle = archive == null && busy == null && sealedFile == null && exporting == null
+    if (archive != null || sealedFile != null || exporting != null) {
+        BackupPasswordDialog(unlock = archive != null || sealedFile != null, initiallyEncrypted = encrypted, busy = busy != null,
             failed = error == Res.string.protection_failed, dismiss = ::back) { password ->
-            val operation = exporting ?: Operation.Unlock
+            val operation = exporting ?: if (archive != null) Operation.ReadArchive else Operation.Unlock
             exporting = null
             encrypted = true
             start(operation, password = password)
@@ -280,6 +314,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             open = { encrypted = true; start(Operation.Open) },
             workbook = { start(Operation.Workbook) },
             csv = { start(Operation.Csv) },
+            archive = bundles?.let { { export(Operation.Archive) } },
+            restoreArchive = bundles?.let { { encrypted = true; start(Operation.ReadArchive) } },
         )
         BackupHome(screen, scroll, actions, backFocus, selectionFocus, includeArtwork, encrypted, idle,
             busy?.label ?: error ?: notice, error = error != null, completed = notice != Res.string.backup_cancelled,
@@ -371,6 +407,11 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         notice = null
                         error = null
                     }, cancelFocus = selectionFocus, cancel = ::cancelSelection, export = { export(Operation.Selection) })
+                    if (bundles != null) {
+                        Text(stringResource(Res.string.complete_hint))
+                        OutlinedButton({ export(Operation.Archive) }, Modifier.testTag("archiveSelected"),
+                            enabled = idle && selected.isNotEmpty()) { Text(stringResource(Res.string.complete_selected)) }
+                    }
                     HorizontalDivider(Modifier.padding(vertical = Gap))
                     SectionTitle(Res.string.backup_restore_title)
                     Text(stringResource(Res.string.backup_restore_info))
@@ -405,6 +446,9 @@ private fun Summary(summary: BackupSummary, tag: String) {
             SummaryRow(Res.string.backup_summary_games, summary.games)
             SummaryRow(Res.string.backup_summary_series, summary.series)
             SummaryRow(Res.string.backup_summary_songs, summary.songs)
+            if (summary.artists > 0) SummaryRow(Res.string.complete_artists, summary.artists)
+            if (summary.albums > 0) SummaryRow(Res.string.complete_albums, summary.albums)
+            if (summary.omitted > 0) SummaryRow(Res.string.complete_omitted, summary.omitted)
             HorizontalDivider()
             SummaryRow(Res.string.backup_summary_events, summary.events)
             if (summary.originals > 0) SummaryRow(Res.string.backup_summary_originals, summary.originals)

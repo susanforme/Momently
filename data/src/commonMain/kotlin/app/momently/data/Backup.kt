@@ -2,11 +2,12 @@ package app.momently.data
 
 import app.momently.db.MomentlyDatabase
 import app.momently.media.BackupSummary
-import app.momently.media.CustomField
+import app.momently.media.EpisodeCandidate
 import app.momently.media.GameFact
 import app.momently.media.GameFactOrigin
 import app.momently.media.GameHolding
 import app.momently.media.GameRelationType
+import app.momently.media.GamePage
 import app.momently.media.GameStatus
 import app.momently.media.ImportChangedException
 import app.momently.media.ImportConflict
@@ -22,6 +23,8 @@ import app.momently.media.VaultConflict
 import app.momently.media.VaultRecovery
 import app.momently.media.isValidEventDate
 import app.momently.media.validMusicDetails
+import app.momently.media.MAX_MUSIC_CREDITS
+import app.momently.media.validReleaseLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.first
@@ -44,8 +47,8 @@ private const val ARTWORK_VERSION = 2
 internal fun latestBackupDate(now: Instant): LocalDate = now.toLocalDateTime(TimeZone.of("+14:00")).date
 
 internal class SqlLibraryBackup(
-    private val database: MomentlyDatabase,
-    private val files: ArtworkFiles,
+    internal val database: MomentlyDatabase,
+    internal val files: ArtworkFiles,
     private val home: app.momently.data.vault.VaultHome,
 ) : LibraryBackup {
     override val protection = app.momently.data.vault.BackupCipher
@@ -66,9 +69,10 @@ internal class SqlLibraryBackup(
 
     internal suspend fun exportVersion(artwork: Boolean): String = export(artwork, null, MAX_VERSION_BYTES)
 
-    internal fun validateJournal(text: String) {
+    internal fun cleanJournal(text: String): String {
         val value = decode(text, MAX_VERSION_BYTES)
         require(value.version == JOURNAL_VERSION && value.artwork == null)
+        return Json.encodeToString(Snapshot.serializer(), value)
     }
 
     internal suspend fun reviewVersion(json: String): ImportReview = review(json, MAX_VERSION_BYTES)
@@ -107,6 +111,38 @@ internal class SqlLibraryBackup(
         Json.encodeToString(Snapshot.serializer(), snapshot).also { it.checkSize(maxBytes) }
     }
 
+    internal fun archiveRecords(refs: Set<MediaRef>?): String {
+        val journal = readSnapshot(false, null, MAX_VERSION_BYTES)
+        val selected = if (refs == null) journal else journal.selection(refs)
+        val records = selected.copy(
+            version = ARTWORK_VERSION, steamApps = emptyList(),
+            artwork = database.portableArtwork(files, refs, MAX_VERSION_BYTES, embedFiles = false),
+        )
+        records.validate()
+        return Json.encodeToString(Snapshot.serializer(), records).also { it.checkSize(MAX_VERSION_BYTES) }
+    }
+
+    internal fun inspectArchive(records: String, manifest: CompleteManifest): BackupSummary {
+        val value = decode(records, MAX_VERSION_BYTES)
+        val artwork = requireNotNull(value.artwork)
+        require(value.version == ARTWORK_VERSION && artwork.covers.none { it.original != null })
+        val owners = value.previewEntries(emptyMap()).mapTo(mutableSetOf()) { it.ref }
+        val sessions = value.sessions.associate { it.id to it.gameId }
+        val existing = artwork.covers.mapTo(mutableSetOf()) { Triple(it.kind, it.owner, it.role) }
+        manifest.covers.forEach {
+            require(it.ref() in owners && existing.add(Triple(it.kind, it.owner, it.role)))
+        }
+        manifest.screenshots.forEach {
+            require(MediaRef(MediaKind.GAME, it.draft.gameId) in owners)
+            require(it.draft.sessionId == null || sessions[it.draft.sessionId] == it.draft.gameId)
+        }
+        return value.summary(isEmpty()).copy(originals = manifest.screenshots.size + manifest.covers.size, omitted = manifest.omitted.size)
+    }
+
+    internal fun restoreArchive(records: String, importFiles: (MutableList<String>) -> Unit) {
+        restoreChecked(decode(records, MAX_VERSION_BYTES), importFiles)
+    }
+
     private fun snapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
         database.transactionWithResult {
             readSnapshot(includeArtwork, refs, maxBytes)
@@ -122,7 +158,12 @@ internal class SqlLibraryBackup(
                 artwork = if (includeArtwork) database.portableArtwork(files, refs, maxBytes) else null,
                 movies = backupMovies(::MovieRow).executeAsList(),
                 movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
+                movieEditions = backupMovieEditions(::EditionRow).executeAsList(),
                 movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
+                gameAliases = database.journalGamesQueries.gameAliases(::GameAliasRow).executeAsList(),
+                // Full artwork archives already carry the validated Steam reference.
+                steamApps = if (includeArtwork) emptyList()
+                    else database.journalGamesQueries.steamApps(::SteamAppRow).executeAsList(),
                 games = backupGames(::GameRow).executeAsList().map { row ->
                     row.copy(holdings = holdings[row.id].orEmpty(), origins = origins[row.id].orEmpty().filter(row::owns))
                 },
@@ -132,10 +173,18 @@ internal class SqlLibraryBackup(
                 seasons = backupSeasons(::SeasonRow).executeAsList(),
                 seasonDetails = backupSeasonDetails(::SeasonInfoRow).executeAsList(),
                 episodeDetails = backupEpisodeDetails(::EpisodeInfoRow).executeAsList(),
+                episodeMappings = backupMappings().executeAsList()
+                    .groupBy { it.series_id to it.candidate }.map { (key, rows) ->
+                        val candidate = Json.decodeFromString(EpisodeCandidate.serializer(), key.second)
+                        MappingRow(key.first, candidate, rows.map { it.episode_id })
+                    },
                 episodeSources = backupEpisodeSources(::EpisodeSourceRow).executeAsList(),
                 episodes = backupEpisodes(::EpisodeRow).executeAsList(),
                 episodeWatches = backupEpisodeWatches(::EpisodeWatchRow).executeAsList(),
                 artists = backupArtists(::ArtistRow).executeAsList(),
+                artistProfiles = backupArtistProfiles(::ArtistProfileRow).executeAsList(),
+                albumProfiles = backupAlbumProfiles(::AlbumProfileRow).executeAsList(),
+                albumListens = backupAlbumListens(::AlbumListenRow).executeAsList(),
                 albums = backupAlbums(::AlbumRow).executeAsList(),
                 songs = backupSongs(::SongRow).executeAsList(),
                 musicDetails = database.musicDetailsQueries.backupMusicDetails(::MusicInfoRow).executeAsList(),
@@ -144,7 +193,6 @@ internal class SqlLibraryBackup(
                 tracks = backupTracks(::TrackRow).executeAsList(),
                 listens = backupListens(::ListenRow).executeAsList(),
                 trash = database.managementQueries.backupTrash(::TrashRow).executeAsList(),
-                customFields = database.customFieldsQueries.backupCustomFields(::FieldRow).executeAsList(),
                 tags = database.managementQueries.backupTags(::TagRow).executeAsList(),
             )
         }
@@ -218,6 +266,7 @@ internal class SqlLibraryBackup(
 
     private fun restoreChecked(
         snapshot: Snapshot,
+        importFiles: (MutableList<String>) -> Unit = {},
         revalidate: () -> Unit = { if (!isEmpty()) throw LibraryNotEmptyException() },
     ): BackupSummary {
         val staged = mutableListOf<String>()
@@ -227,6 +276,7 @@ internal class SqlLibraryBackup(
                 revalidate()
                 insert(snapshot)
                 snapshot.artwork?.restore(database, files, staged)
+                importFiles(staged)
             }
         } catch (failure: Throwable) {
             staged.forEach { files.remove(true, it) }
@@ -239,7 +289,10 @@ internal class SqlLibraryBackup(
 
     private fun decode(json: String, maxBytes: Int = MAX_BACKUP_BYTES): Snapshot {
         json.checkSize(maxBytes)
-        return Json.decodeFromString(Snapshot.serializer(), json).also { it.validate() }
+        // Decode legacy rows only to recognize older documents. They never reach preview,
+        // change comparison, imports or the local table holding the original device's values.
+        return Json.decodeFromString(Snapshot.serializer(), json)
+            .copy(customFields = emptyList()).also { it.validate() }
     }
 
     private fun String.checkSize(maxBytes: Int) {
@@ -256,8 +309,13 @@ internal class SqlLibraryBackup(
                 it.movieId, it.originalTitle, it.premiereDate, it.genres, it.synopsis, it.directors, it.cast, it.review,
             )
         }
+        snapshot.movieEditions.forEach {
+            movieEditionsQueries.addEdition(it.id, it.movieId, it.name, it.runtimeMinutes, null, null, null)
+            movieEditionsQueries.movePosition(it.positionTicks, it.id, it.movieId)
+        }
         snapshot.movieWatches.forEach {
             backupQueries.restoreMovieWatch(it.id, it.movieId, it.date, it.note, it.trashedAt)
+            if (it.editionId != null) backupQueries.restoreEditionAssignment(it.id, it.editionId)
         }
         snapshot.games.forEach {
             gamesQueries.insertGame(
@@ -268,6 +326,12 @@ internal class SqlLibraryBackup(
             it.origins.forEach { origin -> saveFactOrigin(it.id, origin) }
         }
         snapshot.relations.forEach { gameRelationsQueries.insertGameRelation(it.sourceId, it.targetId, it.type) }
+        snapshot.gameAliases.forEach { journalGamesQueries.saveAlias(it.gameId, it.alias) }
+        snapshot.steamApps.forEach { app ->
+            val page = requireNotNull(GamePage.Steam.resolve(app.appId))
+            enrichmentQueries.saveLink("GAME", app.gameId, page.provider.name, page.externalId, page.title,
+                page.description, page.language, page.sourceUrl, null)
+        }
         snapshot.sessions.forEach {
             backupQueries.restoreSession(it.id, it.gameId, it.date, it.minutes, it.trashedAt, it.note)
         }
@@ -284,6 +348,15 @@ internal class SqlLibraryBackup(
         snapshot.episodeSources.forEach {
             episodeSourcesQueries.insertEpisodeSource(it.episodeId, it.showId, it.externalId)
         }
+        snapshot.episodeMappings.forEach { row ->
+            val candidate = row.candidate
+            val key = candidate.key
+            val encoded = Json.encodeToString(EpisodeCandidate.serializer(), candidate)
+            row.episodeIds.forEach { target ->
+                episodeMappingQueries.link(row.seriesId, key.source, key.scope, key.order.name, key.id, target,
+                    candidate.facts.title, candidate.facts.original, encoded)
+            }
+        }
         snapshot.episodeWatches.forEach {
             backupQueries.restoreEpisodeWatch(it.id, it.episodeId, it.date, it.note, it.trashedAt)
         }
@@ -295,21 +368,28 @@ internal class SqlLibraryBackup(
         }
         snapshot.musicDetails.forEach { musicDetailsQueries.insertMusicDetails(it.songId, it.genre, it.disc) }
         snapshot.credits.forEach { musicDetailsQueries.insertMusicCredit(it.songId, it.artistId, it.order) }
+        snapshot.artistProfiles.forEach {
+            musicCatalogQueries.saveArtistProfile(it.artistId, it.aliases, it.bio, it.avatar, it.source)
+        }
+        snapshot.albumProfiles.forEach {
+            musicCatalogQueries.saveAlbumProfile(it.albumId, it.edition, it.rating, it.favorite, it.review)
+            musicCatalogQueries.setAlbumTrash(it.trashedAt, it.albumId)
+        }
+        snapshot.albumListens.forEach {
+            backupQueries.restoreAlbumListen(it.id, it.albumId, it.date, it.note, it.trashedAt)
+        }
         snapshot.tracks.forEach { musicQueries.insertTrack(it.songId, it.albumId, it.position) }
         snapshot.releases.forEach {
             musicReleasesQueries.insertMusicRelease(it.songId, it.albumId, it.disc, it.position)
         }
         snapshot.listens.forEach { backupQueries.restoreListen(it.id, it.songId, it.date, it.note, it.trashedAt) }
         snapshot.trash.forEach { managementQueries.trash(it.kind, it.mediaId, it.trashedAt) }
-        snapshot.customFields.forEach {
-            customFieldsQueries.insertCustomField(it.kind, it.mediaId, it.name, it.value)
-        }
         snapshot.tags.forEach { managementQueries.addTag(it.kind, it.mediaId, it.tag) }
     }
 }
 
 // Durable identities can only be appended or edited. Omission is never a deletion instruction.
-// Seasons, catalog episode identities, artist names and album keys are immutable in the journal.
+// Seasons and catalog episode identities are immutable in the journal.
 private fun <T : Any> List<T>.newRows(
     current: List<T>,
     id: (T) -> String,
@@ -337,8 +417,22 @@ private fun <T> List<T>.newValues(current: List<T>, remove: (T) -> Unit): List<T
 /** Update in place to retain local sequence numbers, artwork, private metadata and server bindings. */
 private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snapshot = with(target) {
     // An existing song can move to a newly added artist. Satisfy its FK before updating it.
-    artists.newRows(old.artists, ArtistRow::id).forEach { musicQueries.insertArtist(it.id, it.name) }
+    artists.newRows(old.artists, ArtistRow::id) { _, row ->
+        require(artistProfiles.any { it.artistId == row.id })
+        musicCatalogQueries.renameArtist(row.name, row.id)
+    }.forEach { musicQueries.insertArtist(it.id, it.name) }
+    val existingFilms = old.movies.mapTo(mutableSetOf()) { it.id }
+    val newEditions = movieEditions.newRows(old.movieEditions, EditionRow::id) { prev, row ->
+        require(prev.movieId == row.movieId)
+        backupQueries.mergeEdition(row.name, row.runtimeMinutes, row.positionTicks, row.id, row.movieId)
+    }
+    newEditions.filter { it.movieId in existingFilms }.forEach {
+        movieEditionsQueries.addEdition(it.id, it.movieId, it.name, it.runtimeMinutes, null, null, null)
+        movieEditionsQueries.movePosition(it.positionTicks, it.id, it.movieId)
+    }
+    val changedArtists = mutableListOf<ArtistProfileRow>()
     copy(
+        movieEditions = newEditions.filterNot { it.movieId in existingFilms },
         movies = movies.newRows(old.movies, MovieRow::id) { _, row ->
             libraryQueries.updateMovie(row.title, row.year, row.id)
             mergeQueries.mergeMovieRecord(row.rating, row.favorite, row.seenWithoutHistory, row.positionTicks, row.id)
@@ -347,6 +441,10 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
         movieWatches = movieWatches.newRows(old.movieWatches, MovieWatchRow::id) { prev, row ->
             require(prev.movieId == row.movieId)
             mergeQueries.mergeMovieWatch(row.date, row.note, row.trashedAt, row.id)
+            if (prev.editionId != row.editionId) {
+                movieEditionsQueries.unassignWatch(row.id)
+                if (row.editionId != null) backupQueries.restoreEditionAssignment(row.id, row.editionId)
+            }
         },
         games = games.newRows(old.games, GameRow::id) { previous, row ->
             if (previous.holdings != row.holdings) {
@@ -361,6 +459,10 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
                 row.title, row.platform, row.edition, row.status, row.priorMinutes, row.rating, row.favorite, row.notes,
                 row.developer, row.publisher, row.genre, row.releaseDate, row.startedOn, row.completedOn, row.id,
             )
+        },
+        gameAliases = gameAliases.newRows(old.gameAliases, GameAliasRow::alias),
+        steamApps = steamApps.newValues(old.steamApps) {
+            enrichmentQueries.deleteLink("GAME", it.gameId, GamePage.Steam.provider.name)
         },
         sessions = sessions.newRows(old.sessions, SessionRow::id) { prev, row ->
             require(prev.gameId == row.gameId)
@@ -380,13 +482,31 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
         },
         seasonDetails = seasonDetails.newValues(old.seasonDetails) { episodeDetailsQueries.clearSeasonTotal(it.seasonId) },
         episodeDetails = episodeDetails.newValues(old.episodeDetails) { episodeDetailsQueries.clearEpisodeInfo(it.episodeId) },
+        episodeMappings = episodeMappings.newValues(old.episodeMappings) { row ->
+            val key = row.candidate.key
+            episodeMappingQueries.forget(row.seriesId, key.source, key.scope, key.order.name, key.id)
+        },
         episodeSources = episodeSources.newRows(old.episodeSources, EpisodeSourceRow::episodeId),
         episodeWatches = episodeWatches.newRows(old.episodeWatches, EpisodeWatchRow::id) { prev, row ->
             require(prev.episodeId == row.episodeId)
             mergeQueries.mergeEpisodeWatch(row.date, row.note, row.trashedAt, row.id)
         },
         artists = emptyList(),
-        albums = albums.newRows(old.albums, AlbumRow::id),
+        albums = albums.newRows(old.albums, AlbumRow::id) { _, row ->
+            require(albumProfiles.any { it.albumId == row.id })
+            musicCatalogQueries.renameAlbum(row.artistId, row.title, row.id)
+        },
+        artistProfiles = artistProfiles.newRows(old.artistProfiles, ArtistProfileRow::artistId) { _, row ->
+            changedArtists += row
+        } + changedArtists,
+        albumProfiles = albumProfiles.newRows(old.albumProfiles, AlbumProfileRow::albumId) { _, row ->
+            musicCatalogQueries.saveAlbumProfile(row.albumId, row.edition, row.rating, row.favorite, row.review)
+            musicCatalogQueries.setAlbumTrash(row.trashedAt, row.albumId)
+        },
+        albumListens = albumListens.newRows(old.albumListens, AlbumListenRow::id) { prev, row ->
+            require(prev.albumId == row.albumId)
+            backupQueries.mergeAlbumListen(row.date, row.note, row.trashedAt, row.id)
+        },
         songs = songs.newRows(old.songs, SongRow::id) { _, row ->
             musicQueries.editSong(row.artistId, row.title, row.id)
             mergeQueries.mergeSongRecord(row.rating, row.favorite, row.note, row.id)
@@ -402,9 +522,6 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
             mergeQueries.mergeListen(row.date, row.note, row.trashedAt, row.id)
         },
         trash = trash.newValues(old.trash) { managementQueries.restore(it.kind, it.mediaId) },
-        customFields = customFields.newValues(old.customFields) {
-            customFieldsQueries.deleteCustomField(it.kind, it.mediaId, it.name, it.value)
-        },
         tags = tags.newValues(old.tags) { managementQueries.removeTag(it.kind, it.mediaId, it.tag) },
     )
 }
@@ -480,7 +597,10 @@ private data class Snapshot(
     val movies: List<MovieRow>,
     val movieDetails: List<MovieInfoRow> = emptyList(),
     val movieWatches: List<MovieWatchRow>,
+    val movieEditions: List<EditionRow> = emptyList(),
     val games: List<GameRow>,
+    val gameAliases: List<GameAliasRow> = emptyList(),
+    val steamApps: List<SteamAppRow> = emptyList(),
     val sessions: List<SessionRow>,
     val relations: List<GameLinkRow> = emptyList(),
     val series: List<SeriesRow>,
@@ -489,9 +609,13 @@ private data class Snapshot(
     val seasonDetails: List<SeasonInfoRow> = emptyList(),
     val episodeDetails: List<EpisodeInfoRow> = emptyList(),
     val episodeSources: List<EpisodeSourceRow> = emptyList(),
+    val episodeMappings: List<MappingRow> = emptyList(),
     val episodeWatches: List<EpisodeWatchRow>,
     val artists: List<ArtistRow>,
     val albums: List<AlbumRow>,
+    val artistProfiles: List<ArtistProfileRow> = emptyList(),
+    val albumProfiles: List<AlbumProfileRow> = emptyList(),
+    val albumListens: List<AlbumListenRow> = emptyList(),
     val songs: List<SongRow>,
     val tracks: List<TrackRow>,
     val releases: List<ReleaseRow> = emptyList(),
@@ -507,11 +631,12 @@ private data class Snapshot(
 
     fun summary(canRestore: Boolean) = BackupSummary(
         movies.size, games.size, series.size, songs.size,
-        movieWatches.size + sessions.size + episodeWatches.size + listens.size,
+        movieWatches.size + sessions.size + episodeWatches.size + listens.size + albumListens.size,
         canRestore,
         artwork?.covers?.count { it.original != null } ?: 0,
-        artwork?.links?.size ?: 0,
+        artwork?.links?.size ?: steamApps.size,
         artwork?.covers?.any { it.original != null && it.sha256 == null } == true,
+        artistProfiles.size, albumProfiles.size,
     )
 
     private fun validateMusic(songIds: Set<String>, artistIds: Set<String>) {
@@ -563,15 +688,30 @@ private data class Snapshot(
                 require(date.toString() == text && date.year.toLong() == releaseYears[it.movieId])
             }
         }
+        movieEditions.ids { it.id }
+        movieEditions.requireUnique { it.movieId to it.name.lowercase() }
+        val editions = movieEditions.associate { it.id to it.movieId }
+        movieEditions.forEach {
+            require(it.movieId in movieIds && it.positionTicks >= 0)
+            require(it.name.isNotBlank() && it.name.length <= 128 && it.name.none(Char::isISOControl))
+            require(it.runtimeMinutes == null || it.runtimeMinutes in 1L..10080L)
+        }
         movieWatches.ids { it.id }
         movieWatches.forEach {
             require(it.trashedAt == null || it.trashedAt > 0)
-            require(it.movieId in movieIds)
+            require(it.movieId in movieIds && (it.editionId == null || editions[it.editionId] == it.movieId))
             it.date?.let(::validateDate)
         }
 
         val gameIds = games.ids { it.id }
         games.flatMap { it.holdings }.requireUnique { it.item.key }
+        gameAliases.ids { it.alias }
+        gameAliases.forEach { require(it.alias !in gameIds && it.gameId in gameIds) }
+        require(steamApps.isEmpty() || artwork == null)
+        steamApps.requireUnique { it.gameId }
+        steamApps.forEach {
+            require(it.gameId in gameIds && GamePage.Steam.resolve(it.appId)?.externalId == it.appId)
+        }
         games.forEach {
             it.origins.requireUnique(GameFactOrigin::field)
             require(it.origins.all(it::owns))
@@ -629,6 +769,12 @@ private data class Snapshot(
             }
         }
         episodeSources.requireUnique { seriesByEpisode.getValue(it.episodeId) to it.externalId }
+        episodeMappings.requireUnique { it.seriesId to it.candidate.key }
+        episodeMappings.forEach { row ->
+            require(row.candidate.key.source == "TVMAZE")
+            require(row.episodeIds.isNotEmpty() && row.episodeIds.distinct().size == row.episodeIds.size)
+            require(row.episodeIds.all { seriesByEpisode[it] == row.seriesId })
+        }
         episodeWatches.ids { it.id }
         episodeWatches.forEach {
             require(it.trashedAt == null || it.trashedAt > 0)
@@ -636,15 +782,33 @@ private data class Snapshot(
             it.date?.let(::validateDate)
         }
 
-        // Song edits may leave unused artists, but an artist-only archive would be invisible.
-        require(artists.isEmpty() || songs.isNotEmpty())
         val artistIds = artists.ids { it.id }
-        artists.requireUnique { it.name }
+        val profiledArtists = artistProfiles.ids { it.artistId }
+        val profiledAlbums = albumProfiles.ids { it.albumId }
+        artists.filterNot { it.id in profiledArtists }.requireUnique { it.name }
         artists.forEach { require(it.name.isNotBlank()) }
-        albums.ids { it.id }
-        albums.requireUnique { it.artistId to it.title }
+        val albumIds = albums.ids { it.id }
+        albums.filterNot { it.id in profiledAlbums }.requireUnique { it.artistId to it.title }
         albums.forEach { require(it.artistId in artistIds && it.title.isNotBlank()) }
         val songIds = songs.ids { it.id }
+        require(artists.isEmpty() || songs.isNotEmpty() || artistProfiles.isNotEmpty() || albumProfiles.isNotEmpty())
+        artistProfiles.forEach {
+            require(it.artistId in artistIds && (it.avatar == null || it.avatar in songIds))
+            require(it.source.isEmpty() || it.source.matches(Regex("[A-Za-z0-9_.:-]{1,256}")))
+            val aliases = if (it.aliases.isEmpty()) emptyList() else it.aliases.lines()
+            require(aliases.size <= MAX_MUSIC_CREDITS && aliases.all(::validReleaseLabel))
+            require(aliases.distinct().size == aliases.size)
+        }
+        albumProfiles.forEach {
+            require(it.albumId in albumIds && (it.edition.isEmpty() || validReleaseLabel(it.edition)))
+            require(it.rating == null || it.rating in 0L..20L)
+            require(it.favorite in 0L..1L && (it.trashedAt == null || it.trashedAt > 0))
+        }
+        albumListens.ids { it.id }
+        albumListens.forEach {
+            require(it.albumId in profiledAlbums && (it.trashedAt == null || it.trashedAt > 0))
+            validateDate(it.date)
+        }
         songs.forEach {
             require(it.artistId in artistIds)
             validateRecord(it.title, it.rating, it.favorite)
@@ -674,11 +838,6 @@ private data class Snapshot(
         artwork?.validate(owners, requireDigest = version == ARTWORK_VERSION)
         trash.requireUnique { it.kind to it.mediaId }
         trash.forEach { require(it.mediaId in owners[it.kind].orEmpty() && it.trashedAt > 0) }
-        customFields.requireUnique { Triple(it.kind, it.mediaId, it.name) }
-        customFields.forEach {
-            require(it.mediaId in owners[it.kind].orEmpty())
-            CustomField(it.name, it.value)
-        }
         tags.requireUnique { it }
         tags.forEach { require(it.mediaId in owners[it.kind].orEmpty() && checkedTag(it.tag) == it.tag) }
     }
@@ -690,6 +849,7 @@ private fun Snapshot.additions(
     conflicts: MutableMap<MediaRef, ImportConflict>? = null,
 ): Snapshot {
     val keys = db.importKeysQueries.localKeys { kind, id -> kind to id }.executeAsList().toHashSet()
+    db.journalGamesQueries.gameAliases().executeAsList().forEach { keys += "GAME" to it.alias_id }
     val skipped = mutableSetOf<Pair<String, String>>()
     if (conflicts != null) {
         fun markExisting(kind: MediaKind, id: String) {
@@ -702,10 +862,13 @@ private fun Snapshot.additions(
     }
     fun newEntry(kind: String, id: String) = (kind to id) !in keys && (kind to id) !in skipped
 
+    val localCuts = db.backupQueries.backupMovieEditions().executeAsList().mapTo(mutableSetOf()) { it.id }
+    movieEditions.forEach { if (it.id in localCuts) skipped += "MOVIE" to it.movieId }
     movieWatches.forEach { if ("viewing" to it.id in keys) skipped += "MOVIE" to it.movieId }
     val owned = db.holdingsByGame().values.flatten().mapTo(mutableSetOf()) { it.item.key }
     games.forEach { if (it.holdings.any { h -> h.item.key in owned }) skipped += "GAME" to it.id }
     sessions.forEach { if ("session" to it.id in keys) skipped += "GAME" to it.gameId }
+    gameAliases.forEach { if ("GAME" to it.alias in keys) skipped += "GAME" to it.gameId }
     listens.forEach { if ("listen" to it.id in keys) skipped += "MUSIC" to it.songId }
     val shows = seasons.associate { it.id to it.seriesId }
     val parents = episodes.associate { it.id to shows.getValue(it.seasonId) }
@@ -720,9 +883,13 @@ private fun Snapshot.additions(
     // Resolve unique names only after checking for conflicting stable IDs.
     val localArtists = db.backupQueries.backupArtists(::ArtistRow).executeAsList()
     val localAlbums = db.backupQueries.backupAlbums(::AlbumRow).executeAsList()
-    val artistIds = localArtists.associate { it.name to it.id }
+    val profiledArtists = artistProfiles.mapTo(mutableSetOf()) { it.artistId }
+    val profiledAlbums = albumProfiles.mapTo(mutableSetOf()) { it.albumId }
+    val localProfiles = db.backupQueries.backupArtistProfiles().executeAsList().mapTo(mutableSetOf()) { it.artist_id }
+    val localEditions = db.backupQueries.backupAlbumProfiles().executeAsList().mapTo(mutableSetOf()) { it.album_id }
+    val artistIds = localArtists.filterNot { it.id in localProfiles }.associate { it.name to it.id }
     val artistNames = localArtists.associate { it.id to it.name }
-    val albumIds = localAlbums.associate { (it.artistId to it.title) to it.id }
+    val albumIds = localAlbums.filterNot { it.id in localEditions }.associate { (it.artistId to it.title) to it.id }
     val albumRows = localAlbums.associateBy { it.id }
     val artistsById = artists.associateBy { it.id }
     val albumsById = albums.associateBy { it.id }
@@ -736,7 +903,8 @@ private fun Snapshot.additions(
     val releasesBySong = releases.groupBy { it.songId }
     val addReleases = mutableListOf<ReleaseRow>()
 
-    fun mappedArtist(id: String): String = artistIds[artistsById.getValue(id).name] ?: id
+    fun mappedArtist(id: String): String = if (id in profiledArtists || id in artistNames) id
+        else artistIds[artistsById.getValue(id).name] ?: id
     fun mappedAlbum(id: String): AlbumRow {
         val original = albumsById.getValue(id)
         return original.copy(artistId = mappedArtist(original.artistId))
@@ -754,7 +922,8 @@ private fun Snapshot.additions(
     fun stageAlbum(original: String): String {
         val album = mappedAlbum(original)
         stageArtist(albumsById.getValue(original).artistId)
-        val id = albumIds[album.artistId to album.title] ?: original
+        val id = if (original in profiledAlbums || original in albumRows) original
+            else albumIds[album.artistId to album.title] ?: original
         if (id !in albumRows) addAlbums[id] = album
         return id
     }
@@ -775,7 +944,15 @@ private fun Snapshot.additions(
         if (track != null) addTracks += track.copy(albumId = stageAlbum(track.albumId))
         other.forEach { addReleases += it.copy(albumId = stageAlbum(it.albumId)) }
     }
+    val addedSongs = addSongs.mapTo(mutableSetOf()) { it.id }
+    val catalog = albumProfiles.filter { it.albumId in addAlbums }
+    val addedAlbums = catalog.mapTo(mutableSetOf()) { it.albumId }
+    val events = albumListens.filter { it.albumId in addedAlbums }
+    val localEvents = db.backupQueries.backupAlbumListens().executeAsList().mapTo(mutableSetOf()) { it.id }
+    require(events.none { it.id in localEvents })
     return filtered(::newEntry).copy(
+        artistProfiles = artistProfiles.filter { it.artistId in addArtists }.map { it.forSongs(addedSongs) },
+        albumProfiles = catalog, albumListens = events,
         songs = addSongs, tracks = addTracks, artists = addArtists.values.toList(), albums = addAlbums.values.toList(),
         releases = addReleases, credits = addCredits,
     )
@@ -812,6 +989,9 @@ private fun Snapshot.selection(refs: Set<MediaRef>): Snapshot {
     selectedAlbums.mapTo(artistIds) { it.artistId }
     guests.mapTo(artistIds) { it.artistId }
     return filtered(::selected).copy(
+        artistProfiles = artistProfiles.filter { it.artistId in artistIds }.map { it.forSongs(songIds) },
+        albumProfiles = albumProfiles.filter { it.albumId in albumIds },
+        albumListens = albumListens.filter { it.albumId in albumIds },
         songs = chosen, artists = artists.filter { it.id in artistIds }, albums = selectedAlbums,
         tracks = primary, releases = other, credits = guests,
     ).also { check(it.count == refs.size) }
@@ -823,8 +1003,11 @@ private fun Snapshot.filtered(include: (String, String) -> Boolean): Snapshot {
     return copy(
         movies = movies.filter { include("MOVIE", it.id) },
         movieDetails = movieDetails.filter { include("MOVIE", it.movieId) },
+        movieEditions = movieEditions.filter { include("MOVIE", it.movieId) },
         movieWatches = movieWatches.filter { include("MOVIE", it.movieId) },
         games = games.filter { include("GAME", it.id) },
+        gameAliases = gameAliases.filter { include("GAME", it.gameId) },
+        steamApps = steamApps.filter { include("GAME", it.gameId) },
         relations = relations.filter { include("GAME", it.sourceId) && include("GAME", it.targetId) },
         sessions = sessions.filter { include("GAME", it.gameId) },
         series = series.filter { include("SERIES", it.id) },
@@ -832,13 +1015,13 @@ private fun Snapshot.filtered(include: (String, String) -> Boolean): Snapshot {
         episodes = episodes.filter { include("SERIES", parents.getValue(it.id)) },
         seasonDetails = seasonDetails.filter { include("SERIES", shows.getValue(it.seasonId)) },
         episodeDetails = episodeDetails.filter { include("SERIES", parents.getValue(it.episodeId)) },
+        episodeMappings = episodeMappings.filter { include("SERIES", it.seriesId) },
         episodeSources = episodeSources.filter { include("SERIES", parents.getValue(it.episodeId)) },
         episodeWatches = episodeWatches.filter { include("SERIES", parents.getValue(it.episodeId)) },
         musicDetails = musicDetails.filter { include("MUSIC", it.songId) },
         listens = listens.filter { include("MUSIC", it.songId) },
         tags = tags.filter { include(it.kind, it.mediaId) },
         trash = trash.filter { include(it.kind, it.mediaId) },
-        customFields = customFields.filter { include(it.kind, it.mediaId) },
         artwork = artwork?.copy(
             links = artwork.links.filter { include(it.kind, it.owner) },
             covers = artwork.covers.filter { include(it.kind, it.owner) },
@@ -866,7 +1049,15 @@ private data class MovieInfoRow(
 )
 
 @Serializable
-private data class MovieWatchRow(val id: String, val movieId: String, val date: String?, val note: String, val trashedAt: Long? = null)
+private data class MovieWatchRow(
+    val id: String, val movieId: String, val date: String?, val note: String, val trashedAt: Long? = null,
+    val editionId: String? = null,
+)
+
+@Serializable
+private data class EditionRow(
+    val id: String, val movieId: String, val name: String, val runtimeMinutes: Long?, val positionTicks: Long,
+)
 
 @Serializable
 private data class GameRow(
@@ -889,6 +1080,12 @@ private data class GameRow(
 
 @Serializable
 private data class GameLinkRow(val sourceId: String, val targetId: String, val type: String)
+
+@Serializable
+private data class GameAliasRow(val gameId: String, val alias: String)
+
+@Serializable
+private data class SteamAppRow(val gameId: String, val appId: String)
 
 @Serializable
 private data class SessionRow(
@@ -954,3 +1151,23 @@ private data class FieldRow(val kind: String, val mediaId: String, val name: Str
 
 @Serializable
 private data class TagRow(val kind: String, val mediaId: String, val tag: String)
+
+@Serializable
+private data class ArtistProfileRow(
+    val artistId: String, val aliases: String, val bio: String, val avatar: String?, val source: String,
+) {
+    fun forSongs(ids: Set<String>) = copy(avatar = avatar?.takeIf { it in ids })
+}
+
+@Serializable
+private data class AlbumProfileRow(
+    val albumId: String, val edition: String, val rating: Long?, val favorite: Long, val review: String, val trashedAt: Long?,
+)
+
+@Serializable
+private data class AlbumListenRow(
+    val id: String, val albumId: String, val date: String, val note: String, val trashedAt: Long?,
+)
+
+@Serializable
+private data class MappingRow(val seriesId: String, val candidate: EpisodeCandidate, val episodeIds: List<String>)

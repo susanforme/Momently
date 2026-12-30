@@ -1,0 +1,13 @@
+<resources>
+    <string name="complete_title">含截图的完整备份</string>
+    <string name="complete_hint">包含本机原图和公开引用，原图可能带有位置信息。排除私有海报及 TMDB 海报。请在空库恢复。也可从上方选择作品分批导出。</string>
+    <string name="complete_save">导出 ZIP</string>
+    <string name="complete_selected">导出所选作品及截图</string>
+    <string name="complete_open">预览 ZIP</string>
+    <string name="complete_failed">未能完成 ZIP。请检查写入权限、剩余空间和 4 GiB 上限，换新文件名或减少所选作品后再试。</string>
+    <string name="complete_partial">ZIP 已保存。清单列出了无法读取或无权导出的图片。</string>
+    <string name="complete_invalid">备份包校验失败。请检查文件及读取权限，重新打开。</string>
+    <string name="complete_artists">独立艺人</string>
+    <string name="complete_albums">独立专辑</string>
+    <string name="complete_omitted">未包含的图片</string>
+</resources>

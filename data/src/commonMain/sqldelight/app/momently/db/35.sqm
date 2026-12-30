@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS game_holding (
+    game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    store TEXT NOT NULL CHECK(store IN ('STEAM', 'EPIC')),
+    account_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    store_title TEXT NOT NULL,
+    total_minutes INTEGER CHECK(total_minutes >= 0),
+    icon_url TEXT,
+    updated_at INTEGER NOT NULL CHECK(updated_at > 0),
+    PRIMARY KEY (store, account_id, external_id)
+);
+
+CREATE INDEX IF NOT EXISTS game_holding_owner ON game_holding(game_id);

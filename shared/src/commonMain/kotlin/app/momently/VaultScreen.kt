@@ -259,15 +259,34 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                 }
                             }
                         }
-                        comparison != null -> key(comparison) {
+                        comparison != null -> key(comparison.destination) {
                             val destination = comparison.destination.description()
                             Text(destination, Modifier.testTag("vaultSyncLocation"), style = MaterialTheme.typography.titleSmall)
-                            VaultChanges(comparison.review, idle, ::up) { description, remote ->
-                                prompt = VaultPrompt(VaultAction.Merge, "$destination\n$description") {
-                                    review = null
-                                    launchVault {
-                                        comparison.review.confirm(remote)
-                                        notice = Res.string.vault_synced
+                            fun replacePreview(next: VaultReview?) {
+                                if (review !== comparison || busy) return
+                                prompt = null
+                                review = next?.let { SyncPreview(it, comparison.destination) }
+                                if (next == null) failure = Res.string.vault_changed
+                                else notice = Res.string.vault_preview_updated
+                            }
+                            val check = comparison.review.refresh
+                            if (check != null) VaultWatch(comparison.review, check, idle, ::replacePreview)
+                            key(comparison) {
+                                VaultChanges(comparison.review, idle, ::up) { description, remote ->
+                                    if (review !== comparison) return@VaultChanges
+                                    prompt = VaultPrompt(VaultAction.Merge, "$destination\n$description") {
+                                        if (review !== comparison) return@VaultPrompt
+                                        review = null
+                                        launchVault {
+                                            try {
+                                                comparison.review.confirm(remote)
+                                                notice = Res.string.vault_synced
+                                            } catch (changed: VaultChanged) {
+                                                val next = check?.invoke() ?: throw changed
+                                                review = SyncPreview(next, comparison.destination)
+                                                notice = Res.string.vault_preview_updated
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -275,9 +294,53 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         history != null -> {
                             Text(stringResource(Res.string.vault_history_hint))
                             if (history.isEmpty()) Text(stringResource(Res.string.vault_empty), Modifier.testTag("vaultEmpty"))
+                            var inspect by remember(history) { mutableStateOf(false) }
+                            var keep by remember(history) { mutableIntStateOf(5) }
+                            var pins by remember(history) { mutableStateOf(emptySet<String>()) }
+                            var audit by remember(history) { mutableStateOf<List<RetainedVersion>?>(null) }
+                            if (vault is VaultRetention && history.isNotEmpty()) {
+                                FilterChip(inspect, { inspect = !inspect }, enabled = idle, label = {
+                                    Text(stringResource(Res.string.retention_open))
+                                })
+                                if (inspect) {
+                                    Text(stringResource(Res.string.retention_hint), style = MaterialTheme.typography.bodySmall)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                                        for (count in listOf(5, 10, 30)) {
+                                            FilterChip(keep == count, { keep = count; audit = null }, enabled = idle, label = {
+                                                Text(stringResource(Res.string.retention_recent, count))
+                                            })
+                                        }
+                                    }
+                                    OutlinedButton({
+                                        audit = null
+                                        launchVault {
+                                            val result = vault.previewRetention(form.settings(), keep, pins)
+                                            if (result.firstOrNull()?.version?.id != history.first().id) throw VaultChanged()
+                                            audit = result
+                                        }
+                                    }, Modifier.testTag("vaultRetention"), enabled = idle) {
+                                        Text(stringResource(Res.string.retention_check))
+                                    }
+                                    audit?.let { report ->
+                                        Text(stringResource(Res.string.retention_summary, report.size,
+                                            report.count { it.recent }, report.count { it.pinned },
+                                            report.count { it.referencedByChild }),
+                                            Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                    }
+                                }
+                            }
                             for (version in history) {
                                 HorizontalDivider()
                                 VersionLabel(version)
+                                if (inspect) {
+                                    val pinned = version.id in pins
+                                    FilterChip(pinned, {
+                                        pins = if (pinned) pins - version.id else pins + version.id
+                                        audit = null
+                                    }, enabled = idle, label = {
+                                        Text(stringResource(Res.string.retention_pin, vaultDate(version.millis)))
+                                    })
+                                }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                                     OutlinedButton({
                                         launchVault { restore(vault.restore(form.settings(), version)) }
@@ -305,6 +368,15 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                     val settings = form.settings()
                                     val destination = VaultDestination(settings.target, settings.location, settings.encrypted)
                                     review = SyncPreview(vault.sync(settings), destination)
+                                }
+                            },
+                            originals = (vault as? OriginalExchange)?.let { exchange ->
+                                {
+                                    launchVault {
+                                        val settings = form.settings()
+                                        val destination = VaultDestination(settings.target, settings.location, settings.encrypted)
+                                        review = SyncPreview(exchange.reviewOriginals(settings), destination)
+                                    }
                                 }
                             },
                             approve = { action, label, hours ->

@@ -1,0 +1,13 @@
+<resources>
+    <string name="complete_title">Complete archive with screenshots</string>
+    <string name="complete_hint">Includes local originals and public references. Images may contain location data. Private and TMDB posters are excluded. Restore into an empty library. For a subset, choose items above.</string>
+    <string name="complete_save">Export ZIP</string>
+    <string name="complete_selected">Export selected items with screenshots</string>
+    <string name="complete_open">Review ZIP</string>
+    <string name="complete_failed">Could not finish the ZIP. Check permissions, free space and the 4 GiB limit. Retry with a new file name or fewer items.</string>
+    <string name="complete_partial">ZIP saved. The manifest lists unavailable or restricted images.</string>
+    <string name="complete_invalid">Could not verify this archive. Check the file and access permissions, then reopen it.</string>
+    <string name="complete_artists">Independent artists</string>
+    <string name="complete_albums">Independent albums</string>
+    <string name="complete_omitted">Omitted images</string>
+</resources>

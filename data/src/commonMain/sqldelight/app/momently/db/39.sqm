@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS private_artwork (
+    file_key TEXT NOT NULL PRIMARY KEY REFERENCES original_integrity(file_key) ON DELETE CASCADE
+);
+
+INSERT OR IGNORE INTO private_artwork(file_key)
+SELECT file_key FROM original_integrity WHERE digest IN (
+    SELECT digest FROM screenshot_asset
+    UNION SELECT i.digest FROM original_integrity i JOIN artwork a ON i.file_key = a.file_key WHERE a.role = 'SCREENSHOT'
+);

@@ -32,6 +32,8 @@ internal class BackupActions(
     val open: () -> Unit,
     val workbook: () -> Unit,
     val csv: () -> Unit,
+    val archive: (() -> Unit)?,
+    val restoreArchive: (() -> Unit)?,
 )
 
 @Composable
@@ -72,6 +74,16 @@ internal fun BackupHome(
                     } else {
                         DesktopBackup(actions, choose, idle, artwork, encrypted)
                     }
+                    if (actions.archive != null && actions.restoreArchive != null) {
+                        HorizontalDivider()
+                        DesktopIntro(Res.string.complete_title, Res.string.complete_hint)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BackupPill(Res.string.complete_save, "archiveSave", idle, actions.archive)
+                            BackupPill(Res.string.complete_open, "archiveOpen", idle, actions.restoreArchive)
+                        }
+                    }
+                    LocalSettingsHome.current?.backup?.let { WorkingDirectorySettings(it, idle) }
                 }
             }
         }

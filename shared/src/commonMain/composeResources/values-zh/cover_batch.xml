@@ -1,0 +1,19 @@
+<resources>
+    <string name="fill_covers">批量补图</string>
+    <string name="fill_help">扫描只在本机进行。下载预览或确认勾选项时，才会访问已关联的图片来源。保留已有封面，下载的图片仅临时缓存。</string>
+    <string name="fill_empty">没有缺失的封面。</string>
+    <string name="fill_scan">重新扫描</string>
+    <string name="fill_not_linked">请先在作品详情中关联资料来源。</string>
+    <string name="fill_missing">已关联的资料没有图片。</string>
+    <string name="fill_unsupported">此来源暂无自动补图，请在作品详情中手选封面。</string>
+    <string name="fill_invalid">来源地址不可用，请刷新关联。</string>
+    <string name="fill_changed">作品或封面已变化，请重新扫描后再确认。</string>
+    <string name="fill_apply">确认缓存 · %1$d 张</string>
+    <string name="fill_pause">完成当前图片后暂停</string>
+    <string name="fill_resume">继续处理所选</string>
+    <string name="fill_result">已缓存 · %1$d　失败 · %2$d　已选 · %3$d</string>
+    <string name="fill_done">已缓存</string>
+    <string name="fill_retry">重试失败项</string>
+    <string name="fill_wait">来源繁忙，请稍后重试。</string>
+    <string name="fill_grid_rights">可前往 SteamGridDB 查看已关联游戏。请仅使用有权保存的图片。此来源的图片不支持批量缓存、同步或导出。</string>
+</resources>

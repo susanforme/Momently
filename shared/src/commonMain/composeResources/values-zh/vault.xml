@@ -44,9 +44,9 @@
     <string name="vault_version">%1$d 个变更块 · %2$s · %3$s</string>
     <string name="vault_sync_saved">与已保存的备份位置同步</string>
     <string name="vault_connect">连接并预览</string>
-    <string name="vault_connect_info">使用定时备份的位置和已保存的凭据，忽略当前表单。将对比作品、体验记录和回收站，不含图片与服务关联。核对并确认后才会应用变更。</string>
+    <string name="vault_connect_info">使用定时备份的位置和已保存的凭据，忽略当前表单。将对比作品、体验记录和回收站，含商店账号标识、持有记录、累计时长、Steam AppID 和游戏旧编号。排除图片、登录凭据及服务器绑定。核对并确认后才会应用变更。</string>
     <string name="vault_manual">手动同步</string>
-    <string name="vault_sync_info">对比此位置与本机的作品、活动、评分、笔记、标签及回收站。不含图片与服务关联。请在每台设备上分别发起同步，定时备份不会同步变更。</string>
+    <string name="vault_sync_info">对比此位置与本机的作品、活动、评分、笔记、标签及回收站。含商店账号标识、持有记录、累计时长、Steam AppID 和游戏旧编号。排除图片、登录凭据及服务器绑定。请在每台设备上分别发起同步，定时备份不会同步变更。</string>
     <string name="vault_devices">在 Windows 和 Android 之间同步时，请选择同一 GitHub 私有仓库或 WebDAV 目录，使用相同的加密设置和密码。先在一端同步，再在另一端同步。两端各自录入的同一作品有不同 ID，可能重复，建议先同步再录入。</string>
     <string name="vault_compare">预览同步变更</string>
     <string name="vault_schedule">定时备份</string>

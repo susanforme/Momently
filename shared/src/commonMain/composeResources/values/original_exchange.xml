@@ -1,0 +1,5 @@
+<resources>
+    <string name="originals_explain">Exchange imported originals separately with encrypted storage. Sync records first and check transfer rights. Images may contain location data. Screenshots and occupied slots are skipped.</string>
+    <string name="originals_compare">Review original images</string>
+    <string name="originals_label">Original image</string>
+</resources>

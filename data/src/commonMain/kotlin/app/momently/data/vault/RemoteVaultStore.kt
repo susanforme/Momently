@@ -120,7 +120,7 @@ private abstract class RemoteStore : VaultStore {
     protected abstract suspend fun put(path: String, bytes: ByteArray, previous: Snapshot?)
 
     private fun checkPath(path: String) {
-        require(path == "head" || path == "sync" || path == "config" || objectPath.matches(path))
+        require(path == "head" || path == "sync" || path == "images" || path == "config" || objectPath.matches(path))
     }
 
     override suspend fun read(path: String): ByteArray? = guarded {
@@ -134,7 +134,7 @@ private abstract class RemoteStore : VaultStore {
         // A fresh read provides the conditional validator. Never reuse a validator from an earlier preview.
         val previous = get(path)
         if (!expected.contentEquals(previous?.bytes)) throw VaultChanged()
-        if (previous != null && path != "head" && path != "sync") throw VaultChanged()
+        if (previous != null && path != "head" && path != "sync" && path != "images") throw VaultChanged()
         put(path, bytes, previous)
     }
 }

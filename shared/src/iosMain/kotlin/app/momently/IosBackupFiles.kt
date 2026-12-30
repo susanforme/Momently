@@ -14,13 +14,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSNumber
-import platform.Foundation.NSURLIsExcludedFromBackupKey
-import platform.Foundation.NSHomeDirectory
-import platform.Foundation.NSTemporaryDirectory
-import platform.Foundation.NSURL
-import platform.Foundation.NSUUID
+import platform.Foundation.*
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 import platform.UIKit.UIAdaptivePresentationControllerDelegateProtocol
 import platform.UIKit.UIDocumentPickerDelegateProtocol
@@ -51,11 +45,14 @@ import platform.posix.remove
 import platform.posix.rename
 import platform.posix.unlink
 
-internal class IosBackupFiles(private val presenter: UIViewController) : BackupFiles {
+internal class IosBackupFiles(private val presenter: UIViewController) : BackupFiles, ScreenshotPicker {
     // UIKit stores its document picker delegate weakly.
     private var activeDelegate: PickerDelegate? = null
 
     private suspend fun pick(create: () -> UIDocumentPickerViewController): NSURL? =
+        pickMany(create)?.single()
+
+    private suspend fun pickMany(create: () -> UIDocumentPickerViewController): List<NSURL>? =
         withContext(Dispatchers.Main.immediate) {
             check(activeDelegate == null && presenter.presentedViewController == null && presenter.view.window != null)
             val picker = create()
@@ -117,6 +114,26 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
         read(MAX_BACKUP_BYTES, { it.decodeToString(throwOnInvalidSequence = true) }) {
             UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeJSON), asCopy = true)
         }
+
+    override suspend fun pickScreenshots(): List<ScreenshotFile>? {
+        val urls = pickMany {
+            UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypePNG, UTTypeJPEG), asCopy = false)
+                .apply { allowsMultipleSelection = true }
+        } ?: return null
+        return urls.map { url ->
+            require(url.isFileURL())
+            ScreenshotFile(checkNotNull(url.lastPathComponent)) {
+                withContext(Dispatchers.IO) {
+                    val scoped = url.startAccessingSecurityScopedResource()
+                    try {
+                        checkNotNull(readBytes(checkNotNull(url.path), MAX_ARTWORK_BYTES))
+                    } finally {
+                        if (scoped) url.stopAccessingSecurityScopedResource()
+                    }
+                }
+            }
+        }
+    }
 
     override suspend fun openImage(): ByteArray? =
         read(MAX_ARTWORK_BYTES, { bytes -> inspectArtwork(bytes); bytes }) {
@@ -214,11 +231,11 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
 }
 
 private class PickerDelegate : NSObject(), UIDocumentPickerDelegateProtocol, UIAdaptivePresentationControllerDelegateProtocol {
-    val result = CompletableDeferred<NSURL?>()
+    val result = CompletableDeferred<List<NSURL>?>()
 
     override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
-        val url = didPickDocumentsAtURLs.singleOrNull() as? NSURL
-        if (url != null) result.complete(url)
+        val urls = didPickDocumentsAtURLs.filterIsInstance<NSURL>()
+        if (urls.isNotEmpty() && urls.size == didPickDocumentsAtURLs.size) result.complete(urls)
         else result.completeExceptionally(IllegalStateException("Invalid document selection"))
     }
 

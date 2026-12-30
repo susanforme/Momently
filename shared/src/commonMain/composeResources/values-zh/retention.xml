@@ -1,0 +1,8 @@
+<resources>
+    <string name="retention_open">预览版本保留计划</string>
+    <string name="retention_hint">将读取备份链并校验文件，可能消耗最多 512 MiB 备份流量及额外的清单流量。选择仅对本次预览有效，不会删除版本。</string>
+    <string name="retention_recent">保留最近 %1$d 个版本</string>
+    <string name="retention_pin">本次预览保护 %1$s</string>
+    <string name="retention_check">检查备份链</string>
+    <string name="retention_summary">已校验 %1$d 个版本。最近 %2$d 个，手选 %3$d 个，后续版本依赖 %4$d 个。各项可重叠，请保留整条备份链。</string>
+</resources>

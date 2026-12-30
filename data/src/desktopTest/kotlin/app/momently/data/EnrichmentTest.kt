@@ -285,6 +285,12 @@ class EnrichmentTest {
         DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
             db.createStatement().use { s ->
                 // Recreate the legacy image tables on this disposable v16 fixture.
+                s.execute("DROP TABLE screenshot_thumbnail")
+                s.execute("DROP TABLE screenshot_link")
+                s.execute("DROP TABLE screenshot_asset")
+                s.execute("DROP TABLE IF EXISTS journal_game_alias")
+                s.execute("ALTER TABLE metadata_link DROP COLUMN screen_info")
+                s.execute("ALTER TABLE metadata_link DROP COLUMN screen_expires")
                 s.execute("DROP TABLE original_integrity")
                 s.execute("DROP TABLE thumbnail_cache")
                 s.execute("DROP TABLE artwork_cache")
@@ -306,6 +312,7 @@ class EnrichmentTest {
         repeat(2) {
             path.useLibrary {
                 enrichment.clearCache()
+                assertTrue(screenshots.list().first().isEmpty())
                 assertContentEquals(byteArrayOf(1, 2, 3, 4), enrichment.artwork(ref).first()?.bytes)
                 assertEquals(4L, enrichment.artworkUsage().originals)
             }

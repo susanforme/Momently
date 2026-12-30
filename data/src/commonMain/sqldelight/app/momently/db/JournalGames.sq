@@ -1,0 +1,19 @@
+CREATE TABLE journal_game_alias (
+    alias_id TEXT NOT NULL PRIMARY KEY,
+    game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    CHECK(alias_id <> game_id)
+);
+
+CREATE INDEX journal_game_alias_owner ON journal_game_alias(game_id);
+
+gameAliases:
+SELECT game_id, alias_id FROM journal_game_alias ORDER BY alias_id;
+
+saveAlias:
+INSERT INTO journal_game_alias(game_id, alias_id) VALUES (?, ?);
+
+-- Transfer the public AppID only, never URLs, account identifiers or pictures.
+steamApps:
+SELECT media_id, external_id FROM metadata_link
+WHERE media_kind = 'GAME' AND provider = 'STEAM'
+ORDER BY media_id;

@@ -1,0 +1,8 @@
+<resources>
+    <string name="retention_open">Preview version retention</string>
+    <string name="retention_hint">Reads the backup chain and verifies file integrity. May use up to 512 MiB of backup data plus metadata. Choices apply to this preview only. No versions will be deleted.</string>
+    <string name="retention_recent">Keep the latest %1$d versions</string>
+    <string name="retention_pin">Protect %1$s in this preview</string>
+    <string name="retention_check">Check backup chain</string>
+    <string name="retention_summary">Verified %1$d versions. Recent %2$d · Selected %3$d · Required by later versions %4$d. Counts may overlap. Keep the full chain.</string>
+</resources>

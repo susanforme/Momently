@@ -1,0 +1,27 @@
+-- Audio is import-only. Its account-scoped IDs must never enter screen playback jobs.
+CREATE TABLE IF NOT EXISTS server_music (
+    profile_id TEXT NOT NULL REFERENCES server_profile(id) ON DELETE CASCADE,
+    remote_id TEXT NOT NULL,
+    view_id TEXT NOT NULL,
+    song_id TEXT NOT NULL REFERENCES music_song(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    album TEXT NOT NULL,
+    artist_remote TEXT,
+    album_remote TEXT,
+    recording_mbid TEXT,
+    release_mbid TEXT,
+    PRIMARY KEY (profile_id, remote_id)
+);
+
+CREATE INDEX IF NOT EXISTS server_music_song ON server_music(song_id);
+CREATE INDEX IF NOT EXISTS server_music_artist ON server_music(profile_id, artist);
+CREATE INDEX IF NOT EXISTS server_music_album ON server_music(artist, album);
+CREATE INDEX IF NOT EXISTS server_music_recording ON server_music(recording_mbid);
+
+-- Remember confirmed event IDs even after local edits or removal of an individual viewing.
+CREATE TABLE IF NOT EXISTS server_event (
+    profile_id TEXT NOT NULL REFERENCES server_profile(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL,
+    PRIMARY KEY(profile_id, event_id)
+);

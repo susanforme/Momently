@@ -1,0 +1,5 @@
+<resources>
+    <string name="vault_watch">Check for changes every 30 seconds while this preview is open. Refreshing clears previous choices.</string>
+    <string name="vault_watch_retry">Unable to check for changes. Retrying automatically. Turn checking off and on to retry now.</string>
+    <string name="vault_preview_updated">The shared version changed. Review the updated differences and choose again.</string>
+</resources>

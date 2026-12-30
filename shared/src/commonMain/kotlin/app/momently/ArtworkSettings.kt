@@ -12,9 +12,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.momently.data.coverBatch
 import app.momently.media.ArtworkUsage
 import app.momently.media.EnrichmentStore
 import app.momently.media.UnavailableOriginal
+import app.momently.media.screenshots
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import org.jetbrains.compose.resources.StringResource
@@ -77,6 +79,26 @@ internal fun ArtworkSettings(store: EnrichmentStore) {
                 color = if (it == Res.string.art_failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            store.coverBatch?.let { batch ->
+                var open by remember(batch) { mutableStateOf(false) }
+                TextButton({ open = true }, Modifier.testTag("openCoverReview"), enabled = !busy) {
+                    Text(stringResource(Res.string.fill_covers))
+                }
+                if (open) CoverBatchReview(batch, LocalSources.current.service) {
+                    open = false
+                    request(StorageAction.Refresh)
+                }
+            }
+            store.screenshots?.let { library ->
+                var open by remember(library) { mutableStateOf(false) }
+                TextButton({ open = true }, Modifier.testTag("openShotGallery"), enabled = !busy) {
+                    Text(stringResource(Res.string.shot_gallery))
+                }
+                if (open) ScreenshotGallery(library, LocalSources.current.files) {
+                    open = false
+                    request(StorageAction.Refresh)
+                }
+            }
             TextButton({ request(StorageAction.Refresh) }, Modifier.testTag("refreshArtwork"), enabled = !busy) {
                 Text(stringResource(Res.string.art_refresh))
             }

@@ -65,7 +65,7 @@ internal class Versions private constructor(
 
     companion object {
         suspend fun open(store: VaultStore, settings: VaultSettings, stream: String): Versions {
-            require(stream == "head" || stream == "sync")
+            require(stream == "head" || stream == "sync" || stream == "images")
             val existing = store.read("config")
             val parsed = existing?.let { Json.decodeFromString(Config.serializer(), it.decodeToString()) }
             if (parsed != null && (parsed.version != 1 || parsed.encrypted != settings.encrypted)) throw VaultLocked()
@@ -111,6 +111,16 @@ internal class Versions private constructor(
         return id
     }
 
+    suspend fun readImageChunk(id: String): ByteArray {
+        require(stream == "images")
+        return readObject("objects", id)
+    }
+
+    suspend fun writeImageChunk(bytes: ByteArray): String {
+        require(stream == "images" && bytes.size in 1..384 * 1024)
+        return writeObject("objects", bytes)
+    }
+
     private suspend fun manifest(id: String): Manifest {
         val document = readObject("versions", id).decodeToString(throwOnInvalidSequence = true)
         val value = Json.decodeFromString(Manifest.serializer(), document)
@@ -131,8 +141,31 @@ internal class Versions private constructor(
         return entries
     }
 
-    suspend fun read(id: String): String {
-        val value = manifest(id)
+    suspend fun previewRetention(keepRecent: Int, pinned: Set<String>): List<RetainedVersion> {
+        require(stream == "head")
+        val pins = pinned.toSet()
+        verify()
+        // Fail closed on oversized histories rather than exposing a partial plan. Only one
+        // snapshot is buffered at a time. This does not verify application-level restorability.
+        var budget = 512L * 1024 * 1024
+        var blocks = 4096
+        val plan = auditRetention(current, keepRecent, pins) { id ->
+            val value = manifest(id)
+            check(value.millis > 0 && value.uploaded in 0..value.blocks.size && objectName.matches(value.digest))
+            budget -= value.blocks.sumOf { it.size.toLong() }
+            blocks -= value.blocks.size
+            check(budget >= 0 && blocks >= 0)
+            checkedPayload(value)
+            value.info(id) to value.parent
+        }
+        verify()
+        return plan
+    }
+
+    suspend fun read(id: String): String =
+        checkedPayload(manifest(id)).decodeToString(throwOnInvalidSequence = true)
+
+    private suspend fun checkedPayload(value: Manifest): ByteArray {
         val buffer = Buffer()
         for (block in value.blocks) {
             val bytes = readObject("objects", block.file)
@@ -141,11 +174,15 @@ internal class Versions private constructor(
         }
         val plain = buffer.readByteArray()
         check(plain.digest() == value.digest)
-        return plain.decodeToString(throwOnInvalidSequence = true)
+        return plain
     }
 
+    // The sync pointer is the complete version identifier, including its authentication tag.
+    // Do not re-read a manifest or download any blocks for an unchanged revision.
+    suspend fun versionChanged(): Boolean = !pointer.contentEquals(store.read(stream))
+
     suspend fun verify() {
-        if (!pointer.contentEquals(store.read(stream)) ||
+        if (versionChanged() ||
             !(if (initialized) config else null).contentEquals(store.read("config"))) throw VaultChanged()
     }
 

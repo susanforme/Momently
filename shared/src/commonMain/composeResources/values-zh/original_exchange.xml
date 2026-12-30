@@ -1,0 +1,5 @@
+<resources>
+    <string name="originals_explain">仅在加密位置单独交换本机导入的普通图片。请先同步作品，并确认有权传输。原图可能含定位。跳过截图和已有图片。</string>
+    <string name="originals_compare">预览普通图片交换</string>
+    <string name="originals_label">本机原图</string>
+</resources>

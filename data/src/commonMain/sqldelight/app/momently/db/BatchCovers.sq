@@ -1,0 +1,17 @@
+-- Scan identities and references only. Never materialize original files or user notes.
+coverOptions:
+SELECT m.kind, m.id, m.title, a.art_source, a.url, a.file_key, c.expires_at,
+       l.provider, l.external_id, l.image_url, l.screen_expires
+FROM (
+    SELECT 'MOVIE' AS kind, id, title FROM movie
+    UNION ALL SELECT 'GAME', id, title FROM game_entry
+    UNION ALL SELECT 'SERIES', id, title FROM tv_series
+    UNION ALL SELECT 'MUSIC', id, title FROM music_song
+) m
+LEFT JOIN artwork a ON m.kind = a.media_kind AND m.id = a.media_id AND a.role = 'COVER'
+LEFT JOIN artwork_cache c ON c.file_key = a.file_key
+LEFT JOIN metadata_link l ON m.kind = l.media_kind AND m.id = l.media_id
+WHERE (:kind = '' OR m.kind = :kind) AND (:owner = '' OR m.id = :owner)
+AND NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = m.kind AND t.media_id = m.id)
+AND (a.art_source IS NULL OR a.art_source IN ('TMDB', 'TVMAZE', 'FREETOGAME'))
+ORDER BY m.title COLLATE NOCASE, m.kind, m.id, l.provider;
