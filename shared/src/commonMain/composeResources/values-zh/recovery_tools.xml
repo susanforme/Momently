@@ -1,0 +1,21 @@
+<resources>
+    <string name="archive_count">另存 %1$d 个加密版本</string>
+    <string name="archive_title">创建本机加密归档</string>
+    <string name="archive_explain">将 %2$d 个版本中最近和固定的 %1$d 个另存到新的本机位置，沿用原备份密码。可能再次读取最多 512 MiB 内容及额外清单。原位置不变，不会释放空间。此操作不会保存保留设置。</string>
+    <string name="archive_done">已另存 %1$d 个版本。请复制本机位置名 %2$s，使用原密码打开。请保留原备份。</string>
+    <string name="trial_version">试恢复 %1$s</string>
+    <string name="trial_title">在临时库试恢复</string>
+    <string name="trial_explain">将 %1$s 解密到本机临时目录，重新打开并核对内容。检查结束后清理临时库。当前库、截图和备份不会改变。</string>
+    <string name="trial_done">%1$s 已在临时库恢复并校验。当前库未变更。</string>
+    <string name="rollback_title">下次启动时回滚资料库</string>
+    <string name="rollback_explain">将 %1$s 解密到独立的本机工作目录。完全退出并重启时先复制当前库和原件作为安全快照，再切换到历史版本。之后的修改只留在原库和安全快照。能匹配游戏的截图将重新挂接。原库、备份和同步计划保留在原处，新库不自动同步。请预留足够磁盘空间。退出前可在「工作目录」撤销。</string>
+    <string name="rollback_pending">已安排回滚。重启后将使用历史记录。新修改会保留在原库和安全快照。</string>
+    <string name="rollback_scheduled">回滚已安排。完全退出并重启即可切换，退出前可在「工作目录」撤销。</string>
+    <string name="rollback_cancel">撤销回滚计划</string>
+    <string name="rollback_success">已切换到历史版本。原库和安全快照已保留。%1$d 条截图关联未匹配，仍在原库。新库未启用定时备份或自动检查。</string>
+    <string name="rollback_failed">回滚未完成，继续使用原库。请检查磁盘空间、权限和原件，再核对工作目录中的计划。</string>
+    <string name="archive_list">选择本机加密归档</string>
+    <string name="archive_hide">收起归档列表</string>
+    <string name="archive_empty">当前工作目录还没有加密归档。</string>
+    <string name="rollback_leftover">可能留有未加密的恢复副本。展开位置查看目录，核对后再处理。</string>
+</resources>

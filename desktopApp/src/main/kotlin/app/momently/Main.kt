@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -11,6 +12,7 @@ import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import app.momently.data.servers.platformVault
+import app.momently.data.verifyDesktopRecovery
 import java.awt.CheckboxMenuItem
 import java.awt.EventQueue
 import java.awt.Image
@@ -64,7 +66,16 @@ fun main() = application {
         val schedule = remember { { enabled: Boolean -> scheduled = enabled } }
         val location = remember { if (System.getenv("MOMENTLY_DATA_DIR") == null) DesktopLocation() else null }
         MomentlyWindow(state, requestClose) {
-            CompositionLocalProvider(LocalDesktopMove provides location) {
+            val tools = remember(location) {
+                RecoveryTools({ vault, settings, version, head ->
+                    vault.verifyDesktopRecovery(settings, version, head)
+                }, location?.let { it::rollback })
+            }
+            val pending = location?.status?.collectAsState()?.value?.pending
+            val available = remember(tools, pending) {
+                if (pending == null) tools else RecoveryTools(tools.verify, null)
+            }
+            CompositionLocalProvider(LocalDesktopMove provides location, LocalRecoveryTools provides available) {
                 if (location != null) DesktopMoveNotice(location)
                 LibraryHost(files = files, vault = vault, schedule = schedule) {
                     location?.open() ?: openDesktopLibrary()
