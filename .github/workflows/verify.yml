@@ -172,11 +172,12 @@ jobs:
             adb shell am start -W -n app.momently/.MainActivity
             python3 .github/android-smoke.py
       - uses: actions/upload-artifact@v6
-        if: failure()
+        if: always()
         with:
           name: android-smoke
-          path: android-failure.png
-          if-no-files-found: ignore
+          path: android-*.png
+          retention-days: 7
+          if-no-files-found: warn
 
   # Kotlin 2.4.10 supports the Intel host for arm64 device cross-compilation.
   # Keep this independent of simulator capacity and revisit the host before Kotlin 2.5.

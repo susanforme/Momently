@@ -58,14 +58,36 @@ def tap(node):
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
+def capture(screen):
+    data = adb("exec-out", "screencap", "-p")
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise RuntimeError(f"Invalid screenshot for {screen}")
+    with open(f"android-{screen}.png", "wb") as image:
+        image.write(data)
+
+
 def verify():
+    wait_for("Add your first movie", "添加第一部电影")
+    capture("movies")
+    # Verify that each tab opens its own collection, even when all four are empty.
+    for labels, action, name in [
+        (("Games", "游戏"), ("Add game", "添加游戏"), "games"),
+        (("Series", "TV series", "剧集"), ("Add series", "添加剧集"), "series"),
+        (("Music", "音乐"), ("Add song", "添加歌曲"), "music"),
+    ]:
+        tap(wait_for(*labels))
+        wait_for(*action)
+        capture(name)
+    tap(wait_for("Movies", "电影"))
     wait_for("Add your first movie", "添加第一部电影")
     tap(wait_for("Settings", "设置"))
     wait_for("Color mode", "颜色模式")
+    capture("settings")
     tap(wait_for("Servers", "服务器", scroll=True))
     wait_for("Media servers", "媒体服务器")
     tap(wait_for("Add server", "添加服务器"))
     wait_for("Jellyfin")
+    capture("server-form")
     adb("shell", "input", "keyevent", "BACK")
     wait_for("Media servers", "媒体服务器")
 
