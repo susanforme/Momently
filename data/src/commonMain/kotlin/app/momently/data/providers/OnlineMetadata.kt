@@ -42,15 +42,31 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
         return DownloadedImage(bytes, deadline)
     }
 
-    suspend fun tmdb(kind: MediaKind, params: Map<String, String>, token: String, id: String? = null): String {
+    suspend fun tmdbConfiguration(token: String) = tmdbRequest("configuration", emptyMap(), token)
+
+    suspend fun tmdb(
+        kind: MediaKind, params: Map<String, String>, token: String, id: String? = null,
+        season: Int? = null, images: Boolean = false,
+    ): String {
         val path = when (kind) {
             MediaKind.MOVIE -> "movie"
             MediaKind.SERIES -> "tv"
             else -> throw IllegalArgumentException("Invalid catalog")
         }
-        if (!token.matches(Regex("[a-zA-Z0-9._~-]{32,4096}"))) throw ProviderAccessException()
         require(id == null || id.matches(Regex("[1-9][0-9]{0,17}")))
-        val route = if (id == null) "search/$path" else "$path/$id"
+        require(season == null || (kind == MediaKind.SERIES && id != null && season in 0..9999))
+        require(!images || (id != null && season == null))
+        val route = when {
+            id == null -> "search/$path"
+            season != null -> "$path/$id/season/$season"
+            images -> "$path/$id/images"
+            else -> "$path/$id"
+        }
+        return tmdbRequest(route, params, token)
+    }
+
+    private suspend fun tmdbRequest(route: String, params: Map<String, String>, token: String): String {
+        if (!token.matches(Regex("[a-zA-Z0-9._~-]{32,4096}"))) throw ProviderAccessException()
         return fetch(
             "https://api.themoviedb.org/3/$route", params, MAX_METADATA_BYTES, image = false, bearer = token,
         ).decodeToString(throwOnInvalidSequence = true)
@@ -206,6 +222,15 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
     }
 
     override suspend fun disconnectTmdb() = checkNotNull(vault).removeTmdbToken()
+
+    override suspend fun tmdbImages(kind: MediaKind, selected: MetadataCandidate) =
+        withContext(Dispatchers.Default) { tmdb.gallery(kind, selected) }
+
+    override suspend fun tmdbSeason(selected: MetadataCandidate, season: ScreenSeason) =
+        withContext(Dispatchers.Default) { tmdb.season(selected, season) }
+
+    override suspend fun tmdbPreview(image: ScreenImage) =
+        withContext(Dispatchers.Default) { tmdb.picture(image) }
 
     override suspend fun tmdbDetails(kind: MediaKind, selected: MetadataCandidate) =
         withContext(Dispatchers.Default) { tmdb.details(kind, selected) }

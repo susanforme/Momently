@@ -27,12 +27,19 @@ internal class TmdbProvider(
         require(selected.provider == id && selected.language in listOf("zh-CN", "en-US"))
         val key = token()
         val item = tmdbGate.read {
-            http.tmdb(kind, mapOf("language" to selected.language, "append_to_response" to "credits"), key, selected.externalId)
+            http.tmdb(kind, mapOf("language" to selected.language, "append_to_response" to "credits,alternative_titles,external_ids"), key, selected.externalId)
         }.jsonObject
         require(item.field("id") == selected.externalId)
         return checkNotNull(item.candidate(kind, selected.language, selected)).also {
             require(it.sourceUrl == selected.sourceUrl)
         }
+    }
+
+    suspend fun gallery(kind: MediaKind, item: MetadataCandidate) = http.tmdbGallery(token(), kind, item)
+    suspend fun season(item: MetadataCandidate, season: ScreenSeason) = http.tmdbSeasonDetails(token(), item, season)
+    suspend fun picture(image: ScreenImage): Artwork {
+        token()
+        return http.tmdbPicture(image)
     }
 
     private fun JsonObject.candidate(kind: MediaKind, locale: String, previous: MetadataCandidate?): MetadataCandidate? {
@@ -57,6 +64,7 @@ internal class TmdbProvider(
         fun positive(key: String) = field(key).toIntOrNull()?.takeIf { it > 0 }
         val runtime = if (tv) (this["episode_run_time"] as? JsonArray)?.firstOrNull()
             ?.let { (it as? JsonPrimitive)?.intOrNull }?.takeIf { it > 0 } else positive("runtime")
+        val ids = this["external_ids"] as? JsonObject
         val info = ScreenInfo(
             original, date?.toString() ?: prior?.date.orEmpty(), votes, score, names("genres"),
             if (tv) names("created_by") else credits.names("crew", true), credits.names("cast"), runtime,
@@ -65,6 +73,9 @@ internal class TmdbProvider(
                     .mapNotNull { it.contentOrNull }.take(8).joinToString(" / ")
             }, field("original_language").plain().ifBlank { prior?.language.orEmpty() },
             positive("number_of_seasons"), positive("number_of_episodes"), previous != null,
+            tmdbAliases(tv, title), ids?.field("imdb_id")?.takeIf { it.matches(Regex("tt[0-9]{1,18}")) }.orEmpty(),
+            ids?.field("tvdb_id")?.takeIf { tv && it.matches(Regex("[1-9][0-9]{0,17}")) }.orEmpty(),
+            if (tv) tmdbSeasons() else emptyList(),
         )
         return MetadataCandidate(id, key, title, field("overview").plain().ifBlank { previous?.description.orEmpty() },
             locale, "https://www.themoviedb.org/$path/$key", poster.takeIf(tmdbPoster::matches) ?: previous?.imageUrl, info)

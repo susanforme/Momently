@@ -63,6 +63,7 @@ private fun TmdbRecordContent(ref: MediaRef) {
     val scope = rememberCoroutineScope()
     var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var lastRefresh by remember(item.externalId) { mutableStateOf<MetadataCandidate?>(null) }
     var expanded by remember { mutableStateOf(false) }
 
     suspend fun load(refresh: Boolean) {
@@ -75,6 +76,7 @@ private fun TmdbRecordContent(ref: MediaRef) {
                 val fresh = sources.service.tmdbDetails(ref.kind, item.copy(language = locale))
                 if (item !in store.links(ref).first()) return
                 store.link(ref, fresh)
+                if (refresh) lastRefresh = item
                 fresh
             } else item
             val url = current.imageUrl ?: return
@@ -100,6 +102,8 @@ private fun TmdbRecordContent(ref: MediaRef) {
         if (item.description.isNotBlank()) Text(item.description, Modifier.clickable { expanded = !expanded },
             maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium)
+        TmdbCatalog(ref.kind, item)
+        lastRefresh?.let { TmdbChangeSummary(it, item) }
         if (failed) Text(stringResource(Res.string.tmdb_retry), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (busy) BusyBar(Modifier.fillMaxWidth())

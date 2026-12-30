@@ -1,0 +1,16 @@
+<resources>
+    <string name="tmdb_gallery">TMDB images</string>
+    <string name="tmdb_season_list">Seasons and episodes</string>
+    <string name="tmdb_also">Also known as</string>
+    <string name="tmdb_season_name">Season %1$d</string>
+    <string name="tmdb_backdrop">Backdrop</string>
+    <string name="tmdb_logo_name">Logo</string>
+    <string name="tmdb_still">Episode still</string>
+    <string name="tmdb_no_language">No language tag</string>
+    <string name="tmdb_readonly">Preview only. Your library, artwork and progress stay unchanged.</string>
+    <string name="tmdb_no_items">No matching results.</string>
+    <string name="tmdb_unmapped">Skipped %1$d incomplete or ambiguous episodes.</string>
+    <string name="tmdb_change_summary">Updated TMDB fields · %1$s</string>
+    <string name="tmdb_unchanged">TMDB details are up to date.</string>
+    <string name="tmdb_details_group">Details and credits</string>
+</resources>
