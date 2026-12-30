@@ -3,6 +3,7 @@ package app.momently
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -62,6 +63,7 @@ internal fun VaultFormContent(
     retry: () -> Unit, changeTarget: (VaultTarget) -> Unit, history: () -> Unit, sync: () -> Unit,
     approve: (VaultAction, String, Int) -> Unit,
     originals: (() -> Unit)? = null,
+    archives: List<String>? = null, listArchives: (() -> Unit)? = null,
 ) {
     val target = form.target
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -91,6 +93,20 @@ internal fun VaultFormContent(
         VaultTarget.GITHUB -> Res.string.vault_github_hint
         VaultTarget.WEBDAV -> Res.string.vault_dav_hint
     }), style = MaterialTheme.typography.bodySmall, color = muted)
+    if (target == VaultTarget.LOCAL && listArchives != null) {
+        TextButton(listArchives, Modifier.testTag("vaultLocalArchives"), enabled = idle) {
+            Text(stringResource(if (archives == null) Res.string.archive_list else Res.string.archive_hide))
+        }
+        if (archives?.isEmpty() == true) Text(stringResource(Res.string.archive_empty))
+        for (name in vaultPage(archives.orEmpty(), idle)) {
+            OutlinedButton({
+                form.clear()
+                form.encrypted = true
+                form.location.setTextAndPlaceCursorAtEnd(name)
+                listArchives()
+            }, Modifier.testTag("vaultLocal-" + name), enabled = idle) { Text(name) }
+        }
+    }
     if (target == VaultTarget.WEBDAV) {
         OutlinedTextField(form.username, Modifier.fillMaxWidth().testTag("vaultUsername"), enabled = idle,
             label = { Text(stringResource(Res.string.vault_username)) },
