@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.momently.media.MediaKind
+import app.momently.media.ProgressFilter
 import app.momently.media.SearchFilter
 import app.momently.media.SearchStatus
 import app.momently.resources.*
@@ -36,28 +37,37 @@ internal fun SearchFilterBar(
     onChange: (SearchFilter) -> Unit,
 ) {
     var editing by remember { mutableStateOf(false) }
-    val advanced = filter.copy(kinds = emptySet(), favoritesOnly = false).active
+    val advanced = filter.copy(kinds = emptySet(), favoritesOnly = false, progress = null).active
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(
-            selected = advanced, onClick = { editing = true },
-            label = { Text(stringResource(Res.string.query_filters), style = MaterialTheme.typography.labelMedium) },
-            leadingIcon = { StitchIcon(Glyph.Filter, Modifier.size(16.dp)) },
-            shape = CircleShape, modifier = Modifier.testTag("searchAdvanced"),
-        )
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             for (kind in listOf(MediaKind.MOVIE, MediaKind.SERIES, MediaKind.GAME, MediaKind.MUSIC)) {
                 val active = kind in filter.kinds
-                SearchPill(kind.label(), "searchFilter-${kind.name}", active) {
+                SearchPill(kind.label(), "searchFilter-${kind.name}", active, kind.icon) {
                     onChange(filter.copy(kinds = if (active) filter.kinds - kind else filter.kinds + kind))
+                }
+            }
+            val quickRating = filter.minRating == 0 && filter.maxRating == null
+            if (!LocalShellCompact.current || filter.progress != null) {
+                VerticalDivider(Modifier.height(20.dp))
+                for (mode in ProgressFilter.entries) {
+                    val text = if (mode == ProgressFilter.ACTIVE) Res.string.discover_active else Res.string.discover_finished
+                    SearchPill(stringResource(text), "searchPhase-" + mode.name, filter.progress == mode) {
+                        onChange(filter.copy(progress = mode.takeUnless { it == filter.progress }))
+                    }
+                }
+                if (quickRating || filter.minRating == null && filter.maxRating == null) {
+                    SearchPill(stringResource(Res.string.shelves_rated), "searchRated", quickRating) {
+                        onChange(filter.copy(minRating = if (quickRating) null else 0))
+                    }
                 }
             }
             SearchPill(stringResource(Res.string.filter_favorites), "searchFavorites", filter.favoritesOnly) {
                 onChange(filter.copy(favoritesOnly = !filter.favoritesOnly))
             }
-            if (filter.minRating != null || filter.maxRating != null) {
+            if (!quickRating && (filter.minRating != null || filter.maxRating != null)) {
                 val bounds = ratingText(filter.minRating ?: 0) + "–" + ratingText(filter.maxRating ?: 20)
                 SearchPill(stringResource(Res.string.my_rating) + " " + bounds, "searchRating", true) {
                     onChange(filter.copy(minRating = null, maxRating = null))
@@ -84,7 +94,13 @@ internal fun SearchFilterBar(
                 onChange(filter.copy(tags = filter.tags - tag))
             }
         }
-        if (filter.active) {
+        FilterChip(
+            selected = advanced, onClick = { editing = true },
+            label = { Text(stringResource(Res.string.query_filters), style = MaterialTheme.typography.labelMedium) },
+            leadingIcon = { StitchIcon(Glyph.Filter, Modifier.size(16.dp)) },
+            shape = CircleShape, modifier = Modifier.testTag("searchAdvanced"),
+        )
+        if (LocalShellCompact.current && filter.active) {
             ShellButton(Glyph.Close, stringResource(Res.string.shell_reset), "resetSearchFilters") {
                 onChange(SearchFilter())
             }
@@ -97,18 +113,19 @@ internal fun SearchFilterBar(
 }
 
 @Composable
-private fun SearchPill(text: String, tag: String, active: Boolean, toggle: () -> Unit) {
+internal fun SearchPill(text: String, tag: String, active: Boolean, icon: Glyph? = null, toggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(
         Modifier.testTag(tag).toggleable(active, role = Role.Checkbox) { toggle() }.heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text,
-            Modifier.background(if (active) colors.primary else colors.surfaceContainerLow, CircleShape)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (active) colors.onPrimary else colors.onSurfaceVariant,
-        )
+        val ink = if (active) colors.onPrimary else colors.onSurfaceVariant
+        Row(Modifier.background(if (active) colors.primary else colors.surfaceContainerLow, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!LocalShellCompact.current && icon != null) StitchIcon(icon, Modifier.size(16.dp), ink)
+            Text(text, style = MaterialTheme.typography.labelMedium, color = ink)
+        }
     }
 }
 

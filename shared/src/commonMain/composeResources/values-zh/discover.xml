@@ -1,0 +1,15 @@
+<resources>
+    <string name="log_desktop">写一条记录</string>
+    <string name="log_sort">按时间倒序</string>
+    <string name="discover_title">全局搜索</string>
+    <string name="discover_hint">搜索片名、游戏、专辑或笔记…</string>
+    <string name="discover_episodes">已看 %1$s 集</string>
+    <string name="discover_active">进行中</string>
+    <string name="discover_finished">已完成</string>
+    <string name="log_new">记一笔</string>
+    <string name="log_pick">选择作品</string>
+    <string name="log_missing">这条记录已不可用，请返回后重试。</string>
+    <string name="log_summary">统计与日期</string>
+    <string name="log_update">编辑本次记录</string>
+    <string name="log_empty">请先在媒体库中添加作品</string>
+</resources>

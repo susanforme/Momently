@@ -49,7 +49,8 @@ internal fun MediaKind.label() = stringResource(
 internal fun SectionTitle(title: String, dismiss: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         ShellButton(Glyph.Back, stringResource(Res.string.shell_back), "shellBack", dismiss)
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text(title, Modifier.semantics { heading() },
+            style = if (LocalShellCompact.current) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -69,44 +70,66 @@ internal fun LibrarySearch(
     val gutter = if (compact) 16.dp else 24.dp
     val colors = MaterialTheme.colorScheme
     val label = stringResource(Res.string.library_search)
+    var count by remember(library, input.trim(), filter) { mutableStateOf<Pair<Int, Boolean>?>(null) }
     Column(Modifier.fillMaxSize().imePadding()) {
-        SectionTitle(if (compact) stringResource(Res.string.search_action) else label, dismiss, Modifier.padding(top = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(end = gutter, top = 6.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle(stringResource(if (compact) Res.string.search_action else Res.string.discover_title),
+                dismiss, Modifier.weight(1f))
+            count?.let { (size, more) ->
+                Text(
+                    stringResource(if (more) Res.string.search_showing else Res.string.shell_results, size),
+                    Modifier.testTag("searchCount").semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
         Column(Modifier.padding(horizontal = gutter)) {
             var focused by remember { mutableStateOf(false) }
-            Row(
-                Modifier.widthIn(max = 576.dp).fillMaxWidth().heightIn(min = 48.dp)
-                    .background(colors.surfaceContainerLow, MaterialTheme.shapes.small)
-                    .then(if (focused) Modifier.border(1.dp, colors.outline, MaterialTheme.shapes.small) else Modifier)
-                    .padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                StitchIcon(Glyph.Search, Modifier.size(18.dp), colors.onSurfaceVariant)
-                BasicTextField(
-                    query,
-                    Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }
-                        .testTag("libraryQuery").semantics { contentDescription = label },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = { performDefault ->
-                        history.confirm(input)
-                        performDefault()
-                    },
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-                    cursorBrush = SolidColor(colors.primary),
-                    decorator = { field ->
-                        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
-                            if (input.isEmpty()) Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                            field()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f, fill = false).widthIn(max = 576.dp).fillMaxWidth().heightIn(min = 40.dp)
+                        .background(colors.surfaceContainerLow, MaterialTheme.shapes.small)
+                        .then(if (focused) Modifier.border(1.dp, colors.outline, MaterialTheme.shapes.small) else Modifier)
+                        .padding(start = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StitchIcon(Glyph.Search, Modifier.size(18.dp), colors.onSurfaceVariant)
+                    BasicTextField(
+                        query,
+                        Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }
+                            .testTag("libraryQuery").semantics { contentDescription = label },
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        onKeyboardAction = { performDefault ->
+                            history.confirm(input)
+                            performDefault()
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+                        cursorBrush = SolidColor(colors.primary),
+                        decorator = { field ->
+                            Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+                                if (input.isEmpty()) Text(stringResource(Res.string.discover_hint), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant)
+                                field()
+                            }
+                        },
+                    )
+                    if (input.isNotEmpty()) {
+                        ShellButton(Glyph.Close, stringResource(Res.string.shell_clear), "clearQuery") {
+                            query.clearText()
+                            focus.requestFocus()
                         }
-                    },
-                )
-                if (input.isNotEmpty()) {
-                    ShellButton(Glyph.Close, stringResource(Res.string.shell_clear), "clearQuery") {
-                        query.clearText()
-                        focus.requestFocus()
                     }
+                    SearchHistoryButtons(history, input) { query.setTextAndPlaceCursorAtEnd(it) }
                 }
-                SearchHistoryButtons(history, input) { query.setTextAndPlaceCursorAtEnd(it) }
+                if (!compact && filter.active) OutlinedButton(
+                    { onFilterChange(SearchFilter()) }, Modifier.testTag("resetSearchFilters"),
+                    enabled = filter.active, shape = PanelShape,
+                ) { Text(stringResource(Res.string.shell_reset)) }
             }
             history.feedback?.let { SearchHistoryNotice(it) }
             LaunchedEffect(focus) { focus.requestFocus() }
@@ -124,7 +147,7 @@ internal fun LibrarySearch(
             key(library, term, criteria) {
                 SearchResults(library, term, criteria, filter.kinds, { hit ->
                     history.confirm(term) { open(hit) }
-                }) { complete = it }
+                }, { size, more -> count = size to more }) { complete = it }
             }
         }
     }
@@ -133,13 +156,15 @@ internal fun LibrarySearch(
 private const val SEARCH_BATCH = 50
 
 @Composable
-private fun SearchResults(
+internal fun SearchResults(
     library: MediaLibrary,
     term: String,
     criteria: SearchFilter,
     kinds: Set<MediaKind>,
     open: (MediaHit) -> Unit,
-    onCompleteFirstPage: (Boolean) -> Unit,
+    onCount: (Int, Boolean) -> Unit = { _, _ -> },
+    picker: Boolean = false,
+    onCompleteFirstPage: (Boolean) -> Unit = {},
 ) {
     var limit by remember { mutableIntStateOf(SEARCH_BATCH) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -164,9 +189,9 @@ private fun SearchResults(
         }
     }
 
-    val gutter = if (LocalShellCompact.current) 16.dp else 24.dp
+    val gutter = if (picker) 0.dp else if (LocalShellCompact.current) 16.dp else 24.dp
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().padding(horizontal = gutter)) {
+    Column(Modifier.padding(horizontal = gutter, vertical = 16.dp).widthIn(max = 896.dp).fillMaxSize()) {
         if (failed) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.search_page_error), Modifier.weight(1f), color = colors.error)
@@ -178,20 +203,17 @@ private fun SearchResults(
         val visible = remember(current, kinds) {
             if (kinds.isEmpty() || criteria.kinds.isNotEmpty()) current.hits else current.hits.filter { it.kind in kinds }
         }
-        Text(
-            stringResource(if (current.hasMore) Res.string.search_showing else Res.string.shell_results, visible.size),
-            Modifier.padding(vertical = 10.dp).testTag("searchCount").semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
-            color = colors.onSurfaceVariant,
-        )
-        if (visible.isEmpty()) Text(stringResource(Res.string.shelf_no_results))
+        SideEffect { onCount(visible.size, current.hasMore) }
+        if (visible.isEmpty()) Text(stringResource(
+            if (picker && term.isEmpty()) Res.string.log_empty else Res.string.shelf_no_results,
+        ), color = colors.onSurfaceVariant)
         else key(kinds) {
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false).clip(MaterialTheme.shapes.small)
                     .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small).testTag("searchResults"),
             ) {
                 items(visible, key = { "${it.kind}-${it.id}" }) { hit ->
-                    MediaResult(hit, "hit-${hit.id}", open)
+                    MediaResult(hit, (if (picker) "logTitle-" else "hit-") + hit.id, open)
                 }
                 if (current.hasMore) item(key = "searchLoadMore") {
                     TextButton(
@@ -208,21 +230,34 @@ private fun SearchResults(
 @Composable
 internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val compact = LocalShellCompact.current
     Row(
-        Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Button) { open(hit) }.padding(12.dp),
+        Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Button) { open(hit) }.padding(if (compact) 14.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val artworkHeight = if (hit.kind == MediaKind.MUSIC) 44.dp else 62.dp
+        val width = if (compact) 44.dp else 48.dp
+        val artworkHeight = if (hit.kind == MediaKind.MUSIC) width else if (compact) 64.dp else 72.dp
         MediaArtwork(
             MediaRef(hit.kind, hit.id), hit.title,
-            Modifier.size(44.dp, artworkHeight).clip(MaterialTheme.shapes.extraSmall),
+            Modifier.size(width, artworkHeight).clip(MaterialTheme.shapes.small),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(hit.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOf(hit.kind.label(), hit.subtitle).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(hit.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!compact) Text(hit.kind.label(),
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.small)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall, color = muted)
+            }
+            val detail = listOfNotNull(
+                hit.kind.label().takeIf { compact },
+                hit.releaseYear?.toString(), hit.subtitle.takeIf { it.isNotBlank() },
+                hit.watchedEpisodes?.let { stringResource(Res.string.discover_episodes, it.toString()) },
+                hit.lastActivity?.let { CollectionDate(it) },
             )
+            if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (hit.favorite) {
             val favoriteLabel = stringResource(Res.string.favorite_label)
@@ -233,7 +268,8 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
                 CollectionScore(rating)
             }
         }
-        StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp), muted)
+        if (hit.rating == null) Text(stringResource(Res.string.unrated_label),
+            style = MaterialTheme.typography.labelMedium, color = muted)
     }
     HorizontalDivider()
 }

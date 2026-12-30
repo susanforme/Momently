@@ -1,0 +1,15 @@
+<resources>
+    <string name="log_desktop">Log an activity</string>
+    <string name="log_sort">Newest first</string>
+    <string name="discover_title">Global search</string>
+    <string name="discover_hint">Search films, games, albums or notes…</string>
+    <string name="discover_episodes">%1$s episodes watched</string>
+    <string name="discover_active">In progress</string>
+    <string name="discover_finished">Completed</string>
+    <string name="log_new">Log activity</string>
+    <string name="log_pick">Choose a title</string>
+    <string name="log_missing">This entry is no longer available. Go back and try again.</string>
+    <string name="log_summary">Stats and dates</string>
+    <string name="log_update">Edit this activity</string>
+    <string name="log_empty">Add a title to your library first</string>
+</resources>

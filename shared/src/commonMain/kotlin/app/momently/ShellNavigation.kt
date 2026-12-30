@@ -45,7 +45,7 @@ private val MediaKind.tabTag: String
         MediaKind.MUSIC -> "categoryMusic"
     }
 
-private val MediaKind.icon: Glyph
+internal val MediaKind.icon: Glyph
     get() = when (this) {
         MediaKind.MOVIE -> Glyph.Movie
         MediaKind.GAME -> Glyph.Game
