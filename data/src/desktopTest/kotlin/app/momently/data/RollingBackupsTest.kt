@@ -1,6 +1,5 @@
-package app.momently
+package app.momently.data
 
-import app.momently.data.*
 import app.momently.media.GameDraft
 import java.io.DataInputStream
 import java.nio.file.Files
@@ -49,6 +48,13 @@ class RollingBackupsTest {
                 created.add(file)
                 assertEquals(untouched + created.takeLast(5), paths())
             }
+            val scheduled = RollingBackups(directory, db, scheduled = true)
+            val quick = paths()
+            repeat(4) {
+                scheduled.save(3) { source.backup.exportComplete(null, null, false, it) }
+            }
+            assertTrue(paths().containsAll(quick))
+            assertEquals(3, (paths() - quick).size)
             val expected = paths()
             val intact = Files.readAllBytes(created.last())
             val firstContent = 30 + "format".length

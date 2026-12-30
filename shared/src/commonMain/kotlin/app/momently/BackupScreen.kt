@@ -23,6 +23,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import app.momently.data.ArchiveInput
+import app.momently.data.LocalRotationException
 import app.momently.data.exportComplete
 import app.momently.data.reviewComplete
 import app.momently.media.VaultLocked

@@ -7,4 +7,4 @@ import app.momently.media.LibraryBackup
 internal expect fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boolean)
 
 @Composable
-internal expect fun ArchiveLocation(backup: LibraryBackup)
+internal expect fun ArchiveLocation(backup: LibraryBackup, scheduled: Boolean = false)

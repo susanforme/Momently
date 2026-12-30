@@ -28,7 +28,7 @@ open class VaultDestination(val target: VaultTarget, val location: String, val e
 
 data class VaultSchedule(
     val hours: Int = 0, val lastMillis: Long? = null, val failed: Boolean = false,
-    /** Present only for explicitly configured local encrypted schedules. Never implies pruning. */
+    /** Present only for explicitly configured local encrypted schedules. Never prunes the version chain. */
     val keepRecent: Int? = null,
     // Reject a stale confirmation even if the replacement has the same time and frequency.
     private val revision: String? = null,
@@ -56,6 +56,7 @@ interface OriginalExchange {
 
 interface BackupVault {
     val absoluteDirectories: Boolean
+    val rollingArchives: Boolean get() = false
     suspend fun backup(settings: VaultSettings): VaultVersion
     suspend fun history(settings: VaultSettings): List<VaultVersion>
     suspend fun restore(settings: VaultSettings, version: VaultVersion): ImportReview

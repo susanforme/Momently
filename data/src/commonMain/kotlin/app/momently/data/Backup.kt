@@ -121,12 +121,13 @@ internal class SqlLibraryBackup(
         Json.encodeToString(Snapshot.serializer(), snapshot).also { it.checkSize(maxBytes) }
     }
 
-    internal fun archiveRecords(refs: Set<MediaRef>?): String {
+    internal fun archiveRecords(refs: Set<MediaRef>?, artwork: Boolean): String {
         val journal = readSnapshot(false, null, MAX_VERSION_BYTES)
         val selected = if (refs == null) journal else journal.selection(refs)
         val records = selected.copy(
             version = ARTWORK_VERSION, steamApps = emptyList(),
-            artwork = database.portableArtwork(files, refs, MAX_VERSION_BYTES, embedFiles = false),
+            artwork = if (artwork) database.portableArtwork(files, refs, MAX_VERSION_BYTES, embedFiles = false)
+                else PortableArtwork(emptyList(), emptyList()),
         )
         records.validate()
         return Json.encodeToString(Snapshot.serializer(), records).also { it.checkSize(MAX_VERSION_BYTES) }

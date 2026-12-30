@@ -9,12 +9,59 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import app.momently.data.ArchiveReport
 import app.momently.data.openMediaLibrary
+import app.momently.media.LibraryBackup
 import java.nio.file.Files
 import kotlin.test.Test
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsDetailNavigationTest {
+    @Test
+    fun quickBackupRequiresConfirmationAndUsesLocalWriterWithoutPicker() {
+        val directory = Files.createTempDirectory("settings-quick")
+        val path = directory.resolve("journal.db")
+        val library = openMediaLibrary(path)
+        val output = directory.resolve("backups")
+        val files = object : BackupFiles by NoDocuments, LocalBackupFiles {
+            override suspend fun saveLocal(
+                backup: LibraryBackup, write: suspend ((ByteArray) -> Unit) -> ArchiveReport,
+            ): ArchiveReport {
+                Files.createDirectories(output)
+                return Files.newOutputStream(output.resolve("confirmed.zip")).use { write(it::write) }
+            }
+        }
+        try {
+            runComposeUiTest {
+                setContent { App(library, files) }
+                fun find(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                find("librarySettings").performClick()
+                find("appearanceQuickBackup").performClick()
+                find("backupEncrypt").assertIsOn()
+                find("backupDismiss").performScrollTo().performClick()
+                kotlin.test.assertFalse(Files.exists(output))
+                find("backupBack").performClick()
+                find("appearanceQuickBackup").performClick()
+                find("backupEncrypt").performScrollTo().performClick()
+                find("backupProceed").performScrollTo().performClick()
+                waitUntil(timeoutMillis = 10_000) {
+                    output.toFile().listFiles()?.singleOrNull()?.extension == "zip"
+                }
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodes(hasTestTag("backupBack") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+        } finally {
+            library.close()
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun settingsKeepsNavigationAndProtectsUnfinishedWorkOnBothLayouts() {
         val directory = Files.createTempDirectory("settings-navigation")

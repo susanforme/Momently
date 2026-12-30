@@ -8,8 +8,6 @@ interface CompleteFiles {
     suspend fun openArchive(): (() -> ArchiveInput)?
 }
 
-internal class LocalRotationException : Exception()
-
 interface LocalBackupFiles {
     suspend fun saveLocal(
         backup: app.momently.media.LibraryBackup,

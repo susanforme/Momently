@@ -60,6 +60,10 @@ private fun openMediaLibrary(path: Path, cache: Path): MediaLibrary {
                 Path.of(name), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE,
                 java.nio.file.LinkOption.NOFOLLOW_LINKS,
             ).use { channel -> channel.lock().use { publish() } }
+        }, saveRolling = { backup, settings, keep ->
+            rollingBackups(backup, scheduled = true).save(keep) { emit ->
+                backup.exportComplete(null, settings.password, settings.artwork, emit)
+            }
         })
         return SqlMediaLibrary(driver, ArtworkFiles(originals.toString(), cache.toString()), home, real.toString())
     } catch (failure: Throwable) {

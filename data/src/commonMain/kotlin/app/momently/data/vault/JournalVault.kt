@@ -24,19 +24,20 @@ private class Plan(
 }
 
 @Serializable
-private class Schedule(
+private data class Schedule(
     val hours: Int, val sealed: String, val last: Long?, val failure: Long?,
     val watch: PointerWatch = PointerWatch(),
     // Device-local digest only. Reading a schedule must never unlock credentials or connect a vault.
     val localPolicy: String? = null,
+    val rolling: Boolean = false,
 ) {
     init {
         require(localPolicy == null || Regex("retention/[a-f0-9]{64}").matches(localPolicy))
     }
 
-    fun withWatch(value: PointerWatch) = Schedule(hours, sealed, last, failure, value, localPolicy)
+    fun withWatch(value: PointerWatch) = copy(watch = value)
     fun finished(at: Long, success: Boolean) =
-        Schedule(hours, sealed, if (success) at else last, if (success) null else at, watch, localPolicy)
+        copy(last = if (success) at else last, failure = if (success) null else at)
 
     fun status(policy: ByteArray?): VaultSchedule = VaultSchedule(hours, last, failure != null,
         policy?.let { RetentionPolicy.read(it).keepRecent }, localPolicy?.let { sealed.encodeToByteArray().digest() })
@@ -51,6 +52,7 @@ internal class JournalVault(
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : BackupVault, OriginalExchange, VaultRetention, DeviceWatch {
     override val absoluteDirectories get() = home.lock != null
+    override val rollingArchives get() = home.saveRolling != null
 
     private suspend fun <T> exclusive(block: suspend () -> T) =
         withContext(Dispatchers.IO) { gate.withLock { block() } }
@@ -291,7 +293,9 @@ internal class JournalVault(
         val policy = verifiedPolicy(versions, previous, keepRecent)
         // Only enabling takes a first snapshot. Changing preferences must not create a new version.
         versions.publish(library.exportVersion(settings.artwork), settings.artwork)
-        val schedule = Schedule(hours, sealed, now(), null, localPolicy = path)
+        val rolling = rollingArchives && settings.location.isBlank()
+        if (rolling) checkNotNull(home.saveRolling)(library, settings, keepRecent)
+        val schedule = Schedule(hours, sealed, now(), null, localPolicy = path, rolling = rolling)
         home.state.writeLocalSchedule(schedule.encode(), null, path, policy, previous)
     }
 
@@ -309,7 +313,7 @@ internal class JournalVault(
         if (versions.current == null || retentionPath(settings, versions.namespace) != path) throw VaultChanged()
         val sealed = if (current.hours == hours) current.sealed else seal(settings, hours, secret)
         val policy = verifiedPolicy(versions, previous, keepRecent)
-        val schedule = Schedule(hours, sealed, current.last, current.failure, current.watch, path)
+        val schedule = current.copy(hours = hours, sealed = sealed)
         home.state.writeLocalSchedule(schedule.encode(), bytes, path, policy, previous)
     }
 
@@ -331,7 +335,13 @@ internal class JournalVault(
         if (elapsed in 0 until schedule.hours * 3_600_000L) return@exclusive
         if (schedule.failure != null && now() - schedule.failure in 0 until 900_000L) return@exclusive
         try {
-            takeSnapshot(unlock(schedule).settings())
+            val settings = unlock(schedule).settings()
+            takeSnapshot(settings)
+            if (schedule.rolling) {
+                check(settings.target == VaultTarget.LOCAL && settings.location.isBlank() && settings.encrypted)
+                val policy = home.state.read(checkNotNull(schedule.localPolicy)) ?: throw VaultChanged()
+                checkNotNull(home.saveRolling)(library, settings, RetentionPolicy.read(policy).keepRecent)
+            }
             save(schedule.finished(now(), success = true), bytes)
         } catch (cancel: CancellationException) {
             throw cancel

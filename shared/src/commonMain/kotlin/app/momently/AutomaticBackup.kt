@@ -106,7 +106,8 @@ internal fun AutomaticBackup(
                     HorizontalDivider()
                     SettingsSegments(stringResource(Res.string.snapshot_keep),
                         counts.map { "snapshotKeep-$it" to stringResource(Res.string.snapshot_count, it) },
-                        "snapshotKeep-$keep", note = if (compact) null else stringResource(Res.string.snapshot_keep_note),
+                        "snapshotKeep-$keep", note = if (compact) null else stringResource(
+                            if (vault.rollingArchives) Res.string.rolling_policy else Res.string.snapshot_keep_note),
                         enabled = enabled && active) { key ->
                         val value = key.substringAfterLast('-').toInt()
                         if (value != keep) pending = SnapshotChange(schedule, hours, value)
@@ -145,7 +146,7 @@ private fun SnapshotConsent(vault: BackupVault, change: SnapshotChange, refresh:
                 } else if (updating) {
                     Text(intervalLabel(hours) + " · " + stringResource(Res.string.retention_recent, keep))
                     Text(stringResource(Res.string.snapshot_frequency_note))
-                    Text(stringResource(Res.string.snapshot_keep_note))
+                    Text(stringResource(if (vault.rollingArchives) Res.string.rolling_policy else Res.string.snapshot_keep_note))
                 } else {
                     Text(stringResource(Res.string.snapshot_help))
                     val intervals = listOf(1 to Res.string.vault_hour, 6 to Res.string.vault_six,
@@ -162,7 +163,9 @@ private fun SnapshotConsent(vault: BackupVault, change: SnapshotChange, refresh:
                     StitchSelect(options.single { it.checked }.label, "snapshotCopies", options,
                         Modifier.fillMaxWidth(), field = true, enabled = !busy,
                         description = stringResource(Res.string.snapshot_keep)) { keep = counts[it] }
-                    Text(stringResource(Res.string.snapshot_keep_note), style = MaterialTheme.typography.bodySmall)
+                    if (vault.rollingArchives) {
+                        LocalSettingsHome.current?.backup?.let { ArchiveLocation(it, scheduled = true) }
+                    } else Text(stringResource(Res.string.snapshot_keep_note), style = MaterialTheme.typography.bodySmall)
                     Text(stringResource(Res.string.vault_password_hint), style = MaterialTheme.typography.bodySmall)
                     BackupSecret(form.password, "snapshotPassword", Res.string.protection_password,
                         !busy, form.password.text.isNotEmpty() && !valid)

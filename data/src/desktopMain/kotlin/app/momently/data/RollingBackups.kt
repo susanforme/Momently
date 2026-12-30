@@ -1,7 +1,4 @@
-package app.momently
-
-import app.momently.data.ArchiveReport
-import app.momently.data.desktopWorkingDirectory
+package app.momently.data
 import app.momently.media.LibraryBackup
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -40,11 +37,11 @@ private fun documents(home: Path): Path {
     return home.resolve("Documents")
 }
 
-internal fun rollingBackups(backup: LibraryBackup): RollingBackups {
+fun rollingBackups(backup: LibraryBackup, scheduled: Boolean = false): RollingBackups {
     val database = checkNotNull(backup.desktopWorkingDirectory()).database
     val home = Path.of(System.getProperty("user.home"))
     val preferred = runCatching { documents(home) }.getOrNull()
-    return RollingBackups(backupFolder(preferred, home, database.parent), database)
+    return RollingBackups(backupFolder(preferred, home, database.parent), database, scheduled)
 }
 
 // Resolve without creating folders merely by visiting Settings.
@@ -65,13 +62,14 @@ internal fun backupFolder(vararg roots: Path?): Path {
 private val savingBackup = Mutex()
 private val timestamp = DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss-SSS").withZone(ZoneOffset.UTC)
 
-internal class RollingBackups(val directory: Path, database: Path) {
+class RollingBackups internal constructor(val directory: Path, database: Path, scheduled: Boolean = false) {
     // Sharing a Documents folder across libraries must never mix retention scopes.
     private val library = UUID.nameUUIDFromBytes(database.toAbsolutePath().normalize().toString().encodeToByteArray())
-    private val prefix = "Momently-Auto-$library-"
+    private val prefix = if (scheduled) "Momently-Scheduled-$library-" else "Momently-Auto-$library-"
     private val owned = Regex("${prefix}[0-9]{8}-[0-9]{6}-[0-9]{3}-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}[.]zip")
 
-    suspend fun save(write: suspend ((ByteArray) -> Unit) -> ArchiveReport): ArchiveReport = savingBackup.withLock {
+    suspend fun save(keep: Int = 5, write: suspend ((ByteArray) -> Unit) -> ArchiveReport): ArchiveReport = savingBackup.withLock {
+        require(keep in 1..1000)
         Files.createDirectories(directory)
         check(Files.isDirectory(directory, NOFOLLOW_LINKS) && !Files.isSymbolicLink(directory.parent))
         val temp = Files.createTempFile(directory, ".momently-", ".part")
@@ -109,7 +107,7 @@ internal class RollingBackups(val directory: Path, database: Path) {
                     paths.filter { it != target && owned.matches(it.fileName.toString()) && Files.isRegularFile(it, NOFOLLOW_LINKS) }
                         .sortedByDescending { Files.getLastModifiedTime(it, NOFOLLOW_LINKS) }
                 }
-                others.drop(4).forEach { Files.deleteIfExists(it) }
+                others.drop(keep - 1).forEach { Files.deleteIfExists(it) }
             } catch (_: java.io.IOException) {
                 throw LocalRotationException()
             }

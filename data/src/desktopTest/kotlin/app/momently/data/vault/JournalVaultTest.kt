@@ -22,6 +22,35 @@ class JournalVaultTest {
         }
     }
 
+    @Test
+    fun rollingArchivesFollowTheConfirmedLocalPlanAcrossRestarts() = devices { pc, _, root ->
+        var clock = 1_000L
+        val counts = mutableListOf<Int>()
+        val secure = object : ScheduleKey {
+            override suspend fun getOrCreate(id: String) = "device-only-schedule-secret"
+            override suspend fun delete(id: String) = Unit
+        }
+        fun reopen() = JournalVault(pc.backup as SqlLibraryBackup, VaultHome(root.toString(), secure,
+            saveRolling = { _, settings, count ->
+                assertTrue(settings.encrypted)
+                assertFalse(settings.artwork)
+                counts += count
+            })) { clock }
+        val config = VaultSettings(password = "private test passphrase", artwork = false)
+        pc.movies.addMovie("Field", null, null, null)
+        reopen().scheduleLocal(config, 1, 3)
+        reopen().runIfDue()
+        reopen().updateLocalSchedule(reopen().status(), 1, 7)
+        assertEquals(listOf(3), counts)
+        clock += 3_600_000L
+        reopen().runIfDue()
+        assertEquals(listOf(3, 7), counts)
+        reopen().schedule(VaultSettings(), 0)
+        clock += 3_600_000L
+        reopen().runIfDue()
+        assertEquals(listOf(3, 7), counts)
+    }
+
     private val MediaLibrary.vault get() = checkNotNull(backup.vault)
     private suspend fun MediaLibrary.publish(settings: VaultSettings) {
         val review = vault.sync(settings)

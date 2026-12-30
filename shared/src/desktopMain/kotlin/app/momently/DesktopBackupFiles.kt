@@ -1,5 +1,6 @@
 package app.momently
 
+import app.momently.data.rollingBackups
 import app.momently.data.providers.readHeroicEpic
 import app.momently.resources.*
 import app.momently.data.ArchiveInput
@@ -93,7 +94,7 @@ class DesktopBackupFiles(private val owner: Frame) :
     override suspend fun saveLocal(
         backup: app.momently.media.LibraryBackup,
         write: suspend ((ByteArray) -> Unit) -> ArchiveReport,
-    ) = withContext(Dispatchers.IO) { rollingBackups(backup).save(write) }
+    ) = withContext(Dispatchers.IO) { rollingBackups(backup).save(write = write) }
 
     override suspend fun saveArchive(write: suspend ((ByteArray) -> Unit) -> ArchiveReport): ArchiveReport? {
         val path = select(FileDialog.SAVE, "zip") ?: return null

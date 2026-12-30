@@ -22,4 +22,5 @@
     <string name="snapshot_help">在本机默认目录定时创建密码加密快照。其他位置和加密选项可在「版本备份与同步」中设置。</string>
     <string name="snapshot_current">当前备份计划</string>
     <string name="snapshot_stop">当前计划可能使用远程位置。停用后，依赖已保存凭据的检查也将停止。</string>
+    <string name="rolling_policy">定时生成的加密 ZIP 按所选份数滚动保留，原有版本历史和固定版本不删除。文档目录可能同步到云端。</string>
 </resources>

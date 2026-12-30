@@ -78,6 +78,23 @@ class CompleteArchiveTest {
         assertFailsWith<LibraryNotEmptyException> { clean.confirm() }
     }
 
+    @Test fun scheduledArchiveWithoutArtworkRestoresOnlyRecords() = pair { src, dst, _ ->
+        val id = src.games.saveGame(null, GameDraft("Retained"))
+        val ref = MediaRef(MediaKind.GAME, id)
+        src.enrichment.setArtwork(ref, inspectArtwork(image))
+        src.screenshots.add(ScreenshotDraft(id, "personal.png"), image)
+        val output = ByteArrayOutputStream()
+        val password = "local archive passphrase"
+        assertEquals(ArchiveReport(0, emptyList()), src.backup.exportComplete(null, password, false, output::write))
+        val bytes = output.toByteArray()
+        val review = dst.backup.reviewComplete(password) { Input(bytes) }
+        assertEquals(0, review.summary.originals)
+        review.confirm()
+        assertEquals(id, dst.games.games.first().single().id)
+        assertTrue(dst.screenshots.list().first().isEmpty())
+        assertNull(dst.enrichment.artwork(ref).first())
+    }
+
     @Test fun encryptedArchiveHidesNamesAndRestoresMovieCutsAndIndependentAlbums() = pair { src, dst, _ ->
         val id = src.games.saveGame(null, GameDraft("Secret game"))
         val shot = src.screenshots.add(ScreenshotDraft(id, "private.png"), image)
