@@ -15,7 +15,7 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 
 In a song, open **Album appearances → Add album** to place the same recording on a compilation or another release. Each appearance can have a different album artist, disc and track number. Unlinking an additional album preserves the recording, ratings and listening history. Record a different performance as a separate song.
 
-If you linked a MusicBrainz recording, open the blank album form and choose **Browse releases on MusicBrainz**. Pick an edition and then the disc and track. Only exact recording matches are offered. Check the credits and save the draft to add the appearance. This keeps your song, primary album and listens intact. Two editions with the same credited artist and album title still share a local album. Use a distinguishing title when needed.
+If you linked a MusicBrainz recording, open the blank album form and choose **Browse releases on MusicBrainz**. Pick an edition and then the disc and track. Only exact recording matches are offered. Check the credits and save the draft to add the appearance. This keeps your song, primary album and listens intact. Two editions with the same credited artist and album title still share a local album. Use a distinguishing title when needed. Following a track from a compilation keeps that album selected. If the next MusicBrainz page fails, return to the previous results without reloading them.
 
 Link games across platforms, editions, remakes or DLC without combining playtime. Both endpoints must be new to append a relationship from a backup.
 
@@ -57,6 +57,10 @@ Open **Cover** and pick a role before previewing and applying an image. Each ent
 - Provider images are cover options after linking. For a private server poster, use **Servers → Linked media**. Review and confirm it in the same signed-in session. A changed session or failed confirmation requires a fresh preview.
 - **Settings → Image storage** shows imported originals, downloads and thumbnails separately. Refresh the storage totals or confirm clearing the cache for all collections. Imported files and links survive. Remote images expire after at most seven days. The app declines images that forbid storage, require revalidation or disallow transformations. Download public images again from the entry and preview private posters again through their server account. See [artwork storage and limits](docs/research/artwork-storage.md).
 
+### Keep a separate original
+
+Open an entry, select **Cover** and the desired image role. For a file originally imported from your device, choose **Save original file**. Review the privacy warning and select a private destination. The file retains its original bytes, including any embedded location. Choose a new filename on desktop. Cancelling leaves the library untouched. Unavailable originals, server posters, URL downloads and provider caches are excluded. To restore the image after importing a text-only backup, select that role, open the saved file and confirm its preview.
+
 ### Repair an imported image
 
 Under **Settings → Image storage**, refresh to check sizes or run **Check originals** to verify file contents against saved SHA-256 checksums. Older imports may lack checksums. The report lists affected entries and image roles, including entries in the trash. Restore a trashed entry first, then open its artwork, select the affected role, preview your replacement and confirm. Clearing the cache cannot recover a missing original.
@@ -73,7 +77,7 @@ For a show linked to TVmaze, open the episode import, choose a season and select
 2. Sign in with a server account. Each account has independent links and import positions. The device saves the server address, name, username and identifiers. Passwords are never saved. **Sync settings → Remember sign-in** opts into secure device storage for the session token.
 3. Choose a library. Regular imports show up to 40 movies and series per page. Check editions and years. For translated titles, find a local entry manually. Ambiguous matches start skipped. Confirm each page to save it. Resume later or restart if the catalog order changed.
 4. To find unlinked items, choose **Check for new items**. This reads up to 20 pages at a time. Open a page to fetch it again with nothing selected. Import only the entries you choose. This path preserves the regular import position.
-5. Open **Linked media** to inspect saved status offline, compare online or remove a link. For a series, choose missing episodes to import. If a local episode already uses the same number, review its title, season and source before linking. To undo the association, unlink just that episode for this account. Selecting all regular episodes excludes specials. Importing episodes preserves existing local episodes, notes and history.
+5. Open **Linked media** to inspect saved status offline, compare online or remove a link. For a series, choose missing episodes to import. If a local episode already uses the same number, review its title, season and source before linking. To undo the association, unlink just that episode for this account. **Saved episode links** lists local mappings even when signed out. Search a title or server ID there to remove an outdated link without contacting the server. Selecting all regular episodes excludes specials. Importing episodes preserves existing local episodes, notes and history.
 6. Preview a single field before pulling or sending changes. Confirm the target account and item. If a write cannot be verified, compare again before retrying.
 
 | Per-item review | Emby | Jellyfin |
@@ -89,7 +93,7 @@ Marking watched never creates a local viewing. Sending it requires a verified pr
 
 1. On an account, open **Sync settings**. Use **Check now** for a one-time refresh. Enable **Remember sign-in** and pick 15 minutes, one hour, six hours or daily for periodic checks. Both options start off.
 2. Manual, scheduled and background checks refresh source snapshots only. They never change personal records or send edits to a server. Favorite differences wait for a manual decision. New titles and missing episodes still require explicit import.
-3. Open **Sync settings → Preview watched changes** for one account. Watched wins when proposing a direction. Linked movies and explicitly linked episodes are eligible. Deselect any entries, choose **Skip all**, or confirm the selected batch. You can also use the advanced watched controls for one movie or episode.
+3. Open **Sync settings → Preview watched changes** for one account. Watched wins when proposing a direction. Linked movies and explicitly linked episodes are eligible. Deselect any entries, choose **Skip all**, or confirm the selected batch. The preview counts entries excluded by access, identity, availability or playback state. An interrupted confirmation reports only verified changes. Start a new preview to continue. You can also use the advanced watched controls for one movie or episode.
 4. A confirmation applies once to the selected account and items. Check the counts for local and server changes before confirming. A server write can affect play counts and timestamps. Emby writes are experimental. The app rechecks each item, skips stale suggestions and protects existing resume positions. After an interruption, preview again to see what remains.
 5. Use **Review conflicts** to inspect differences and missing or changed identities. A missing entry does not delete a record. Recheck the link before choosing a direction. Interrupted runs resume after the last committed entry.
 6. Android uses WorkManager with a network constraint. iOS grants time opportunistically with Background App Refresh. Desktop checks run while the app is open. With a supported system tray, enable the keep-running option in the tray menu for this session to keep checking after the window closes. Quitting stops the process.
@@ -138,7 +142,7 @@ Use a full JDK 21 and the checked-in Gradle wrapper. First builds require access
 
 For iOS, install XcodeGen and run `cd iosApp && xcodegen generate && open Momently.xcodeproj`. Select the Momently scheme and a simulator. The build phase creates and embeds the shared framework. Signing a physical-device build requires a development team.
 
-Regular runs test the Intel Mac desktop build and use macOS 26 on Apple Silicon for iOS. A manual run also exercises the Apple Silicon desktop build. Choose the installer option to retain separate unsigned Mac installers for both architectures. The simulator checks the actual app database and foreign keys before capturing a screenshot.
+Regular runs test the Intel Mac desktop build, cross-compile the unsigned iPhone app on a separate Intel runner and use macOS 26 on Apple Silicon for iPhone simulator tests. A manual run also exercises the Apple Silicon desktop build. Choose the installer option to retain separate unsigned Mac installers for both architectures. The simulator checks the actual app database and foreign keys before capturing a screenshot.
 
 The [verification workflow](.github/workflows/verify.yml) defines the cross-platform checks. A green desktop test does not establish Android or iOS behavior. Test reports are in each module's `build/test-results` directory.
 
