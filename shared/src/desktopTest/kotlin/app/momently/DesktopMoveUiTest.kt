@@ -60,6 +60,10 @@ class DesktopMoveUiTest {
                     }
                 }
                 onNodeWithText(path.toString()).assertDoesNotExist()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithTag("folderTotal").fetchSemanticsNodes().isNotEmpty()
+                }
+                onNodeWithTag("folderPath").assertDoesNotExist()
                 onNodeWithTag("folderDetails").performClick()
                 waitUntil(timeoutMillis = 10_000) {
                     onAllNodesWithTag("folderPath").fetchSemanticsNodes().isNotEmpty()

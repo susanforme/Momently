@@ -1,0 +1,15 @@
+<resources>
+    <string name="home_ui_description">Choose the language of the app interface</string>
+    <string name="home_metadata_description">Preferred language for finding and displaying media details</string>
+    <string name="home_metadata_auto">Automatic</string>
+    <string name="home_sources_title">Sources and sync</string>
+    <string name="home_provider_title">Metadata providers</string>
+    <string name="home_provider_configure">Configure</string>
+    <string name="home_check_now">Check now</string>
+    <string name="home_backup_path">Archive location</string>
+    <string name="home_copy_path">Copy path</string>
+    <string name="home_copy_success">Path copied</string>
+    <string name="home_copy_failure">Copy failed. Select the path to copy it manually.</string>
+    <string name="home_snapshot">Automatic snapshots</string>
+    <string name="home_snapshot_unavailable">Schedule unavailable</string>
+</resources>

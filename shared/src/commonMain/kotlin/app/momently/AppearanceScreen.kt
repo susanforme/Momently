@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
@@ -23,8 +25,10 @@ internal fun AppearanceScreen(
     servers: () -> Unit,
     backup: () -> Unit,
     artwork: EnrichmentStore? = null,
+    management: LibraryManagement? = null,
 ) {
     val state = checkNotNull(LocalAppearance.current)
+    val organize = LocalOrganize.current
     val home = LocalSettingsHome.current
     val compact = LocalShellCompact.current
     val inset = if (compact) 16.dp else 24.dp
@@ -48,16 +52,19 @@ internal fun AppearanceScreen(
                 "appearanceQuickBackup", Glyph.Backup) { openBackup(BackupShortcut.Export) }
         }
         HorizontalDivider()
-        Column(Modifier.widthIn(max = 768.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+        Column(Modifier.widthIn(max = DesktopSettingsMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(start = inset, end = inset, top = inset, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)) {
             LocalDeviceSettings.current?.UpdateNotice()
             SettingsSection(Res.string.stitch_settings_display) {
                 LanguageSettings(state)
                 HorizontalDivider()
+                RecordPreferences(enabled = true)
+                HorizontalDivider()
                 DisplayPreferences(state)
             }
             SettingsSection(Res.string.appearance_local) {
+                if (!compact && home != null) ArchiveLocation(home.backup)
                 home?.backup?.vault?.let { vault ->
                     SnapshotLink(vault) { openBackup(BackupShortcut.Versions) }
                     HorizontalDivider()
@@ -95,13 +102,12 @@ internal fun AppearanceScreen(
                     SettingsEntry(stringResource(Res.string.manage_settings), "appearanceManage", glyph = Glyph.Library) { open(true) }
                 }
             }
-            SettingsSection(Res.string.appearance_sync, action = {
+            SettingsSection(Res.string.home_sources_title, action = {
                 SettingsAction(stringResource(if (compact) Res.string.stitch_settings_add else Res.string.stitch_settings_server_add),
                     "appearanceAddServer", Glyph.Plus) { openSources(SourceShortcut.Add) }
             }) {
                 if (home != null) {
-                    SettingsEntry(stringResource(Res.string.stitch_settings_sources), "appearanceProviders",
-                        "TMDB · Wikidata · TVmaze · FreeToGame · MusicBrainz", Glyph.Info) { openSources(SourceShortcut.Providers) }
+                    ProviderLink(compact) { openSources(SourceShortcut.Providers) }
                     val accounts by remember(home) {
                         home.servers.profiles.catch { emit(emptyList()) }
                     }.collectAsState(emptyList())
@@ -117,11 +123,13 @@ internal fun AppearanceScreen(
                         }
                     }
                     HorizontalDivider()
+                    HomeSyncLogs(home.servers, accounts, compact) { openSources(SourceShortcut.Settings(it)) }
+                    HorizontalDivider()
                 }
                 SettingsEntry(stringResource(Res.string.stitch_settings_source_settings), "appearanceServers",
                     stringResource(Res.string.appearance_servers_detail), Glyph.Server) { openSources(null) }
             }
-            if (artwork != null) SettingsSection(Res.string.stitch_settings_storage) { ArtworkSettings(artwork) }
+            if (artwork != null) SettingsMaintenance(compact, artwork, management) { organize?.invoke(true) }
             LocalDeviceSettings.current?.DirectorySettings()
         }
     }
@@ -145,7 +153,23 @@ private fun SnapshotLink(vault: BackupVault, open: () -> Unit) {
             else -> stringResource(Res.string.stitch_settings_snapshot_off)
         }
     }
-    SettingsEntry(stringResource(Res.string.stitch_settings_snapshot), "appearanceVault", caption, Glyph.Clock, click = open)
+    val colors = MaterialTheme.colorScheme
+    val active = (schedule?.hours ?: 0) > 0
+    Row(Modifier.fillMaxWidth().testTag("appearanceVault").clickable(role = Role.Button, onClick = open)
+        .padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(Res.string.home_snapshot), style = MaterialTheme.typography.labelLarge)
+            Text(caption ?: stringResource(Res.string.home_snapshot_unavailable), style = MaterialTheme.typography.bodySmall,
+                color = if (schedule?.failed == true) colors.error else colors.onSurfaceVariant)
+        }
+        if (schedule != null) Box(Modifier.size(44.dp, 24.dp)
+            .background(if (active) colors.primary else colors.surfaceContainerHighest, CircleShape)
+            .padding(4.dp), contentAlignment = if (active) Alignment.CenterEnd else Alignment.CenterStart) {
+            Spacer(Modifier.size(16.dp).background(if (active) colors.onPrimary else colors.onSurfaceVariant, CircleShape))
+        }
+        StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -183,4 +207,68 @@ private fun DisplayPreferences(state: AppearanceState) {
     if (state.motionTemporary) Text(stringResource(Res.string.motion_temporary),
         Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
     FontSettings()
+}
+
+@Composable
+private fun ProviderLink(compact: Boolean, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val row = if (compact) Modifier.testTag("appearanceProviders").clickable(role = Role.Button, onClick = open)
+        else Modifier
+    Row(Modifier.fillMaxWidth().then(row).padding(horizontal = if (compact) 14.dp else 16.dp,
+        vertical = if (compact) 12.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (!compact) Box(Modifier.size(36.dp).background(colors.surfaceContainerLow, PanelShape),
+            contentAlignment = Alignment.Center) { StitchIcon(Glyph.Grid, Modifier.size(20.dp)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(Res.string.home_provider_title), style = MaterialTheme.typography.labelLarge)
+            Text(if (compact) "TMDB · IGDB · MusicBrainz" else "TMDB · IGDB · SteamGridDB · MusicBrainz",
+                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
+                fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (compact) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
+        else SettingsAction(stringResource(Res.string.home_provider_configure), "appearanceProviders", click = open)
+    }
+}
+
+@Composable
+private fun HomeSyncLogs(
+    manager: ServerManager, accounts: List<ServerProfile>, compact: Boolean, configure: (ServerProfile) -> Unit,
+) {
+    var expanded by remember(accounts) { mutableStateOf(false) }
+    val label = stringResource(Res.string.stitch_settings_source_logs)
+    if (compact) SettingsEntry(label, "appearanceLogs") { expanded = !expanded }
+    else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(Res.string.stitch_settings_source_checks), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(Res.string.stitch_settings_source_by_account), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        SettingsAction(label, "appearanceLogs") { expanded = !expanded }
+    }
+    if (!expanded) return
+    Column(Modifier.fillMaxWidth().padding(16.dp).testTag("homeLogs"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (accounts.isEmpty()) Text(stringResource(Res.string.settings_empty), style = MaterialTheme.typography.bodySmall)
+        accounts.forEach { profile ->
+            key(profile.id) {
+                val reports by produceState<Result<SyncStatus>?>(null, manager, profile) {
+                    value = try { Result.success(manager.status(profile)) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (e: Exception) { Result.failure(e) }
+                }
+                SettingsEntry(profile.kind.label + " · " + profile.name, "homeSchedule-" + profile.id,
+                    stringResource(Res.string.stitch_settings_source_policy)) { configure(profile) }
+                val history = reports?.getOrNull()?.history
+                when {
+                    reports == null -> BusyBar(Modifier.fillMaxWidth())
+                    history == null -> Text(stringResource(Res.string.settings_error), color = MaterialTheme.colorScheme.error)
+                    history.isEmpty() -> Text(stringResource(Res.string.settings_empty))
+                    else -> history.sortedByDescending { it.at }.take(10).forEachIndexed { index, report ->
+                        ReportCard(report, "homeLog-" + profile.id + "-" + index)
+                    }
+                }
+            }
+        }
+    }
 }

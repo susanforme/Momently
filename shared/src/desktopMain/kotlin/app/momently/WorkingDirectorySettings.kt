@@ -7,6 +7,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -83,9 +85,45 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
     LaunchedEffect(directory, enabled) {
         if (enabled && report == null && error == null) checkDirectory(false)
     }
-    StorageCard {
-        Text(stringResource(Res.string.storage_location), Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.storage_location), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium)
+            report?.let {
+                Text(stringResource(Res.string.storage_used_total, bytes(it.requiredBytes)),
+                    Modifier.testTag("folderTotal"), fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        SettingsPanel(Modifier.fillMaxWidth()) {
+            FlowRow(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).widthIn(min = 155.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    report?.let {
+                        if (expanded) SelectionContainer {
+                            Text(it.current.toString(), Modifier.testTag("folderPath"),
+                                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(stringResource(Res.string.folder_usage, bytes(it.databaseBytes), bytes(it.originalBytes)),
+                            Modifier.testTag("folderUsage"), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (busy) BusyBar(Modifier.fillMaxWidth())
+                }
+                SettingsAction(stringResource(if (expanded) Res.string.folder_hide else Res.string.folder_details),
+                    "folderDetails", enabled = enabled && !busy) {
+                    expanded = !expanded
+                    if (expanded && report == null) checkDirectory(false)
+                    if (!expanded) report = report?.copy(target = null, issue = null, availableBytes = null)
+                }
+                SettingsAction(stringResource(Res.string.storage_change_folder), "folderCheck",
+                    enabled = enabled && !busy && pending == null) {
+                    expanded = true
+                    checkDirectory(true)
+                }
+            }
+        }
         state?.leftover?.let { path ->
             Text(stringResource(Res.string.rollback_leftover), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error)
@@ -98,34 +136,14 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
                 Text(stringResource(if (rollback) Res.string.rollback_cancel else Res.string.folder_cancel_move))
             }
         }
-        report?.let {
-            Text(stringResource(Res.string.folder_usage, bytes(it.databaseBytes), bytes(it.originalBytes)),
-                Modifier.testTag("folderUsage"), style = MaterialTheme.typography.bodyMedium)
-        }
-        if (!expanded) error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        OutlinedButton({
-            expanded = !expanded
-            if (expanded && report == null) checkDirectory(false)
-            if (!expanded) report = report?.copy(target = null, issue = null, availableBytes = null)
-        }, Modifier.testTag("folderDetails"), enabled = enabled && !busy) {
-            Text(stringResource(if (expanded) Res.string.folder_hide else Res.string.folder_details))
-        }
+        error?.let { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error) }
         if (expanded) {
-            if (busy) BusyBar(Modifier.fillMaxWidth())
             val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            error?.let { Text(stringResource(it), status, color = MaterialTheme.colorScheme.error) }
-            report?.let {
-                SelectionContainer { Text(it.current.toString(), Modifier.testTag("folderPath")) }
-            }
             Text(stringResource(Res.string.folder_description), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ checkDirectory(true) }, Modifier.testTag("folderCheck"), enabled = enabled && !busy && pending == null) {
-                    Text(stringResource(Res.string.folder_check))
-                }
-                TextButton({ checkDirectory(false) }, Modifier.testTag("folderRefresh"), enabled = enabled && !busy) {
-                    Text(stringResource(Res.string.folder_refresh))
-                }
+            TextButton({ checkDirectory(false) }, Modifier.testTag("folderRefresh"), enabled = enabled && !busy) {
+                Text(stringResource(Res.string.folder_refresh))
             }
             val result = report
             result?.target?.let { path ->
@@ -153,6 +171,7 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
                     color = if (result.issue == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
         }
+        HorizontalDivider(Modifier.padding(top = 12.dp))
     }
 }
 
@@ -227,4 +246,33 @@ fun DesktopMoveNotice(move: DesktopMove) {
             },
         )
     }
+}
+
+@Composable
+internal actual fun ArchiveLocation(backup: LibraryBackup) {
+    val path = remember(backup) { backup.desktopWorkingDirectory()?.database?.toString() } ?: return
+    var copied by remember(path) { mutableStateOf<Boolean?>(null) }
+    Row(Modifier.fillMaxWidth().testTag("homeArchiveLocation").padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(Res.string.home_backup_path), style = MaterialTheme.typography.labelLarge)
+            SelectionContainer {
+                Text(path, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            copied?.let { ok ->
+                Text(stringResource(if (ok) Res.string.home_copy_success else Res.string.home_copy_failure),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodySmall,
+                    color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            }
+        }
+        SettingsAction(stringResource(Res.string.home_copy_path), "homeCopyPath") {
+            copied = try {
+                val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+                clipboard.setContents(java.awt.datatransfer.StringSelection(path), null)
+                true
+            } catch (_: Exception) { false }
+        }
+    }
+    HorizontalDivider()
 }

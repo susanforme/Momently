@@ -1,6 +1,9 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -129,36 +132,66 @@ internal fun CompactSources(enabled: Boolean, open: () -> Unit) {
     val data = LocalAppearance.current?.data ?: return
     val service = LocalSources.current.service
     val colors = MaterialTheme.colorScheme
-    var status by remember(service) { mutableStateOf(Res.string.tmdb_connect) }
-    LaunchedEffect(service) {
-        status = try {
-            if (service.hasTmdbToken()) Res.string.tmdb_saved else Res.string.tmdb_connect
+    val status by produceState<org.jetbrains.compose.resources.StringResource?>(null, service) {
+        value = try {
+            if (service.hasTmdbToken()) Res.string.source_linked else Res.string.source_connect
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) { Res.string.tmdb_secure }
+        } catch (_: Exception) { Res.string.source_locked }
     }
     SettingsSection(Res.string.sync_artwork_title) {
         Row(Modifier.fillMaxWidth().testTag("syncArtwork")
-            .toggleable(data.vaultArtwork, enabled = enabled, role = Role.Switch, onValueChange = data::chooseVaultArtwork).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(Res.string.sync_artwork), style = MaterialTheme.typography.labelLarge)
+            .toggleable(data.vaultArtwork, enabled = enabled, role = Role.Switch, onValueChange = data::chooseVaultArtwork)
+            .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(Res.string.sync_artwork), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(Res.string.sync_artwork_info), style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant)
                 if (data.failed) Text(stringResource(Res.string.data_failed),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
             }
-            Switch(data.vaultArtwork, null, enabled = enabled)
+            val track = if (data.vaultArtwork) colors.primary else colors.surfaceVariant
+            Box(Modifier.size(40.dp, 24.dp).background(track, CircleShape).padding(2.dp),
+                contentAlignment = if (data.vaultArtwork) Alignment.CenterEnd else Alignment.CenterStart) {
+                Spacer(Modifier.size(20.dp).background(
+                    if (data.vaultArtwork) colors.onPrimary else colors.onSurfaceVariant, CircleShape))
+            }
         }
     }
-    SettingsSection(Res.string.stitch_settings_sources) {
-        SettingsEntry(stringResource(Res.string.stitch_settings_source_games), "sourceGames",
-            stringResource(Res.string.sync_games), enabled = enabled, click = open)
+    SettingsSection(Res.string.source_catalog_title) {
+        SourceStatusRow("Steam / IGDB / SteamGridDB", "sourceGames", stringResource(Res.string.source_game_features),
+            stringResource(Res.string.source_personal), enabled = enabled, open = open)
         HorizontalDivider()
-        SettingsEntry(stringResource(Res.string.sync_film), "sourceFilm",
-            stringResource(status), enabled = enabled, click = open)
+        SourceStatusRow(stringResource(Res.string.sync_film), "sourceFilm",
+            stringResource(if (status == Res.string.source_locked) Res.string.tmdb_secure else Res.string.source_film_features),
+            status?.let { stringResource(it) }, warning = status == Res.string.source_locked, enabled = enabled, open = open)
         HorizontalDivider()
-        SettingsEntry(stringResource(Res.string.stitch_settings_source_music), "sourceMusic",
-            "MusicBrainz · Cover Art Archive · Wikidata", enabled = enabled, click = open)
+        SourceStatusRow("Giant Bomb / PCGamingWiki", "sourceRestricted", stringResource(Res.string.source_links_only),
+            stringResource(Res.string.source_blocked), warning = true)
+        HorizontalDivider()
+        SourceStatusRow(stringResource(Res.string.stitch_settings_source_music), "sourceMusic",
+            "MusicBrainz · Cover Art Archive · Wikidata", stringResource(Res.string.source_public), enabled = enabled, open = open)
+    }
+}
+
+@Composable
+private fun SourceStatusRow(
+    title: String, tag: String, detail: String, badge: String?, warning: Boolean = false,
+    enabled: Boolean = true, open: (() -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    val click = if (open != null) Modifier.clickable(enabled, role = Role.Button, onClick = open)
+        else Modifier.semantics(mergeDescendants = true) {}
+    FlowRow(Modifier.fillMaxWidth().testTag(tag).then(click).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).widthIn(min = 145.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        if (badge != null) Text(badge, Modifier
+            .background(if (warning) colors.errorContainer else colors.surfaceContainerLow, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall,
+            color = if (warning) colors.onErrorContainer else colors.onSurface)
     }
 }

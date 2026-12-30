@@ -66,8 +66,13 @@ class LanguageSettingsTest {
                     }
                 }
                 fun select(tag: String) {
-                    onNodeWithTag(tag).performScrollTo().performClick()
+                    val field = tag.substringBefore("-")
+                    onNodeWithTag(field).performScrollTo().performClick()
+                    onNodeWithTag(tag).performClick()
+                    onNodeWithTag(field).performScrollTo().performClick()
                     onNodeWithTag(tag).assertIsSelected()
+                    onNodeWithTag(field + "Close").performClick()
+                    onNodeWithTag(tag).assertDoesNotExist()
                 }
                 select("uiLanguage-zh")
                 onNodeWithText("设置").assertExists()
@@ -90,6 +95,23 @@ class LanguageSettingsTest {
             }
         } finally {
             Locale.setDefault(initial)
+        }
+    }
+
+    @Test
+    fun desktopMenusSeparateInterfaceAndMetadataChoices() = runComposeUiTest {
+        val state = AppearanceState(Memory())
+        setContent { MomentlyTheme { androidx.compose.foundation.layout.Column { LanguageSettings(state) } } }
+        onNodeWithTag("uiLanguage").performClick()
+        onNodeWithTag("uiLanguage-follow").assertIsSelected()
+        onNodeWithTag("uiLanguage-zh").performClick()
+        onNodeWithTag("uiLanguageMenu").assertDoesNotExist()
+        onNodeWithTag("metadataDefault").performClick()
+        onNodeWithTag("metadataDefault-follow").assertIsSelected()
+        onNodeWithTag("metadataDefault-en").performClick()
+        runOnIdle {
+            assertEquals(LanguageChoice.Chinese, state.uiLanguage)
+            assertEquals(LanguageChoice.English, state.metadataLanguage)
         }
     }
 

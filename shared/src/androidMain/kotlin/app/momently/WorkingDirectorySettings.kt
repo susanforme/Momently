@@ -6,3 +6,6 @@ import app.momently.media.LibraryBackup
 // External document providers are export targets only. SQLite stays in the app sandbox.
 @Composable
 internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boolean) = Unit
+
+@Composable
+internal actual fun ArchiveLocation(backup: LibraryBackup) = Unit

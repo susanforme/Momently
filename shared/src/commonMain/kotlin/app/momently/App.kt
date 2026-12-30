@@ -175,7 +175,7 @@ fun App(
                                                     Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
                                                     Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
                                                     Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
-                                                    else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
+                                                    else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment, management = library.management)
                                                 }
                                                 ShellPage.Records -> ActivityTimeline(
                                                     library, period, { period = it }, ::back, logKind, { logKind = it },
