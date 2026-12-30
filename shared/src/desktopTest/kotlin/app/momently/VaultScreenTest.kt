@@ -19,6 +19,12 @@ class VaultScreenTest {
         override val absoluteDirectories = true
         var snapshot: VaultSettings? = null
         var restored = false
+        var recovered: Set<String>? = null
+        var recoverable = listOf(
+            VaultConflict("a", "River", "rating", "7.5", "8.5", MediaKind.GAME),
+            VaultConflict("b", "Moon", "favorite", "1", "0", MediaKind.SERIES),
+            VaultConflict("c", "Sun", "review", "Local review", "", MediaKind.MOVIE),
+        )
         var applied: Set<String>? = null
         var stale = false
         var interval = 0
@@ -37,6 +43,13 @@ class VaultScreenTest {
         override suspend fun restore(settings: VaultSettings, version: VaultVersion): ImportReview {
             assertEquals(this.version, version)
             return ImportReview(summary) { restored = true; summary }
+        }
+        override suspend fun recover(settings: VaultSettings, version: VaultVersion): VaultRecovery {
+            assertEquals(this.version, version)
+            return VaultRecovery(recoverable) {
+                if (stale) throw VaultChanged()
+                recovered = it
+            }
         }
         override suspend fun sync(settings: VaultSettings): VaultReview {
             syncCalls++
@@ -241,6 +254,62 @@ class VaultScreenTest {
         click("vaultCancel")
         assertEquals(0, store.savedCalls)
         assertEquals(0, store.syncCalls)
+    }
+
+    private fun ComposeUiTest.selectField(index: Int): SemanticsNodeInteraction {
+        val tag = "vaultField-$index"
+        await("vaultRecoveryFields").performScrollToNode(hasTestTag(tag))
+        return await(tag).assertIsOff().performSemanticsAction(SemanticsActions.OnClick).assertIsOn()
+    }
+
+    @Test
+    fun versionRecoveryWritesOnlyExplicitChoicesAndCancelReturnsToHistory() = runComposeUiTest {
+        val store = Store()
+        open(store)
+        click("vaultEncrypt")
+        click("vaultHistory")
+        click("vaultRecover-one")
+        await("vaultRecoverSelected").assertIsNotEnabled()
+        selectField(0).assertTextContains("7.5", substring = true).assertTextContains("8.5", substring = true)
+        await("vaultBack").performClick()
+        await("vaultVersion-one")
+        assertNull(store.recovered)
+        click("vaultRecover-one")
+        await("vaultRecoverSelected").assertIsNotEnabled()
+        selectField(0)
+        selectField(2).assertTextContains("Local review", substring = true)
+        await("vaultRecoverSelected").performClick()
+        await("vaultQuestion").assertTextContains("2", substring = true)
+        click("vaultCancel")
+        assertNull(store.recovered)
+        await("vaultRecoverSelected").performClick()
+        click("vaultConfirm")
+        await("vaultNotice")
+        await("vaultVersion-one")
+        assertEquals(setOf("a", "c"), store.recovered)
+        assertFalse(store.restored)
+        assertEquals(0, store.syncCalls)
+        assertEquals(0, store.savedCalls)
+    }
+
+    @Test
+    fun stalePersonalRecoveryDropsChoicesAndEmptyComparisonCannotWrite() = runComposeUiTest {
+        val store = Store().apply { stale = true }
+        open(store)
+        click("vaultEncrypt")
+        click("vaultHistory")
+        click("vaultRecover-one")
+        selectField(1)
+        await("vaultRecoverSelected").performClick()
+        click("vaultConfirm")
+        await("vaultNotice")
+        assertNull(store.recovered)
+        store.recoverable = emptyList()
+        click("vaultRecover-one")
+        await("vaultRecoveryEmpty")
+        onNodeWithTag("vaultRecoverSelected").assertDoesNotExist()
+        await("vaultBack").performClick()
+        await("vaultVersion-one")
     }
 
     @Test

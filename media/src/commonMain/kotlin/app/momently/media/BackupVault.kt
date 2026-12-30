@@ -28,7 +28,11 @@ open class VaultDestination(val target: VaultTarget, val location: String, val e
 
 data class VaultSchedule(val hours: Int = 0, val lastMillis: Long? = null, val failed: Boolean = false)
 data class VaultVersion(val id: String, val millis: Long, val changedBlocks: Int, val artwork: Boolean)
-data class VaultConflict(val key: String, val title: String, val field: String, val local: String?, val remote: String?)
+data class VaultConflict(
+    val key: String, val title: String, val field: String, val local: String?, val remote: String?,
+    val kind: MediaKind? = null,
+)
+class VaultRecovery(val fields: List<VaultConflict>, val confirm: suspend (keys: Set<String>) -> Unit)
 data class VaultChange(val title: String, val field: String, val local: String?, val remote: String?, val incoming: Boolean)
 class VaultReview(
     val localChanges: Int,
@@ -43,6 +47,7 @@ interface BackupVault {
     suspend fun backup(settings: VaultSettings): VaultVersion
     suspend fun history(settings: VaultSettings): List<VaultVersion>
     suspend fun restore(settings: VaultSettings, version: VaultVersion): ImportReview
+    suspend fun recover(settings: VaultSettings, version: VaultVersion): VaultRecovery
     suspend fun sync(settings: VaultSettings): VaultReview
     suspend fun savedDestination(): VaultDestination
     suspend fun syncSaved(destination: VaultDestination): VaultReview

@@ -84,8 +84,9 @@ internal fun vaultDate(millis: Long): String {
     return date.date.toString() + " " + date.time.toString().take(8)
 }
 
-internal enum class VaultAction { Snapshot, Schedule, Disable, Connect, Merge }
+internal enum class VaultAction { Snapshot, Schedule, Disable, Connect, Merge, Recover }
 
+private class RecoveryPreview(val version: VaultVersion, val recovery: VaultRecovery)
 private class SyncPreview(val review: VaultReview, val destination: VaultDestination)
 
 @Composable
@@ -104,6 +105,7 @@ internal class VaultPrompt(
 internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportReview) -> Unit) {
     var target by remember { mutableStateOf(VaultTarget.LOCAL) }
     var versions by remember { mutableStateOf<List<VaultVersion>?>(null) }
+    var recovery by remember { mutableStateOf<RecoveryPreview?>(null) }
     var review by remember { mutableStateOf<SyncPreview?>(null) }
     var prompt by remember { mutableStateOf<VaultPrompt?>(null) }
     var schedule by remember { mutableStateOf<VaultSchedule?>(null) }
@@ -127,12 +129,13 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
         if (busy) return
         when {
             prompt != null -> prompt = null
+            recovery != null -> { recovery = null; clear() }
             review != null -> { review = null; clear() }
             versions != null -> { versions = null; clear() }
             else -> back()
         }
     }
-    fun launchVault(action: suspend () -> Unit) {
+    fun launchVault(recovering: Boolean = false, action: suspend () -> Unit) {
         if (busy) return
         clear()
         busy = true
@@ -142,9 +145,13 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: VaultChanged) {
-                failure = Res.string.vault_changed
-                versions = null
-                refresh++
+                if (recovering) {
+                    failure = Res.string.vault_recover_changed
+                } else {
+                    failure = Res.string.vault_changed
+                    versions = null
+                    refresh++
+                }
             } catch (_: VaultLocked) {
                 failure = Res.string.vault_locked
             } catch (_: VaultUnavailable) {
@@ -173,16 +180,18 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             delay(60_000)
         }
     }
-    LaunchedEffect(review, versions) {
+    LaunchedEffect(review, versions, recovery) {
         scroll.scrollTo(0)
         focus.requestFocus()
     }
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(VaultPage), onBackCompleted = ::up)
     }
+    val fields = recovery
     val comparison = review
     val history = versions
     val mode = when {
+        fields != null -> Res.string.vault_recover_title
         comparison != null -> Res.string.vault_review
         history != null -> Res.string.vault_history
         else -> Res.string.vault_open
@@ -193,10 +202,12 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             true
         } else false
     }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().verticalScroll(scroll).padding(Gutter),
+        Column(Modifier.widthIn(max = 680.dp).fillMaxSize()
+            .then(if (fields == null) Modifier.verticalScroll(scroll) else Modifier).padding(Gutter),
             verticalArrangement = Arrangement.spacedBy(Gap)) {
             TextButton(::up, Modifier.focusRequester(focus).testTag("vaultBack"), enabled = idle) {
                 Text(stringResource(when {
+                    fields != null -> Res.string.vault_recover_back
                     comparison != null -> Res.string.vault_skip
                     history != null -> Res.string.vault_return
                     else -> Res.string.vault_back
@@ -229,6 +240,15 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             key(target) {
                 val form = rememberVaultForm(target)
                 when {
+                    fields != null -> VaultRecoveryFields(fields.version, fields.recovery, idle) { message, keys ->
+                        prompt = VaultPrompt(VaultAction.Recover, message) {
+                            recovery = null
+                            launchVault(recovering = true) {
+                                fields.recovery.confirm(keys)
+                                notice = Res.string.vault_recovered
+                            }
+                        }
+                    }
                     comparison != null -> key(comparison) {
                         val destination = comparison.destination.description()
                         Text(destination, Modifier.testTag("vaultSyncLocation"), style = MaterialTheme.typography.titleSmall)
@@ -248,10 +268,19 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         for (version in history) {
                             HorizontalDivider()
                             VersionLabel(version)
-                            OutlinedButton({
-                                launchVault { restore(vault.restore(form.settings(), version)) }
-                            }, Modifier.testTag("vaultVersion-" + version.id), enabled = idle) {
-                                Text(stringResource(Res.string.vault_preview, vaultDate(version.millis)))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                                OutlinedButton({
+                                    launchVault { restore(vault.restore(form.settings(), version)) }
+                                }, Modifier.testTag("vaultVersion-" + version.id), enabled = idle) {
+                                    Text(stringResource(Res.string.vault_preview, vaultDate(version.millis)))
+                                }
+                                OutlinedButton({
+                                    launchVault {
+                                        recovery = RecoveryPreview(version, vault.recover(form.settings(), version))
+                                    }
+                                }, Modifier.testTag("vaultRecover-" + version.id), enabled = idle) {
+                                    Text(stringResource(Res.string.vault_recover_open, vaultDate(version.millis)))
+                                }
                             }
                         }
                     }
@@ -300,6 +329,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         VaultAction.Schedule -> Res.string.vault_enable
                         VaultAction.Disable -> Res.string.vault_disable
                         VaultAction.Connect -> Res.string.vault_connect
+                        VaultAction.Recover -> Res.string.vault_recover_apply
                         VaultAction.Merge -> Res.string.vault_sync_apply
                     }
                     Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)

@@ -54,6 +54,10 @@ internal class JournalVault(
         library.reviewVersion(versions.read(version.id))
     }
 
+    override suspend fun recover(settings: VaultSettings, version: VaultVersion) = exclusive {
+        library.reviewPersonalFields(open(settings).read(version.id))
+    }
+
     override suspend fun sync(settings: VaultSettings): VaultReview = exclusive { preview(settings) }
 
     private suspend fun unlock(schedule: Schedule): Plan {

@@ -112,6 +112,47 @@ class JournalVaultTest {
         assertFailsWith<IllegalStateException> { phone.vault.restore(config, second) }
     }
 
+    @Test fun selectivelyRecoverPersonalFieldsOnAllMediaWithoutRollingBackNewActivity() = devices { pc, _, dir ->
+        val config = VaultSettings(location = dir.toString(), encrypted = false, artwork = true)
+        val film = pc.movies.addMovie("Same", null, 17, null, details = MovieInfo(review = "First review"))
+        val show = pc.series.addSeries(SeriesDraft("Same", favorite = true))
+        val game = pc.games.saveGame(null, GameDraft("Same", notes = "Old game note"))
+        val song = pc.music.addSong(SongDraft("Same", "Artist", note = "Old song note"))
+        val version = pc.vault.backup(config)
+        pc.movies.setRating(film, 19)
+        pc.movies.editMovie(film, "Retitled", null, MovieInfo(genres = "New"))
+        pc.series.editSeries(show, SeriesDraft("Same", rating = 10))
+        pc.games.saveGame(game, GameDraft("Same", platform = "PC"))
+        pc.music.editSong(song, SongDraft("Same", "Artist", genre = "Pop"))
+        val stale = pc.vault.recover(config, version)
+        assertEquals(setOf(MediaKind.MOVIE, MediaKind.SERIES, MediaKind.GAME, MediaKind.MUSIC),
+            stale.fields.map { it.kind }.toSet())
+        assertEquals("8.5", stale.fields.single { it.kind == MediaKind.MOVIE && it.field == "rating" }.remote)
+        assertFailsWith<IllegalArgumentException> { stale.confirm(setOf("forged")) }
+        assertFailsWith<IllegalArgumentException> { stale.confirm(emptySet()) }
+        pc.movies.addWatch(film, WatchDraft(null, "Recent"))
+        assertFailsWith<VaultChanged> { stale.confirm(setOf(stale.fields.first().key)) }
+        val fresh = pc.vault.recover(config, version)
+        fresh.confirm(fresh.fields.filter { it.field != "rating" }.map { it.key }.toSet())
+        val movie = pc.movies.entries.first().single()
+        assertEquals("Retitled", movie.title)
+        assertEquals("Recent", movie.watches.single().note)
+        assertEquals(19, movie.rating)
+        assertEquals(MovieInfo(genres = "New", review = "First review"), movie.details)
+        assertEquals(SeriesDraft("Same", 10, true), pc.series.entries.first().single().details)
+        assertEquals("Old game note", pc.games.games.first().single().details.notes)
+        assertEquals("Old song note", pc.music.songs.first().single().details.note)
+        assertEquals("Pop", pc.music.songs.first().single().details.genre)
+        val ratings = pc.vault.recover(config, version)
+        assertEquals(2, ratings.fields.size)
+        ratings.confirm(ratings.fields.map { it.key }.toSet())
+        assertEquals(17, pc.movies.entries.first().single().rating)
+        assertNull(pc.series.entries.first().single().details.rating)
+        assertTrue(pc.vault.recover(config, version).fields.isEmpty())
+        assertEquals(listOf(version), pc.vault.history(config))
+        assertFalse(Files.exists(dir.resolve("momently-v1/sync")))
+    }
+
     @Test fun incrementalWritesReuseUnchangedBlocksAndReadBeforeHeadAfterInterruption() = devices { _, _, dir ->
         val storage = LocalStore(dir.toString().toPath(), null)
         val settings = VaultSettings(encrypted = false)

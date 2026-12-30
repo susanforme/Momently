@@ -14,6 +14,9 @@ import app.momently.media.LibraryNotEmptyException
 import app.momently.media.MAX_BACKUP_BYTES
 import app.momently.media.MediaKind
 import app.momently.media.MediaRef
+import app.momently.media.VaultChanged
+import app.momently.media.VaultConflict
+import app.momently.media.VaultRecovery
 import app.momently.media.isValidEventDate
 import app.momently.media.validMusicDetails
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +68,27 @@ internal class SqlLibraryBackup(
     }
 
     internal suspend fun reviewVersion(json: String): ImportReview = review(json, MAX_VERSION_BYTES)
+
+    internal suspend fun reviewPersonalFields(json: String): VaultRecovery {
+        val historical = decode(json, MAX_VERSION_BYTES).personalValues()
+        val expected = exportVersion(false)
+        val local = decode(expected, MAX_VERSION_BYTES)
+        val differences = mutableListOf<VaultConflict>()
+        local.recoverValues(historical, differences)
+        val keys = differences.mapTo(mutableSetOf()) { it.key }
+        return VaultRecovery(differences.toList()) { selection ->
+            val chosen = selection.toSet()
+            require(chosen.isNotEmpty() && keys.containsAll(chosen))
+            withContext(Dispatchers.IO) {
+                val restored = local.recoverValues(historical, selected = chosen)
+                try {
+                    applyMerged(expected, Json.encodeToString(Snapshot.serializer(), restored))
+                } catch (_: ImportChangedException) {
+                    throw VaultChanged()
+                }
+            }
+        }
+    }
 
     private suspend fun export(
         includeArtwork: Boolean,
@@ -364,6 +388,70 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
             customFieldsQueries.deleteCustomField(it.kind, it.mediaId, it.name, it.value)
         },
         tags = tags.newValues(old.tags) { managementQueries.removeTag(it.kind, it.mediaId, it.tag) },
+    )
+}
+
+private data class PersonalValues(val rating: Long?, val favorite: Long, val note: String)
+
+// Restrict historical recovery to stable identities and personal fields. Never carry
+// external metadata, ownership, image bytes or a second device's sync state into the patch.
+private fun Snapshot.personalValues(): Map<MediaRef, PersonalValues> = buildMap {
+    val reviews = movieDetails.associate { it.movieId to it.review }
+    for (row in movies) put(MediaRef(MediaKind.MOVIE, row.id),
+        PersonalValues(row.rating, row.favorite, reviews[row.id].orEmpty()))
+    for (row in games) put(MediaRef(MediaKind.GAME, row.id), PersonalValues(row.rating, row.favorite, row.notes))
+    for (row in series) put(MediaRef(MediaKind.SERIES, row.id), PersonalValues(row.rating, row.favorite, row.note))
+    for (row in songs) put(MediaRef(MediaKind.MUSIC, row.id), PersonalValues(row.rating, row.favorite, row.note))
+    for (row in trash) remove(MediaRef(MediaKind.valueOf(row.kind), row.mediaId))
+}
+
+private fun Snapshot.recoverValues(
+    historical: Map<MediaRef, PersonalValues>,
+    differences: MutableList<VaultConflict>? = null,
+    selected: Set<String> = emptySet(),
+): Snapshot {
+    val current = personalValues()
+    val details = movieDetails.associateByTo(linkedMapOf()) { it.movieId }
+    fun values(kind: MediaKind, id: String, title: String, noteField: String): PersonalValues? {
+        val ref = MediaRef(kind, id)
+        val local = current[ref] ?: return null
+        val old = historical[ref] ?: return null
+        fun <T> choose(name: String, now: T, then: T, text: (T) -> String?): T {
+            if (now == then) return now
+            val key = "${kind.name}/$name/$id"
+            differences?.add(VaultConflict(key, title, name, text(now), text(then), kind))
+            return if (key in selected) then else now
+        }
+        return PersonalValues(
+            choose("rating", local.rating, old.rating) { it?.let { value -> (value / 2.0).toString() } },
+            choose("favorite", local.favorite, old.favorite) { it.toString() },
+            choose(noteField, local.note, old.note) { it },
+        )
+    }
+    val films = movies.map { row ->
+        val fields = values(MediaKind.MOVIE, row.id, row.title, "review") ?: return@map row
+        val blank = MovieInfoRow(row.id, "", null, "", "", "", "", "")
+        val info = details[row.id] ?: blank
+        if (info.review != fields.note) {
+            val restored = info.copy(review = fields.note)
+            if (restored == blank) details.remove(row.id) else details[row.id] = restored
+        }
+        row.copy(rating = fields.rating, favorite = fields.favorite)
+    }
+    return copy(
+        movies = films, movieDetails = details.values.toList(),
+        games = games.map { row ->
+            val fields = values(MediaKind.GAME, row.id, row.title, "notes") ?: return@map row
+            row.copy(rating = fields.rating, favorite = fields.favorite, notes = fields.note)
+        },
+        series = series.map { row ->
+            val fields = values(MediaKind.SERIES, row.id, row.title, "note") ?: return@map row
+            row.copy(rating = fields.rating, favorite = fields.favorite, note = fields.note)
+        },
+        songs = songs.map { row ->
+            val fields = values(MediaKind.MUSIC, row.id, row.title, "note") ?: return@map row
+            row.copy(rating = fields.rating, favorite = fields.favorite, note = fields.note)
+        },
     )
 }
 

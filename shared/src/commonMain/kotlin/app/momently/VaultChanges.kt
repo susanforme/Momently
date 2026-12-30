@@ -40,12 +40,12 @@ internal fun VaultChanges(
             itemsIndexed(conflicts, key = { _, item -> item.key }) { index, conflict ->
                 SettingsPanel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(Gap).selectableGroup()) {
-                        val caption = conflict.title + " · " + fieldLabel(conflict.field)
+                        val caption = conflict.title + " · " + vaultFieldLabel(conflict.field)
                         Text(caption, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                         for (remote in listOf(false, true)) {
                             val selected = choices[conflict.key] == remote
                             val label = stringResource(if (remote) Res.string.vault_theirs else Res.string.vault_mine)
-                            val value = fieldValue(conflict.field, if (remote) conflict.remote else conflict.local)
+                            val value = vaultFieldValue(conflict.field, if (remote) conflict.remote else conflict.local)
                             val tag = if (remote) "vaultRemote-" else "vaultLocal-"
                             Row(Modifier.fillMaxWidth().testTag(tag + index)
                                 .selectable(selected, role = Role.RadioButton, enabled = idle) { choices[conflict.key] = remote }
@@ -86,9 +86,9 @@ private fun ChangeList(changes: List<VaultChange>, incoming: Boolean) {
         itemsIndexed(changes) { _, item ->
             Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.title + " · " + fieldLabel(item.field), style = MaterialTheme.typography.titleSmall)
-                val local = here + " · " + fieldValue(item.field, item.local)
-                val remote = there + " · " + fieldValue(item.field, item.remote)
+                Text(item.title + " · " + vaultFieldLabel(item.field), style = MaterialTheme.typography.titleSmall)
+                val local = here + " · " + vaultFieldValue(item.field, item.local)
+                val remote = there + " · " + vaultFieldValue(item.field, item.remote)
                 Text(if (incoming) local else remote, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(if (incoming) remote else local)
                 HorizontalDivider()
@@ -98,7 +98,7 @@ private fun ChangeList(changes: List<VaultChange>, incoming: Boolean) {
 }
 
 @Composable
-private fun fieldValue(field: String, value: String?): String = when {
+internal fun vaultFieldValue(field: String, value: String?): String = when {
     value == null -> stringResource(Res.string.vault_removed)
     value.isEmpty() -> stringResource(Res.string.vault_empty_value)
     (field == "favorite" || field == "seenWithoutHistory") && value in listOf("1", "0") ->
@@ -113,7 +113,7 @@ private fun fieldValue(field: String, value: String?): String = when {
 }
 
 @Composable
-private fun fieldLabel(name: String): String {
+internal fun vaultFieldLabel(name: String): String {
     val label = when (name) {
         "rating" -> Res.string.film_score
         "title" -> Res.string.film_title
