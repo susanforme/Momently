@@ -289,7 +289,7 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, h
                 .semantics { selected = true } else Modifier)
             .clickable(role = Role.Button) { open(hit) }
             .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
     ) {
         val width = if (compact) 44.dp else 36.dp
         val artworkHeight = if (hit.kind == MediaKind.MUSIC) width else if (compact) 64.dp else 48.dp

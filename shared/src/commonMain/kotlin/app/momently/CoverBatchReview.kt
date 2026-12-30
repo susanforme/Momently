@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -198,7 +199,10 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
     val wide = !LocalShellCompact.current
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (wide) MediaArtwork(row.ref, row.title, Modifier.size(52.dp, if (row.ref.kind == MediaKind.MUSIC) 52.dp else 76.dp))
+        if (wide) {
+            val height = if (row.ref.kind == MediaKind.MUSIC) 52.dp else 76.dp
+            MediaArtwork(row.ref, row.title, Modifier.size(52.dp, height).clip(MaterialTheme.shapes.small))
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap)) {
             if (issue != null || complete) {
                 Identity()

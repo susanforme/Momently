@@ -40,12 +40,12 @@ internal fun SearchFilterBar(
     val advanced = filter.copy(kinds = emptySet(), favoritesOnly = false, progress = null).active
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             for (kind in listOf(MediaKind.MOVIE, MediaKind.SERIES, MediaKind.GAME, MediaKind.MUSIC)) {
                 val active = kind in filter.kinds
-                SearchPill(kind.label(), "searchFilter-${kind.name}", active, kind.icon) {
+                SearchPill(kind.label(), "searchFilter-${kind.name}", active) {
                     onChange(filter.copy(kinds = if (active) filter.kinds - kind else filter.kinds + kind))
                 }
             }
