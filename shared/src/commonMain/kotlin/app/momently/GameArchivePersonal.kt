@@ -121,10 +121,10 @@ private fun PersonalItem(modifier: Modifier, field: PersonalField, content: @Com
 private fun StatusOptions(value: GameStatus, tag: String, select: (GameStatus) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         GameStatus.entries.forEach { status ->
-            FilterChip(value == status, { select(status) }, { Text(status.label()) },
+            ChoiceChip(value == status, { select(status) }, { Text(status.label()) },
                 Modifier.testTag("$tag-${status.name}"), shape = PanelShape,
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
+                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimary)
         }
     }
 }

@@ -49,20 +49,22 @@ internal fun Modifier.controlInput(
 internal fun ChoiceChip(
     selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, leadingIcon: (@Composable () -> Unit)? = null, shape: Shape = CircleShape,
+    selectedContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    selectedLabelColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = when {
         !enabled -> colors.onSurface.copy(alpha = .4f)
-        selected -> colors.onSecondaryContainer
+        selected -> selectedLabelColor
         else -> colors.onSurfaceVariant
     }
     val background = when {
         !selected -> Modifier.border(1.dp, colors.outlineVariant, shape)
-        enabled -> Modifier.background(colors.secondaryContainer, shape)
+        enabled -> Modifier.background(selectedContainerColor, shape)
         else -> Modifier.background(colors.surfaceContainerHigh, shape)
     }
     Row(modifier.minimumInteractiveComponentSize().then(background)
-        .controlInput(shape, enabled, colors.primary, selected, Role.Checkbox, onClick)
+        .controlInput(shape, enabled, if (selected) ink else colors.primary, selected, Role.Checkbox, onClick)
         .heightIn(min = 32.dp).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         CompositionLocalProvider(LocalContentColor provides ink) {
