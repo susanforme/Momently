@@ -55,7 +55,9 @@ private const val FORMAT = "Momently.Encrypted.1"
 private class Envelope(val format: String, val salt: String, val ciphertext: String)
 
 internal object BackupCipher : BackupProtection {
-    override fun encrypted(text: String): Boolean = text.take(256).contains("\"$FORMAT\"")
+    // Our envelope always begins with the format property. A film title can also equal FORMAT.
+    private val prefix = Regex("""^\s*\{\s*"format"\s*:\s*"${Regex.escape(FORMAT)}"\s*,""")
+    override fun encrypted(text: String): Boolean = prefix.containsMatchIn(text.take(256))
 
     override suspend fun encrypt(text: String, password: String) = withContext(Dispatchers.Default) {
         val bytes = text.encodeToByteArray()

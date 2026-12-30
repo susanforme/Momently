@@ -16,14 +16,12 @@ internal class VaultHome(
     root: String,
     val keys: ScheduleKey,
     val lock: ((String, () -> Unit) -> Unit)? = null,
-    val testStore: ((VaultSettings) -> VaultStore)? = null,
+    val id: String = root.encodeToByteArray().digest(),
 ) {
     private val folder = root.toPath()
-    val id = root.encodeToByteArray().digest()
     val state = LocalStore(folder / "device", lock)
 
     fun connect(settings: VaultSettings): VaultStore {
-        testStore?.let { return it(settings) }
         val location = settings.location.trim()
         return when (settings.target) {
             VaultTarget.LOCAL -> {

@@ -43,6 +43,7 @@ class JournalIdentitiesTest {
         assertEquals(local, keys.forLocal(remote))
         // Names are exact, and a season/album has a parent. No fuzzy match across scopes.
         val different = document("other").replaceText("Singer", "singer").replaceText("series\"", "other-show\"")
+            .replaceText("watch", "other-watch")
         val separate = JournalIdentities(different, remote, null)
         assertEquals(different, separate.forLocal(separate.normalizedLocal))
         assertEquals("other-primary", separate.normalizedLocal.getValue("albums").jsonArray.first()
@@ -67,6 +68,29 @@ class JournalIdentitiesTest {
         }
         assertFailsWith<IllegalArgumentException> {
             JournalIdentities(local, remote, document("base").replaceText("base-artist", "remote-guest"))
+        }
+    }
+
+    @Test
+    fun rejectsMovedHistoryDuringPreviewEvenIfOnlyTheAncestorRetainsTheOldOwner() {
+        for ((table, field) in listOf(
+            "movieWatches" to "movieId", "sessions" to "gameId", "listens" to "songId",
+        )) {
+            fun snapshot(owner: String) = Json.parseToJsonElement(
+                """{"$table":[{"id":"event","$field":"$owner"}]}""",
+            ).jsonObject
+            assertFailsWith<IllegalArgumentException> {
+                JournalIdentities(snapshot("first"), snapshot("second"), null)
+            }
+            assertFailsWith<IllegalArgumentException> {
+                JournalIdentities(snapshot("second"), snapshot("second"), snapshot("first"))
+            }
+        }
+        val local = document("local")
+        val moved = document("remote").replaceText("\"number\":1", "\"number\":2")
+        // Remove source evidence to isolate the episode watch owner check.
+        assertFailsWith<IllegalArgumentException> {
+            JournalIdentities(local, JsonObject(moved - "episodeSources"), null)
         }
     }
 

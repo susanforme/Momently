@@ -73,6 +73,19 @@ private class JournalKeys {
     private val episodes = NaturalKey<Pair<String, Long>>()
     private val origins = mutableMapOf<String, Pair<String, String>>()
     private val sourceEpisodes = mutableMapOf<Pair<String, String>, String>()
+    private val eventOwners = mutableMapOf<String, MutableMap<String, String>>()
+
+    // Reject a moved history row at preview time, before either side can publish it.
+    private fun checkOwners(doc: JsonObject, table: String, field: String, aliases: Map<String, String>? = null) {
+        val owners = eventOwners.getOrPut(table) { mutableMapOf() }
+        val seen = mutableSetOf<String>()
+        for (row in doc.rows(table)) {
+            val event = row.text("id")
+            val id = row.text(field)
+            val owner = aliases?.resolve(id) ?: id
+            require(seen.add(event) && owners.getOrPut(event) { owner } == owner)
+        }
+    }
 
     fun index(doc: JsonObject): JournalIds {
         val artistIds = artists.index(doc.rows("artists")) { it.text("name") }
@@ -98,6 +111,10 @@ private class JournalKeys {
                 require(sourceEpisodes.getOrPut(parents.resolve(id) to origin.second) { canonical } == canonical)
             }
         }
+        checkOwners(doc, "movieWatches", "movieId")
+        checkOwners(doc, "episodeWatches", "episodeId", episodeIds)
+        checkOwners(doc, "sessions", "gameId")
+        checkOwners(doc, "listens", "songId")
         return JournalIds(artistIds, albumIds, seasonIds, episodeIds)
     }
 }

@@ -18,6 +18,7 @@ fun openMediaLibrary(): MediaLibrary {
     val library = NSHomeDirectory() + "/Library"
     return SqlMediaLibrary(
         driver, ArtworkFiles("$library/Application Support/Momently/originals", "$library/Caches/Momently/artwork"),
-        VaultHome("$library/Application Support/Momently/vault", scheduleKey()),
+        // Container UUIDs can change when iOS replaces the app bundle.
+        VaultHome("$library/Application Support/Momently/vault", scheduleKey(), id = "app.momently.ios.vault.v1"),
     )
 }

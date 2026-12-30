@@ -100,13 +100,14 @@ internal class Versions private constructor(
         val id = bytes.digest()
         // Retrying a plaintext write after a lost response may find the immutable object.
         val path = "$kind/$id"
-        if (protection !== Protection.plain || store.read(path) == null) {
+        val found = if (protection === Protection.plain) store.read(path) else null
+        if (found == null) {
             try {
                 store.write(path, bytes, null)
             } catch (e: VaultChanged) {
                 if (!store.read(path).contentEquals(bytes)) throw e
             }
-        } else check(store.read(path).contentEquals(bytes))
+        } else check(found.contentEquals(bytes))
         return id
     }
 

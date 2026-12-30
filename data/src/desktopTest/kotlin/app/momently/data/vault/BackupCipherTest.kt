@@ -19,6 +19,7 @@ class BackupCipherTest {
         assertFalse(text.contains("秘密"))
         assertTrue(BackupCipher.encrypted(text))
         assertFalse(BackupCipher.encrypted(input))
+        assertFalse(BackupCipher.encrypted("""{"format":"Momently","title":"Momently.Encrypted.1"}"""))
         assertEquals(input, BackupCipher.decrypt(text, password))
         assertNotEquals(text, BackupCipher.encrypt(input, password))
         assertFailsWith<VaultLocked> { BackupCipher.decrypt(text, password + "!") }
