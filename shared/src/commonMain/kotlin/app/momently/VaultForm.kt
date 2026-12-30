@@ -179,13 +179,14 @@ internal fun VaultFormContent(
         schedule.lastMillis?.let { Text(stringResource(Res.string.vault_last, vaultDate(it))) }
         if (schedule.failed) Text(stringResource(Res.string.vault_last_failed), color = MaterialTheme.colorScheme.error)
         var hours by remember(schedule.hours) { mutableIntStateOf(schedule.hours.takeIf { it > 0 } ?: 24) }
-        val durations = listOf(1, 6, 24, 168)
+        val durations = listOf(1, 6, 24, 168, 720)
         val choices = durations.map { choice ->
             SelectOption(stringResource(when (choice) {
                 1 -> Res.string.vault_hour
                 6 -> Res.string.vault_six
                 24 -> Res.string.vault_day
-                else -> Res.string.vault_week
+                168 -> Res.string.vault_week
+                else -> Res.string.snapshot_month
             }), "vaultHours-$choice", hours == choice)
         }
         StitchSelect(choices.first { it.checked }.label, "vaultHours", choices,
