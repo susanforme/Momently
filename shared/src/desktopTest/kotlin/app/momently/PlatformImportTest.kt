@@ -1,0 +1,98 @@
+package app.momently
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import app.momently.data.openMediaLibrary
+import app.momently.data.providers.OnlineMetadata
+import app.momently.media.*
+import java.nio.file.Files
+import kotlin.test.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+
+@OptIn(ExperimentalTestApi::class)
+class PlatformImportTest {
+    private val manifest = """{"DisplayName":"Test","CatalogItemId":"one","CatalogNamespace":"ns","AppName":"app"}"""
+
+    @Test fun batchUsesOnlyExactStoreIdentitiesAndPreservesManualValues() = runBlocking {
+        val games = listOf("10", "11").map { id ->
+            Game(id, GameDraft("My title", developer = "Personal credit"), emptyList(),
+                listOf(GameHolding(StoreGame(GameStore.STEAM, "local", id, "Same"), 1)))
+        }
+        val checked = mutableListOf<String>()
+        val rows = storeSuggestions(games, listOf("10", "11", "10"), {}) { page ->
+            checked.add(page.externalId)
+            CatalogGame(CatalogIdentity(GameCatalog.WIKI, "4"), "Same", developer = "Remote", genre = "RPG",
+                matchedPage = GamePage.Steam.resolve("10"))
+        }
+        assertEquals(listOf("10", "11"), checked)
+        assertEquals("10", rows.single().game.id)
+        assertEquals(mapOf(GameFact.GENRE to "RPG"), rows.single().changes)
+    }
+
+    @Test fun onlyRecognizedFilesUnderAuthorizedFolderAreRead() = runBlocking {
+        val dir = Files.createTempDirectory("momently-scan")
+        val service = OnlineMetadata()
+        try {
+            Files.writeString(dir.resolve("a.item"), manifest)
+            Files.writeString(dir.resolve("broken.item"), "{")
+            Files.writeString(dir.resolve("unrelated.json"), manifest)
+            Files.writeString(dir.resolve("appmanifest_1.acf"), "\"AppState\"\n{\n\"appid\" \"2\"\n}")
+            val result = readStoreFolder(dir, GameStore.EPIC) { service.readStoreFile(GameStore.EPIC, "", it) }
+            assertEquals(1, result.skipped)
+            assertEquals("ns:one", result.games.single().externalId)
+            val steam = readStoreFolder(dir, GameStore.STEAM) { service.readStoreFile(GameStore.STEAM, "", it) }
+            assertTrue(steam.games.isEmpty())
+            assertEquals(1, steam.skipped)
+        } finally {
+            service.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun previewCancelConfirmAndRepeatFileImport() {
+        val dir = Files.createTempDirectory("momently-store-import")
+        val library = openMediaLibrary(dir.resolve("sample.db"))
+        val service = OnlineMetadata()
+        val files = object : BackupFiles by NoDocuments { override suspend fun open() = manifest }
+        val sources = EntrySources(library.enrichment, service, files)
+        fun records() = runBlocking { library.games.games.first() }
+        try {
+            runComposeUiTest {
+                setContent {
+                    CompositionLocalProvider(LocalSources provides sources) {
+                        MomentlyTheme { GameShelf(library.games, null) }
+                    }
+                }
+                fun ready(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 15000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                ready("addEntry").performClick()
+                ready("storeEntry").performScrollTo().performClick()
+                ready("storeEPIC").performClick()
+                ready("storeFile").performScrollTo().performClick()
+                ready("storeConfirm").assertIsEnabled()
+                assertTrue(records().isEmpty())
+                ready("storeBack").performClick()
+                ready("storeFile").performScrollTo().performClick()
+                ready("storeConfirm").performClick()
+                ready("storeSaved")
+                assertNull(records().single().holdings.single().item.minutes)
+                ready("storeBack").performClick()
+                ready("storeEntry").performScrollTo().performClick()
+                ready("storeEPIC").performClick()
+                ready("storeFile").performScrollTo().performClick()
+                ready("storeConfirm").assertIsNotEnabled()
+                assertEquals(1, records().size)
+            }
+        } finally {
+            service.close()
+            library.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+}

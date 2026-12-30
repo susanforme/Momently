@@ -52,10 +52,35 @@ class StoreLibrariesTest {
         } finally { service.close() }
     }
 
+    @Test fun vanityUrlsResolveOnlyThroughSteamAndBindTheCanonicalId() = runTest {
+        val paths = mutableListOf<String>()
+        HttpClient(MockEngine { request ->
+            paths += request.url.encodedPath
+            assertEquals("api.steampowered.com", request.url.host)
+            assertFalse(key in request.url.toString())
+            val body = if ("ResolveVanityURL" in request.url.encodedPath) {
+                assertEquals("demo", request.url.parameters["vanityurl"])
+                """{"response":{"success":1,"steamid":"$account"}}"""
+            } else response
+            respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+        }).use { http ->
+            val source = SteamLibrary(http, null)
+            assertFailsWith<ProviderAccessException> {
+                source.load("https://steamcommunity.com.other.example/id/demo", key, false)
+            }
+            assertTrue(paths.isEmpty())
+            val batch = source.load("https://steamcommunity.com/id/demo/", key, false)
+            assertEquals(listOf(account), batch.games.map { it.accountId }.distinct())
+            assertEquals(listOf("/ISteamUser/ResolveVanityURL/v1/", "/IPlayerService/GetOwnedGames/v1/"), paths)
+        }
+    }
+
     @Test fun privateAndInvalidAreNotZeroTime() {
         fun parse(text: String) = parseStoreFile(GameStore.STEAM, account, text)
         assertFailsWith<StoreHiddenException> { parse("""{"response":{}}""") }
         assertTrue(parse("""{"response":{"game_count":0}}""").games.isEmpty())
+        assertEquals(parse(response), parseStoreFile(GameStore.STEAM, "https://steamcommunity.com/profiles/$account/", response))
+        assertFailsWith<ProviderAccessException> { parseStoreFile(GameStore.STEAM, "", response) }
         assertEquals(1, parse("""{"response":{"games":[{"appid":5,"playtime_forever":-1}]}}""").skipped)
         val file = parseStoreFile(GameStore.STEAM, "", """
             "AppState"

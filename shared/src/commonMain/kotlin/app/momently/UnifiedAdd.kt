@@ -174,6 +174,7 @@ private fun CandidateImage(kind: MediaKind, source: MetadataCandidate, modifier:
 @Composable
 internal fun UnifiedAdd(
     kind: MediaKind, label: StringResource, dismiss: () -> Unit, open: (String) -> Unit,
+    introduction: (@Composable (String) -> Unit)? = null,
     local: (String) -> List<AddMatch>, onCreated: (String) -> Unit = open,
     editor: @Composable (created: (String) -> Unit, close: () -> Unit) -> Unit,
 ) {
@@ -316,7 +317,7 @@ internal fun UnifiedAdd(
                 } else Row(Modifier.weight(1f)) {
                     if (!compact || !confirming) {
                         SearchPane(kind, field, listScroll, confirming, provider, send, error, rows, owners, chosen,
-                            local, setup = if (data != null && !confirming) ::configure else null,
+                            local, introduction, setup = if (data != null && !confirming) ::configure else null,
                             search = { attempts++ }, select = ::select,
                             show = { id -> navigate { open(id); dismiss() } },
                             manual = { navigate { reset(); manual = query } })
@@ -356,6 +357,7 @@ private fun SearchPane(
     kind: MediaKind, field: TextFieldState, listScroll: ScrollState, confirming: Boolean,
     provider: ProviderId?, send: Boolean, error: StringResource?, rows: List<EntrySuggestion>?,
     owners: List<CandidateOwner>?, chosen: MetadataCandidate?, local: (String) -> List<AddMatch>,
+    introduction: (@Composable (String) -> Unit)?,
     setup: (() -> Unit)?, search: () -> Unit, select: (EntrySuggestion) -> Unit,
     show: (String) -> Unit, manual: () -> Unit,
 ) {
@@ -379,6 +381,7 @@ private fun SearchPane(
             Column((if (pinned) Modifier.weight(1f).verticalScroll(listScroll) else Modifier).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
+                if (!confirming) introduction?.invoke(query)
                 if (query.isNotBlank()) {
                     val found = remember(local, query) { local(query) }
                     SectionLabel(Res.string.add_here, found.size.toString())
