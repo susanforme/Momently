@@ -14,6 +14,11 @@ class WindowsInstaller(unittest.TestCase):
                 (root / "Momently.exe").write_bytes(b"launcher")
                 (root / "app" / "main.jar").write_bytes(b"original")
             (source / "app" / ".jpackage.xml").write_text("packaging metadata")
+            marker = extracted / "app" / ".package"
+            marker.write_bytes(b"wrong")
+            with self.assertRaisesRegex(ValueError, r"\.package"):
+                verify_image(source, extracted)
+            marker.write_bytes(b"Momently")
             verify_image(source, extracted)
             (extracted / "app" / "main.jar").write_bytes(b"modified")
             with self.assertRaisesRegex(ValueError, "main.jar"):

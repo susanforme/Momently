@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 def inventory(directory):
     files = {}
     for path in directory.rglob("*"):
-        if path.is_file() and path.name != ".jpackage.xml":
+        if path.is_file():
             with path.open("rb") as stream:
                 files[path.relative_to(directory)] = hashlib.file_digest(stream, "sha256").digest()
     return files
@@ -18,9 +18,12 @@ def inventory(directory):
 
 def verify_image(source, extracted):
     expected = inventory(source)
+    # WinMsiBundler omits the build manifest and writes PackageFile with the app name.
+    expected.pop(Path("app/.jpackage.xml"), None)
+    expected[Path("app/.package")] = hashlib.sha256(b"Momently").digest()
     actual = inventory(extracted)
     changed = [str(p) for p in expected.keys() | actual.keys() if expected.get(p) != actual.get(p)]
-    if not expected or changed:
+    if Path("Momently.exe") not in expected or changed:
         raise ValueError(f"MSI payload differs from application image: {sorted(changed)[:10]}")
     print(f"Verified {len(actual)} extracted files against the application image")
 
