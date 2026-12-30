@@ -7,7 +7,7 @@
     <string name="batch_rating_title">Review movie and series ratings</string>
     <string name="batch_position_scope">Only movie positions will change. Watched status, favorites, ratings and viewing history stay unchanged.</string>
     <string name="batch_rating_scope">Only movie and series ratings will be sent or saved. Favorites, playback positions and viewing history stay unchanged.</string>
-    <string name="batch_emby_positions">Emby positions can only be copied to this device.</string>
+    <string name="batch_emby_positions">This review only allows copying Emby positions to this device.</string>
     <string name="batch_playback_none">No differences with comparable values.</string>
     <string name="batch_playback_ignored">Skipped %1$d titles with missing or unsupported values. Both sides need a known value.</string>
     <string name="batch_playback_stopped">Stopped after %1$d verified changes. Return to linked media and check this field again before retrying.</string>

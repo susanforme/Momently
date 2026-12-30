@@ -86,6 +86,7 @@ data class EpisodeReview(
     val offset: Int,
     val page: EpisodePage,
     val identities: List<EpisodeIdentity>,
+    val embyPositionWrite: Boolean = false,
 ) {
     val existing = identities.map { it.local }
     private val byNumber = identities.associateBy { it.local.season to it.local.number }
@@ -188,6 +189,7 @@ data class FavoriteReview(
     val positionTicks: Long?,
     val remoteRating: Int? = null,
     val ratingUnsupported: Boolean = false,
+    val embyPositionWrite: Boolean = false,
 )
 
 interface ServerManager : SyncControls, PlaybackControls, ServerHistoryControls {

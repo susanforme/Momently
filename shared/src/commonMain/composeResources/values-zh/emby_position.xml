@@ -1,0 +1,4 @@
+<resources>
+    <string name="emby_position_push">向 Emby 写入进度</string>
+    <string name="emby_position_warning">仅在 Emby 4.10.3.0 上实验性支持。写入时必须携带当前已看状态。请先暂停其他设备播放，最终核对后发生的并发更改仍可能被覆盖。</string>
+</resources>

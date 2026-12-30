@@ -8,6 +8,17 @@ internal class ServerSession(val profile: ServerProfile, val token: String, val 
 internal interface ServerApi {
     suspend fun authenticate(id: String, name: String, baseUrl: String, username: String, password: String): ServerSession
     suspend fun restore(profile: ServerProfile, token: String): ServerSession = throw ServerFailure(ServerError.UNSUPPORTED)
+    suspend fun supportsEmbyPosition(session: ServerSession): Boolean = false
+    suspend fun updateEmbyPosition(
+        session: ServerSession, review: FavoriteReview, verify: suspend (RemoteItem) -> Unit,
+    ) {
+        throw ServerFailure(ServerError.UNSUPPORTED)
+    }
+    suspend fun updateEmbyEpisode(
+        session: ServerSession, binding: ServerBinding, episode: RemoteEpisode, target: Long, verify: suspend () -> Unit,
+    ) {
+        throw ServerFailure(ServerError.UNSUPPORTED)
+    }
     suspend fun updateField(session: ServerSession, id: String, field: PlaybackField, value: Long) {
         throw ServerFailure(ServerError.UNSUPPORTED)
     }

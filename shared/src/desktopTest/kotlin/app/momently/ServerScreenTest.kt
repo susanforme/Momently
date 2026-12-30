@@ -251,6 +251,7 @@ class ServerScreenTest {
             return selectedIds.size
         }
 
+        var embyPositionWrite = false
         var other: ServerBinding? = null
         override suspend fun bindings(profile: ServerProfile) = listOfNotNull(other, saved)
         override suspend fun unlink(profile: ServerProfile, expected: ServerBinding) {
@@ -261,7 +262,7 @@ class ServerScreenTest {
         override suspend fun compare(profile: ServerProfile, expected: ServerBinding): FavoriteReview {
             assertEquals(saved, expected)
             reads++
-            return FavoriteReview(expected, remote, played, ticks, rating)
+            return FavoriteReview(expected, remote, played, ticks, rating, embyPositionWrite = embyPositionWrite)
         }
 
         override suspend fun syncField(
@@ -908,6 +909,35 @@ class ServerScreenTest {
             assertEquals(0, manager.saved?.localRating)
             assertEquals(4, manager.reads)
             assertTrue(manager.directions.isEmpty())
+        }
+    }
+
+    @Test
+    fun verifiedEmbyPositionStillRequiresExplicitRiskAcknowledgement() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        manager.connected.value = setOf(profile.id)
+        manager.saved = manager.saved?.copy(localPositionTicks = 120_000_000L)
+        manager.played = false
+        manager.ticks = 0L
+        manager.embyPositionWrite = true
+        setContent { MomentlyTheme { ServerSyncScreen(manager, profile) {} } }
+        fun click(tag: String) {
+            waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(tag).performScrollTo().performClick()
+        }
+        click("syncCompare-film")
+        onNodeWithTag("syncRatingPush").assertDoesNotExist()
+        click("syncPositionPush")
+        onNodeWithTag("syncConfirm").assertIsNotEnabled()
+        assertTrue(manager.fieldChanges.isEmpty())
+        click("syncEmbyConsent")
+        onNodeWithTag("syncConfirm").assertIsEnabled().performClick()
+        runOnIdle {
+            assertEquals(listOf(PlaybackField.POSITION to SyncDirection.PUSH), manager.fieldChanges)
+            assertEquals(false, manager.played)
         }
     }
 

@@ -158,6 +158,68 @@ internal class EmbyApi(client: HttpClient) : LibraryApi(client, ServerKind.EMBY)
     override fun favoritePath(userId: String, id: String) = "/Users/$userId/FavoriteItems/$id"
     override fun scope(userId: String) = emptyMap<String, String>()
     override fun param(key: String) = key
+
+    override suspend fun supportsEmbyPosition(session: ServerSession): Boolean {
+        val info = request(session.profile, "/System/Info/Public", HttpMethod.Get)
+        if (info.id("Id") != session.profile.serverId) fail(ServerError.ACCOUNT)
+        return info.text("Version") == "4.10.3.0"
+    }
+
+    override suspend fun updateEmbyPosition(
+        session: ServerSession, review: FavoriteReview, verify: suspend (RemoteItem) -> Unit,
+    ) {
+        val binding = review.binding
+        val target = binding.localPositionTicks ?: fail(ServerError.UNSUPPORTED)
+        if (!review.embyPositionWrite || binding.ref.kind != MediaKind.MOVIE) fail(ServerError.UNSUPPORTED)
+        updatePosition(session, binding, binding.remoteId, review.played, review.positionTicks, target) { item, _ ->
+            val remote = item.remoteItem(session.profile.serverId)
+            if (remote.kind != MediaKind.MOVIE || remote.title != binding.remoteTitle ||
+                remote.favorite != review.remoteFavorite
+            ) fail(ServerError.STALE)
+            verify(remote)
+        }
+    }
+
+    override suspend fun updateEmbyEpisode(
+        session: ServerSession, binding: ServerBinding, episode: RemoteEpisode, target: Long, verify: suspend () -> Unit,
+    ) {
+        if (binding.ref.kind != MediaKind.SERIES) fail(ServerError.UNSUPPORTED)
+        updatePosition(session, binding, episode.id, episode.played, episode.positionTicks, target) { item, position ->
+            if (item.remoteEpisode(session.profile.serverId, binding.remoteId) != episode.copy(positionTicks = position)) {
+                fail(ServerError.STALE)
+            }
+            verify()
+        }
+    }
+
+    private suspend fun updatePosition(
+        session: ServerSession, binding: ServerBinding, id: String, played: Boolean?, initial: Long?, target: Long,
+        verify: suspend (JsonObject, Long) -> Unit,
+    ) {
+        val profile = session.profile
+        if (profile.id != binding.profileId || played == null || binding.conflict || target < 0 ||
+            initial == null || !supportsEmbyPosition(session)
+        ) fail(ServerError.UNSUPPORTED)
+        restore(profile, session.token)
+        val path = itemsPath(profile.userId) + "/" + id.checkedId()
+        suspend fun snapshot(position: Long): Map<String, JsonElement> {
+            val item = request(profile, path, HttpMethod.Get, session)
+            val user = item.userData(id) ?: fail(ServerError.STALE)
+            val duration = (item["RunTimeTicks"] as? JsonPrimitive)?.longOrNull ?: fail(ServerError.UNSUPPORTED)
+            if (target >= duration || item.text("ServerId") != profile.serverId || item.id("Id") != id ||
+                user.position() != position || user.flag("Played") != played
+            ) fail(ServerError.STALE)
+            verify(item, position)
+            return user - "PlaybackPositionTicks" - "PlayedPercentage"
+        }
+        val before = snapshot(initial)
+        // Emby defaults an omitted Played to false. Never issue a ticks-only patch.
+        request(profile, "$path/UserData", HttpMethod.Post, session, credentials = buildJsonObject {
+            put("PlaybackPositionTicks", target)
+            put("Played", played)
+        })
+        if (snapshot(target) != before) fail(ServerError.STALE)
+    }
 }
 
 internal class JellyfinApi(client: HttpClient) : LibraryApi(client, ServerKind.JELLYFIN) {
@@ -225,7 +287,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         itemLookup: Boolean = false,
     ): JsonElement {
         val bytes = requestBytes(profile, path, method, session, params, credentials, image = false, itemLookup = itemLookup)
-        if (path == "/Sessions/Logout") return JsonObject(emptyMap())
+        if (path == "/Sessions/Logout" || bytes.isEmpty()) return JsonObject(emptyMap())
         return try {
             Json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
         } catch (_: Exception) {
@@ -286,7 +348,10 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
                     in 300..399 -> fail(ServerError.ADDRESS)
                     else -> fail()
                 }
-                if (path == "/Sessions/Logout") return@execute byteArrayOf()
+                if (path == "/Sessions/Logout" ||
+                    kind == ServerKind.EMBY && method == HttpMethod.Post && path.endsWith("/UserData") &&
+                    response.status.value == 204
+                ) return@execute byteArrayOf()
                 val type = response.contentType()?.withoutParameters()
                 if (image) {
                     if (type != ContentType.Image.JPEG && type != ContentType.Image.PNG) fail()
