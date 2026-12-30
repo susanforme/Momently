@@ -16,4 +16,14 @@
     <string name="folder_permission">请选择可读写的私有目录。Mac 和 Linux 上需仅允许所有者访问。</string>
     <string name="folder_occupied">该目录已有文件。请选择空目录，以免覆盖数据。</string>
     <string name="folder_capacity">可用空间不足，请先清理空间或选择容量更大的本机磁盘。</string>
+    <string name="folder_move">下次启动时迁移资料库</string>
+    <string name="folder_override">本次启动由 MOMENTLY_DATA_DIR 指定目录，仅可预检。</string>
+    <string name="folder_move_explain">请完全退出应用（包括托盘）后重新启动。应用会复制并校验数据库和原件，成功后切换，原库保留。本机备份历史和计划留在原目录，迁移后请重新设置备份和同步。请选择云盘以外的本机私有目录。</string>
+    <string name="folder_confirm">确认迁移计划</string>
+    <string name="folder_pending">已安排迁移。完全退出应用后重新启动，届时才会复制。</string>
+    <string name="folder_cancel_move">撤销迁移计划</string>
+    <string name="folder_schedule_failed">未能保存此次操作。请检查权限和剩余空间后重试。</string>
+    <string name="folder_opened_copy">已打开校验通过的新资料库，旧库仍保留。请核对记录，并重新设置备份和同步。</string>
+    <string name="folder_kept_source">迁移未完成，仍在使用原资料库。请检查访问权限、剩余空间和缺失的原件，重新选择空目录后再试。</string>
+    <string name="folder_notice_done">关闭</string>
 </resources>

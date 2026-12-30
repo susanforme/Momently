@@ -1,6 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +34,30 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
     var busy by remember(directory) { mutableStateOf(false) }
     var report by remember(directory) { mutableStateOf<DirectoryReport?>(null) }
     var error by remember(directory) { mutableStateOf<StringResource?>(null) }
+    val move = LocalDesktopMove.current
+    val pending = move?.status?.collectAsState()?.value?.pending
+    var confirmation by remember(directory) { mutableStateOf<Path?>(null) }
+    fun schedule(target: Path?) {
+        if (move == null || busy || !enabled) return
+        busy = true
+        confirmation = null
+        error = null
+        scope.launch {
+            try {
+                move.request(target)
+                report = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = Res.string.folder_schedule_failed
+            } finally {
+                busy = false
+            }
+        }
+    }
+    confirmation?.let { path ->
+        ConfirmDesktopMove(path, enabled, { confirmation = null }) { schedule(path) }
+    }
     fun checkDirectory(choose: Boolean) {
         if (busy || !enabled) return
         busy = true
@@ -56,6 +82,14 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(Res.string.folder_heading), Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium)
+        if (pending != null) {
+            Text(stringResource(Res.string.folder_pending), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (expanded) SelectionContainer { Text(pending.toString()) }
+            OutlinedButton({ schedule(null) }, Modifier.testTag("folderCancelMove"), enabled = enabled && !busy) {
+                Text(stringResource(Res.string.folder_cancel_move))
+            }
+        }
+        if (!expanded) error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         OutlinedButton({
             expanded = !expanded
             if (expanded) checkDirectory(false) else {
@@ -77,7 +111,7 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
             Text(stringResource(Res.string.folder_description), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ checkDirectory(true) }, Modifier.testTag("folderCheck"), enabled = enabled && !busy) {
+                OutlinedButton({ checkDirectory(true) }, Modifier.testTag("folderCheck"), enabled = enabled && !busy && pending == null) {
                     Text(stringResource(Res.string.folder_check))
                 }
                 TextButton({ checkDirectory(false) }, Modifier.testTag("folderRefresh"), enabled = enabled && !busy) {
@@ -89,6 +123,13 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
                 SelectionContainer { Text(path.toString()) }
                 result.availableBytes?.let { space ->
                     Text(stringResource(Res.string.folder_space, bytes(result.requiredBytes), bytes(space)))
+                }
+                if (result.issue == null && pending == null) {
+                    if (move != null) {
+                        Button({ confirmation = path }, Modifier.testTag("folderMove"), enabled = enabled && !busy) {
+                            Text(stringResource(Res.string.folder_move))
+                        }
+                    } else Text(stringResource(Res.string.folder_override))
                 }
                 val label = when (result.issue) {
                     null -> Res.string.folder_ok
@@ -117,5 +158,50 @@ private suspend fun chooseLocalFolder(): Path? = suspendCancellableCoroutine { r
             result.invokeOnCancellation { EventQueue.invokeLater { picker.cancelSelection() } }
             if (picker.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) picker.selectedFile.toPath() else null
         })
+    }
+}
+
+@Composable
+internal fun ConfirmDesktopMove(path: Path, enabled: Boolean, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(Res.string.folder_move)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectionContainer { Text(path.toString()) }
+                Text(stringResource(Res.string.folder_move_explain))
+            }
+        },
+        dismissButton = {
+            TextButton(dismiss, Modifier.testTag("folderDismiss")) { Text(stringResource(Res.string.cancel_label)) }
+        },
+        confirmButton = {
+            Button(confirm, Modifier.testTag("folderConfirm"), enabled = enabled) {
+                Text(stringResource(Res.string.folder_confirm))
+            }
+        },
+    )
+}
+
+@Composable
+fun DesktopMoveNotice(move: DesktopMove) {
+    val state by move.status.collectAsState()
+    val outcome = state.outcome
+    var shown by remember(move) { mutableStateOf(false) }
+    if (shown || outcome == MoveOutcome.NONE) return
+    MomentlyTheme {
+        AlertDialog(
+            onDismissRequest = { shown = true },
+            title = { Text(stringResource(Res.string.folder_heading)) },
+            text = {
+                Text(stringResource(if (outcome == MoveOutcome.OPENED_COPY) Res.string.folder_opened_copy
+                    else Res.string.folder_kept_source))
+            },
+            confirmButton = {
+                TextButton({ shown = true }, Modifier.testTag("folderNoticeDismiss")) {
+                    Text(stringResource(Res.string.folder_notice_done))
+                }
+            },
+        )
     }
 }

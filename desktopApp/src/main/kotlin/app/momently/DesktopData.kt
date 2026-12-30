@@ -13,8 +13,9 @@ private val networkStores = setOf(
 
 /** Only an absent override uses platform defaults. Invalid locations surface in LibraryHost. */
 internal fun openDesktopLibrary(directory: String? = System.getenv("MOMENTLY_DATA_DIR")): MediaLibrary {
-    if (directory == null) return openMediaLibrary()
-    return openMediaLibrary(privateDatabase(directory))
+    if (directory == null) return DesktopLocation().open()
+    val db = privateDatabase(directory)
+    return withDirectoryLock(db.parent) { openMediaLibrary(db) }
 }
 
 internal fun privateDatabase(directory: String): Path {

@@ -10,7 +10,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
 
-fun openMediaLibrary(): MediaLibrary {
+private data class DesktopPaths(val database: Path, val cache: Path)
+
+private fun desktopPaths(): DesktopPaths {
     val home = Path.of(System.getProperty("user.home"))
     val os = System.getProperty("os.name")
     fun envPath(key: String) = System.getenv(key)?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
@@ -26,8 +28,12 @@ fun openMediaLibrary(): MediaLibrary {
         os.startsWith("Windows") -> folder.resolve("Cache")
         else -> (envPath("XDG_CACHE_HOME")?.takeIf { it.isAbsolute } ?: home.resolve(".cache")).resolve("momently")
     }
-    return openMediaLibrary(folder.resolve(DATABASE_NAME), cache.resolve("artwork"))
+    return DesktopPaths(folder.resolve(DATABASE_NAME), cache.resolve("artwork"))
 }
+
+fun defaultDesktopDatabase(): Path = desktopPaths().database.toAbsolutePath()
+
+fun openMediaLibrary(): MediaLibrary = with(desktopPaths()) { openMediaLibrary(database, cache) }
 
 fun openMediaLibrary(path: Path): MediaLibrary =
     openMediaLibrary(path, path.resolveSibling(path.fileName.toString() + ".cache"))

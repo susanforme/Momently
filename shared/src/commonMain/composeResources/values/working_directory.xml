@@ -16,4 +16,14 @@
     <string name="folder_permission">Choose a private folder you can read and write. On Mac and Linux, only the owner should have access.</string>
     <string name="folder_occupied">The selected folder contains files. Choose an empty folder to avoid overwriting data.</string>
     <string name="folder_capacity">Not enough space. Free up space or choose a larger local drive.</string>
+    <string name="folder_move">Move library on next launch</string>
+    <string name="folder_override">MOMENTLY_DATA_DIR controls this session. Only folder checks are available.</string>
+    <string name="folder_move_explain">Fully quit Momently, including the tray, then start it again. The app will copy and verify your database and originals before switching. The old library stays intact. Local backup history and schedules stay in the old folder. Set up backup and sync again after moving. Choose a private local folder outside cloud storage.</string>
+    <string name="folder_confirm">Schedule move</string>
+    <string name="folder_pending">Move scheduled. Fully quit and reopen Momently to start copying.</string>
+    <string name="folder_cancel_move">Cancel scheduled move</string>
+    <string name="folder_schedule_failed">The request could not be saved. Check folder permissions and free space, then retry.</string>
+    <string name="folder_opened_copy">The verified copy is now open. The previous library is unchanged. Review your records and set up backups and sync again.</string>
+    <string name="folder_kept_source">The move failed. The original library is still in use. Check access, available space and missing originals. Choose an empty folder to try again.</string>
+    <string name="folder_notice_done">Close</string>
 </resources>

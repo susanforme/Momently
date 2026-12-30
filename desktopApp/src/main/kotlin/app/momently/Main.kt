@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,8 +62,14 @@ fun main() = application {
         }
         val files = remember(window) { DesktopBackupFiles(window) }
         val schedule = remember { { enabled: Boolean -> scheduled = enabled } }
+        val location = remember { if (System.getenv("MOMENTLY_DATA_DIR") == null) DesktopLocation() else null }
         MomentlyWindow(state, requestClose) {
-            LibraryHost(files = files, vault = vault, schedule = schedule) { openDesktopLibrary() }
+            CompositionLocalProvider(LocalDesktopMove provides location) {
+                if (location != null) DesktopMoveNotice(location)
+                LibraryHost(files = files, vault = vault, schedule = schedule) {
+                    location?.open() ?: openDesktopLibrary()
+                }
+            }
         }
     }
 }

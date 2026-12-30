@@ -42,7 +42,9 @@ class DesktopWorkingDirectory internal constructor(
         return info.size()
     }
 
-    suspend fun inspect(target: Path? = null): DirectoryReport = withContext(Dispatchers.IO) {
+    suspend fun inspect(target: Path? = null): DirectoryReport = inspect(target, null)
+
+    internal suspend fun inspect(target: Path?, reserved: Path?): DirectoryReport = withContext(Dispatchers.IO) {
         val home = database.parent.toRealPath()
         fun sibling(suffix: String) = database.resolveSibling(database.fileName.toString() + suffix)
         var databaseBytes = database.checkedSize()
@@ -64,7 +66,7 @@ class DesktopWorkingDirectory internal constructor(
         }
         val report = DirectoryReport(home, databaseBytes, originalBytes, target)
         if (target == null) report else try {
-            report.checkTarget(target)
+            report.checkTarget(target, reserved)
         } catch (_: IOException) {
             report.copy(issue = DirectoryIssue.PERMISSION)
         } catch (_: SecurityException) {
@@ -73,7 +75,7 @@ class DesktopWorkingDirectory internal constructor(
     }
 
     // This advisory check never creates a probe file or changes directory permissions.
-    private fun DirectoryReport.checkTarget(folder: Path): DirectoryReport {
+    private fun DirectoryReport.checkTarget(folder: Path, reserved: Path?): DirectoryReport {
         if (folder.toString().replace('\\', '/').startsWith("//")) return copy(issue = DirectoryIssue.REMOTE)
         if (!folder.isAbsolute || folder.parent == null || folder != folder.normalize() ||
             (folder.fileSystem.separator != "\\" && '\\' in folder.toString()) ||
@@ -92,7 +94,7 @@ class DesktopWorkingDirectory internal constructor(
             val permissions = Files.getPosixFilePermissions(path, NOFOLLOW_LINKS)
             if (permissions != PosixFilePermissions.fromString("rwx------")) return copy(issue = DirectoryIssue.PERMISSION)
         }
-        if (Files.newDirectoryStream(path).use { it.iterator().hasNext() }) return copy(issue = DirectoryIssue.OCCUPIED)
+        if (Files.newDirectoryStream(path).use { entries -> entries.any { it != reserved } }) return copy(issue = DirectoryIssue.OCCUPIED)
         val available = capacity(path)
         return copy(
             target = path, availableBytes = available,
