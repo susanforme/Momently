@@ -23,7 +23,7 @@ import app.momently.media.ServerKind
 
 /** Decorative provider marks on Stitch's 24-unit grid. The adjacent text names the source. */
 internal enum class SourceMark {
-    Emby, Jellyfin, Database, Steam, Tmdb, MusicBrainz, Public
+    Emby, Jellyfin, Database, Steam, Tmdb, MusicBrainz, Public, Igdb, SteamGridDb
 }
 
 internal val ServerKind.mark get() = when (this) {
@@ -59,7 +59,8 @@ internal fun SourceIcon(mark: SourceMark, dimension: Dp, tint: Color = MaterialT
                 "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM3 12H21M12 3C6 8 6 16 12 21C18 16 18 8 12 3Z",
             )
             SourceMark.MusicBrainz -> listOf("M8 15V9M12 17V7M16 14V10")
-            SourceMark.Steam, SourceMark.Tmdb -> emptyList()
+            SourceMark.Igdb -> listOf("M8 10V14M6 12H10")
+            SourceMark.Steam, SourceMark.Tmdb, SourceMark.SteamGridDb -> emptyList()
         }.map { PathParser().parsePathString(it).toPath() }
     }
     Canvas(Modifier.size(dimension)) {
@@ -79,6 +80,22 @@ internal fun SourceIcon(mark: SourceMark, dimension: Dp, tint: Color = MaterialT
                     drawCircle(Color.White, 3f, Offset(14.5f, 9.5f), style = Stroke(1.6f))
                     drawCircle(Color.White, 2.2f, Offset(9.5f, 14.5f))
                     drawLine(Color.White, Offset(11f, 13f), Offset(13f, 11f), 2f, StrokeCap.Round)
+                }
+                SourceMark.Igdb -> {
+                    drawRoundRect(Color(0xFF9147FF), Offset(2f, 4f), Size(20f, 16f), CornerRadius(4f))
+                    drawPath(paths[0], Color.White, style = Stroke(1.8f, cap = StrokeCap.Round))
+                    drawCircle(Color.White, 1.2f, Offset(15.5f, 11f))
+                    drawCircle(Color.White, 1.2f, Offset(17.5f, 13f))
+                }
+                SourceMark.SteamGridDb -> {
+                    drawRoundRect(Color(0xFF1B2838), Offset(2f, 3f), Size(20f, 18f), CornerRadius(4f))
+                    val cell = Size(5.5f, 4.5f)
+                    val light = Color(0xFF66C0F4)
+                    val blue = Color(0xFF1A9FFF)
+                    drawRoundRect(light, Offset(5.5f, 6.5f), cell, CornerRadius(1f))
+                    drawRoundRect(blue, Offset(13f, 6.5f), cell, CornerRadius(1f))
+                    drawRoundRect(blue, Offset(5.5f, 13f), cell, CornerRadius(1f))
+                    drawRoundRect(light, Offset(13f, 13f), cell, CornerRadius(1f))
                 }
                 SourceMark.Tmdb -> {
                     drawRoundRect(Color(0xFF0D253F), Offset(2f, 4f), Size(20f, 16f), CornerRadius(4f))

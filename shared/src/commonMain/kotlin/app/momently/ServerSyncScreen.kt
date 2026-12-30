@@ -320,19 +320,28 @@ internal fun ServerSyncScreen(
         } else false
     }) {
         Column(Modifier.fillMaxSize()) {
+            val inlineAccount = !LocalShellCompact.current && review == null && layoutFontScale <= 1.25f
             SettingsDetailHeader(
                 stringResource(if (review == null) Res.string.source_review_title else Res.string.sync_review),
                 stringResource(Res.string.server_up), ::back,
                 Modifier.focusRequester(backFocus).testTag("syncBack"), enabled = flow.idle,
                 action = if (review != null) null else ({
-                    SettingsAction(stringResource(Res.string.server_refresh), "syncRefresh", Glyph.Refresh,
-                        enabled = flow.idle, click = flow::refresh)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (inlineAccount) Text(
+                            profile.kind.label + " · " + profile.username + " · " + profile.baseUrl.substringAfter("://"),
+                            Modifier.widthIn(max = 228.dp), maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        SettingsAction(stringResource(Res.string.server_refresh), "syncRefresh", Glyph.Refresh,
+                            enabled = flow.idle, click = flow::refresh)
+                    }
                 }),
             )
             val inset = if (LocalShellCompact.current) 16.dp else 24.dp
             Column(Modifier.widthIn(max = 672.dp).fillMaxSize().padding(horizontal = inset),
                 verticalArrangement = Arrangement.spacedBy(Gap)) {
-                Spacer(Modifier.height(inset - Gap))
+                if (!inlineAccount) Spacer(Modifier.height(inset - Gap))
                 (flow.progress ?: flow.error ?: flow.notice)?.let { message ->
                     val tone = when {
                         flow.error != null -> FeedbackTone.Error
@@ -364,10 +373,11 @@ internal fun ServerSyncScreen(
                         ReviewSupplement(tab, manager, profile, rows, openSettings)
                     } else LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("syncBindings"), contentPadding = PaddingValues(bottom = Gutter),
                         verticalArrangement = Arrangement.spacedBy(Gap)) {
-                        item {
-                            ProfileLabel(profile)
+                        if (!inlineAccount) item { ProfileLabel(profile) }
+                        if (!online) item {
+                            Text(stringResource(Res.string.sync_offline), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (!online) item { Text(stringResource(Res.string.sync_offline)) }
                         if (rows != null && (count > 0 || conflictsOnly)) item {
                             StitchChoice(
                                 selected = conflictsOnly,
@@ -386,7 +396,7 @@ internal fun ServerSyncScreen(
                                 StitchSearch(queryState, stringResource(Res.string.sync_query),
                                     Modifier.fillMaxWidth().testTag("syncQuery"))
                             }
-                            if (filtered.isNotEmpty()) item {
+                            if (online && filtered.isNotEmpty()) item {
                                 BatchActions(profile, filtered, online && flow.idle) { field ->
                                     if (online && flow.idle && favorites == null) {
                                         favorites = manager.reviewBatch(profile, filtered, field)

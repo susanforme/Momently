@@ -275,10 +275,14 @@ internal fun SyncSettingsScreen(
                         }
                         HorizontalDivider()
                         PolicyRow(Res.string.settings_checks, Res.string.settings_scope)
-                    }
-                    SettingsSection(Res.string.settings_interval) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!options.remember) Text(stringResource(Res.string.settings_requires_saved))
+                        HorizontalDivider()
+                        val scheduleHint = when {
+                            !options.remember -> stringResource(Res.string.settings_requires_saved)
+                            !dirty && options.intervalMinutes > 0 && snapshot.nextAt > 0L ->
+                                stringResource(Res.string.settings_next, localTime(snapshot.nextAt))
+                            else -> null
+                        }
+                        PolicyRow(Res.string.settings_interval, Res.string.settings_limits, scheduleHint) {
                             val selectedInterval = intervalDraft?.second?.intervalMinutes ?: options.intervalMinutes
                             val choices = intervals.map { (minutes, label) ->
                                 SelectOption(stringResource(label), "settingsInterval-$minutes", selectedInterval == minutes,
@@ -289,7 +293,8 @@ internal fun SyncSettingsScreen(
                                     })
                             }
                             StitchSelect(choices.first { it.checked }.label, "settingsInterval", choices,
-                                Modifier.widthIn(max = 320.dp).fillMaxWidth(), field = true, enabled = editable && options.remember,
+                                Modifier.widthIn(max = if (compact) 320.dp else 184.dp).fillMaxWidth(),
+                                field = true, enabled = editable && options.remember,
                                 description = stringResource(Res.string.settings_interval)) { index ->
                                 val minutes = intervals[index].first
                                 notice = null
@@ -299,10 +304,6 @@ internal fun SyncSettingsScreen(
                                     if (options != proposed) save(options, proposed)
                                 } else intervalDraft = (options to proposed).takeUnless { options == proposed }
                             }
-                            if (!dirty && options.intervalMinutes > 0 && snapshot.nextAt > 0L) {
-                                Text(stringResource(Res.string.settings_next, localTime(snapshot.nextAt)))
-                            }
-                            Text(stringResource(Res.string.settings_limits), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     val reports = snapshot.history.sortedByDescending { it.at }
@@ -385,11 +386,14 @@ internal fun SyncSettingsScreen(
 }
 
 @Composable
-private fun PolicyRow(label: StringResource, detail: StringResource, action: (@Composable () -> Unit)? = null) {
+private fun PolicyRow(
+    label: StringResource, detail: StringResource, hint: String? = null, action: (@Composable () -> Unit)? = null,
+) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
         val description = @Composable { modifier: Modifier ->
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(detail), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

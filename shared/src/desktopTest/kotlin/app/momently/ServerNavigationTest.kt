@@ -60,6 +60,10 @@ class ServerNavigationTest {
                         await("librarySettings").performClick()
                         await("appearanceServers").performScrollTo().performClick()
                         if (width.value == 320.dp) {
+                            await("serverSourceDetail").performScrollTo().performClick()
+                            await("syncArtwork").assertHasClickAction()
+                            await("serverBack").performClick()
+                            await("serverMusicBrainz").assertHasClickAction()
                             await("serverMore-home").performScrollTo().performClick()
                             await("serverLogin-home").assertIsEnabled()
                             await("serverSync-home").performClick()
@@ -70,7 +74,7 @@ class ServerNavigationTest {
                         onNodeWithTag("syncBack").performClick()
                         await("serverBack").performClick()
                         await("appearanceTitle").assertHasNoClickAction()
-                        if (width.value == 320.dp) await("appearanceBack").performClick()
+                        if (width.value == 320.dp) await("libraryModules").performClick()
                         else await("categoryMovies").performClick()
                     }
 

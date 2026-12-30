@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
 import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.flow.catch
@@ -60,7 +61,7 @@ internal fun ConnectionDetails(profile: ServerProfile, online: Boolean) {
         }
     }) {
         @Composable
-        fun field(title: String, value: String) {
+        fun field(title: String, value: String, address: Boolean = false) {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
                 val label = @Composable { modifier: Modifier ->
                     Text(title, modifier, style = MaterialTheme.typography.labelLarge)
@@ -69,13 +70,13 @@ internal fun ConnectionDetails(profile: ServerProfile, online: Boolean) {
                     androidx.compose.foundation.text.selection.SelectionContainer {
                         Text(value, Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
                             .padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurface)
+                            fontFamily = if (address) FontFamily.Monospace else null, color = colors.onSurface)
                     }
                 }
                 if (maxWidth < 400.dp * layoutFontScale) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     label(Modifier)
                     content()
-                } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     label(Modifier.width(140.dp))
                     content()
                 }
@@ -83,7 +84,7 @@ internal fun ConnectionDetails(profile: ServerProfile, online: Boolean) {
         }
         field(stringResource(Res.string.server_name), profile.kind.label + " · " + profile.name)
         HorizontalDivider()
-        field(stringResource(Res.string.server_address), profile.baseUrl)
+        field(stringResource(Res.string.server_address), profile.baseUrl, address = true)
         HorizontalDivider()
         field(stringResource(Res.string.server_username), profile.username)
     }

@@ -44,7 +44,14 @@ def bounds(node):
     return tuple(map(int, re.findall(r"-?\d+", node.attrib["bounds"])))
 
 
+def accessible_label(value):
+    # Compose merges the title and subtitle of a clickable row onto separate lines.
+    # UI Automator may also collapse the spacing around inline separators.
+    return re.sub(r"\s*·\s*", " · ", value.partition("\n")[0]).strip()
+
+
 def wait_for(*labels, scroll=False):
+    expected = {accessible_label(label) for label in labels}
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         try:
@@ -71,8 +78,7 @@ def wait_for(*labels, scroll=False):
             if scroll and node.get("scrollable") == "true" and area > viewport_area:
                 viewport = (left, top, right, bottom)
                 viewport_area = area
-            # Compose can expose a clickable settings row as a title and subtitle on separate lines.
-            if any(node.get(key, "").partition("\n")[0] in labels for key in ("text", "content-desc")):
+            if any(accessible_label(node.get(key, "")) in expected for key in ("text", "content-desc")):
                 print("Found", labels[0], flush=True)
                 return node
         if viewport is not None:
@@ -181,16 +187,23 @@ def verify_backup():
     wait_for_settings()
 
 
+def wait_for_movie_results():
+    # UnifiedAdd renders the enabled providers in the same heading as the result label.
+    # A clean installation should expose both default movie providers in priority order.
+    return wait_for(*(f"{title} · TMDB · Wikidata" for title in labels("data_add", "add_remote")))
+
+
 def verify_library():
     first_movie = labels("movies", "add_first_movie")
     wait_for(*first_movie)
     capture("movies")
     tap(wait_for(*first_movie))
-    wait_for(*labels("data_add", "add_remote"))
+    wait_for_movie_results()
+    wait_for(*labels("data_add", "add_start"))
     capture("add-movie-search")
     tap(wait_for(*labels("data_add", "add_hand")))
     wait_for(*labels("movies", "movie_title"))
-    wait_for(*labels("data_add", "add_join"))
+    wait_for(*labels("data_add", "add_join"), scroll=True)
     capture("add-movie")
     tap(wait_for(*labels("data_add", "add_back")))
     wait_for(*labels("data_add", "add_hand"))
@@ -261,14 +274,10 @@ def verify_fonts():
     wait_for(*labels("appearance", "appearance_theme"))
 
 
-def wait_for_server_index(check_cards=False):
-    # The mobile index now puts artwork and provider cards above the accounts.
-    # Check the fixed header before swiping, so we cannot scroll the outgoing page.
-    wait_for(*labels("storage_sources", "sync_sources_title"))
+def wait_for_server_index():
+    # Wait for the fixed header before scrolling a new page.
+    wait_for(*labels("home_preferences", "home_sources_title"))
     wait_for(*labels("servers", "server_back"))
-    if check_cards:
-        wait_for(*labels("storage_sources", "sync_artwork_title"), scroll=True)
-        wait_for(*labels("source_status", "source_catalog_title"), scroll=True)
     wait_for(*labels("servers", "server_title"), scroll=True)
     wait_for(*labels("servers", "server_empty"), scroll=True)
 
@@ -287,16 +296,21 @@ def verify_sources():
         wait_for(*labels("shelf", f"category_{category}"), scroll=True)
     capture("provider-categories")
     adb("shell", "input", "keyevent", "BACK")
-    wait_for_server_index(check_cards=True)
-    tap(wait_for(*labels("servers", "server_back")))
     wait_for_settings()
 
     tap(wait_for(*labels("settings_stitch", "stitch_settings_source_settings"), scroll=True))
     wait_for_server_index()
     capture("servers")
+    tap(wait_for(*labels("storage_sources", "sync_sources_title"), scroll=True))
+    wait_for(*labels("servers", "server_up"))
+    wait_for(*labels("storage_sources", "sync_artwork_title"), scroll=True)
+    wait_for(*labels("source_status", "source_catalog_title"), scroll=True)
+    capture("server-sources")
+    tap(wait_for(*labels("servers", "server_up")))
+    wait_for_server_index()
     # The compact header button differs from the full-width row below the account list.
     wait_for(*labels("settings_stitch", "stitch_settings_server_add"), scroll=True)
-    tap(wait_for(*labels("source_status", "source_add_compact")))
+    tap(wait_for(*labels("settings_stitch", "stitch_settings_add")))
     wait_for("Jellyfin")
     wait_for("Emby")
     wait_for(*labels("servers", "server_address"), scroll=True)

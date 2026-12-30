@@ -197,10 +197,8 @@ private fun TestProvider(kind: MediaKind, provider: ProviderId) {
 }
 
 @Composable
-internal fun CompactSources(enabled: Boolean, open: () -> Unit) {
-    val data = LocalAppearance.current?.data ?: return
+private fun tmdbStatus(): org.jetbrains.compose.resources.StringResource? {
     val service = LocalSources.current.service
-    val colors = MaterialTheme.colorScheme
     val status by produceState<org.jetbrains.compose.resources.StringResource?>(null, service) {
         value = try {
             if (service.hasTmdbToken()) Res.string.source_linked else Res.string.source_connect
@@ -208,6 +206,59 @@ internal fun CompactSources(enabled: Boolean, open: () -> Unit) {
             throw cancelled
         } catch (_: Exception) { Res.string.source_locked }
     }
+    return status
+}
+
+@Composable
+internal fun CompactProviderIndex(enabled: Boolean, detail: () -> Unit, configure: () -> Unit) {
+    val data = LocalAppearance.current?.data ?: return
+    val colors = MaterialTheme.colorScheme
+    val tmdb = tmdbStatus()
+    SettingsSection(Res.string.home_provider_title) {
+        @Composable
+        fun mark(icon: SourceMark) {
+            Box(Modifier.size(28.dp).background(colors.surfaceContainerLow, MaterialTheme.shapes.small),
+                contentAlignment = Alignment.Center) { SourceIcon(icon, 16.dp) }
+        }
+        @Composable
+        fun link(provider: ProviderId, icon: SourceMark, status: String, open: () -> Unit) {
+            Row(Modifier.fillMaxWidth().testTag("serverProvider-" + provider.name)
+                .settingsRowAction(enabled, open).padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                mark(icon)
+                Text(provider.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(status, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
+            }
+            HorizontalDivider()
+        }
+        link(ProviderId.TMDB, SourceMark.Tmdb, tmdb?.let { stringResource(it) }.orEmpty(), configure)
+        val onDemand = stringResource(Res.string.source_personal)
+        link(ProviderId.IGDB, SourceMark.Igdb, onDemand, detail)
+        link(ProviderId.STEAMGRIDDB, SourceMark.SteamGridDb, onDemand, detail)
+        val music = data[MediaKind.MUSIC]
+        val selected = ProviderId.MUSICBRAINZ in music
+        Row(Modifier.fillMaxWidth().testTag("serverMusicBrainz")
+            .toggleable(selected, enabled, Role.Switch) { active ->
+                data.select(MediaKind.MUSIC, if (active) music + ProviderId.MUSICBRAINZ else music - ProviderId.MUSICBRAINZ)
+            }.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            mark(SourceMark.MusicBrainz)
+            Text(ProviderId.MUSICBRAINZ.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            StitchSwitch(selected, null, enabled = enabled)
+        }
+        if (data.failed) Text(stringResource(Res.string.data_failed),
+            Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
+        HorizontalDivider()
+        SettingsEntry(stringResource(Res.string.sync_sources_title), "serverSourceDetail", enabled = enabled, click = detail)
+    }
+}
+
+@Composable
+internal fun CompactSources(enabled: Boolean, open: () -> Unit) {
+    val data = LocalAppearance.current?.data ?: return
+    val colors = MaterialTheme.colorScheme
+    val status = tmdbStatus()
     SettingsSection(Res.string.sync_artwork_title) {
         Row(Modifier.fillMaxWidth().testTag("syncArtwork")
             .toggleable(data.vaultArtwork, enabled = enabled, role = Role.Switch, onValueChange = data::chooseVaultArtwork)
@@ -250,7 +301,7 @@ private fun SourceStatusRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         SourceBadge(mark, compact = true)
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

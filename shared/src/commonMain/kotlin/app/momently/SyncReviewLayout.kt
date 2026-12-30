@@ -26,8 +26,8 @@ internal fun SyncReviewFrame(modifier: Modifier, content: @Composable () -> Unit
         Box(modifier) { content() }
     } else {
         Box(modifier.background(colors.onSurface.copy(alpha = .4f)).padding(24.dp), contentAlignment = Alignment.Center) {
-            Surface(Modifier.widthIn(max = 672.dp).fillMaxWidth().fillMaxHeight(.9f).testTag("syncWorkspace"),
-                color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.extraLarge,
+            Surface(Modifier.widthIn(max = 672.dp).fillMaxWidth().heightIn(max = 624.dp).fillMaxHeight().testTag("syncWorkspace"),
+                color = colors.surfaceContainerLowest, shape = MaterialTheme.shapes.large,
                 border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 12.dp) {
                 content()
             }
@@ -38,20 +38,23 @@ internal fun SyncReviewFrame(modifier: Modifier, content: @Composable () -> Unit
 @Composable
 internal fun ReviewTabs(current: ReviewTab, conflicts: Int, enabled: Boolean, select: (ReviewTab) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (tab in ReviewTab.entries) {
-            val selected = tab == current
-            val title = when (tab) {
-                ReviewTab.Changes -> stringResource(Res.string.stitch_settings_source_conflicts) + " ($conflicts)"
-                ReviewTab.Scope -> stringResource(Res.string.stitch_settings_source_tab_scope)
-                ReviewTab.Logs -> stringResource(Res.string.stitch_settings_source_logs)
-            }
-            Column(Modifier.width(IntrinsicSize.Max).testTag("syncTab-" + tab.name).selectable(selected, enabled, Role.Tab) { select(tab) }) {
-                Text(title, Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                    color = if (selected) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                HorizontalDivider(thickness = if (selected) 2.dp else 1.dp,
-                    color = if (selected) colors.primary else colors.outlineVariant)
+    Box(Modifier.fillMaxWidth()) {
+        HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.outlineVariant)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            for (tab in ReviewTab.entries) {
+                val selected = tab == current
+                val title = when (tab) {
+                    ReviewTab.Changes -> stringResource(Res.string.stitch_settings_source_conflicts) + " ($conflicts)"
+                    ReviewTab.Scope -> stringResource(Res.string.stitch_settings_source_tab_scope)
+                    ReviewTab.Logs -> stringResource(Res.string.stitch_settings_source_logs)
+                }
+                Column(Modifier.width(IntrinsicSize.Max).testTag("syncTab-" + tab.name).selectable(selected, enabled, Role.Tab) { select(tab) }) {
+                    Text(title, Modifier.padding(vertical = 12.dp),
+                        color = if (selected) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                    HorizontalDivider(thickness = if (selected) 2.dp else 1.dp,
+                        color = if (selected) colors.primary else colors.outlineVariant)
+                }
             }
         }
     }

@@ -2,6 +2,9 @@ package app.momently
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +13,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +21,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -73,22 +79,21 @@ internal fun ServerAccess(
     connect: (ServerKind, String, String, String, String) -> Unit,
 ) {
     var kind by remember { mutableStateOf(ServerKind.EMBY) }
-    var name by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
+    val name = remember { TextFieldState() }
+    val address = remember { TextFieldState() }
+    val username = remember { TextFieldState() }
     val password = remember { TextFieldState() }
     DisposableEffect(password) { onDispose { password.clearText() } }
-    val valid = profile != null || (name.isNotBlank() && address.isNotBlank() && username.isNotBlank())
+    val valid = profile != null || (name.text.isNotBlank() && address.text.isNotBlank() && username.text.isNotBlank())
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
-    val inputs = OutlinedTextFieldDefaults.colors(
-        unfocusedBorderColor = Color.Transparent, focusedBorderColor = colors.primary,
-        unfocusedContainerColor = colors.surfaceContainerLow, focusedContainerColor = colors.surfaceContainerLow,
-    )
+    val inputStyle = MaterialTheme.typography.bodyMedium.copy(
+        color = colors.onSurface.copy(alpha = if (enabled) 1f else .38f))
+    val cursor = SolidColor(colors.primary)
     val submit = {
         val submitted = password.text.toString()
         password.clearText()
-        connect(kind, name.trim(), address.trim(), username.trim(), submitted)
+        connect(kind, name.text.toString().trim(), address.text.toString().trim(), username.text.toString().trim(), submitted)
     }
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp)) {
         if (profile != null) ProfileLabel(profile)
@@ -134,27 +139,28 @@ internal fun ServerAccess(
         SettingsSection(Res.string.stitch_settings_source_info) {
             if (profile == null) {
                 SourceField(Res.string.server_name) { field ->
-                    OutlinedTextField(name, { name = it }, field.testTag("serverName"), singleLine = true,
-                        enabled = enabled, shape = PanelShape, colors = inputs)
+                    BasicTextField(name, field.testTag("serverName"), lineLimits = TextFieldLineLimits.SingleLine,
+                        enabled = enabled, textStyle = inputStyle, cursorBrush = cursor)
                 }
                 HorizontalDivider()
                 SourceField(Res.string.server_address) { field ->
-                    OutlinedTextField(address, { address = it }, field.testTag("serverAddress"),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), singleLine = true,
-                        enabled = enabled, shape = PanelShape, colors = inputs)
+                    BasicTextField(address, field.testTag("serverAddress"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), lineLimits = TextFieldLineLimits.SingleLine,
+                        enabled = enabled, textStyle = inputStyle.copy(fontFamily = FontFamily.Monospace),
+                        cursorBrush = cursor)
                     Text(stringResource(Res.string.server_address_hint), style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
                 HorizontalDivider()
                 SourceField(Res.string.server_username) { field ->
-                    OutlinedTextField(username, { username = it }, field.testTag("serverUsername"), singleLine = true,
-                        enabled = enabled, shape = PanelShape, colors = inputs)
+                    BasicTextField(username, field.testTag("serverUsername"), lineLimits = TextFieldLineLimits.SingleLine,
+                        enabled = enabled, textStyle = inputStyle, cursorBrush = cursor)
                 }
                 HorizontalDivider()
             }
             SourceField(Res.string.server_password) { field ->
-                OutlinedSecureTextField(password, field.testTag("serverPassword"),
-                    textObfuscationMode = TextObfuscationMode.Hidden, enabled = enabled, shape = PanelShape, colors = inputs)
+                BasicSecureTextField(password, field.testTag("serverPassword"),
+                    textObfuscationMode = TextObfuscationMode.Hidden, enabled = enabled, textStyle = inputStyle, cursorBrush = cursor)
                 Text(stringResource(Res.string.settings_signin), style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant)
             }
@@ -181,10 +187,20 @@ internal fun ServerAccess(
 @Composable
 private fun SourceField(label: StringResource, content: @Composable ColumnScope.(Modifier) -> Unit) {
     val caption = stringResource(label)
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    var focused by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (compact) 12.dp else 16.dp,
+        vertical = if (compact) 8.dp else 14.dp)) {
         val column = @Composable { modifier: Modifier ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                content(Modifier.fillMaxWidth().semantics { contentDescription = caption })
+                content(Modifier.fillMaxWidth().semantics { contentDescription = caption }
+                    .onFocusChanged { focused = it.isFocused }
+                    .background(colors.surfaceContainerLow, shape)
+                    .then(if (focused) Modifier.border(2.dp, colors.primary, shape) else Modifier)
+                    .heightIn(min = if (compact) 44.dp else 36.dp)
+                    .padding(horizontal = 12.dp, vertical = if (compact) 12.dp else 8.dp))
             }
         }
         if (maxWidth < 400.dp * layoutFontScale) {

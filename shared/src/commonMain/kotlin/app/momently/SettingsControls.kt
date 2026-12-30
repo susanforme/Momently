@@ -8,6 +8,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +55,8 @@ internal fun SettingsAction(
 
 @Composable
 internal fun SettingsEntry(
-    label: String, tag: String, detail: String? = null, glyph: Glyph? = null, enabled: Boolean = true, click: () -> Unit,
+    label: String, tag: String, detail: String? = null, glyph: Glyph? = null, enabled: Boolean = true,
+    trailing: Glyph = Glyph.ChevronRight, click: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
@@ -62,7 +68,7 @@ internal fun SettingsEntry(
             Text(label, style = MaterialTheme.typography.labelLarge)
             if (!detail.isNullOrEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
+        StitchIcon(if (compact) trailing else Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
     }
 }
 
@@ -74,14 +80,19 @@ internal fun SettingsSegments(
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (compact) 14.dp else 16.dp,
-        vertical = if (compact) 4.dp else 14.dp)) {
+        vertical = if (compact) 1.dp else 14.dp)) {
         val stack = maxWidth < (if (compact) 302.dp else 480.dp) * layoutFontScale
-        val label = @Composable { Text(title, style = MaterialTheme.typography.labelLarge) }
+        val label = @Composable {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.labelLarge)
+                if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+        }
         val controls = @Composable {
             FlowRow(Modifier.selectableGroup().semantics { contentDescription = title }
-                .background(colors.surfaceContainerLow, PanelShape).padding(2.dp)) {
+                .settingsSegmentTrack(colors.surfaceContainerLow, compact)) {
                 options.forEach { (id, caption) ->
-                    SettingsSegment(id, caption, selected == id, enabled) { select(id) }
+                    SettingsSegment(id, caption, selected == id, enabled, small = true) { select(id) }
                 }
             }
         }
@@ -93,11 +104,16 @@ internal fun SettingsSegments(
                 Box(Modifier.weight(1f).padding(end = 8.dp)) { label() }
                 controls()
             }
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }
 
+// Keep the compact 26 dp track inside the full hit area, including when captions wrap.
+internal fun Modifier.settingsSegmentTrack(color: Color, compact: Boolean): Modifier = drawBehind {
+    val inset = if (compact) 11.dp.toPx() else 0f
+    drawRoundRect(color, Offset(0f, inset), Size(size.width, (size.height - 2 * inset).coerceAtLeast(0f)),
+        CornerRadius(8.dp.toPx()))
+}.padding(2.dp)
 
 @Composable
 internal fun SettingsSegment(
@@ -119,11 +135,12 @@ internal fun SettingsSegment(
     Box(Modifier.testTag(tag).pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
         .selectable(active, interaction, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         .alpha(if (enabled) 1f else .4f)
-        .heightIn(min = if (compact) 44.dp else if (small) 24.dp else 28.dp)
+        .heightIn(min = if (compact) 44.dp else if (small) 22.dp else 28.dp)
+        .padding(vertical = if (compact) 11.dp else 0.dp)
         .then(if (active) Modifier.shadow(1.dp, shape) else Modifier)
         .clip(shape).background(background)
         .then(if (focused) Modifier.border(2.dp, colors.primary, shape) else Modifier)
-        .padding(horizontal = if (compact || small) 10.dp else 12.dp, vertical = 4.dp),
+        .padding(horizontal = if (compact || small) 10.dp else 12.dp, vertical = if (small) 3.dp else 4.dp),
         contentAlignment = Alignment.Center) {
         Text(caption, style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             color = if (active) colors.onSurface else colors.onSurfaceVariant)

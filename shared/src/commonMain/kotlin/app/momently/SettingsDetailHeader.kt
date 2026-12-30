@@ -1,6 +1,14 @@
 package app.momently
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -50,6 +58,7 @@ internal fun SettingsDetailHeader(
     backModifier: Modifier = Modifier,
     enabled: Boolean = true,
     action: (@Composable () -> Unit)? = null,
+    denseTitle: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().background(colors.surfaceContainerLowest)) {
@@ -62,15 +71,27 @@ internal fun SettingsDetailHeader(
                 .padding(vertical = if (compact) 4.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(backModifier.size(if (compact) 48.dp else 32.dp).clip(CircleShape)
+                    val input = remember { MutableInteractionSource() }
+                    val focused by input.collectIsFocusedAsState()
+                    val hovered by input.collectIsHoveredAsState()
+                    val pressed by input.collectIsPressedAsState()
+                    val tint = when {
+                        !enabled -> colors.surfaceContainerLowest
+                        pressed -> colors.surfaceContainerHigh
+                        hovered || focused -> colors.surfaceContainerLow
+                        else -> colors.surfaceContainerLowest
+                    }
+                    Box(backModifier.size(if (compact) 48.dp else 32.dp)
                         .semantics { contentDescription = backLabel }
-                        .controlInput(CircleShape, enabled, colors.primary, onClick = onBack),
+                        .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+                        .clickable(input, indication = null, enabled = enabled, role = Role.Button, onClick = onBack)
+                        .padding(if (compact) 8.dp else 0.dp).clip(CircleShape).background(tint),
                         contentAlignment = Alignment.Center) {
-                        StitchIcon(Glyph.Back, Modifier.size(20.dp), ink)
+                        StitchIcon(Glyph.Back, Modifier.size(20.dp), if (focused && enabled) colors.primary else ink)
                     }
                     Spacer(Modifier.width(if (compact) 2.dp else 8.dp))
                     Text(title, Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge)
+                        style = if (denseTitle) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
                     if (!stack && action != null) {
                         Spacer(Modifier.width(12.dp))
                         action()

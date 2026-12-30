@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -219,7 +220,8 @@ internal fun ServerScreen(
     val discard = stringResource(Res.string.server_discard_prompt)
     val backFocus = remember { FocusRequester() }
     val step = flow.step
-    SettingsNavigationGuard(step != Step.Index || !flow.idle || flow.confirmation != null)
+    var sources by remember(manager, LocalShellCompact.current) { mutableStateOf(false) }
+    SettingsNavigationGuard(sources || step != Step.Index || !flow.idle || flow.confirmation != null)
     if (step is Step.Sync) {
         ServerSyncScreen(manager, step.profile, conflictsInitially = step.origin is Step.Settings,
             target = step.binding, logsInitially = step.logs, openSettings = { flow.navigate(Step.Settings(step.profile)) }) {
@@ -251,13 +253,14 @@ internal fun ServerScreen(
             discovery != null -> discovery = null
             matching != null -> matching = null
             flow.confirmation != null -> flow.confirmation = null
+            sources && step == Step.Index && flow.idle -> sources = false
             else -> flow.back(discard)
         }
     }
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(ServersPage), onBackCompleted = ::back)
     }
-    LaunchedEffect(step, flow.error, flow.notice) {
+    LaunchedEffect(step, sources, flow.error, flow.notice) {
         list.scrollToItem(0)
         if (flow.idle && sheet == null) backFocus.focusAfterLayout()
     }
@@ -273,18 +276,25 @@ internal fun ServerScreen(
         Column(Modifier.fillMaxSize()) {
             SettingsDetailHeader(
                 stringResource(when {
-                    page == Step.Index && LocalShellCompact.current -> Res.string.sync_sources_title
+                    page == Step.Index && sources -> Res.string.sync_sources_title
                     page == Step.Index || (page == Step.Providers && !LocalShellCompact.current) -> Res.string.home_sources_title
                     page is Step.Login && page.profile == null -> Res.string.stitch_settings_server_add
                     else -> page.title
                 }),
-                stringResource(if (page == Step.Index) Res.string.server_back else Res.string.server_up),
+                stringResource(if (page == Step.Index && !sources) Res.string.server_back else Res.string.server_up),
                 ::back, Modifier.focusRequester(backFocus).testTag("serverBack"), enabled = flow.idle && sheet == null,
+                denseTitle = sources && page == Step.Index,
                 action = if (page != Step.Index) null else ({
                     val compact = LocalShellCompact.current
-                    SettingsAction(stringResource(if (compact) Res.string.source_add_compact
+                    val add = { flow.navigate(Step.Login(null)) }
+                    if (compact && !sources) StitchTextButton(add, Modifier.testTag("serverAddTop"),
+                        enabled = flow.idle && sheet == null, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        StitchIcon(Glyph.Plus, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(Res.string.stitch_settings_add), style = MaterialTheme.typography.labelMedium)
+                    } else SettingsAction(stringResource(if (compact) Res.string.source_add_compact
                         else Res.string.stitch_settings_server_add), "serverAddTop", if (compact) null else Glyph.Plus,
-                        filled = compact, enabled = flow.idle && sheet == null) { flow.navigate(Step.Login(null)) }
+                        filled = compact, condensed = compact, enabled = flow.idle && sheet == null, click = add)
                 }),
             )
             if (sheet == null) flow.busy?.let {
@@ -298,7 +308,9 @@ internal fun ServerScreen(
                 else -> 672.dp
             }
             LazyColumn(
-                Modifier.weight(1f).widthIn(max = contentWidth).fillMaxWidth().testTag("serverList"),
+                Modifier.weight(1f).widthIn(max = contentWidth).fillMaxWidth().testTag("serverList")
+                    .background(if (page == Step.Index && !sources && LocalShellCompact.current)
+                        MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLowest),
                 state = list,
                 contentPadding = PaddingValues(if (LocalShellCompact.current) 16.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -314,7 +326,7 @@ internal fun ServerScreen(
                     is Step.Sync, is Step.Settings -> Unit
                     Step.Providers -> item { DataSettings() }
                     Step.Index -> {
-                        item(key = "serverAccounts") { ServerAccounts(flow) }
+                        item(key = "serverAccounts") { ServerAccounts(flow, sources) { sources = true } }
                         item { serverPermissions() }
                     }
                     is Step.Login -> item(key = "login") { SignIn(step.profile, flow) }
@@ -434,7 +446,7 @@ internal fun ProfileLabel(profile: ServerProfile) {
 }
 
 @Composable
-private fun ServerAccounts(flow: ServerFlow) {
+private fun ServerAccounts(flow: ServerFlow, sources: Boolean, openSources: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     val accounts = remember(flow, attempt) {
         combine(flow.manager.profiles, flow.manager.connected) { profiles, connected -> Accounts(profiles, connected) }
@@ -442,7 +454,7 @@ private fun ServerAccounts(flow: ServerFlow) {
     }.collectAsState(null).value
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         val showSources = LocalShellCompact.current && LocalSettingsHome.current?.servers === flow.manager
-        if (showSources) CompactSources(flow.idle) { flow.providers(Step.Index) }
+        if (sources) CompactSources(flow.idle) { flow.providers(Step.Index) }
         if (accounts == null) {
             BusyBar(Modifier.fillMaxWidth())
             return@Column
@@ -461,11 +473,16 @@ private fun ServerAccounts(flow: ServerFlow) {
                     ServerAccount(flow, profile, profile.id in accounts.connected)
                 }
             }
-            HorizontalDivider()
-            SettingsEntry(stringResource(Res.string.stitch_settings_server_add), "serverAdd", glyph = Glyph.Plus,
-                enabled = flow.idle) { flow.navigate(Step.Login(null)) }
+            if (!sources) {
+                HorizontalDivider()
+                SettingsEntry(stringResource(Res.string.stitch_settings_server_add), "serverAdd", glyph = Glyph.Plus,
+                    trailing = Glyph.Plus, enabled = flow.idle) { flow.navigate(Step.Login(null)) }
+            }
         }
-        if (!showSources) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ProviderOverview() }
+        if (sources) return@Column
+        if (showSources) {
+            CompactProviderIndex(flow.idle, openSources) { flow.providers(Step.Index) }
+        } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ProviderOverview() }
         SettingsSection(Res.string.stitch_settings_source_policy) {
             if (accounts.profiles.isEmpty()) Text(stringResource(Res.string.stitch_settings_source_log_empty),
                 Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)

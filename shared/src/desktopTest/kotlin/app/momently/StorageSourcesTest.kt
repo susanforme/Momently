@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import app.momently.media.MediaKind
+import app.momently.media.ProviderId
 import app.momently.media.VaultTarget
 import kotlin.test.*
 
@@ -32,16 +34,29 @@ class StorageSourcesTest {
         var target by mutableStateOf(VaultTarget.LOCAL)
         lateinit var form: VaultForm
         var opened = false
+        var index by mutableStateOf(true)
         setContent {
             CompositionLocalProvider(LocalAppearance provides appearance) {
                 WithMetadata(enrichment, NoDocuments) {
                     Column {
-                        CompactSources(true) { opened = true }
+                        if (index) CompactProviderIndex(true, { index = false }) { opened = true }
+                        else CompactSources(true) { opened = true }
                         form = rememberVaultForm(target)
                     }
                 }
             }
         }
+        onNodeWithTag("serverMusicBrainz").assertIsOn().performClick().assertIsOff()
+        runOnIdle {
+            appearance = AppearanceState(store)
+            assertEquals(listOf(ProviderId.WIKIDATA), appearance.data[MediaKind.MUSIC])
+        }
+        onNodeWithTag("serverMusicBrainz").assertIsOff().performClick().assertIsOn()
+        runOnIdle {
+            assertEquals(listOf(ProviderId.WIKIDATA, ProviderId.MUSICBRAINZ), appearance.data[MediaKind.MUSIC])
+            assertFalse(opened)
+        }
+        onNodeWithTag("serverSourceDetail").performClick()
         onNodeWithTag("syncArtwork").assertIsOff().performClick().assertIsOn()
         runOnIdle {
             assertFalse(form.settings().artwork)
