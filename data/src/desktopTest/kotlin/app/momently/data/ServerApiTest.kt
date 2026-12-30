@@ -423,6 +423,58 @@ class ServerApiTest {
     }
 
     @Test
+    fun optionalPlaybackFieldsMustBeTypedBeforeOfferingOrAcknowledgingChanges() {
+        for (kind in ServerKind.entries) {
+            var user = "{}"
+            var response = "{}"
+            var server = ""
+            fixture(kind, { request ->
+                val path = request.url.encodedPath
+                val data = when {
+                    path.endsWith("/AuthenticateByName") -> auth
+                    request.method != HttpMethod.Get -> response
+                    path.endsWith("/Episodes") -> """{"Items":[{"Type":"Episode","SeriesId":"show","Id":"42",
+                        "Name":"Pilot","ParentIndexNumber":1,"IndexNumber":1,"UserData":$user}]}"""
+                    else -> """{"Type":"Movie","Id":"42","Name":"Film",$server"UserData":$user}"""
+                }
+                respond(data, headers = json)
+            }) {
+                val session = login()
+                for (fields in listOf(
+                    "{}", """{"Played":null,"IsFavorite":null,"PlaybackPositionTicks":null}""",
+                    """{"Played":"false","IsFavorite":"true","PlaybackPositionTicks":"0"}""",
+                    """{"Played":"true","IsFavorite":"false","PlaybackPositionTicks":"200"}""",
+                )) {
+                    user = fields
+                    val row = item(session, "42")
+                    assertNull(row.favorite)
+                    assertNull(row.played)
+                    assertNull(row.positionTicks)
+                    val episode = episodes(session, "show", 0).items.single()
+                    assertNull(episode.played)
+                    assertNull(episode.positionTicks)
+                    assertNull(watchedDirection(true, episode.played, episode.positionTicks))
+                }
+                user = """{"Played":false,"PlaybackPositionTicks":0}"""
+                val valid = item(session, "42")
+                assertEquals(SyncDirection.PUSH, watchedDirection(true, valid.played, valid.positionTicks))
+                server = """"ServerId":123,"""
+                assertEquals(ServerError.ACCOUNT, assertFailsWith<ServerFailure> { item(session, "42") }.reason)
+                server = ""
+                user = """{"ItemId":42,"Played":false,"PlaybackPositionTicks":0}"""
+                assertEquals(ServerError.RESPONSE, assertFailsWith<ServerFailure> { item(session, "42") }.reason)
+                assertEquals(ServerError.RESPONSE, assertFailsWith<ServerFailure> { episodes(session, "show", 0) }.reason)
+                for (wrong in listOf("""{"ItemId":42,"IsFavorite":true}""", """{"IsFavorite":"true"}""")) {
+                    response = wrong
+                    assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> { favorite(session, "42", true) }.reason)
+                }
+                response = """{"IsFavorite":true}"""
+                favorite(session, "42", true)
+            }
+        }
+    }
+
+    @Test
     fun protectsItemIdentityAndDoesNotAcceptWrongFavoriteResult() {
         var count = 0
         fixture(ServerKind.EMBY, {
@@ -550,6 +602,10 @@ class ServerApiTest {
             assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
                 updateField(session, "42", PlaybackField.POSITION, ticks)
             }.reason)
+            response = """{"ItemId":"42","PlaybackPositionTicks":"$ticks"}"""
+            assertEquals(ServerError.STALE, assertFailsWith<ServerFailure> {
+                updateField(session, "42", PlaybackField.POSITION, ticks)
+            }.reason)
             expected = buildJsonObject { put("Rating", 8.5) }
             response = """{"ItemId":"42","Rating":8.5,"IsFavorite":true}"""
             updateField(session, "42", PlaybackField.RATING, 17)
@@ -563,7 +619,7 @@ class ServerApiTest {
                     updateField(session, "42", PlaybackField.RATING, 17)
                 }.reason)
             }
-            assertEquals(8, posts)
+            assertEquals(9, posts)
         }
     }
 

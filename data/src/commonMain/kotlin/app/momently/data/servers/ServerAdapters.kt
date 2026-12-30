@@ -52,16 +52,17 @@ private fun JsonObject.name() = text("Name")?.trim()?.takeIf { it.length in 1..5
 private fun JsonObject.rows() = this["Items"] as? JsonArray ?: fail()
 
 private fun JsonObject.verifyServer(expected: String) {
-    if (text("ServerId")?.let { it != expected } == true) fail(ServerError.ACCOUNT)
+    if ("ServerId" in this && text("ServerId") != expected) fail(ServerError.ACCOUNT)
 }
 
 private fun JsonObject.userData(id: String): JsonObject? {
     val user = this["UserData"] as? JsonObject
-    if (user?.text("ItemId")?.let { it != id } == true) fail()
+    if (user != null && "ItemId" in user && user.text("ItemId") != id) fail()
     return user
 }
 
-private fun JsonObject?.played() = (this?.get("Played") as? JsonPrimitive)?.booleanOrNull
+// Omitted fields are unknown. Never coerce strings into consent for a watched or playback change.
+private fun JsonObject?.flag(key: String) = (this?.get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
 
 private fun JsonObject?.score(): Int? {
     val field = this?.get("Rating") as? JsonPrimitive ?: return null
@@ -72,7 +73,7 @@ private fun JsonObject?.score(): Int? {
 }
 
 private fun JsonObject?.position() =
-    (this?.get("PlaybackPositionTicks") as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }
+    (this?.get("PlaybackPositionTicks") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0 }
 
 private fun JsonObject.remoteItem(serverId: String): RemoteItem {
     verifyServer(serverId)
@@ -92,8 +93,8 @@ private fun JsonObject.remoteItem(serverId: String): RemoteItem {
     val user = userData(id)
     return RemoteItem(
         id, type, name(), (this["ProductionYear"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..9999 },
-        external, (user?.get("IsFavorite") as? JsonPrimitive)?.booleanOrNull,
-        user.played(), user.position(),
+        external, user.flag("IsFavorite"),
+        user.flag("Played"), user.position(),
     )
 }
 
@@ -108,7 +109,7 @@ private fun JsonObject.remoteEpisode(serverId: String, seriesId: String): Remote
     if (season < 0 || number <= 0) return null
     val end = this["IndexNumberEnd"]
     if (end != null && end != JsonNull && (end as? JsonPrimitive)?.intOrNull != number) return null
-    return RemoteEpisode(id, season, number, name(), user.played(), user.position())
+    return RemoteEpisode(id, season, number, name(), user.flag("Played"), user.position())
 }
 
 private fun clientInfo(deviceId: String) =
@@ -427,7 +428,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         val path = favoritePath(profile.userId, remoteId.checkedId())
         val method = if (value) HttpMethod.Post else HttpMethod.Delete
         val result = request(profile, path, method, session, scope(profile.userId))
-        if (result.text("ItemId")?.let { it != remoteId } == true) fail(ServerError.STALE)
-        if ((result["IsFavorite"] as? JsonPrimitive)?.booleanOrNull != value) fail(ServerError.STALE)
+        if ("ItemId" in result && result.text("ItemId") != remoteId) fail(ServerError.STALE)
+        if (result.flag("IsFavorite") != value) fail(ServerError.STALE)
     }
 }
