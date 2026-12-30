@@ -1,10 +1,32 @@
-"""Wait for the simulator host to open a usable SQLDelight library."""
+"""Check the installed simulator bundle and its SQLDelight library."""
 from contextlib import closing
 import os
 from pathlib import Path
+import plistlib
 import sqlite3
 import sys
 import time
+
+
+def verify_icon(bundle):
+    info = plistlib.loads((bundle / "Info.plist").read_bytes())
+    if info.get("CFBundleIdentifier") != "app.momently":
+        raise RuntimeError("Unexpected iOS app bundle")
+    primary = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {})
+    name = primary.get("CFBundleIconName") or info.get("CFBundleIconName")
+    if name != "AppIcon":
+        raise RuntimeError("The installed iOS app does not select AppIcon")
+    # Depending on the Xcode target, actool may emit loose PNGs or a compiled catalog.
+    catalog = bundle / "Assets.car"
+    if catalog.is_file() and catalog.stat().st_size:
+        print("Verified iOS AppIcon configuration and compiled asset catalog")
+        return
+    for entry in primary.get("CFBundleIconFiles", []):
+        for icon in bundle.glob(Path(entry).stem + "*.png"):
+            if icon.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+                print("Verified iOS AppIcon configuration and packaged PNG")
+                return
+    raise RuntimeError("Missing iOS icon assets")
 
 
 def ready(database):
@@ -37,4 +59,5 @@ def wait_for_library(container, pid):
 
 
 if __name__ == "__main__":
+    verify_icon(Path(sys.argv[3]).resolve(strict=True))
     wait_for_library(Path(sys.argv[1]).resolve(strict=True), int(sys.argv[2]))
