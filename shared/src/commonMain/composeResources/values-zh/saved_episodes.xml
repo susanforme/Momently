@@ -1,0 +1,8 @@
+<resources>
+    <string name="saved_episodes_open">本机分集关联</string>
+    <string name="saved_episodes_scope">仅列出本机保存的关联，不访问服务器。远端分页未显示的集可能仍然存在。</string>
+    <string name="saved_episodes_empty">此账户和剧集没有已保存的分集关联。</string>
+    <string name="saved_episodes_remote">已保存的服务器标题和编号 · %1$s · %2$s</string>
+    <string name="saved_episodes_find">搜索标题或服务器编号</string>
+    <string name="saved_episodes_failed">无法核实本机关联。请刷新或重新打开「关联媒体」再核对。</string>
+</resources>

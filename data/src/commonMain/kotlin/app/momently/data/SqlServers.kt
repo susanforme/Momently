@@ -433,11 +433,20 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
         } else {
             val linkedId = old ?: throw ServerFailure(ServerError.STALE)
             requireCurrent(remote.id == linkedId || identity.sameNumber(remote))
-            val removed = database.episodeLinksQueries.unlinkEpisode(
-                expected.profileId, expected.remoteId, linkedId, identity.localId,
-            )
-            requireCurrent(removed.value == 1L)
+            removeEpisodeLink(expected, identity, linkedId)
         }
+    }
+
+    override suspend fun unlinkSavedEpisode(expected: ServerBinding, identity: EpisodeIdentity) = write {
+        requireIdentity(expected, identity)
+        removeEpisodeLink(expected, identity, identity.remoteId ?: throw ServerFailure(ServerError.STALE))
+    }
+
+    private fun removeEpisodeLink(expected: ServerBinding, identity: EpisodeIdentity, remoteId: String) {
+        val removed = database.episodeLinksQueries.unlinkEpisode(
+            expected.profileId, expected.remoteId, remoteId, identity.localId,
+        )
+        requireCurrent(removed.value == 1L)
     }
 
     override suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>) = write {

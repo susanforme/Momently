@@ -38,6 +38,11 @@ private class Connection(val api: ServerApi, val session: ServerSession) {
     var watchedToken: String? = null
 }
 
+private class PendingEpisodeLinks(binding: ServerBinding, rows: List<EpisodeIdentity>) : SavedEpisodeLinks(binding, rows) {
+    val issued = rows.associateBy { it.localId }
+    val token = Uuid.random().toString()
+}
+
 /** One manager per open local library. Secrets are persisted only by explicit consent. */
 class ManagedServers internal constructor(
     private val store: ServerStore,
@@ -47,6 +52,7 @@ class ManagedServers internal constructor(
     private val schedule: (Boolean) -> Unit = {},
 ) : ServerManager {
     private val logins = Mutex()
+    private val episodeLinkTokens = MutableStateFlow<Map<String, String>>(emptyMap())
     private val scheduling = Mutex()
     private val locks = MutableStateFlow<Map<String, Mutex>>(emptyMap())
 
@@ -248,6 +254,7 @@ class ManagedServers internal constructor(
     }
 
     private suspend fun detach(profile: ServerProfile) {
+        episodeLinkTokens.update { it - profile.id }
         val active = connections.value?.get(profile.id) ?: return
         connections.update { it?.minus(profile.id) }
         release(active.api, active.session)
@@ -359,6 +366,7 @@ class ManagedServers internal constructor(
         checkSaved(profile)
         if (expected.profileId != profile.id) stale()
         store.unlink(expected)
+        episodeLinkTokens.update { it - profile.id }
         connections.value?.get(profile.id)?.let {
             it.review = null
             it.unavailable.value = null
@@ -608,6 +616,33 @@ class ManagedServers internal constructor(
         EpisodeReview(expected, offset, page, store.episodeIdentities(expected)).also { episodes = it }
     }
 
+    // This review is available while signed out. Never infer remote deletion from paging or a 404.
+    override suspend fun savedEpisodeLinks(profile: ServerProfile, expected: ServerBinding): SavedEpisodeLinks =
+        account(profile).withLock {
+            checkSaved(profile)
+            if (expected.profileId != profile.id || connections.value == null) stale()
+            val rows = store.episodeIdentities(expected).filter { it.remoteId != null }
+            PendingEpisodeLinks(expected, rows).also { snapshot ->
+                episodeLinkTokens.update { it + (profile.id to snapshot.token) }
+            }
+        }
+
+    override suspend fun unlinkSavedEpisode(
+        profile: ServerProfile, snapshot: SavedEpisodeLinks, localId: String,
+    ): Unit = account(profile).withLock {
+        checkSaved(profile)
+        if (snapshot !is PendingEpisodeLinks || snapshot.binding.profileId != profile.id ||
+            episodeLinkTokens.value[profile.id] != snapshot.token || connections.value == null
+        ) stale()
+        episodeLinkTokens.update { it - profile.id }
+        val target = snapshot.issued[localId] ?: stale()
+        store.unlinkSavedEpisode(snapshot.binding, target)
+        connections.value?.get(profile.id)?.let {
+            it.episodes = null
+            it.watchedToken = null
+        }
+    }
+
     override suspend fun setEpisodeLink(
         profile: ServerProfile, review: EpisodeReview, remoteId: String, link: Boolean,
     ) {
@@ -621,6 +656,7 @@ class ManagedServers internal constructor(
             val page = episodePage(review.binding, review.offset)
             if (page.items.singleOrNull { it.id == remoteId } != row) stale()
             store.setEpisodeLink(review.binding, target, row, link)
+            episodeLinkTokens.update { it - profile.id }
             watchedToken = null
         }
     }

@@ -1,0 +1,8 @@
+<resources>
+    <string name="saved_episodes_open">Saved episode links</string>
+    <string name="saved_episodes_scope">These links are stored on this device. The server is not contacted. Missing episodes on a server page may still exist.</string>
+    <string name="saved_episodes_empty">No saved episode links for this account and series.</string>
+    <string name="saved_episodes_remote">Saved server title and ID · %1$s · %2$s</string>
+    <string name="saved_episodes_find">Search titles or server ID</string>
+    <string name="saved_episodes_failed">Could not verify the local links. Refresh or reopen linked media to review them again.</string>
+</resources>

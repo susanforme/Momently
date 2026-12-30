@@ -62,6 +62,9 @@ data class EpisodeIdentity(
     fun matches(episode: RemoteEpisode) = remoteId == episode.id && remoteTitle == episode.title && sameNumber(episode)
 }
 
+/** Saved local mappings only. Absence from any remote page is not evidence of deletion. */
+open class SavedEpisodeLinks(val binding: ServerBinding, val rows: List<EpisodeIdentity>)
+
 data class EpisodeReview(
     val binding: ServerBinding,
     val offset: Int,
@@ -141,6 +144,7 @@ interface ServerStore : ServerSyncStore, SyncStore {
     suspend fun episodeStates(expected: ServerBinding): List<LocalEpisode>
     suspend fun episodeIdentities(expected: ServerBinding): List<EpisodeIdentity>
     suspend fun verifyEpisode(expected: ServerBinding, identity: EpisodeIdentity)
+    suspend fun unlinkSavedEpisode(expected: ServerBinding, identity: EpisodeIdentity)
     suspend fun setEpisodeLink(expected: ServerBinding, identity: EpisodeIdentity, remote: RemoteEpisode, link: Boolean)
     suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>): Int
     val profiles: Flow<List<ServerProfile>>
@@ -180,6 +184,11 @@ interface ServerManager : SyncControls, PlaybackControls {
     suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview
     suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int
     suspend fun setEpisodeLink(profile: ServerProfile, review: EpisodeReview, remoteId: String, link: Boolean)
+    suspend fun savedEpisodeLinks(profile: ServerProfile, expected: ServerBinding): SavedEpisodeLinks =
+        throw ServerFailure(ServerError.UNSUPPORTED)
+    suspend fun unlinkSavedEpisode(profile: ServerProfile, snapshot: SavedEpisodeLinks, localId: String) {
+        throw ServerFailure(ServerError.UNSUPPORTED)
+    }
     suspend fun bindings(profile: ServerProfile): List<ServerBinding>
     suspend fun unlink(profile: ServerProfile, expected: ServerBinding)
     fun discardUnavailable(profile: ServerProfile, preview: UnavailableLink) {}

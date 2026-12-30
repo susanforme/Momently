@@ -264,6 +264,7 @@ internal fun ServerSyncScreen(
     val backFocus = remember { FocusRequester() }
     var query by remember(flow) { mutableStateOf("") }
     var conflictsOnly by remember(flow, conflictsInitially) { mutableStateOf(conflictsInitially) }
+    var savedLinks by remember(flow) { mutableStateOf<ServerBinding?>(null) }
     var episodes by remember(flow) { mutableStateOf<ServerBinding?>(null) }
     var favorites by remember(flow) { mutableStateOf<FavoriteBatch?>(null) }
     val activeFavorites = favorites
@@ -271,6 +272,14 @@ internal fun ServerSyncScreen(
         FavoriteBatchScreen(activeFavorites, online) {
             favorites = null
             // Returning reinstates the initial local load. Do not expose stale rows in between.
+            flow.rows = null
+        }
+        return
+    }
+    val localSeries = savedLinks
+    if (localSeries != null) {
+        SavedEpisodeLinksScreen(manager, profile, localSeries) {
+            savedLinks = null
             flow.rows = null
         }
         return
@@ -383,6 +392,8 @@ internal fun ServerSyncScreen(
                                         if (row.ref.kind == MediaKind.SERIES) {
                                             OutlinedButton({ episodes = row }, Modifier.testTag("syncEpisodes-" + row.remoteId),
                                                 enabled = online && flow.idle) { Text(stringResource(Res.string.episodes_open)) }
+                                            TextButton({ savedLinks = row }, Modifier.testTag("syncSavedEpisodes-" + row.remoteId),
+                                                enabled = flow.idle) { Text(stringResource(Res.string.saved_episodes_open)) }
                                         }
                                         OutlinedButton({ flow.previewPoster(row) }, Modifier.testTag("syncPoster-" + row.remoteId),
                                             enabled = online && flow.idle) { Text(stringResource(Res.string.server_poster_preview)) }

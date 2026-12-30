@@ -764,6 +764,49 @@ class ManagedServersTest {
     }
 
     @Test
+    fun offlineEpisodeUnlinkNeedsFreshConsentAndNeverAssumesThatUnlistedMeansDeleted() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
+        jelly.episodePage = EpisodePage(listOf(pilot, second), null)
+        val profile = link()
+        val show = binding(profile)
+        val page = manager.episodes(profile, show, 0)
+        manager.importEpisodes(profile, page, setOf(pilot.id, second.id))
+        jelly.episodePage = EpisodePage(listOf(second), 40)
+        val partial = manager.episodes(profile, show, 0)
+        assertEquals(2, partial.identities.size)
+        val another = login("Bob")
+        manager.signOut(profile)
+        jelly.itemError = ServerError.OFFLINE
+        val reads = jelly.episodeOffsets.toList()
+        suspend fun saved() = manager.savedEpisodeLinks(profile, show)
+        val before = saved()
+        assertEquals(2, before.rows.size)
+        val target = before.rows.single { it.remoteId == pilot.id }
+        rejected(ServerError.STALE) { manager.unlinkSavedEpisode(another, before, target.localId) }
+        rejected(ServerError.STALE) {
+            manager.unlinkSavedEpisode(profile, SavedEpisodeLinks(show, before.rows), target.localId)
+        }
+        val changed = saved()
+        rejected(ServerError.STALE) { manager.unlinkSavedEpisode(profile, before, target.localId) }
+        library.series.recordEpisode(show.ref.id, 1, 1, WatchDraft(null, "Private rewatch"))
+        library.series.saveProgress(show.ref.id, 1, 1, 22)
+        rejected(ServerError.STALE) { manager.unlinkSavedEpisode(profile, changed, target.localId) }
+        val original = library.series.entries.first()
+        val approved = saved()
+        manager.unlinkSavedEpisode(profile, approved, target.localId)
+        rejected(ServerError.STALE) { manager.unlinkSavedEpisode(profile, approved, approved.rows.last().localId) }
+        assertEquals(second.id, saved().rows.single().remoteId)
+        assertEquals(1, manager.bindings(profile).size)
+        assertEquals(original, library.series.entries.first())
+        assertEquals(reads, jelly.episodeOffsets)
+        assertTrue(jelly.playedWrites.isEmpty())
+        assertTrue(jelly.fieldWrites.isEmpty())
+        restart()
+        assertEquals(second.id, saved().rows.single().remoteId)
+        assertEquals(original, library.series.entries.first())
+    }
+
+    @Test
     fun manualLinkRequiresFreshRemoteAndLocalDetailsAndCannotReplaceAnotherBinding() = withLibrary {
         emby.remote = emby.remote.copy(kind = MediaKind.SERIES)
         emby.episodePage = EpisodePage(listOf(pilot), null)
