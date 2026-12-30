@@ -128,7 +128,7 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
 }
 
 /** Opening a local library does not initialize an HTTP engine or contact a provider. */
-class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService {
+class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService, PlatformLibrary {
     constructor(vault: TokenVault? = null) : this(vault, ::defaultClient)
 
     private val client = lazy(create)
@@ -181,6 +181,18 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
     override suspend fun releaseCovers(recordingId: String) = withContext(Dispatchers.Default) {
         availableReleases(transport, recordingId)
     }
+
+    override suspend fun steamAccount() = vault?.steamLogin()?.first
+
+    override suspend fun forgetSteam() = checkNotNull(vault).removeSteamLogin()
+
+    override suspend fun steamGames(account: String, key: String, remember: Boolean) =
+        withContext(Dispatchers.Default) {
+            SteamLibrary(client.value, vault).load(account, key, remember)
+        }
+
+    override suspend fun readStoreFile(store: GameStore, account: String, text: String) =
+        withContext(Dispatchers.Default) { parseStoreFile(store, account, text) }
 
     override suspend fun hasTmdbToken() = vault?.tmdbToken() != null
 

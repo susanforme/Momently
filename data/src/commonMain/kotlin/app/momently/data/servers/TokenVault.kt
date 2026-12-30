@@ -11,6 +11,9 @@ import okio.ByteString.Companion.encodeUtf8
 
 /** Local secure storage. Only an absent entry returns null. Failures never expose backend diagnostics. */
 interface TokenVault {
+    suspend fun steamLogin(): Pair<String, String>? = null
+    suspend fun saveSteamLogin(account: String, secret: String): Unit = error("Secure storage unavailable")
+    suspend fun removeSteamLogin(): Unit = error("Secure storage unavailable")
     suspend fun tmdbToken(): String? = null
     suspend fun saveTmdbToken(token: String): Unit = error("Secure storage unavailable")
     suspend fun removeTmdbToken(): Unit = error("Secure storage unavailable")
@@ -56,6 +59,24 @@ internal class BoundVault(create: () -> VaultStore) : TokenVault {
                 }
             }
         }
+
+    private fun steamKey() = "app.momently.steam.api.steampowered.com.v1".encodeUtf8().sha256().hex()
+    private val steamFormat = Regex("[0-9]{17}:[A-Fa-f0-9]{32}")
+
+    override suspend fun steamLogin() = access(::steamKey) { key ->
+        val stored = read(key) ?: return@access null
+        check(stored.startsWith("$key:"))
+        val value = stored.substringAfter(':')
+        check(steamFormat.matches(value))
+        value.substringBefore(':') to value.substringAfter(':')
+    }
+
+    override suspend fun saveSteamLogin(account: String, secret: String) = access(::steamKey) { key ->
+        require(steamFormat.matches("$account:$secret"))
+        write(key, "$key:$account:$secret")
+    }
+
+    override suspend fun removeSteamLogin() = access(::steamKey) { key -> delete(key) }
 
     private fun tmdbKey() = "app.momently.tmdb.api.themoviedb.org.v1".encodeUtf8().sha256().hex()
     private val tmdbFormat = Regex("[A-Za-z0-9._~-]{32,1024}")

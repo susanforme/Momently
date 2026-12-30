@@ -1,0 +1,122 @@
+package app.momently.data
+
+import app.momently.media.*
+import java.nio.file.Files
+import kotlin.test.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+
+class GameHoldingsTest {
+    private val steam = StoreGame(GameStore.STEAM, "76561198000000001", "42", "Rivers", 720)
+    private val epic = StoreGame(GameStore.EPIC, "local", "namespace:item", "Rivers", 180)
+
+    private fun libraryTest(check: suspend MediaLibrary.() -> Unit) = runTest {
+        val dir = Files.createTempDirectory("momently-holdings")
+        val path = dir.resolve("journal.db")
+        try {
+            val library = openMediaLibrary(path)
+            val before = try {
+                library.check()
+                library.games.games.first()
+            } finally { library.close() }
+            val reopened = openMediaLibrary(path)
+            try { assertEquals(before, reopened.games.games.first()) }
+            finally { reopened.close() }
+        } finally { dir.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun platformTotalsAreIndependentOfManualNotesAndUnrelatedReleases() = libraryTest {
+        val plan = games.previewStoreGames(listOf(steam, steam, epic))
+        assertTrue(games.games.first().isEmpty())
+        assertEquals(2, plan.size)
+        assertTrue(plan.all { it.selectedByDefault })
+        val (pc, other) = games.confirmStoreGames(plan)
+        assertNotEquals(pc, other)
+        val console = games.saveGame(null, GameDraft("Rivers", "Switch", priorMinutes = 300))
+        val dlc = games.saveGame(null, GameDraft("Rivers", "Switch", priorMinutes = 60))
+        games.addRelation(GameRelation(pc, other, GameRelationType.OTHER_PLATFORM))
+        games.addRelation(GameRelation(other, console, GameRelationType.EDITION_OF))
+        games.addRelation(GameRelation(dlc, console, GameRelationType.DLC_OF))
+        games.logSession(pc, LocalDate(2024, 1, 1), 10, "Run")
+        suspend fun total() = gameGroup(pc, games.games.first(), games.relations.first()).sumOf { it.totalMinutes }
+        assertEquals(1200, total())
+        assertTrue(games.previewStoreGames(listOf(steam, epic)).all { it.action == StoreAction.UNCHANGED })
+        assertEquals(1200, total())
+        val update = games.previewStoreGames(listOf(steam.copy(minutes = 780)))
+        assertEquals(StoreAction.UPDATE, update.single().action)
+        games.confirmStoreGames(update)
+        assertEquals(1260, total())
+        assertEquals("Run", games.games.first().single { it.id == pc }.sessions.single().note)
+        val ref = MediaRef(MediaKind.GAME, pc)
+        assertEquals(GamePage.Steam.resolve("42"), enrichment.links(ref).first().single())
+        management.trash(setOf(ref))
+        assertEquals(StoreAction.TRASHED, games.previewStoreGames(listOf(steam)).single().action)
+        management.restore(setOf(ref))
+        assertEquals(1260, total())
+    }
+
+    @Test
+    fun exactSteamBindingRequiresReviewAndPreservesPersonalFields() = libraryTest {
+        val details = GameDraft("User title", "PC", "Deluxe", priorMinutes = 700, rating = 17, notes = "My review")
+        val pc = games.saveGame(null, details, GamePage.Steam.resolve("42"))
+        val row = games.previewStoreGames(listOf(steam)).single()
+        assertEquals(StoreAction.REVIEW, row.action)
+        assertFalse(row.selectedByDefault)
+        assertTrue(row.canConfirm)
+        assertEquals(pc, games.confirmStoreGames(listOf(row)).single())
+        assertEquals(details, games.games.first().single().details)
+        assertEquals(720, games.games.first().single().totalMinutes)
+        val regression = games.previewStoreGames(listOf(steam.copy(minutes = 600))).single()
+        assertEquals(StoreAction.REVIEW, regression.action)
+        assertEquals(720, regression.previousMinutes)
+        val missing = games.previewStoreGames(listOf(steam.copy(minutes = null))).single()
+        assertEquals(StoreAction.UNCHANGED, missing.action)
+        assertEquals(720, games.games.first().single().totalMinutes)
+        games.confirmStoreGames(listOf(regression))
+        assertEquals(600, games.games.first().single().totalMinutes)
+    }
+
+    @Test
+    fun staleSelectionRollsBackWholeBatchAndAmbiguousLinksNeverAutoMatch() = libraryTest {
+        val plan = games.previewStoreGames(listOf(epic, steam))
+        val page = GamePage.Steam.resolve("42")
+        games.saveGame(null, GameDraft("A", "PC"), page)
+        games.saveGame(null, GameDraft("B", "Switch"), page)
+        assertFailsWith<ImportChangedException> { games.confirmStoreGames(plan) }
+        val review = games.previewStoreGames(listOf(steam)).single()
+        assertTrue(review.ambiguous)
+        assertFalse(review.canConfirm)
+        assertFailsWith<IllegalArgumentException> { games.confirmStoreGames(listOf(review)) }
+        assertEquals(2, games.games.first().size)
+        val duplicate = games.previewStoreGames(listOf(epic, epic.copy(minutes = 33))).single()
+        assertFalse(duplicate.canConfirm)
+    }
+
+    @Test
+    fun unknownTimeAndDistinctAccountsSurviveSelectiveBackupAndJournalUpdates() = libraryTest {
+        val other = steam.copy(accountId = "76561198000000002", minutes = 20)
+        val plan = games.previewStoreGames(listOf(steam, other, epic.copy(minutes = null)))
+        val (id, same, extra) = games.confirmStoreGames(plan)
+        assertEquals(id, same)
+        val records = games.games.first()
+        assertEquals(740, records.single { it.id == id }.totalMinutes)
+        assertNull(records.single { it.id == extra }.storeMinutes)
+        val ref = MediaRef(MediaKind.GAME, id)
+        val only = backup.exportSelection(setOf(ref), false)
+        val dir = Files.createTempDirectory("momently-holdings-copy")
+        val copy = openMediaLibrary(dir.resolve("copy.db"))
+        try {
+            copy.backup.restore(only)
+            assertEquals(records.single { it.id == id }, copy.games.games.first().single())
+            games.confirmStoreGames(games.previewStoreGames(listOf(steam.copy(minutes = 780))))
+            copy.backup.applyMerged(only, backup.exportSelection(setOf(ref), false))
+            assertEquals(800, copy.games.games.first().single().totalMinutes)
+            assertEquals(StoreAction.UNCHANGED, copy.games.previewStoreGames(listOf(other)).single().action)
+        } finally {
+            copy.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+}

@@ -1,0 +1,37 @@
+CREATE TABLE game_holding (
+    game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    store TEXT NOT NULL CHECK(store IN ('STEAM', 'EPIC')),
+    account_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    store_title TEXT NOT NULL,
+    total_minutes INTEGER CHECK(total_minutes >= 0),
+    icon_url TEXT,
+    updated_at INTEGER NOT NULL CHECK(updated_at > 0),
+    PRIMARY KEY (store, account_id, external_id)
+);
+
+CREATE INDEX game_holding_owner ON game_holding(game_id);
+
+allHoldings:
+SELECT game_id, store, account_id, external_id, store_title, total_minutes, icon_url, updated_at
+FROM game_holding ORDER BY game_id, store, account_id, external_id;
+
+insertHolding:
+INSERT INTO game_holding(game_id, store, account_id, external_id, store_title, total_minutes, icon_url, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+updateHolding:
+UPDATE game_holding SET store_title = ?, total_minutes = ?, icon_url = ?, updated_at = ?
+WHERE game_id = ? AND store = ? AND account_id = ? AND external_id = ?;
+
+removeHoldings:
+DELETE FROM game_holding WHERE game_id = ?;
+
+storeOwners:
+SELECT g.id, g.title, g.platform, g.edition, g.prior_minutes,
+       (SELECT SUM(s.minutes) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL) AS played,
+       t.trashed_at, m.external_id
+FROM game_entry g
+LEFT JOIN metadata_link m ON m.media_kind = 'GAME' AND m.media_id = g.id AND m.provider = 'STEAM'
+LEFT JOIN media_trash t ON t.media_kind = 'GAME' AND t.media_id = g.id
+WHERE m.external_id IS NOT NULL OR EXISTS (SELECT 1 FROM game_holding h WHERE h.game_id = g.id);

@@ -33,11 +33,22 @@ data class GameDraft(
 
 data class GameSession(val id: String, val date: LocalDate, val minutes: Int, val note: String = "")
 
-data class Game(val id: String, val details: GameDraft, val sessions: List<GameSession>) {
-    val totalMinutes: Long = details.priorMinutes + sessions.sumOf { it.minutes.toLong() }
+data class Game(
+    val id: String,
+    val details: GameDraft,
+    val sessions: List<GameSession>,
+    val holdings: List<GameHolding> = emptyList(),
+) {
+    val manualMinutes: Long = details.priorMinutes + sessions.sumOf { it.minutes.toLong() }
+    // A dated local note may describe play already counted by the store.
+    val storeMinutes: Long? = holdings.mapNotNull { it.item.minutes }.takeIf { it.isNotEmpty() }?.sum()
+    val totalMinutes: Long = storeMinutes ?: manualMinutes
 
     fun matches(query: String): Boolean = with(details) {
-        listOf(title, platform, edition, developer, publisher, genre, notes).any { it.contains(query.trim(), ignoreCase = true) }
+        val term = query.trim()
+        listOf(title, platform, edition, developer, publisher, genre, notes).any { it.contains(term, true) } ||
+            holdings.any { it.item.store.name.contains(term, true) || it.item.externalId.contains(term, true) ||
+                it.item.title.contains(term, true) }
     }
 }
 
@@ -57,6 +68,9 @@ data class GameRelation(val sourceId: String, val targetId: String, val type: Ga
 }
 
 interface GameLibrary {
+    suspend fun previewStoreGames(items: List<StoreGame>): List<StorePreview>
+    suspend fun confirmStoreGames(selected: List<StorePreview>): List<String>
+
     /** Only links between active entries are visible. Trashing either entry keeps the link. */
     val relations: Flow<List<GameRelation>>
     suspend fun addRelation(relation: GameRelation)
