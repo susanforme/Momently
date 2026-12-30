@@ -17,7 +17,8 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ColumnScope.VaultRecoveryFields(
-    version: VaultVersion, recovery: VaultRecovery, idle: Boolean, request: (String, Set<String>) -> Unit,
+    version: VaultVersion, recovery: VaultRecovery, idle: Boolean, short: Boolean,
+    request: (String, Set<String>) -> Unit,
 ) {
     val chosen = remember(recovery) { mutableStateMapOf<String, Unit>() }
     val fields = recovery.fields
@@ -26,8 +27,24 @@ internal fun ColumnScope.VaultRecoveryFields(
     val here = stringResource(Res.string.vault_here)
     val there = stringResource(Res.string.vault_historical)
     val header = date + " · " + version.id.take(10)
+    val actions = @Composable {
+        Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+            val summary = stringResource(Res.string.vault_recover_count, chosen.size, fields.size)
+            Text(summary, Modifier.testTag("vaultRecoveryCount").semantics { liveRegion = LiveRegionMode.Polite })
+            val warning = stringResource(Res.string.vault_recover_confirm, chosen.size)
+            Button({ request("$header\n$warning", chosen.keys.toSet()) },
+                Modifier.testTag("vaultRecoverSelected"), enabled = idle && chosen.isNotEmpty()) {
+                Text(stringResource(Res.string.vault_recover_apply))
+            }
+        }
+    }
+    // Keep the back action available. A fixed heading and footer can consume a short viewport.
     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("vaultRecoveryFields"),
         verticalArrangement = Arrangement.spacedBy(Gap)) {
+        if (short) item {
+            Text(stringResource(Res.string.vault_recover_title), Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium)
+        }
         item {
             Text(header, style = MaterialTheme.typography.titleMedium)
             Text(stringResource(Res.string.vault_recover_hint), color = muted)
@@ -52,14 +69,7 @@ internal fun ColumnScope.VaultRecoveryFields(
                 }
             }
         }
+        if (short && fields.isNotEmpty()) item { actions() }
     }
-    if (fields.isNotEmpty()) {
-        val summary = stringResource(Res.string.vault_recover_count, chosen.size, fields.size)
-        Text(summary, Modifier.testTag("vaultRecoveryCount").semantics { liveRegion = LiveRegionMode.Polite })
-        val warning = stringResource(Res.string.vault_recover_confirm, chosen.size)
-        Button({ request("$header\n$warning", chosen.keys.toSet()) },
-            Modifier.testTag("vaultRecoverSelected"), enabled = idle && chosen.isNotEmpty()) {
-            Text(stringResource(Res.string.vault_recover_apply))
-        }
-    }
+    if (!short && fields.isNotEmpty()) actions()
 }

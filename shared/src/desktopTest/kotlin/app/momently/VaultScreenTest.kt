@@ -1,9 +1,11 @@
 package app.momently
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -290,6 +292,30 @@ class VaultScreenTest {
         assertFalse(store.restored)
         assertEquals(0, store.syncCalls)
         assertEquals(0, store.savedCalls)
+    }
+
+    @Test
+    fun shortViewportCanSelectFieldsAndReachConfirmationWithoutLosingTheBackAction() = runComposeUiTest {
+        val store = Store()
+        setContent {
+            MomentlyTheme {
+                Box(Modifier.width(360.dp).height(224.dp)) { VaultScreen(store, {}, {}) }
+            }
+        }
+        click("vaultEncrypt")
+        click("vaultHistory")
+        click("vaultRecover-one")
+        val list = await("vaultRecoveryFields").assertIsDisplayed()
+        list.performScrollToNode(hasTestTag("vaultField-0"))
+        await("vaultField-0").assertIsDisplayed().performTouchInput { click() }.assertIsOn()
+        list.performScrollToNode(hasTestTag("vaultRecoverSelected"))
+        await("vaultRecoverSelected").performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .requestFocus().performKeyInput { pressKey(Key.Enter) }
+        await("vaultQuestion")
+        click("vaultCancel")
+        await("vaultBack").assertIsDisplayed().requestFocus().performKeyInput { pressKey(Key.Escape) }
+        await("vaultVersion-one")
+        assertNull(store.recovered)
     }
 
     @Test

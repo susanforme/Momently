@@ -196,12 +196,13 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
         history != null -> Res.string.vault_history
         else -> Res.string.vault_open
     }
-    Column(Modifier.fillMaxSize().onPreviewKeyEvent {
+    BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent {
         if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
             up()
             true
         } else false
-    }, horizontalAlignment = Alignment.CenterHorizontally) {
+    }, contentAlignment = Alignment.TopCenter) {
+        val short = fields != null && maxHeight < 430.dp * layoutFontScale.coerceAtLeast(1f)
         Column(Modifier.widthIn(max = 680.dp).fillMaxSize()
             .then(if (fields == null) Modifier.verticalScroll(scroll) else Modifier).padding(Gutter),
             verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -213,7 +214,9 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                     else -> Res.string.vault_back
                 }))
             }
-            Text(stringResource(mode), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            if (!short) {
+                Text(stringResource(mode), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            }
             if (busy) BusyBar(Modifier.fillMaxWidth().testTag("vaultBusy"))
             (failure ?: notice)?.let {
                 Text(stringResource(it), Modifier.testTag("vaultNotice").semantics { liveRegion = LiveRegionMode.Polite },
@@ -240,7 +243,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             key(target) {
                 val form = rememberVaultForm(target)
                 when {
-                    fields != null -> VaultRecoveryFields(fields.version, fields.recovery, idle) { message, keys ->
+                    fields != null -> VaultRecoveryFields(fields.version, fields.recovery, idle, short) { message, keys ->
                         prompt = VaultPrompt(VaultAction.Recover, message) {
                             recovery = null
                             launchVault(recovering = true) {
