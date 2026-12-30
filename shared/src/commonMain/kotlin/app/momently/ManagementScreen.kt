@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,7 +54,8 @@ private data class PreviewBatch(val change: ManagementChange, val entries: List<
 internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?, onBack: () -> Unit) {
     var trash by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableStateOf(initial) }
-    var query by rememberSaveable { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     var selected by remember(trash, kind, query) { mutableStateOf(emptySet<MediaRef>()) }
     var anchor by remember(trash, kind, query) { mutableStateOf<MediaRef?>(null) }
     var selectFiltered by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -105,7 +107,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                 )
             } else Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val label = stringResource(Res.string.server_up)
-                IconButton(::back, Modifier.focusRequester(backFocus).testTag("manageBack")
+                StitchIconButton(::back, Modifier.focusRequester(backFocus).testTag("manageBack")
                     .semantics { contentDescription = label }) { StitchIcon(Glyph.Back) }
                 Text(stringResource(Res.string.manage_title), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
@@ -152,7 +154,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                             SelectOption(option?.label() ?: all, "manageKind-" + (option?.name ?: "all"), option == kind)
                         }, icon = Glyph.Filter, compact = compact) { kind = kinds[it] }
                     }
-                    StitchSearch(query, { query = it }, stringResource(Res.string.manage_query),
+                    StitchSearch(queryState, stringResource(Res.string.manage_query),
                         Modifier.fillMaxWidth().focusRequester(searchFocus)
                         .onFocusChanged { editingQuery = it.isFocused }.testTag("manageQuery"))
                 }
@@ -165,7 +167,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                             Modifier.padding(end = 12.dp).widthIn(max = 380.dp),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                    TextButton({ if (all) clearSelection() else selectAll() },
+                    StitchTextButton({ if (all) clearSelection() else selectAll() },
                         Modifier.testTag("manageAll"), enabled = rows.isNotEmpty()) {
                         Text(stringResource(if (all) Res.string.manage_clear else Res.string.manage_all))
                     }
@@ -299,7 +301,7 @@ private fun ManagedRowContent(row: ManagedEntry, checked: Boolean, input: Modifi
         .toggleable(checked, role = Role.Checkbox, onValueChange = select)
         .padding(horizontal = if (LocalShellCompact.current) 16.dp else 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Checkbox(checked, null)
+        StitchCheckbox(checked, null)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOf(row.ref.kind.label(), row.detail).filter { it.isNotBlank() }.joinToString(" · "),
@@ -327,7 +329,7 @@ private fun BatchActions(chosen: List<ManagedEntry>, trash: Boolean, choose: (Ma
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
         if (!trash) Box {
-            OutlinedButton({ menu = true }, Modifier.testTag("manageActions"), shape = PanelShape) {
+            StitchOutlinedButton({ menu = true }, Modifier.testTag("manageActions"), shape = PanelShape) {
                 Text(stringResource(Res.string.manage_actions))
             }
             StitchMenu(menu, { menu = false }) {
@@ -338,7 +340,7 @@ private fun BatchActions(chosen: List<ManagedEntry>, trash: Boolean, choose: (Ma
             }
         }
         val change = if (trash) ManagementChange.Restore else ManagementChange.Trash
-        Button({ choose(change) }, Modifier.testTag(if (trash) "manageRestore" else "manageMove"), shape = PanelShape,
+        StitchButton({ choose(change) }, Modifier.testTag(if (trash) "manageRestore" else "manageMove"), shape = PanelShape,
             colors = ButtonDefaults.buttonColors(containerColor = if (trash) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.error)) {
             Text(stringResource(change.label))
@@ -392,7 +394,8 @@ private fun BatchConfirmation(
             }
         }
     }
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = { if (!busy) cancel() },
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         title = { Text(stringResource(change.label), style = MaterialTheme.typography.titleLarge) },
@@ -426,12 +429,12 @@ private fun BatchConfirmation(
             }
         },
         confirmButton = {
-            Button(::confirm, Modifier.testTag("manageConfirm"), enabled = !busy && valid, shape = PanelShape) {
+            StitchButton(::confirm, Modifier.testTag("manageConfirm"), enabled = !busy && valid, shape = PanelShape) {
                 Text(stringResource(Res.string.manage_confirm))
             }
         },
         dismissButton = {
-            TextButton(cancel, Modifier.testTag("manageCancel"), enabled = !busy) {
+            StitchTextButton(cancel, Modifier.testTag("manageCancel"), enabled = !busy) {
                 Text(stringResource(Res.string.cancel_label))
             }
         },

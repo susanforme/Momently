@@ -32,7 +32,7 @@ internal fun ColumnScope.VaultRecoveryFields(
             val summary = stringResource(Res.string.vault_recover_count, chosen.size, fields.size)
             Text(summary, Modifier.testTag("vaultRecoveryCount").semantics { liveRegion = LiveRegionMode.Polite })
             val warning = stringResource(Res.string.vault_recover_confirm, chosen.size)
-            Button({ request("$header\n$warning", chosen.keys.toSet()) },
+            StitchButton({ request("$header\n$warning", chosen.keys.toSet()) },
                 Modifier.testTag("vaultRecoverSelected"), enabled = idle && chosen.isNotEmpty()) {
                 Text(stringResource(Res.string.vault_recover_apply))
             }
@@ -60,7 +60,7 @@ internal fun ColumnScope.VaultRecoveryFields(
                     .toggleable(selected, enabled = idle, role = Role.Checkbox, onValueChange = {
                         if (it) chosen[item.key] = Unit else chosen.remove(item.key)
                     }).padding(Gap), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    Checkbox(selected, onCheckedChange = null, enabled = idle)
+                    StitchCheckbox(selected, onCheckedChange = null, enabled = idle)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(label, style = MaterialTheme.typography.titleSmall)
                         Text(here + " · " + vaultFieldValue(item.field, item.local), color = muted)

@@ -69,7 +69,7 @@ internal fun VaultWatch(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap),
     ) {
         Text(stringResource(Res.string.vault_watch), Modifier.weight(1f))
-        Switch(watching, onCheckedChange = null, enabled = idle)
+        StitchSwitch(watching, onCheckedChange = null, enabled = idle)
     }
     if (watching) {
         if (offline) Text(stringResource(Res.string.vault_watch_retry),

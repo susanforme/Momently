@@ -4,15 +4,12 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -115,7 +112,7 @@ internal fun BackupHome(
                 shape = PanelShape, color = colors.primary, contentColor = colors.onPrimary, shadowElevation = 4.dp) {
                 Row(Modifier.padding(horizontal = if (compact) 16.dp else 12.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = colors.onPrimary, strokeWidth = 2.dp)
+                    if (busy) StitchSpinner(Modifier.size(18.dp), color = colors.onPrimary, strokeWidth = 2.dp)
                     else if (completed) BackupIcon(BackupGlyph.Complete, Modifier.size(18.dp))
                     Text(stringResource(message), Modifier.testTag("backupNotice")
                         .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
@@ -136,12 +133,7 @@ private fun DesktopBackup(
         Row(Modifier.fillMaxWidth().testTag("backupArtwork")
             .toggleable(artwork, enabled = idle, role = Role.Checkbox, onValueChange = actions.artwork),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val fill = if (artwork) colors.primary else colors.surfaceContainerLowest
-            val outline = if (artwork) colors.primary else colors.outline
-            Box(Modifier.padding(top = 2.dp).size(16.dp).background(fill, MaterialTheme.shapes.extraSmall)
-                .border(1.dp, outline, MaterialTheme.shapes.extraSmall)) {
-                if (artwork) StitchIcon(Glyph.Check, Modifier.size(16.dp), colors.onPrimary)
-            }
+            StitchCheckbox(artwork, null, Modifier.padding(top = 2.dp), enabled = idle)
             Text(stringResource(Res.string.backup_artwork), style = MaterialTheme.typography.bodyMedium)
         }
         Box(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
@@ -266,13 +258,7 @@ private fun MobileBackup(
                 Text(stringResource(Res.string.backup_mobile_art_info), style = type.bodySmall,
                     color = colors.onSurfaceVariant)
             }
-            Box(Modifier.size(44.dp, 24.dp).background(if (artwork) colors.primary else colors.surfaceVariant,
-                CircleShape).padding(4.dp), contentAlignment = if (artwork) Alignment.CenterEnd else Alignment.CenterStart) {
-                val thumb = if (!artwork && colors.surfaceContainerLowest.luminance() < .5f) {
-                    colors.onSurfaceVariant
-                } else colors.surfaceContainerLowest
-                Spacer(Modifier.size(16.dp).shadow(1.dp, CircleShape).background(thumb))
-            }
+            StitchSwitch(artwork, null, enabled = idle)
         }
         HorizontalDivider()
         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {

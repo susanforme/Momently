@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,7 +43,8 @@ internal fun SavedEpisodeLinksScreen(
     var saving by remember { mutableStateOf(false) }
     var removed by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     val current = preview
 
     fun back() {
@@ -72,7 +74,7 @@ internal fun SavedEpisodeLinksScreen(
         } else false
     }, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = Gutter)) {
-            TextButton(::back, Modifier.focusRequester(backFocus).testTag("savedEpisodesBack"), enabled = !saving) {
+            StitchTextButton(::back, Modifier.focusRequester(backFocus).testTag("savedEpisodesBack"), enabled = !saving) {
                 Text(stringResource(Res.string.server_up))
             }
             if (current == null && !failed) BusyBar(Modifier.fillMaxWidth())
@@ -93,7 +95,7 @@ internal fun SavedEpisodeLinksScreen(
                     Text(stringResource(Res.string.saved_episodes_failed),
                         Modifier.testTag("savedEpisodesError").semantics { liveRegion = LiveRegionMode.Polite },
                         color = MaterialTheme.colorScheme.error)
-                    OutlinedButton({ failed = false; revision++ }, Modifier.testTag("savedEpisodesRetry")) {
+                    StitchOutlinedButton({ failed = false; revision++ }, Modifier.testTag("savedEpisodesRetry")) {
                         Text(stringResource(Res.string.server_refresh))
                     }
                 }
@@ -102,7 +104,7 @@ internal fun SavedEpisodeLinksScreen(
                         Text(stringResource(Res.string.saved_episodes_empty), Modifier.testTag("savedEpisodesEmpty"))
                     } else {
                         item {
-                            StitchSearch(query, { query = it }, stringResource(Res.string.saved_episodes_find),
+                            StitchSearch(queryState, stringResource(Res.string.saved_episodes_find),
                                 Modifier.fillMaxWidth().testTag("savedEpisodesQuery"))
                         }
                         val term = query.trim()
@@ -115,7 +117,7 @@ internal fun SavedEpisodeLinksScreen(
                             SettingsPanel(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
                                     SavedEpisodeSummary(row)
-                                    TextButton({ pending = row }, Modifier.testTag("savedEpisodeRemove-" + row.localId)) {
+                                    StitchTextButton({ pending = row }, Modifier.testTag("savedEpisodeRemove-" + row.localId)) {
                                         Text(stringResource(Res.string.episode_unlink_review))
                                     }
                                 }
@@ -128,7 +130,8 @@ internal fun SavedEpisodeLinksScreen(
     }
     val target = pending
     if (target != null && current != null) {
-        AlertDialog(
+        StitchAlertDialog(
+            scrollBody = false,
             onDismissRequest = { pending = null },
             title = { Text(stringResource(Res.string.episode_unlink_review)) },
             text = {
@@ -140,7 +143,7 @@ internal fun SavedEpisodeLinksScreen(
                 }
             },
             confirmButton = {
-                Button({
+                StitchButton({
                     if (pending === target && current === preview && !saving) {
                         pending = null
                         preview = null
@@ -163,7 +166,7 @@ internal fun SavedEpisodeLinksScreen(
                 }, Modifier.testTag("savedEpisodeConfirm")) { Text(stringResource(Res.string.episode_unlink_review)) }
             },
             dismissButton = {
-                TextButton({ pending = null }, Modifier.testTag("savedEpisodeCancel")) { Text(stringResource(Res.string.cancel_label)) }
+                StitchTextButton({ pending = null }, Modifier.testTag("savedEpisodeCancel")) { Text(stringResource(Res.string.cancel_label)) }
             },
         )
     }

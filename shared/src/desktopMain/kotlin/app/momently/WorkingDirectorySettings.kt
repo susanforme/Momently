@@ -133,7 +133,7 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
         if (pending != null) {
             Text(stringResource(if (rollback) Res.string.rollback_pending else Res.string.folder_pending), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (expanded) SelectionContainer { Text(pending.toString()) }
-            OutlinedButton({ schedule(null) }, Modifier.testTag("folderCancelMove"), enabled = enabled && !busy) {
+            StitchOutlinedButton({ schedule(null) }, Modifier.testTag("folderCancelMove"), enabled = enabled && !busy) {
                 Text(stringResource(if (rollback) Res.string.rollback_cancel else Res.string.folder_cancel_move))
             }
         }
@@ -143,7 +143,7 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
             val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             Text(stringResource(Res.string.folder_description), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton({ checkDirectory(false) }, Modifier.testTag("folderRefresh"), enabled = enabled && !busy) {
+            StitchTextButton({ checkDirectory(false) }, Modifier.testTag("folderRefresh"), enabled = enabled && !busy) {
                 Text(stringResource(Res.string.folder_refresh))
             }
             val result = report
@@ -154,7 +154,7 @@ internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boo
                 }
                 if (result.issue == null && pending == null) {
                     if (move != null) {
-                        Button({ confirmation = path }, Modifier.testTag("folderMove"), enabled = enabled && !busy) {
+                        StitchButton({ confirmation = path }, Modifier.testTag("folderMove"), enabled = enabled && !busy) {
                             Text(stringResource(Res.string.folder_move))
                         }
                     } else Text(stringResource(Res.string.folder_override))
@@ -202,7 +202,8 @@ private suspend fun chooseLocalFolder(): Path? = suspendCancellableCoroutine { r
 
 @Composable
 internal fun ConfirmDesktopMove(path: Path, enabled: Boolean, dismiss: () -> Unit, confirm: () -> Unit) {
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = dismiss,
         title = { Text(stringResource(Res.string.folder_move)) },
         text = {
@@ -212,10 +213,10 @@ internal fun ConfirmDesktopMove(path: Path, enabled: Boolean, dismiss: () -> Uni
             }
         },
         dismissButton = {
-            TextButton(dismiss, Modifier.testTag("folderDismiss")) { Text(stringResource(Res.string.cancel_label)) }
+            StitchTextButton(dismiss, Modifier.testTag("folderDismiss")) { Text(stringResource(Res.string.cancel_label)) }
         },
         confirmButton = {
-            Button(confirm, Modifier.testTag("folderConfirm"), enabled = enabled) {
+            StitchButton(confirm, Modifier.testTag("folderConfirm"), enabled = enabled) {
                 Text(stringResource(Res.string.folder_confirm))
             }
         },
@@ -229,7 +230,7 @@ fun DesktopMoveNotice(move: DesktopMove) {
     var shown by remember(move) { mutableStateOf(false) }
     if (shown || outcome == MoveOutcome.NONE) return
     MomentlyTheme {
-        AlertDialog(
+        StitchAlertDialog(
             onDismissRequest = { shown = true },
             title = { Text(stringResource(Res.string.folder_heading)) },
             text = {
@@ -241,7 +242,7 @@ fun DesktopMoveNotice(move: DesktopMove) {
                 })
             },
             confirmButton = {
-                TextButton({ shown = true }, Modifier.testTag("folderNoticeDismiss")) {
+                StitchTextButton({ shown = true }, Modifier.testTag("folderNoticeDismiss")) {
                     Text(stringResource(Res.string.folder_notice_done))
                 }
             },

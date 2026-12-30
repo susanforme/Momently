@@ -46,9 +46,9 @@ internal fun MovieForm(
     if (!adding) {
         Column(Modifier.verticalScroll(scroll).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
             content()
-            Button(save, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save"), shape = MovieCorner,
+            StitchButton(save, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save"), shape = MovieCorner,
                 enabled = canSave) { Text(stringResource(Res.string.save_local)) }
-            TextButton(dismiss, Modifier.fillMaxWidth().testTag("cancelEntry"), enabled = !saving) {
+            StitchTextButton(dismiss, Modifier.fillMaxWidth().testTag("cancelEntry"), enabled = !saving) {
                 Text(stringResource(Res.string.cancel_label))
             }
         }
@@ -71,9 +71,9 @@ internal fun MovieForm(
                 top = if (compact) 6.dp else 12.dp, bottom = if (compact) 6.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                IconButton(dismiss, Modifier.size(if (compact) 48.dp else 40.dp).testTag("closeAddMovie")
+                StitchIconButton(dismiss, Modifier.size(if (compact) 48.dp else 40.dp).testTag("closeAddMovie")
                     .semantics { contentDescription = close }, enabled = !saving) {
-                    StitchIcon(Glyph.Close, tint = colors.onSurfaceVariant)
+                    StitchIcon(Glyph.Close)
                 }
             }
             HorizontalDivider()
@@ -91,11 +91,11 @@ internal fun MovieForm(
                     compact -> Modifier.weight(1f)
                     else -> Modifier
                 }
-                OutlinedButton(dismiss, width.then(action).testTag("cancelEntry"), enabled = !saving,
+                StitchOutlinedButton(dismiss, width.then(action).testTag("cancelEntry"), enabled = !saving,
                     shape = PanelShape, border = BorderStroke(1.dp, colors.outlineVariant), contentPadding = padding) {
                     Text(stringResource(Res.string.cancel_label), style = MaterialTheme.typography.labelMedium)
                 }
-                Button(save, width.then(action).testTag("save"), enabled = canSave, shape = PanelShape,
+                StitchButton(save, width.then(action).testTag("save"), enabled = canSave, shape = PanelShape,
                     contentPadding = padding) {
                     Text(stringResource(Res.string.save_local), style = MaterialTheme.typography.labelLarge)
                 }

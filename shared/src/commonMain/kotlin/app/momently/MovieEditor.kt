@@ -246,7 +246,7 @@ internal fun MovieEditor(
                 source?.let { match ->
                     Text(stringResource(Res.string.metadata_draft_source, match.title, match.externalId),
                         style = MaterialTheme.typography.bodySmall)
-                    TextButton({ source = null }, enabled = !saving) {
+                    StitchTextButton({ source = null }, enabled = !saving) {
                         Text(stringResource(Res.string.metadata_unlink))
                     }
                 }
@@ -289,7 +289,7 @@ internal fun MovieEditor(
                 if (add?.source == null) {
                     if (isNew) MovieAddRow(lookup = false, enabled = !saving, expanded = expanded) {
                         expanded = !expanded
-                    } else TextButton(
+                    } else StitchTextButton(
                         { expanded = !expanded }, Modifier.testTag("movieInfoToggle"), enabled = !saving,
                     ) {
                         Text(stringResource(if (expanded) Res.string.movie_hide_details else Res.string.movie_show_details))

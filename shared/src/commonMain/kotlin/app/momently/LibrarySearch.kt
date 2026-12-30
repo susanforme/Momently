@@ -94,11 +94,11 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
         if (desktop && (!session.visible || text.isEmpty())) SearchShortcut(mac)
         if (session.visible && text.isNotEmpty()) {
             val clear = stringResource(Res.string.shell_clear)
-            IconButton({
+            StitchIconButton({
                 query.clearText()
                 session.focus.requestFocus()
             }, Modifier.size(height).testTag("clearQuery").semantics { contentDescription = clear }) {
-                StitchIcon(Glyph.Close, Modifier.size(16.dp), colors.onSurfaceVariant)
+                StitchIcon(Glyph.Close, Modifier.size(16.dp))
             }
         }
     }
@@ -106,9 +106,9 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
 
 @Composable
 internal fun SearchAction(icon: Glyph, label: String, tag: String, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(if (LocalShellCompact.current) 48.dp else 32.dp)
+    StitchIconButton(onClick, Modifier.size(if (LocalShellCompact.current) 48.dp else 32.dp)
         .testTag(tag).semantics { contentDescription = label }) {
-        StitchIcon(icon, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        StitchIcon(icon, Modifier.size(18.dp))
     }
 }
 
@@ -254,7 +254,7 @@ internal fun SearchResults(
         if (failed) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.search_page_error), Modifier.weight(1f), color = colors.error)
-                TextButton({ attempt++ }, Modifier.testTag("searchRetry")) { Text(stringResource(Res.string.load_again)) }
+                StitchTextButton({ attempt++ }, Modifier.testTag("searchRetry")) { Text(stringResource(Res.string.load_again)) }
             }
         }
         if (loading) BusyBar(Modifier.fillMaxWidth())
@@ -290,7 +290,7 @@ internal fun SearchResults(
                     MediaResult(hit, (if (picker) "logTitle-" else "hit-") + hit.id, open, highlighted, cards)
                 }
                 if (current.hasMore) item(key = "searchLoadMore") {
-                    TextButton(
+                    StitchTextButton(
                         { limit = (limit.toLong() + SEARCH_BATCH).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() },
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("searchLoadMore"),
                         enabled = !loading && !failed,

@@ -38,7 +38,7 @@ private fun CreditLink(section: String, id: String, label: StringResource) {
     val valid = id.toLongOrNull()?.let { it > 0 && it.toString() == id } == true
     val handler = LocalUriHandler.current
     var failed by remember(id) { mutableStateOf(false) }
-    TextButton({
+    StitchTextButton({
         failed = runCatching { handler.openUri("https://www.tvmaze.com/$section/$id") }.isFailure
     }, Modifier.testTag("mazeCredit-$id"), enabled = valid) {
         Text(stringResource(label), style = MaterialTheme.typography.labelSmall)
@@ -58,7 +58,7 @@ internal fun TvMazeEpisodeAction(
     key(entry.id, link.externalId) {
         var open by remember { mutableStateOf(false) }
         var added by remember { mutableIntStateOf(0) }
-        TextButton({ added = 0; open = true }, Modifier.testTag("mazePreview")) {
+        StitchTextButton({ added = 0; open = true }, Modifier.testTag("mazePreview")) {
             Text(stringResource(Res.string.maze_fetch))
         }
         if (added > 0) Text(stringResource(Res.string.maze_done, added),
@@ -97,12 +97,12 @@ private fun TvMazePreview(
         }
     }
     Dialog(onDismissRequest = { if (!saving) close() }) {
-        Surface(Modifier.widthIn(max = 540.dp).imePadding(), shape = PanelShape) {
+        StitchDialogSurface(Modifier.widthIn(max = 540.dp).imePadding(), shape = PanelShape) {
             Column(Modifier.fillMaxWidth().padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(entry.details.title, Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge, maxLines = 2)
-                    TextButton(close, Modifier.testTag("mazeSkip"), enabled = !saving) {
+                    StitchTextButton(close, Modifier.testTag("mazeSkip"), enabled = !saving) {
                         Text(stringResource(Res.string.maze_skip))
                     }
                 }
@@ -118,7 +118,7 @@ private fun TvMazePreview(
                             Text(stringResource(failure), Modifier.testTag("mazeError").semantics {
                                 liveRegion = LiveRegionMode.Polite
                             }, color = MaterialTheme.colorScheme.error)
-                            TextButton({ catalog = null; error = null; attempt++ }, Modifier.testTag("mazeRetry")) {
+                            StitchTextButton({ catalog = null; error = null; attempt++ }, Modifier.testTag("mazeRetry")) {
                                 Text(stringResource(Res.string.load_again))
                             }
                         }
@@ -198,7 +198,7 @@ private fun EpisodeSelection(
             }
         }
         if (available.isNotEmpty()) {
-            TextButton({ selected = if (selected == available) emptySet() else available }, Modifier.testTag("mazeAll")) {
+            StitchTextButton({ selected = if (selected == available) emptySet() else available }, Modifier.testTag("mazeAll")) {
                 Text(stringResource(if (selected == available) Res.string.series_reset else Res.string.maze_select))
             }
         }
@@ -220,7 +220,7 @@ private fun EpisodeSelection(
                 Row(Modifier.fillMaxWidth().testTag("mazeEpisode-$id").then(select).heightIn(min = 48.dp)
                     .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!confirming) Checkbox(checked, null, enabled = eligible)
+                    if (!confirming) StitchCheckbox(checked, null, enabled = eligible)
                     Column(Modifier.weight(1f)) {
                         TvMazeComparedTitle(item, comparison.differences[id])
                         item.airedOn?.let { Text(stringResource(Res.string.episode_aired, it.toString()),
@@ -230,7 +230,7 @@ private fun EpisodeSelection(
                     }
                 }
                 if (!confirming && mappings != null && !unavailable && entry.seasons.any { it.episodes.isNotEmpty() }) {
-                    TextButton({ matching = item.asMapping(catalog) }, Modifier.testTag("mazeMap-$id")) {
+                    StitchTextButton({ matching = item.asMapping(catalog) }, Modifier.testTag("mazeMap-$id")) {
                         Text(stringResource(Res.string.emap_link))
                     }
                 }
@@ -238,14 +238,14 @@ private fun EpisodeSelection(
         }
     }
     if (confirming) {
-        Button({ confirm(season, selected) }, Modifier.testTag("mazeConfirm")) {
+        StitchButton({ confirm(season, selected) }, Modifier.testTag("mazeConfirm")) {
             Text(stringResource(Res.string.maze_commit, selected.size))
         }
-        TextButton({ confirming = false }, Modifier.focusRequester(reviewFocus).testTag("mazeBack")) {
+        StitchTextButton({ confirming = false }, Modifier.focusRequester(reviewFocus).testTag("mazeBack")) {
             Text(stringResource(Res.string.maze_back))
         }
     } else {
-        Button({ confirming = true }, Modifier.focusRequester(reviewFocus).testTag("mazeReview"), enabled = selected.isNotEmpty()) {
+        StitchButton({ confirming = true }, Modifier.focusRequester(reviewFocus).testTag("mazeReview"), enabled = selected.isNotEmpty()) {
             Text(stringResource(Res.string.maze_review))
         }
     }

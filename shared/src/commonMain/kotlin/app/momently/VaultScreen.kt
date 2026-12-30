@@ -226,7 +226,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
         val backModifier = Modifier.focusRequester(focus).testTag("vaultBack")
         Column(Modifier.fillMaxSize()) {
             if (short) {
-                TextButton(::up, backModifier.padding(start = 8.dp), enabled = idle) { Text(label) }
+                StitchTextButton(::up, backModifier.padding(start = 8.dp), enabled = idle) { Text(label) }
             } else {
                 SettingsDetailHeader(stringResource(mode), label, ::up, backModifier, idle)
             }
@@ -237,7 +237,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                 verticalArrangement = Arrangement.spacedBy(Gap)) {
                 if (busy) BusyBar(Modifier.fillMaxWidth().testTag("vaultBusy"))
                 reading?.let { job ->
-                    TextButton({ job.cancel() }, Modifier.testTag("vaultStopRead")) {
+                    StitchTextButton({ job.cancel() }, Modifier.testTag("vaultStopRead")) {
                         Text(stringResource(Res.string.cancel_label))
                     }
                 }
@@ -274,7 +274,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         }
                     }
                     val explanation = stringResource(Res.string.vault_connect_info)
-                    OutlinedButton({
+                    StitchOutlinedButton({
                         launchVault {
                             val saved = vault.savedDestination()
                             prompt = VaultPrompt(VaultAction.Connect, explanation, saved) {
@@ -347,7 +347,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                 Summary(result.summary, "vaultTrialSummary")
                                 tools?.schedule?.let { scheduleRollback ->
                                     val description = stringResource(Res.string.rollback_explain, name)
-                                    OutlinedButton({
+                                    StitchOutlinedButton({
                                         prompt = VaultPrompt(VaultAction.Rollback, description) {
                                             launchVault {
                                                 scheduleRollback(vault, form.settings(), version, history.first().id)
@@ -401,7 +401,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                             })
                                         }
                                     }
-                                    OutlinedButton({
+                                    StitchOutlinedButton({
                                         audit = null
                                         launchVault(cancellable = true) { audit = selection.preview(keep, pins) }
                                     }, Modifier.testTag("vaultRetention"), enabled = idle) {
@@ -413,7 +413,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                             report.count { it.recent }, report.count { it.pinned },
                                             report.count { it.referencedByChild }),
                                             Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                                        Button({
+                                        StitchButton({
                                             audit = null
                                             launchVault {
                                                 checked.save()
@@ -426,7 +426,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                         checked.archive?.let { copy ->
                                             val count = report.count { it.recent || it.pinned }
                                             val description = stringResource(Res.string.archive_explain, count, report.size)
-                                            OutlinedButton({
+                                            StitchOutlinedButton({
                                                 prompt = VaultPrompt(VaultAction.Archive, description) {
                                                     audit = null
                                                     launchVault { archive = copy() }
@@ -448,12 +448,12 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                         })
                                 }
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                    OutlinedButton({
+                                    StitchOutlinedButton({
                                         launchVault { restore(vault.restore(form.settings(), version)) }
                                     }, Modifier.testTag("vaultVersion-" + version.id), enabled = idle) {
                                         Text(stringResource(Res.string.vault_preview, vaultDate(version.millis)))
                                     }
-                                    OutlinedButton({
+                                    StitchOutlinedButton({
                                         launchVault {
                                             recovery = RecoveryPreview(version, vault.recover(form.settings(), version))
                                         }
@@ -463,7 +463,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                     if (tools != null) {
                                         val name = vaultDate(version.millis) + " · " + version.id.take(10)
                                         val description = stringResource(Res.string.trial_explain, name)
-                                        OutlinedButton({
+                                        StitchOutlinedButton({
                                             prompt = VaultPrompt(VaultAction.Trial, description) {
                                                 launchVault(cancellable = true) {
                                                     val summary = tools.verify(vault, form.settings(), version, history.first().id)
@@ -531,7 +531,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
     }
     prompt?.let { request ->
         Dialog(onDismissRequest = { prompt = null }) {
-            Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = PanelShape) {
+            StitchDialogSurface(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = PanelShape) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
                     val title = when (request.action) {
@@ -552,13 +552,13 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                         Modifier.testTag("vaultQuestion"))
                     val cancel = remember(request) { FocusRequester() }
                     LaunchedEffect(request) { cancel.focusAfterLayout() }
-                    Button({
+                    StitchButton({
                         if (prompt === request) {
                             prompt = null
                             request.confirm()
                         }
                     }, Modifier.fillMaxWidth().testTag("vaultConfirm")) { Text(stringResource(title)) }
-                    TextButton({ prompt = null }, Modifier.fillMaxWidth().focusRequester(cancel).testTag("vaultCancel")) {
+                    StitchTextButton({ prompt = null }, Modifier.fillMaxWidth().focusRequester(cancel).testTag("vaultCancel")) {
                         Text(stringResource(Res.string.cancel_label))
                     }
                 }
@@ -582,10 +582,10 @@ internal fun <T> vaultPage(items: List<T>, idle: Boolean): List<T> {
     var start by remember(items) { mutableIntStateOf(0) }
     val end = minOf(items.size, start + size)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        TextButton({ start -= size }, Modifier.testTag("vaultPrevious"), enabled = idle && start > 0) {
+        StitchTextButton({ start -= size }, Modifier.testTag("vaultPrevious"), enabled = idle && start > 0) {
             Text(stringResource(Res.string.episodes_previous))
         }
-        TextButton({ start += size }, Modifier.testTag("vaultNext"), enabled = idle && end < items.size) {
+        StitchTextButton({ start += size }, Modifier.testTag("vaultNext"), enabled = idle && end < items.size) {
             Text(stringResource(Res.string.server_next))
         }
     }

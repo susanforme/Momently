@@ -38,13 +38,13 @@ internal fun BatchActions(
         if (profile.kind == ServerKind.JELLYFIN) rows.count { ReviewField.Rating.accepts(it.ref.kind) } else 0
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        TextButton({ open(ReviewField.Favorite) }, Modifier.testTag("batchFavorites"), enabled = enabled) {
+        StitchTextButton({ open(ReviewField.Favorite) }, Modifier.testTag("batchFavorites"), enabled = enabled) {
             Text(stringResource(Res.string.batch_favorite_check, rows.size))
         }
         if (movies > 0 || ratings > 0) {
             var expanded by remember(rows, profile, enabled) { mutableStateOf(false) }
             Box {
-                TextButton({ expanded = true }, Modifier.testTag("batchMovieMenu"), enabled = enabled) {
+                StitchTextButton({ expanded = true }, Modifier.testTag("batchMovieMenu"), enabled = enabled) {
                     Text(stringResource(Res.string.batch_movie_fields))
                     StitchIcon(Glyph.More, Modifier.padding(start = 4.dp))
                 }
@@ -106,7 +106,7 @@ internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: 
     }, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = Gutter),
             verticalArrangement = Arrangement.spacedBy(Gap)) {
-            TextButton(::back, Modifier.focusRequester(focus).testTag("batchBack"),
+            StitchTextButton(::back, Modifier.focusRequester(focus).testTag("batchBack"),
                 enabled = !writing || !batch.stopRequested) {
                 Text(stringResource(if (writing) Res.string.batch_favorite_stop else Res.string.server_up))
             }
@@ -125,7 +125,7 @@ internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: 
                 }
             }
             if (batch.stage == FavoriteStage.Review && batch.differences.isNotEmpty()) {
-                Button(batch::ask, Modifier.fillMaxWidth().padding(bottom = Gap).testTag("batchReview"),
+                StitchButton(batch::ask, Modifier.fillMaxWidth().padding(bottom = Gap).testTag("batchReview"),
                     enabled = online && batch.count > 0) {
                     Text(stringResource(Res.string.batch_favorite_review, batch.count))
                 }
@@ -133,7 +133,8 @@ internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: 
         }
     }
     if (batch.pending && online) {
-        AlertDialog(
+        StitchAlertDialog(
+            scrollBody = false,
             onDismissRequest = batch::dismiss,
             title = { Text(stringResource(batch.field.title)) },
             text = {
@@ -160,14 +161,14 @@ internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: 
                 }
             },
             confirmButton = {
-                Button({
+                StitchButton({
                     scope.launch(start = CoroutineStart.UNDISPATCHED) { batch.confirm() }
                 }, Modifier.testTag("batchConfirm")) {
                     Text(stringResource(Res.string.batch_favorite_apply, batch.count))
                 }
             },
             dismissButton = {
-                TextButton(batch::dismiss, Modifier.testTag("batchCancel")) {
+                StitchTextButton(batch::dismiss, Modifier.testTag("batchCancel")) {
                     Text(stringResource(Res.string.cancel_label))
                 }
             },
@@ -270,7 +271,7 @@ private fun FavoriteChoice(batch: FavoriteBatch, review: FavoriteReview) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
                         .selectable(active, role = Role.RadioButton) { batch.choose(review, direction) },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                        RadioButton(active, onClick = null)
+                        StitchRadioButton(active, onClick = null)
                         Text(stringResource(label))
                     }
                 }

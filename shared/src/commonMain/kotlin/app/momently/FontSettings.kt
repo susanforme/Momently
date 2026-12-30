@@ -76,7 +76,7 @@ private fun FontDialog(fonts: FontSettingsState, current: String, close: () -> U
         }
     }
     Dialog(onDismissRequest = ::back) {
-        Surface(Modifier.widthIn(max = 520.dp).fillMaxWidth().testTag("fontDialog")
+        StitchDialogSurface(Modifier.widthIn(max = 520.dp).fillMaxWidth().testTag("fontDialog")
             .semantics { paneTitle = title }, shape = PanelShape) {
             val action = prompt
             if (action != null) {
@@ -89,7 +89,7 @@ private fun FontDialog(fonts: FontSettingsState, current: String, close: () -> U
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Default)
-                    IconButton(::back, Modifier.testTag("fontClose").semantics { contentDescription = done },
+                    StitchIconButton(::back, Modifier.testTag("fontClose").semantics { contentDescription = done },
                         enabled = idle) { StitchIcon(Glyph.Close) }
                 }
                 if (!idle) BusyBar(Modifier.fillMaxWidth().testTag("fontBusy"))
@@ -108,7 +108,7 @@ private fun FontDialog(fonts: FontSettingsState, current: String, close: () -> U
                         }), Modifier.testTag("fontError").semantics { liveRegion = LiveRegionMode.Polite },
                             color = colors.error, fontFamily = FontFamily.Default)
                         if (issue == FontProblem.Load || issue == FontProblem.Preference) {
-                            OutlinedButton({ fonts.retry() }, Modifier.testTag("fontRetry"), enabled = idle) {
+                            StitchOutlinedButton({ fonts.retry() }, Modifier.testTag("fontRetry"), enabled = idle) {
                                 Text(stringResource(Res.string.font_retry), fontFamily = FontFamily.Default)
                             }
                         }
@@ -150,13 +150,13 @@ private fun FontDialog(fonts: FontSettingsState, current: String, close: () -> U
                                 .heightIn(min = 48.dp).padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                RadioButton(selected, onClick = null, enabled = idle)
+                                StitchRadioButton(selected, onClick = null, enabled = idle)
                                 Text(stringResource(family.label), style = MaterialTheme.typography.bodyMedium,
                                     fontFamily = FontFamily.Default)
                             }
                         }
                     }
-                    TextButton({ fonts.reset() }, Modifier.testTag("fontReset").heightIn(min = 48.dp), enabled = idle) {
+                    StitchTextButton({ fonts.reset() }, Modifier.testTag("fontReset").heightIn(min = 48.dp), enabled = idle) {
                         Text(stringResource(Res.string.font_reset), fontFamily = FontFamily.Default)
                     }
                     HorizontalDivider()
@@ -165,13 +165,13 @@ private fun FontDialog(fonts: FontSettingsState, current: String, close: () -> U
                     Text(stringResource(Res.string.font_file_hint), style = MaterialTheme.typography.bodySmall,
                         color = muted, fontFamily = FontFamily.Default)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                        OutlinedButton({
+                        StitchOutlinedButton({
                             if (fonts.hasFile) prompt = FontPrompt.Replace else fonts.importFile()
                         }, Modifier.testTag("fontImport").heightIn(min = 48.dp), enabled = idle) {
                             Text(stringResource(if (fonts.hasFile) Res.string.font_replace else Res.string.font_import),
                                 fontFamily = FontFamily.Default)
                         }
-                        if (fonts.hasFile) TextButton({ prompt = FontPrompt.Remove },
+                        if (fonts.hasFile) StitchTextButton({ prompt = FontPrompt.Remove },
                             Modifier.testTag("fontRemove").heightIn(min = 48.dp), enabled = idle) {
                             Text(stringResource(Res.string.font_remove), color = colors.error, fontFamily = FontFamily.Default)
                         }
@@ -192,10 +192,10 @@ private fun FontConfirmation(action: FontPrompt, cancel: () -> Unit, confirm: ()
         Text(stringResource(if (remove) Res.string.font_remove_hint else Res.string.font_replace_hint),
             style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Default)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap, Alignment.End)) {
-            TextButton(cancel, Modifier.focusRequester(focus).testTag("fontCancel").heightIn(min = 48.dp)) {
+            StitchTextButton(cancel, Modifier.focusRequester(focus).testTag("fontCancel").heightIn(min = 48.dp)) {
                 Text(stringResource(Res.string.cancel_label), fontFamily = FontFamily.Default)
             }
-            Button(confirm, Modifier.testTag("fontConfirm").heightIn(min = 48.dp),
+            StitchButton(confirm, Modifier.testTag("fontConfirm").heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = if (remove) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.primary)) {
                 Text(stringResource(if (remove) Res.string.font_remove else Res.string.font_choose),

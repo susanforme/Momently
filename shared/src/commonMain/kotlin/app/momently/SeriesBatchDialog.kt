@@ -77,7 +77,7 @@ internal fun SeriesBatchDialog(
             Text(stringResource(Res.string.series_mark_count, selected.size, targets.count { it.expectedId == null },
                 candidates.count { known[it]?.watches?.isNotEmpty() == true }), style = MaterialTheme.typography.labelLarge)
             if (eligible.isEmpty()) Text(stringResource(Res.string.series_mark_empty))
-            else TextButton({
+            else StitchTextButton({
                 selected = if (selected == eligible) emptySet() else eligible
             }, Modifier.testTag("seriesBatchAll")) {
                 Text(stringResource(if (selected == eligible) Res.string.series_reset else Res.string.series_entire))
@@ -93,7 +93,7 @@ internal fun SeriesBatchDialog(
                             selected = if (select) selected + index else selected - index
                         }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Checkbox(checked, null, enabled = enabled)
+                        StitchCheckbox(checked, null, enabled = enabled)
                         Column(Modifier.weight(1f)) {
                             Text(if (number == 0) stringResource(Res.string.series_special_label, index)
                                 else stringResource(Res.string.series_label, checkNotNull(number), index))

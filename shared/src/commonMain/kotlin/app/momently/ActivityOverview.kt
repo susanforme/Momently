@@ -138,7 +138,7 @@ internal fun ActivityOverview(
                         select(period.copy(month = it.takeIf { month -> month > 0 }, week = null))
                     }
                 }
-                TextButton({ expanded = !expanded }, Modifier.testTag("statsExpand"),
+                StitchTextButton({ expanded = !expanded }, Modifier.testTag("statsExpand"),
                     contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text(stringResource(Res.string.stats_title))
                     StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp).rotate(if (expanded) 90f else 0f))

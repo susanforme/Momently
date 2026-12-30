@@ -144,13 +144,13 @@ internal fun ActivityTimeline(
                     if (!stats) { filter = ActivityFilter(); onPeriodChange(ActivityPeriod()) }
                 }
             }
-            IconToggleButton(removed, { removed = it; restored = false; failed = false },
+            StitchIconToggleButton(removed, { removed = it; restored = false; failed = false },
                 Modifier.testTag("removedActivity"), enabled = !busy) {
                 val label = stringResource(Res.string.manage_removed)
                 StitchIcon(Glyph.Trash, Modifier.size(18.dp).semantics { contentDescription = label },
                     if (removed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!removed) Button({ picking = true }, Modifier.testTag("logNew"), enabled = !busy,
+            if (!removed) StitchButton({ picking = true }, Modifier.testTag("logNew"), enabled = !busy,
                 shape = PanelShape, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 StitchIcon(Glyph.Edit, Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
@@ -204,7 +204,7 @@ internal fun ActivityTimeline(
                                 Text(summary.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            OutlinedButton({ change(row.ref, row.eventId) },
+                            StitchOutlinedButton({ change(row.ref, row.eventId) },
                                 Modifier.testTag("restoreActivity-" + row.eventId), enabled = !busy, shape = PanelShape) {
                                 Text(stringResource(Res.string.manage_restore))
                             }
@@ -331,10 +331,10 @@ private fun LogRow(
         val editLabel = stringResource(Res.string.log_update) + " · " + hit.title
         val removeLabel = stringResource(Res.string.manage_event_remove) + " · " + hit.title
         val actions = @Composable {
-            IconButton(edit, Modifier.testTag("editActivity-" + event.id).semantics { contentDescription = editLabel },
-                enabled = !busy) { StitchIcon(Glyph.Edit, Modifier.size(18.dp), colors.onSurfaceVariant) }
-            IconButton(remove, Modifier.testTag("removeActivity-" + event.id).semantics { contentDescription = removeLabel },
-                enabled = !busy) { StitchIcon(Glyph.Trash, Modifier.size(18.dp), colors.onSurfaceVariant) }
+            StitchIconButton(edit, Modifier.testTag("editActivity-" + event.id).semantics { contentDescription = editLabel },
+                enabled = !busy) { StitchIcon(Glyph.Edit, Modifier.size(18.dp)) }
+            StitchIconButton(remove, Modifier.testTag("removeActivity-" + event.id).semantics { contentDescription = removeLabel },
+                enabled = !busy) { StitchIcon(Glyph.Trash, Modifier.size(18.dp)) }
         }
         if (!event.external) { if (compact) Column { actions() } else Row { actions() } }
     }

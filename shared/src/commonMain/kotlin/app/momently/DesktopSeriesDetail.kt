@@ -119,7 +119,7 @@ internal fun DesktopSeriesEpisode(season: Int, item: SeriesEpisode, record: () -
             .padding(12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Opening the editor can add a rewatch, but cannot erase an existing observation.
-            Checkbox(item.watched, onCheckedChange = null)
+            StitchCheckbox(item.watched, onCheckedChange = null)
             Text(label, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant)
             Column(Modifier.weight(1f)) {
@@ -136,7 +136,7 @@ internal fun DesktopSeriesEpisode(season: Int, item: SeriesEpisode, record: () -
             }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         val editLabel = stringResource(Res.string.episode_edit_label, label)
-        IconButton(edit, Modifier.testTag("episodeDetails-$season-" + item.number)
+        StitchIconButton(edit, Modifier.testTag("episodeDetails-$season-" + item.number)
             .semantics { contentDescription = editLabel }) { StitchIcon(Glyph.Edit, Modifier.size(16.dp)) }
     }
 }
@@ -177,11 +177,11 @@ private fun SeriesHistoryPage(
                     if (watch.note.isNotBlank()) Text(watch.note, style = MaterialTheme.typography.bodySmall)
                 }
                 val edit = code + " · " + stringResource(Res.string.series_edit_watch_action, date)
-                IconButton({ correcting = watch.id }, Modifier.testTag("episodeWatchEdit")
+                StitchIconButton({ correcting = watch.id }, Modifier.testTag("episodeWatchEdit")
                     .semantics { contentDescription = edit }) { StitchIcon(Glyph.Edit, Modifier.size(16.dp)) }
             }
         }
-        if (viewings.size > limit) TextButton({ limit += 20 }, Modifier.testTag("seriesMoreHistory")) {
+        if (viewings.size > limit) StitchTextButton({ limit += 20 }, Modifier.testTag("seriesMoreHistory")) {
             Text(stringResource(Res.string.record_more))
         }
     }
@@ -233,7 +233,7 @@ private fun SeriesProfile(entry: SeriesEntry, viewings: List<Viewing>, status: S
                 if (details.rating != null) StitchIcon(Glyph.Star, Modifier.size(18.dp), colors.secondary)
                 Text(details.rating?.let { personalRatingScale.label(it) } ?: stringResource(Res.string.shelf_unrated),
                     Modifier.weight(1f).testTag("seriesPersonalRating"), style = MaterialTheme.typography.titleLarge)
-                OutlinedButton(edit, Modifier.testTag("seriesAdjustRating"), shape = PanelShape) {
+                StitchOutlinedButton(edit, Modifier.testTag("seriesAdjustRating"), shape = PanelShape) {
                     Text(stringResource(Res.string.personal_game_adjust))
                 }
             }
@@ -255,7 +255,7 @@ private fun SeriesProfile(entry: SeriesEntry, viewings: List<Viewing>, status: S
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.series_detail_notes), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-        TextButton(edit, Modifier.testTag("seriesEditNotes")) {
+        StitchTextButton(edit, Modifier.testTag("seriesEditNotes")) {
             StitchIcon(Glyph.Edit, Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(Res.string.personal_game_edit_notes))

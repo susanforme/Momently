@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -88,7 +87,7 @@ private fun LibraryLoading(failed: Boolean, retry: () -> Unit) {
     ) {
         if (failed) {
             Text(stringResource(Res.string.library_open_failed))
-            Button(onClick = retry) { Text(stringResource(Res.string.library_retry)) }
+            StitchButton(onClick = retry) { Text(stringResource(Res.string.library_retry)) }
         } else {
             BusySpinner()
         }

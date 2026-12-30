@@ -1,10 +1,11 @@
 package app.momently
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -77,7 +79,7 @@ private fun PanelBody(
             .catch { emit(Extras(emptyList(), null, failed = true)) }
     }.collectAsState(null).value ?: return
     if (state.failed) {
-        TextButton({ reload++ }) { Text(stringResource(Res.string.metadata_load_error)) }
+        StitchTextButton({ reload++ }) { Text(stringResource(Res.string.metadata_load_error)) }
         return
     }
     var dialog by remember { mutableStateOf<StringResource?>(null) }
@@ -94,10 +96,10 @@ private fun PanelBody(
         }
         Column {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                OutlinedButton({ dialog = Res.string.metadata_sources }, Modifier.testTag("metadataOpen")) {
+                StitchOutlinedButton({ dialog = Res.string.metadata_sources }, Modifier.testTag("metadataOpen")) {
                     Text(stringResource(Res.string.metadata_count, state.links.size))
                 }
-                OutlinedButton({ dialog = Res.string.metadata_cover }, Modifier.testTag("artworkOpen")) {
+                StitchOutlinedButton({ dialog = Res.string.metadata_cover }, Modifier.testTag("artworkOpen")) {
                     Text(stringResource(Res.string.metadata_cover))
                 }
             }
@@ -139,7 +141,7 @@ private fun PanelBody(
                             extra == null -> BusyBar(Modifier.fillMaxWidth().testTag("artRoleLoading"))
                             extra.failed -> {
                                 LaunchedEffect(Unit) { actions.confirmation = null }
-                                TextButton({ attempt++ }, Modifier.testTag("artRoleRetry")) {
+                                StitchTextButton({ attempt++ }, Modifier.testTag("artRoleRetry")) {
                                     Text(stringResource(Res.string.metadata_load_error))
                                 }
                             }
@@ -216,12 +218,12 @@ private fun SourceDialog(
         }
     }
     Dialog(onDismissRequest = ::back) {
-        Surface(Modifier.widthIn(max = 520.dp).imePadding(), shape = PanelShape) {
+        StitchDialogSurface(Modifier.widthIn(max = 520.dp).imePadding(), shape = PanelShape) {
             Column(Modifier.fillMaxWidth().padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(page), Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge)
-                    TextButton(::back, Modifier.testTag("metadataClose"), enabled = idle) {
+                    StitchTextButton(::back, Modifier.testTag("metadataClose"), enabled = idle) {
                         Text(stringResource(if (confirmation == null) Res.string.metadata_close else Res.string.cancel_label))
                     }
                 }
@@ -240,7 +242,8 @@ private fun SourceDialog(
     }
     // Keep the underlying preview mounted while confirming so cancel preserves input and bytes.
     if (confirmation != null) {
-        AlertDialog(
+        StitchAlertDialog(
+            scrollBody = false,
             onDismissRequest = ::back,
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -250,12 +253,12 @@ private fun SourceDialog(
                 }
             },
             confirmButton = {
-                Button({ actions.run(confirmation.failure, confirmation.execute) }, Modifier.testTag("metadataConfirm"), enabled = idle) {
+                StitchButton({ actions.run(confirmation.failure, confirmation.execute) }, Modifier.testTag("metadataConfirm"), enabled = idle) {
                     Text(stringResource(confirmation.label))
                 }
             },
             dismissButton = {
-                TextButton(::back, Modifier.testTag("metadataCancel"), enabled = idle) {
+                StitchTextButton(::back, Modifier.testTag("metadataCancel"), enabled = idle) {
                     Text(stringResource(Res.string.cancel_label))
                 }
             },
@@ -302,7 +305,7 @@ private fun Sources(
                     (if (variants.getValue(link.provider) > 1) stringResource(Res.string.metadata_all_languages) else "") +
                     if (state.cover != null && link.provider.coverSource == state.cover.source) coverRemoval else ""
                 val unlink = stringResource(Res.string.metadata_unlink)
-                TextButton({
+                StitchTextButton({
                     actions.confirmation = Confirmation(prompt, Res.string.metadata_unlink) {
                         store.unlink(ref, link.provider)
                     }
@@ -323,7 +326,7 @@ private fun Sources(
     }
     if (gameWiki != null) {
         var choices by remember(ref, gameWiki.externalId, preferred) { mutableStateOf<List<MetadataCandidate>?>(null) }
-        OutlinedButton({
+        StitchOutlinedButton({
             choices = null
             actions.run(Res.string.metadata_search_failed) {
                 choices = service.wikiFacts(ref.kind, gameWiki.externalId, preferred).gamePages
@@ -335,7 +338,7 @@ private fun Sources(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (candidates.isEmpty()) Res.string.metadata_none else Res.string.game_page_check),
                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                TextButton({ choices = null }, Modifier.testTag("wikiHidePages"), enabled = idle) {
+                StitchTextButton({ choices = null }, Modifier.testTag("wikiHidePages"), enabled = idle) {
                     Text(stringResource(Res.string.game_page_hide))
                 }
             }
@@ -348,7 +351,7 @@ private fun Sources(
                     )
                     val label = if (previous == null) Res.string.metadata_link else Res.string.metadata_replace
                     val action = stringResource(label)
-                    TextButton({
+                    StitchTextButton({
                         actions.confirmation = Confirmation(confirm + warning, label) {
                             store.linkGamePage(ref, gameWiki.externalId, previous, candidate)
                             choices = null
@@ -380,7 +383,7 @@ private fun Sources(
             actions.scroll.scrollTo(0)
         }
         val action = stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace)
-        OutlinedButton({
+        StitchOutlinedButton({
             if (previous == null) actions.run(task = link)
             else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace, link)
         }, Modifier.testTag("metadataLink-" + match.externalId).forCandidate(action, match), enabled = idle && previous != match) {
@@ -399,7 +402,7 @@ private fun WikiGameLookup(
     }
     Text(stringResource(Res.string.wiki_game_hint), style = MaterialTheme.typography.bodySmall)
     for (page in pages) {
-        OutlinedButton({
+        StitchOutlinedButton({
             preview = null
             actions.run(Res.string.wiki_game_failed) {
                 preview = page to service.wikiGames(page, language)
@@ -412,14 +415,14 @@ private fun WikiGameLookup(
     val message = if (matches.isEmpty()) stringResource(Res.string.wiki_game_none, page.title)
         else stringResource(Res.string.wiki_game_matches, page.title, matches.size)
     Text(message, Modifier.testTag("wikiMatches").semantics { liveRegion = LiveRegionMode.Polite })
-    TextButton({ preview = null }, Modifier.testTag("wikiHideMatches"), enabled = !actions.busy) {
+    StitchTextButton({ preview = null }, Modifier.testTag("wikiHideMatches"), enabled = !actions.busy) {
         Text(stringResource(Res.string.game_page_hide))
     }
     for (match in matches) {
         Candidate(match, actions) {
             val question = stringResource(Res.string.wiki_game_confirm, title, match.title, match.externalId, page.title)
             val link = stringResource(Res.string.metadata_link)
-            TextButton({
+            StitchTextButton({
                 actions.confirmation = Confirmation(question, Res.string.metadata_link) {
                     store.linkWikiGame(ref, page, match)
                     preview = null
@@ -439,7 +442,7 @@ internal fun MovieLookup(
     SourceDialog(Res.string.metadata_movie_lookup, title, dismiss) { actions ->
         SearchSources(MediaKind.MOVIE, title, service, actions) { match, _ ->
             val action = stringResource(if (title.isBlank()) Res.string.metadata_use_title else Res.string.lookup_pick)
-            OutlinedButton({
+            StitchOutlinedButton({
                 if (match.provider == ProviderId.TMDB) actions.run(Res.string.metadata_search_failed) {
                     pick(service.tmdbDetails(MediaKind.MOVIE, match))
                 } else pick(match)
@@ -460,7 +463,7 @@ internal fun DraftLookup(
         SearchSources(kind, title, service, actions, allowTmdb = false) { match, _ ->
             val fillsTitle = title.isBlank() && GamePage.forProvider(match.provider) == null
             val action = stringResource(if (fillsTitle) Res.string.lookup_fill else Res.string.lookup_pick)
-            OutlinedButton({ pick(match) }, Modifier.testTag("pickSource-" + match.externalId).forCandidate(action, match),
+            StitchOutlinedButton({ pick(match) }, Modifier.testTag("pickSource-" + match.externalId).forCandidate(action, match),
                 enabled = !actions.busy) {
                 Text(action)
             }
@@ -492,7 +495,8 @@ private fun SearchSources(
     // A per-search override never changes the saved default or a linked snapshot.
     val preferred = preferredMetadataLanguage()
     var language by remember(preferred) { mutableStateOf(preferred) }
-    var query by remember { mutableStateOf(title.take(256)) }
+    val queryState = rememberTextFieldState(title.take(256))
+    val query = queryState.text.toString()
     var results by remember(tmdb, provider, query, language) { mutableStateOf<List<MetadataCandidate>?>(null) }
     val idle = !actions.busy
 
@@ -531,8 +535,9 @@ private fun SearchSources(
                 Modifier.testTag("metadataLanguage-zh"), enabled = idle)
         }
     }
-    StitchSearch(query, { query = it.take(256) }, stringResource(Res.string.metadata_query),
-        Modifier.fillMaxWidth().testTag("metadataQuery"), enabled = idle)
+    StitchSearch(queryState, stringResource(Res.string.metadata_query),
+        Modifier.fillMaxWidth().testTag("metadataQuery"), enabled = idle,
+        transform = InputTransformation { if (length > 256) replace(256, length, "") })
     if (tmdb && !connected) {
         Text(stringResource(Res.string.tmdb_setup), Modifier.testTag("tmdbSetup"))
         return
@@ -541,7 +546,7 @@ private fun SearchSources(
         Text(stringResource(Res.string.metadata_games_info), style = MaterialTheme.typography.bodySmall)
         SourceLink("FreeToGame", "https://www.freetogame.com/", actions)
     } else Text(stringResource(Res.string.metadata_send, provider.label), style = MaterialTheme.typography.bodySmall)
-    Button({
+    StitchButton({
         results = null
         actions.run(Res.string.metadata_search_failed) {
             results = service.search(provider, kind, query.trim(), language)
@@ -586,7 +591,7 @@ private fun Candidate(item: MetadataCandidate, actions: Actions, button: @Compos
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 button()
                 val open = stringResource(Res.string.metadata_source, item.provider.label)
-                TextButton({
+                StitchTextButton({
                     actions.run(Res.string.metadata_browse_failed) {
                         require(item.sourceUrl.startsWith("https://"))
                         handler.openUri(item.sourceUrl)
@@ -595,7 +600,7 @@ private fun Candidate(item: MetadataCandidate, actions: Actions, button: @Compos
                     Text(open)
                 }
                 if (item.provider == ProviderId.TVMAZE) {
-                    TextButton({
+                    StitchTextButton({
                         actions.run(Res.string.metadata_browse_failed) { handler.openUri("https://www.tvmaze.com/api#licensing") }
                     }, enabled = !actions.busy) { Text(stringResource(Res.string.metadata_tv_license)) }
                 }
@@ -695,9 +700,9 @@ private fun Covers(
         var allowed by remember(pending) { mutableStateOf(false) }
         if (restricted) {
             Row(Modifier.fillMaxWidth().testTag("artworkRights").toggleable(
-                value = allowed, enabled = idle, onValueChange = { allowed = it },
+                value = allowed, enabled = idle, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = { allowed = it },
             ).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(allowed, null)
+                StitchCheckbox(allowed, null, enabled = idle)
                 Text(stringResource(Res.string.metadata_rights), Modifier.padding(start = 8.dp))
             }
         }
@@ -710,7 +715,7 @@ private fun Covers(
             store.setArtwork(ref, pending, role)
             actions.close()
         }
-        Button({
+        StitchButton({
             if (prompt == null) actions.run(task = apply)
             else actions.confirmation = Confirmation(prompt,
                 if (cover == null) Res.string.art_drop_save else Res.string.metadata_replace_cover, apply)
@@ -718,7 +723,7 @@ private fun Covers(
             Text(if (cover == null) stringResource(Res.string.metadata_set, roleLabel)
                 else stringResource(Res.string.metadata_replace_cover))
         }
-        TextButton({ dropped = false; preview = null }, Modifier.testTag("artworkCancelPreview"), enabled = idle) {
+        StitchTextButton({ dropped = false; preview = null }, Modifier.testTag("artworkCancelPreview"), enabled = idle) {
             Text(stringResource(Res.string.cancel_label))
         }
         return
@@ -729,7 +734,7 @@ private fun Covers(
             val bytes = cover.bytes
             if (saveImage != null && cover.source == ArtworkSource.FILE && bytes != null) {
                 val warning = stringResource(Res.string.original_warning, title, roleLabel)
-                OutlinedButton({
+                StitchOutlinedButton({
                     actions.confirmation = Confirmation(warning, Res.string.original_export, {
                         val current = store.artwork(ref, role).first()
                         check(current?.source == ArtworkSource.FILE && bytes.contentEquals(current.bytes))
@@ -741,11 +746,11 @@ private fun Covers(
             }
             if (cover.source == ArtworkSource.SERVER) Text(stringResource(Res.string.art_server_refresh))
             if (cover.source != ArtworkSource.FILE) cover.url?.let { address ->
-                OutlinedButton({ download(cover.source, address) }, Modifier.testTag("artworkRetry"), enabled = idle) {
+                StitchOutlinedButton({ download(cover.source, address) }, Modifier.testTag("artworkRetry"), enabled = idle) {
                     Text(stringResource(Res.string.metadata_retry))
                 }
             }
-            TextButton({
+            StitchTextButton({
                 actions.confirmation = Confirmation(prompt, Res.string.metadata_remove) {
                     store.removeArtwork(ref, role)
                     actions.close()
@@ -756,20 +761,20 @@ private fun Covers(
         }
         HorizontalDivider()
     }
-    Button({
+    StitchButton({
         actions.run(Res.string.metadata_file_failed) { preview = chooseImage() }
     }, Modifier.testTag("artworkFile"), enabled = idle) {
         Text(stringResource(if (reselect) Res.string.art_reselect else Res.string.metadata_file))
     }
     when (linked?.provider) {
         ProviderId.TVMAZE -> linked.imageUrl?.let { address ->
-            OutlinedButton({ download(ArtworkSource.TVMAZE, address) }, Modifier.testTag("artworkTVmaze"), enabled = idle) {
+            StitchOutlinedButton({ download(ArtworkSource.TVMAZE, address) }, Modifier.testTag("artworkTVmaze"), enabled = idle) {
                 Text(stringResource(Res.string.metadata_tv_download))
             }
         }
         ProviderId.FREETOGAME -> linked.imageUrl?.let { address ->
             SourceLink(linked.provider.label, linked.sourceUrl, actions)
-            OutlinedButton({ download(ArtworkSource.FREETOGAME, address) }, Modifier.testTag("artworkGame"), enabled = idle) {
+            StitchOutlinedButton({ download(ArtworkSource.FREETOGAME, address) }, Modifier.testTag("artworkGame"), enabled = idle) {
                 Text(stringResource(Res.string.metadata_game_download))
             }
         }
@@ -782,13 +787,13 @@ private fun Covers(
         singleLine = true, enabled = idle, label = { Text(stringResource(Res.string.metadata_manual)) })
     Text(stringResource(Res.string.metadata_hint), style = MaterialTheme.typography.bodySmall)
     val address = url.trim()
-    OutlinedButton({ download(ArtworkSource.URL, address) }, Modifier.testTag("artworkDownload"),
+    StitchOutlinedButton({ download(ArtworkSource.URL, address) }, Modifier.testTag("artworkDownload"),
         enabled = idle && address.startsWith("https://") && address.length > 8 && address.none { it in "?#@" }) {
         Text(stringResource(Res.string.metadata_download))
     }
     HorizontalDivider()
     val prompt = stringResource(Res.string.metadata_clear_prompt)
-    TextButton({
+    StitchTextButton({
         actions.confirmation = Confirmation(prompt, Res.string.metadata_clear) {
             store.clearCache()
             actions.notice = Res.string.metadata_cleared
@@ -801,7 +806,7 @@ private fun Covers(
 @Composable
 private fun SourceLink(label: String, address: String, actions: Actions) {
     val handler = LocalUriHandler.current
-    TextButton({
+    StitchTextButton({
         actions.run(Res.string.metadata_browse_failed) {
             require(address.startsWith("https://"))
             handler.openUri(address)
@@ -818,7 +823,7 @@ private fun ReleaseChoices(
 ) {
     var editions by remember(recordingId) { mutableStateOf<List<ReleaseCover>?>(null) }
     Text(stringResource(Res.string.metadata_album_info), style = MaterialTheme.typography.bodySmall)
-    OutlinedButton({
+    StitchOutlinedButton({
         actions.run(Res.string.metadata_search_failed) { editions = service.releaseCovers(recordingId) }
     }, Modifier.testTag("artworkReleases"), enabled = !actions.busy) {
         Text(stringResource(Res.string.metadata_album_browse))
@@ -831,7 +836,7 @@ private fun ReleaseChoices(
                 Text(edition.title, style = MaterialTheme.typography.titleSmall)
                 if (edition.edition.isNotEmpty()) Text(edition.edition)
                 SourceLink("MusicBrainz", edition.sourceUrl, actions)
-                OutlinedButton(
+                StitchOutlinedButton(
                     { preview(edition.imageUrl) },
                     Modifier.testTag("artworkRelease-" + edition.releaseId), enabled = !actions.busy,
                 ) { Text(stringResource(Res.string.metadata_album_preview)) }

@@ -60,7 +60,7 @@ internal fun MusicReleases(
     ReleaseRow({
         Text(stringResource(Res.string.release_title), style = MaterialTheme.typography.titleMedium)
     }) {
-        TextButton({ adding = true }, Modifier.testTag("musicReleaseAdd")) {
+        StitchTextButton({ adding = true }, Modifier.testTag("musicReleaseAdd")) {
             StitchIcon(Glyph.Plus)
             Text(stringResource(Res.string.release_add))
         }
@@ -95,7 +95,7 @@ internal fun MusicReleases(
                 }) {
                     if (!primary) {
                         val unlink = stringResource(Res.string.release_unlink_target, release.album, release.artist)
-                        TextButton({ removing = release }, Modifier.testTag("releaseUnlink-" + release.albumId)
+                        StitchTextButton({ removing = release }, Modifier.testTag("releaseUnlink-" + release.albumId)
                             .semantics { contentDescription = unlink }) {
                             Text(stringResource(Res.string.metadata_unlink))
                         }
@@ -155,7 +155,7 @@ private fun ReleaseEditor(library: MusicLibrary, song: Song, dismiss: () -> Unit
             Text(stringResource(if (outdated) Res.string.release_changed else Res.string.release_review),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = if (outdated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton({
+            StitchTextButton({
                 expected = null
                 album = ""
                 artist = song.details.artist
@@ -194,7 +194,8 @@ private fun ConfirmReleaseRemoval(library: MusicLibrary, song: Song, release: Mu
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = { if (!saving) dismiss() },
         title = { Text(stringResource(Res.string.release_remove)) },
         text = {
@@ -205,12 +206,12 @@ private fun ConfirmReleaseRemoval(library: MusicLibrary, song: Song, release: Mu
             }
         },
         dismissButton = {
-            TextButton(dismiss, Modifier.testTag("releaseCancel"), enabled = !saving) {
+            StitchTextButton(dismiss, Modifier.testTag("releaseCancel"), enabled = !saving) {
                 Text(stringResource(Res.string.cancel_label))
             }
         },
         confirmButton = {
-            TextButton({
+            StitchTextButton({
                 if (!saving) {
                     saving = true
                     scope.launch {

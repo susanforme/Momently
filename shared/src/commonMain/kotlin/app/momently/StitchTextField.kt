@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -43,6 +44,7 @@ internal fun StitchTextField(
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     supportingText: (@Composable () -> Unit)? = null,
     placeholder: (@Composable () -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
@@ -61,6 +63,7 @@ internal fun StitchTextField(
         minLines = minLines,
         maxLines = maxLines,
         isError = isError,
+        keyboardOptions = keyboardOptions,
         shape = PanelShape,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = stitchFieldColors(),

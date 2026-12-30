@@ -112,7 +112,7 @@ private fun ArchiveIntro(text: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow })
-        if (expanded || overflow) TextButton({ expanded = !expanded }, Modifier.testTag("gameOverviewToggle"),
+        if (expanded || overflow) StitchTextButton({ expanded = !expanded }, Modifier.testTag("gameOverviewToggle"),
             contentPadding = PaddingValues(0.dp)) {
             Text(stringResource(if (expanded) Res.string.archive_collapse else Res.string.archive_expand))
             StitchIcon(if (expanded) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(16.dp))

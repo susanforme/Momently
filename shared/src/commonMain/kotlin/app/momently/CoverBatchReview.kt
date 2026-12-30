@@ -211,7 +211,7 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
                     var failed by remember(page) { mutableStateOf(false) }
                     Text(stringResource(Res.string.fill_grid_rights), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton({
+                    StitchOutlinedButton({
                         failed = runCatching { browser.openUri(page) }.isFailure
                     }, Modifier.testTag("fillGrid-${row.ref.id}"), enabled = idle) {
                         Text(stringResource(Res.string.metadata_source, ProviderId.STEAMGRIDDB.label))
@@ -225,7 +225,7 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
                         state.selected = if (it) state.selected + row else state.selected - row
                     }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    Checkbox(checked, null, enabled = available && (!row.requiresPermission || permitted))
+                    StitchCheckbox(checked, null, enabled = available && (!row.requiresPermission || permitted))
                     Identity()
                 }
                 if (row.requiresPermission) Row(Modifier.fillMaxWidth()
@@ -234,7 +234,7 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
                         state.selected = if (it) state.selected + row else state.selected - row
                     }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    Checkbox(permitted, null, enabled = available)
+                    StitchCheckbox(permitted, null, enabled = available)
                     Text(stringResource(Res.string.metadata_rights), style = MaterialTheme.typography.bodySmall)
                 }
                 CoverPreview(row, state, available)
@@ -244,7 +244,7 @@ private fun CoverRow(row: CoverOffer, state: CoverReview, idle: Boolean) {
         if (wide) {
             if (row in state.failures) {
                 val scope = rememberCoroutineScope()
-                OutlinedButton({ scope.launch { state.applySelection(retry = true, only = row) } },
+                StitchOutlinedButton({ scope.launch { state.applySelection(retry = true, only = row) } },
                     Modifier.testTag("fillRetry-${row.ref.id}"), enabled = checked && available) {
                     Text(stringResource(Res.string.fill_single_retry))
                 }
@@ -295,7 +295,7 @@ private fun CoverPreview(row: CoverOffer, state: CoverReview, available: Boolean
         }
     }
     if (loading) BusyBar(Modifier.fillMaxWidth())
-    else if (image == null) TextButton({ revision++ }, enabled = available) {
+    else if (image == null) StitchTextButton({ revision++ }, enabled = available) {
         Text(stringResource(Res.string.metadata_download))
     }
     image?.let { Image(it, row.title, Modifier.size(144.dp)) }

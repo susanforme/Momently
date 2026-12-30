@@ -46,7 +46,7 @@ internal fun ArtistChoices(options: List<MusicArtist>, selected: String?, choose
                 Text(artist.name + " · " + artist.disambiguation())
             }, Modifier.testTag("chooseArtist-" + artist.id))
         }
-        if (options.size > limit) TextButton({ limit += 10 }) { Text(stringResource(Res.string.catalog_more)) }
+        if (options.size > limit) StitchTextButton({ limit += 10 }) { Text(stringResource(Res.string.catalog_more)) }
     }
 }
 
@@ -74,7 +74,7 @@ internal fun MusicCatalogActions(
     if (artist) {
         val label = stringResource(Res.string.catalog_add_artist)
         if (LocalShellCompact.current) {
-            IconButton({ add = true }, Modifier.testTag("newArtist").semantics { contentDescription = label }) {
+            StitchIconButton({ add = true }, Modifier.testTag("newArtist").semantics { contentDescription = label }) {
                 StitchIcon(Glyph.Plus, Modifier.size(20.dp))
             }
         } else CollectionAdd(label, "newArtist", { add = true })
@@ -139,7 +139,7 @@ internal fun ArtistForm(
         CatalogText(bio, Res.string.catalog_bio, "artistBio", true) { bio = it }
         CatalogText(source, Res.string.catalog_source, "artistSource") { source = it }
         if (!valid && name.isNotBlank()) Text(stringResource(Res.string.catalog_invalid), color = MaterialTheme.colorScheme.error)
-        if (entries.isNotEmpty()) TextButton({ picker = !picker }) { Text(stringResource(Res.string.catalog_portrait)) }
+        if (entries.isNotEmpty()) StitchTextButton({ picker = !picker }) { Text(stringResource(Res.string.catalog_portrait)) }
         if (picker) {
             CatalogText(filter, Res.string.music_title, "portraitFilter") { filter = it }
             entries.filter { it.matches(filter) }.take(10).forEach { song ->
@@ -148,7 +148,7 @@ internal fun ArtistForm(
         }
         if (avatar != null) {
             ArtistPortrait(MusicArtist("", name, avatar = avatar), Modifier.size(72.dp))
-            TextButton({ avatar = null }) { Text(stringResource(Res.string.catalog_clear_portrait)) }
+            StitchTextButton({ avatar = null }) { Text(stringResource(Res.string.catalog_clear_portrait)) }
         }
     }
 }
@@ -179,14 +179,14 @@ internal fun AlbumForm(
         CatalogText(title, Res.string.stitch_album_name, "catalogAlbumName") { title = it }
         CatalogText(edition, Res.string.catalog_edition, "catalogEdition") { edition = it }
         if (selected != null) {
-            TextButton({ artist = null }, Modifier.testTag("switchArtist")) {
+            StitchTextButton({ artist = null }, Modifier.testTag("switchArtist")) {
                 Text(selected.name + " · " + selected.disambiguation() + " · " + stringResource(Res.string.edit_label))
             }
         } else {
             CatalogText(query, Res.string.catalog_link, "catalogArtistQuery") { query = it }
             val options = people.filter { it.name.contains(query.trim(), true) || it.aliases.any { name -> name.contains(query.trim(), true) } }
             if (options.isNotEmpty()) ArtistChoices(options, null) { artist = it }
-            TextButton({ create = true }, Modifier.testTag("createAlbumArtist")) { Text(stringResource(Res.string.catalog_add_artist)) }
+            StitchTextButton({ create = true }, Modifier.testTag("createAlbumArtist")) { Text(stringResource(Res.string.catalog_add_artist)) }
         }
         if (album != null && artist != null && artist != album.artistId) Text(stringResource(Res.string.catalog_change_artist))
         RatingField(rating) { rating = it }
@@ -207,7 +207,7 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
     if (person != null) {
         if (person.avatar != null) ArtistPortrait(person, Modifier.size(76.dp))
         listOf(person.aliases.joinToString(" · "), person.bio, person.source).filter(String::isNotBlank).forEach { Text(it) }
-        TextButton({ edit = true }, Modifier.testTag("editArtist")) { Text(stringResource(Res.string.catalog_artist_edit)) }
+        StitchTextButton({ edit = true }, Modifier.testTag("editArtist")) { Text(stringResource(Res.string.catalog_artist_edit)) }
         if (edit) ArtistForm(library, person, entries, { edit = false })
     }
     if (album != null) {
@@ -225,8 +225,8 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
             if (removed) AlbumEvents(library, album.removedListens, removed = true) {}
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton({ edit = true }, Modifier.testTag("editAlbumProfile")) { Text(stringResource(Res.string.catalog_album_edit)) }
-            TextButton({ trash = true }, Modifier.testTag("removeAlbum")) { Text(stringResource(Res.string.catalog_trash)) }
+            StitchTextButton({ edit = true }, Modifier.testTag("editAlbumProfile")) { Text(stringResource(Res.string.catalog_album_edit)) }
+            StitchTextButton({ trash = true }, Modifier.testTag("removeAlbum")) { Text(stringResource(Res.string.catalog_trash)) }
         }
         if (album.review.isNotBlank()) Text(album.review, Modifier.testTag("albumReview"))
         if (group.songs.isEmpty()) Text(stringResource(Res.string.catalog_empty))
@@ -253,7 +253,7 @@ private fun AlbumEvents(library: MusicLibrary, events: List<Listen>, removed: Bo
                 }
             }
         }
-        if (events.size > limit) TextButton({ limit += 20 },
+        if (events.size > limit) StitchTextButton({ limit += 20 },
             Modifier.testTag(if (removed) "removedAlbumMoreHistory" else "albumMoreHistory")) {
             Text(stringResource(Res.string.record_more))
         }
@@ -267,8 +267,8 @@ private fun AlbumEvent(library: MusicLibrary, event: Listen, removed: Boolean, e
     val description = listOf(event.date.toString(), event.note).filter(String::isNotBlank).joinToString(" · ")
     Text(description, Modifier.testTag("albumListen-" + event.id))
     FlowRow {
-        if (!removed) TextButton(edit, Modifier.testTag("albumListenEdit-" + event.id)) { Text(stringResource(Res.string.music_edit_listen)) }
-        TextButton({ confirm = true }) { Text(action) }
+        if (!removed) StitchTextButton(edit, Modifier.testTag("albumListenEdit-" + event.id)) { Text(stringResource(Res.string.music_edit_listen)) }
+        StitchTextButton({ confirm = true }) { Text(action) }
     }
     if (confirm) EntryDialog(action, false, true, { confirm = false },
         { library.setAlbumListenTrashed(event.id, !removed) }) { Text(description) }

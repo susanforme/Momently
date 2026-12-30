@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,7 +53,7 @@ internal fun GameLinks(library: GameLibrary, game: Game, games: List<Game>, open
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.game_links), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (neighbors.size < games.size - 1) {
-                TextButton({ adding = true }, Modifier.testTag("gameLinkAdd")) {
+                StitchTextButton({ adding = true }, Modifier.testTag("gameLinkAdd")) {
                     StitchIcon(Glyph.Plus)
                     Text(stringResource(Res.string.game_link_add))
                 }
@@ -74,7 +75,7 @@ internal fun GameLinks(library: GameLibrary, game: Game, games: List<Game>, open
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(other.linkTitle, style = MaterialTheme.typography.bodyMedium)
                 }
-                TextButton({ pending = link }, Modifier.testTag("gameUnlink-" + other.id)) {
+                StitchTextButton({ pending = link }, Modifier.testTag("gameUnlink-" + other.id)) {
                     Text(stringResource(Res.string.metadata_unlink))
                 }
             }
@@ -96,8 +97,9 @@ internal fun GameLinks(library: GameLibrary, game: Game, games: List<Game>, open
 internal fun LinkGameDialog(
     library: GameLibrary, game: Game, games: List<Game>, linked: Set<String>, dismiss: () -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
+    var selected by rememberSaveable(query) { mutableStateOf<String?>(null) }
     var choiceName by rememberSaveable { mutableStateOf<String?>(null) }
     val choice = choiceName?.let(LinkChoice::valueOf)
     val results = remember(game.id, games, linked, query) {
@@ -120,7 +122,7 @@ internal fun LinkGameDialog(
                     Modifier.testTag("gameLinkType-" + item.name))
             }
         }
-        StitchSearch(query, { query = it; selected = null },
+        StitchSearch(queryState,
             stringResource(Res.string.game_link_query),
             Modifier.fillMaxWidth().testTag("gameLinkSearch"))
         if (results.isEmpty()) Text(stringResource(Res.string.game_link_no_match))
@@ -130,7 +132,7 @@ internal fun LinkGameDialog(
                 Row(Modifier.fillMaxWidth().testTag("gameCandidate-" + candidate.id)
                     .selectable(chosen, role = Role.RadioButton) { selected = candidate.id }
                     .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(chosen, onClick = null)
+                    StitchRadioButton(chosen, onClick = null)
                     Text(candidate.linkTitle, Modifier.padding(start = 8.dp))
                 }
             }
@@ -148,7 +150,7 @@ private fun ConfirmGameUnlink(
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    AlertDialog(
+    StitchAlertDialog(
         onDismissRequest = { if (!saving) dismiss() },
         title = { Text(stringResource(Res.string.game_link_remove)) },
         text = {
@@ -158,12 +160,12 @@ private fun ConfirmGameUnlink(
             }
         },
         dismissButton = {
-            TextButton(dismiss, Modifier.testTag("gameUnlinkCancel"), enabled = !saving) {
+            StitchTextButton(dismiss, Modifier.testTag("gameUnlinkCancel"), enabled = !saving) {
                 Text(stringResource(Res.string.cancel_label))
             }
         },
         confirmButton = {
-            TextButton({
+            StitchTextButton({
                 if (!saving) {
                     saving = true
                     scope.launch {

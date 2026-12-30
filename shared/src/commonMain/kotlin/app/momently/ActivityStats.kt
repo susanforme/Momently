@@ -78,7 +78,7 @@ internal fun ActivityStats(
                     StatsCategories(dashboard, wide) { drill = Drill(it, ActivityFilter()) }
                     if (dashboard.count == 0) {
                         Text(stringResource(Res.string.stats_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (range != ActivityPeriod()) TextButton({ onPeriodChange(ActivityPeriod()) }) {
+                        if (range != ActivityPeriod()) StitchTextButton({ onPeriodChange(ActivityPeriod()) }) {
                             Text(stringResource(Res.string.overview_all_records))
                         }
                     }
@@ -105,7 +105,7 @@ internal fun ActivityStats(
                         drill = Drill(work?.kind, ActivityFilter(work))
                     }
                     if (dashboard.hasUndated && !range.undated) {
-                        TextButton({ onPeriodChange(ActivityPeriod(undated = true)) }, Modifier.testTag("overviewUndated")) {
+                        StitchTextButton({ onPeriodChange(ActivityPeriod(undated = true)) }, Modifier.testTag("overviewUndated")) {
                             Text(stringResource(Res.string.stats_missing, dashboard.summary.undated))
                         }
                     }
@@ -194,7 +194,7 @@ private fun StatsHeader(
             dates.sortedDescending().map { it.periodFor(unit) }.distinct() +
                 if (data.hasUndated) listOf(ActivityPeriod(undated = true)) else emptyList()
         }
-        AlertDialog(onDismissRequest = { calendar = false },
+        StitchAlertDialog(scrollBody = false, onDismissRequest = { calendar = false },
             title = { Text(stringResource(Res.string.overview_period)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 420.dp).selectableGroup().testTag("overviewDates")) {
@@ -203,7 +203,7 @@ private fun StatsHeader(
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .selectable(current, role = Role.RadioButton) { calendar = false; select(option) },
                             verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(current, null)
+                            StitchRadioButton(current, null)
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(option.overviewLabel())
@@ -214,7 +214,7 @@ private fun StatsHeader(
                     }
                 }
             },
-            confirmButton = { TextButton({ calendar = false }) { Text(stringResource(Res.string.cancel_label)) } },
+            confirmButton = { StitchTextButton({ calendar = false }) { Text(stringResource(Res.string.cancel_label)) } },
         )
     }
 }

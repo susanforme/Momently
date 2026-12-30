@@ -45,7 +45,7 @@ internal fun DesktopMoviePage(
             stringResource(Res.string.movie_page_watch), "logWatch", log, !saving, backModifier = Modifier.focusRequester(backFocus)) {
             Box {
                 val label = stringResource(Res.string.film_more)
-                IconButton({ more = true }, Modifier.size(32.dp).testTag("movieMore").semantics { contentDescription = label }) {
+                StitchIconButton({ more = true }, Modifier.size(32.dp).testTag("movieMore").semantics { contentDescription = label }) {
                     StitchIcon(Glyph.More)
                 }
                 StitchMenu(more, { more = false }) {
@@ -61,7 +61,7 @@ internal fun DesktopMoviePage(
             item("summary") {
                 if (filteredOut) {
                     Text(stringResource(Res.string.filtered_out), Modifier.testTag("movieFilteredOut"))
-                    TextButton(clearFilters) { Text(stringResource(Res.string.clear_filters)) }
+                    StitchTextButton(clearFilters) { Text(stringResource(Res.string.clear_filters)) }
                 }
                 if (failed) Text(stringResource(Res.string.save_error),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
@@ -182,7 +182,7 @@ private fun MovieCuts(movie: Movie, library: MovieLibrary) {
                         }
                     }
                     val action = stringResource(Res.string.edit_label) + " · " + cut.name
-                    IconButton({ editing = edition }, Modifier.size(32.dp).testTag("movieCut-" + edition.id)
+                    StitchIconButton({ editing = edition }, Modifier.size(32.dp).testTag("movieCut-" + edition.id)
                         .semantics { contentDescription = action }) { StitchIcon(Glyph.More) }
                 }
             }
@@ -230,12 +230,12 @@ private fun MovieLogs(movie: Movie, watches: List<Watch>, runtime: Int?, log: ()
                     minutes(record)?.let { Text(stringResource(Res.string.duration_minutes, it.toString()),
                         style = MaterialTheme.typography.labelMedium) }
                     val action = stringResource(Res.string.edit_watch) + " · " + date
-                    IconButton({ edit(record.id) }, Modifier.size(32.dp)
+                    StitchIconButton({ edit(record.id) }, Modifier.size(32.dp)
                         .testTag(if (index == 0) "editWatch" else "editWatch-" + record.id)
                         .semantics { contentDescription = action }) { StitchIcon(Glyph.Edit, Modifier.size(16.dp)) }
                 }
             }
-            if (limit < watches.size) TextButton({ limit += 20 }, Modifier.testTag("movieMoreHistory")) {
+            if (limit < watches.size) StitchTextButton({ limit += 20 }, Modifier.testTag("movieMoreHistory")) {
                 Text(stringResource(Res.string.record_more))
             }
         }

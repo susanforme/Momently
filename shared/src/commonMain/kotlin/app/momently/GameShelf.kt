@@ -208,7 +208,7 @@ internal fun GameEditor(
                 WikiTarget(WikiField.Release, { release }) { release = it },
             ),
         ) { expanded = true }
-        TextButton({ expanded = !expanded }, Modifier.testTag("gameInfo")) {
+        StitchTextButton({ expanded = !expanded }, Modifier.testTag("gameInfo")) {
             Text(stringResource(Res.string.game_info))
             StitchIcon(if (expanded) Glyph.Close else Glyph.ChevronRight)
         }

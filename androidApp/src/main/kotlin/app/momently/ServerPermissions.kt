@@ -12,7 +12,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,7 +60,7 @@ internal fun ComponentActivity.ServerPermissions() {
             style = MaterialTheme.typography.bodyMedium,
         )
         if (settingsOnly) {
-            OutlinedButton(onClick = {
+            StitchOutlinedButton(onClick = {
                 settingsFailed = try {
                     startActivity(appPermissionsIntent(packageName))
                     false
@@ -77,7 +76,7 @@ internal fun ComponentActivity.ServerPermissions() {
                 Text(stringResource(R.string.network_permission_settings_failed), color = MaterialTheme.colorScheme.error)
             }
         } else {
-            OutlinedButton(onClick = { launcher.launch(permission) }) {
+            StitchOutlinedButton(onClick = { launcher.launch(permission) }) {
                 Text(stringResource(R.string.network_permission_request))
             }
         }

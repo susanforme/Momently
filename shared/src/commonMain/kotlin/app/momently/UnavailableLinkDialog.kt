@@ -24,7 +24,8 @@ internal fun UnavailableLinkDialog(
     fun cancel() {
         if (confirm) confirm = false else keep()
     }
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = ::cancel,
         title = {
             Text(stringResource(if (confirm) Res.string.link_unavailable_title_confirm else Res.string.link_unavailable_title))
@@ -35,10 +36,10 @@ internal fun UnavailableLinkDialog(
                 BindingTitle(preview.binding)
                 Text(stringResource(if (confirm) Res.string.link_unavailable_prompt else Res.string.link_unavailable_reason))
                 if (!confirm) {
-                    OutlinedButton(retry, Modifier.testTag("unavailableRetry")) {
+                    StitchOutlinedButton(retry, Modifier.testTag("unavailableRetry")) {
                         Text(stringResource(Res.string.link_unavailable_retry))
                     }
-                    TextButton({ confirm = true }, Modifier.testTag("unavailableRemove")) {
+                    StitchTextButton({ confirm = true }, Modifier.testTag("unavailableRemove")) {
                         Text(stringResource(Res.string.link_unavailable_remove), color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -46,16 +47,16 @@ internal fun UnavailableLinkDialog(
         },
         confirmButton = {
             if (confirm) {
-                Button(unlink, Modifier.testTag("unavailableConfirm"),
+                StitchButton(unlink, Modifier.testTag("unavailableConfirm"),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                     Text(stringResource(Res.string.link_unavailable_confirm))
                 }
             } else {
-                Button(keep, Modifier.testTag("unavailableKeep")) { Text(stringResource(Res.string.link_unavailable_keep)) }
+                StitchButton(keep, Modifier.testTag("unavailableKeep")) { Text(stringResource(Res.string.link_unavailable_keep)) }
             }
         },
         dismissButton = {
-            if (confirm) TextButton(::cancel, Modifier.testTag("unavailableCancel")) {
+            if (confirm) StitchTextButton(::cancel, Modifier.testTag("unavailableCancel")) {
                 Text(stringResource(Res.string.cancel_label))
             }
         },

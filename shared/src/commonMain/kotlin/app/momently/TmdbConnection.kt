@@ -87,11 +87,11 @@ internal fun TmdbConnection(data: DataPreferences) {
         style = MaterialTheme.typography.bodySmall)
     when (step) {
         ConnectionStep.View -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ switch(ConnectionStep.Edit) }, Modifier.testTag("tmdbConnect"), enabled = !busy) {
+            StitchOutlinedButton({ switch(ConnectionStep.Edit) }, Modifier.testTag("tmdbConnect"), enabled = !busy) {
                 Text(stringResource(if (connected) Res.string.tmdb_change else Res.string.tmdb_connect))
             }
             if (connected) {
-                TextButton({ switch(ConnectionStep.Remove) }, Modifier.testTag("tmdbDisconnect"), enabled = !busy) {
+                StitchTextButton({ switch(ConnectionStep.Remove) }, Modifier.testTag("tmdbDisconnect"), enabled = !busy) {
                     Text(stringResource(Res.string.tmdb_remove))
                 }
             }
@@ -109,18 +109,18 @@ internal fun TmdbConnection(data: DataPreferences) {
                 enabled = !busy)
             LaunchedEffect(Unit) { focus.requestFocus() }
             FlowRow {
-                TextButton({ browse("https://www.themoviedb.org/settings/api") }) { Text(stringResource(Res.string.tmdb_terms)) }
-                TextButton({ browse("https://www.themoviedb.org/api-terms-of-use") }) { Text(stringResource(Res.string.tmdb_policy)) }
+                StitchTextButton({ browse("https://www.themoviedb.org/settings/api") }) { Text(stringResource(Res.string.tmdb_terms)) }
+                StitchTextButton({ browse("https://www.themoviedb.org/api-terms-of-use") }) { Text(stringResource(Res.string.tmdb_policy)) }
             }
         }
         ConnectionStep.Remove -> Text(stringResource(Res.string.tmdb_confirm))
     }
     if (step != ConnectionStep.View) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(::submit, Modifier.testTag("tmdbSubmit"),
+        StitchButton(::submit, Modifier.testTag("tmdbSubmit"),
             enabled = !busy && (step == ConnectionStep.Remove || token.text.isNotBlank())) {
             Text(stringResource(if (step == ConnectionStep.Remove) Res.string.tmdb_remove else Res.string.tmdb_save))
         }
-        TextButton({ switch(ConnectionStep.View) }, enabled = !busy) { Text(stringResource(Res.string.cancel_label)) }
+        StitchTextButton({ switch(ConnectionStep.View) }, enabled = !busy) { Text(stringResource(Res.string.cancel_label)) }
     }
     if (busy) BusyBar(Modifier.fillMaxWidth())
     error?.let { Text(stringResource(it), Modifier.semantics { liveRegion = LiveRegionMode.Polite },

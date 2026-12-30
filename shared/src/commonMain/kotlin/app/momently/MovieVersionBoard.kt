@@ -49,7 +49,7 @@ internal fun MovieVersionBoard(
             color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column {
                 BoardHeader(title, "versionsBack", back) {
-                    Button({ edit(null) }, Modifier.then(if (compact || layoutFontScale > 1f) Modifier else Modifier.height(32.dp))
+                    StitchButton({ edit(null) }, Modifier.then(if (compact || layoutFontScale > 1f) Modifier else Modifier.height(32.dp))
                         .testTag("addEdition"), enabled = !busy, shape = BoardShape,
                         contentPadding = PaddingValues(horizontal = 12.dp)) {
                         StitchIcon(Glyph.Plus, Modifier.size(16.dp))
@@ -104,7 +104,7 @@ internal fun MovieVersionBoard(
                                             if (refs.isNotEmpty()) Text(refs.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        TextButton({ edit(cut) }, Modifier.testTag("editEdition-" + cut.id), enabled = !busy) {
+                                        StitchTextButton({ edit(cut) }, Modifier.testTag("editEdition-" + cut.id), enabled = !busy) {
                                             Text(stringResource(Res.string.edit_label))
                                         }
                                     }
@@ -170,7 +170,7 @@ private fun MovieSourceChanges(
         .semantics { liveRegion = LiveRegionMode.Polite })
     when {
         fields.isEmpty() -> Text(stringResource(Res.string.board_movie_same))
-        dismissed -> TextButton({ dismissed = false }) { Text(stringResource(Res.string.board_movie_reopen)) }
+        dismissed -> StitchTextButton({ dismissed = false }) { Text(stringResource(Res.string.board_movie_reopen)) }
         else -> {
             Text(stringResource(Res.string.board_movie_rules), style = MaterialTheme.typography.bodyMedium)
             BoardCard(Modifier.fillMaxWidth()) {
@@ -182,7 +182,7 @@ private fun MovieSourceChanges(
                         .toggleable(checked, enabled = editable && !busy, role = Role.Checkbox) {
                             selected = if (it) selected + field.key else selected - field.key
                         }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Checkbox(checked, null, enabled = editable && !busy)
+                        StitchCheckbox(checked, null, enabled = editable && !busy)
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(field.label), style = MaterialTheme.typography.titleSmall)
                             if (!editable) Text(field.local, style = MaterialTheme.typography.bodyMedium)
@@ -196,10 +196,10 @@ private fun MovieSourceChanges(
             if (error) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
             if (busy) BusyBar(Modifier.fillMaxWidth())
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                OutlinedButton({ dismissed = true }, Modifier.testTag("versionIgnore"), enabled = !busy, shape = BoardShape) {
+                StitchOutlinedButton({ dismissed = true }, Modifier.testTag("versionIgnore"), enabled = !busy, shape = BoardShape) {
                     Text(stringResource(Res.string.board_movie_ignore))
                 }
-                Button({
+                StitchButton({
                     if (!busy) {
                         val updates = fields.filter { it.local.isBlank() && it.key in selected }
                         error = false

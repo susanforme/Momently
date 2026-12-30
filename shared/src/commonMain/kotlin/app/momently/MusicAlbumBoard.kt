@@ -76,11 +76,11 @@ internal fun MusicAlbumBoard(
                                     Modifier.testTag("musicTotals"), style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant)
                                 if (!choosing) {
-                                    TextButton(addTrack, Modifier.testTag("albumAddTrack")) {
+                                    StitchTextButton(addTrack, Modifier.testTag("albumAddTrack")) {
                                         StitchIcon(Glyph.Plus, Modifier.size(16.dp))
                                         Text(stringResource(Res.string.stitch_album_track))
                                     }
-                                    if (group.songs.isNotEmpty()) TextButton(logTrack, Modifier.testTag("albumLog")) {
+                                    if (group.songs.isNotEmpty()) StitchTextButton(logTrack, Modifier.testTag("albumLog")) {
                                         Text(stringResource(Res.string.catalog_log_track))
                                     }
                                 }

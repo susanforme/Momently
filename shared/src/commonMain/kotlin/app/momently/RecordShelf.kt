@@ -54,7 +54,7 @@ internal fun <T> RecordFeed(records: Flow<List<T>>, content: @Composable (List<T
         if (failed) {
             Row(Modifier.padding(Gap), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.shelf_load_error), Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                TextButton({ attempt++ }) { Text(stringResource(Res.string.load_again)) }
+                StitchTextButton({ attempt++ }) { Text(stringResource(Res.string.load_again)) }
             }
         }
         val current = data
@@ -249,7 +249,7 @@ internal fun <T : Any> RecordShelf(
                         if (empty) {
                             Text(stringResource(Res.string.shelf_empty_hint), color = colors.onSurfaceVariant)
                             CollectionAdd(addLabel, "addEntry", onAdd)
-                        } else TextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
+                        } else StitchTextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
                     }
                 } else {
                     LazyVerticalGrid(
@@ -278,7 +278,7 @@ internal fun <T : Any> RecordShelf(
                 }
             }
             if (compact && platformImport != null && selected == null) {
-                Button(platformImport.launch, Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                StitchButton(platformImport.launch, Modifier.align(Alignment.BottomEnd).padding(16.dp)
                     .heightIn(min = 48.dp).testTag("platformImport"),
                     shape = RoundedCornerShape(50), elevation = ButtonDefaults.elevatedButtonElevation(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -308,7 +308,7 @@ internal fun <T : Any> RecordShelf(
                             ShelfIdentity(MediaRef(kind, id(selected)), name, caption(selected, null))
                             if (filtered.none { id(it) == id(selected) }) {
                                 Text(stringResource(Res.string.filtered_out))
-                                TextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
+                                StitchTextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
                             }
                             details(selected, entries) { selectedId = id(it) }
                             if (kind == MediaKind.SERIES) TmdbRecord(MediaRef(kind, id(selected)))
@@ -353,7 +353,7 @@ internal fun BoxScope.ShelfDrawer(
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 CompactDetailSearch()
-                IconButton(close, Modifier.size(if (compact) 48.dp else 36.dp).focusRequester(backFocus).testTag(backTag)
+                StitchIconButton(close, Modifier.size(if (compact) 48.dp else 36.dp).focusRequester(backFocus).testTag(backTag)
                     .semantics { contentDescription = back }) { StitchIcon(if (backArrow) Glyph.Back else Glyph.Close) }
             }
             LaunchedEffect(title) { backFocus.requestFocus() }
@@ -442,12 +442,12 @@ internal fun EntryDialog(
                 if (failed) Text(stringResource(Res.string.save_error),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                 if (saving) BusyBar(Modifier.fillMaxWidth())
-                Button(
+                StitchButton(
                     onClick = { save() },
                     enabled = valid && !saving,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(saveTag),
                 ) { Text(stringResource(Res.string.save_local)) }
-                TextButton(::close, Modifier.fillMaxWidth().testTag("cancelEntry"), enabled = !saving) {
+                StitchTextButton(::close, Modifier.fillMaxWidth().testTag("cancelEntry"), enabled = !saving) {
                     Text(stringResource(Res.string.cancel_label))
                 }
             }

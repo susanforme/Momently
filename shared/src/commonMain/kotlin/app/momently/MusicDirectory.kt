@@ -8,8 +8,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,8 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -32,9 +32,9 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import app.momently.media.MediaKind
 import app.momently.media.MediaRef
-import app.momently.media.MusicLibrary
 import app.momently.media.MusicAlbum
 import app.momently.media.MusicArtist
+import app.momently.media.MusicLibrary
 import app.momently.media.MusicRelease
 import app.momently.media.Song
 import app.momently.resources.*
@@ -331,12 +331,8 @@ private fun ArtistDirectory(
             Box(Modifier.padding(bottom = 12.dp)) { ShellCategories() }
         }
         Box(Modifier.padding(top = if (compact) 0.dp else 16.dp)) { tabs() }
-        OutlinedTextField(
-            query, { field.setTextAndPlaceCursorAtEnd(it) }, Modifier.fillMaxWidth().padding(vertical = 12.dp)
-                .focusRequester(focus).testTag("musicDirectorySearch"),
-            label = { Text(stringResource(Res.string.music_directory_search)) }, shape = PanelShape, singleLine = true,
-            leadingIcon = { StitchIcon(Glyph.Search) },
-        )
+        StitchSearch(field, stringResource(Res.string.music_directory_search),
+            Modifier.fillMaxWidth().padding(vertical = 12.dp).focusRequester(focus).testTag("musicDirectorySearch"))
         if (!nested) returning.Fallback(focus, true) { key -> visible.any { it.key == key } }
         if (visible.isEmpty()) {
             Text(stringResource(if (query.isNotBlank()) Res.string.music_no_matches else Res.string.music_no_artists),

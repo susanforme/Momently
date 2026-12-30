@@ -185,7 +185,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             StitchIcon(Glyph.Search, Modifier.size(30.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(stringResource(Res.string.no_match), Modifier.padding(top = 12.dp))
-                            TextButton(::reset) { Text(stringResource(Res.string.clear_filters)) }
+                            StitchTextButton(::reset) { Text(stringResource(Res.string.clear_filters)) }
                         }
                     } else {
                         val columns = when {

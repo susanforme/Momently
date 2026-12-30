@@ -159,7 +159,7 @@ private fun FilterEditor(
     val validDates = (start.isBlank() || after != null) && (end.isBlank() || before != null) &&
         (after == null || before == null || after <= before)
     Dialog(onDismissRequest = cancel) {
-        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        StitchDialogSurface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column(Modifier.widthIn(max = 520.dp).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(Res.string.query_filters), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
@@ -185,10 +185,10 @@ private fun FilterEditor(
                             style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(Res.string.query_activity_hint), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedTextField(start, { start = it }, Modifier.fillMaxWidth().testTag("searchActivityFrom"),
+                        StitchTextField(start, { start = it }, Modifier.fillMaxWidth().testTag("searchActivityFrom"),
                             singleLine = true, isError = !validDates,
                             label = { Text(stringResource(Res.string.query_start_date)) })
-                        OutlinedTextField(end, { end = it }, Modifier.fillMaxWidth().testTag("searchActivityTo"),
+                        StitchTextField(end, { end = it }, Modifier.fillMaxWidth().testTag("searchActivityTo"),
                             singleLine = true, isError = !validDates,
                             label = { Text(stringResource(Res.string.query_end_date)) })
                         if (!validDates) Text(stringResource(Res.string.query_activity_error),
@@ -229,14 +229,14 @@ private fun FilterEditor(
                                 selected = if (active) selected - label else selected + label
                             }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Checkbox(active, null)
+                            StitchCheckbox(active, null)
                             Text(label, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(cancel) { Text(stringResource(Res.string.query_cancel)) }
-                    Button(
+                    StitchTextButton(cancel) { Text(stringResource(Res.string.query_cancel)) }
+                    StitchButton(
                         onClick = {
                             apply(initial.copy(favoritesOnly = favorite, minRating = low, maxRating = high,
                                 fromYear = first, toYear = last, tags = selected, statuses = statuses,
@@ -284,10 +284,10 @@ private fun FilterBounds(
 ) {
     Text(label, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(low, onLow, Modifier.weight(1f).testTag("searchMin$key"), singleLine = true,
+        StitchTextField(low, onLow, Modifier.weight(1f).testTag("searchMin$key"), singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboard), isError = error != null,
             label = { Text(stringResource(Res.string.query_min)) })
-        OutlinedTextField(high, onHigh, Modifier.weight(1f).testTag("searchMax$key"), singleLine = true,
+        StitchTextField(high, onHigh, Modifier.weight(1f).testTag("searchMax$key"), singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = keyboard), isError = error != null,
             label = { Text(stringResource(Res.string.query_max)) })
     }

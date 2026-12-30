@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -32,10 +33,10 @@ internal fun ActivityDrillDown(
                 select(ActivityPeriod(period.year, week = weeks.getOrNull(it - 1)))
             }
         }
-        if (expanded && summary.works.isNotEmpty()) TextButton({ pick = true }, Modifier.testTag("statsWorks")) {
+        if (expanded && summary.works.isNotEmpty()) StitchTextButton({ pick = true }, Modifier.testTag("statsWorks")) {
             Text(stringResource(Res.string.stats_choose_work))
         }
-        if (filter != ActivityFilter()) TextButton({ onFilter(ActivityFilter()) }, Modifier.testTag("statsResetWork")) {
+        if (filter != ActivityFilter()) StitchTextButton({ onFilter(ActivityFilter()) }, Modifier.testTag("statsResetWork")) {
             Text(stringResource(Res.string.clear_filters))
         }
     }
@@ -60,21 +61,23 @@ internal fun ActivityDrillDown(
             item.prior.takeIf { it > 0 }?.let { stringResource(Res.string.stats_prior, mediaDuration(it)) },
             item.lifetime?.let { stringResource(Res.string.stats_lifetime, mediaDuration(it)) },
         )
-        TextButton({ onFilter(filter.copy(platform = item.platform.takeUnless { filter.platform == it })) },
+        StitchTextButton({ onFilter(filter.copy(platform = item.platform.takeUnless { filter.platform == it })) },
             Modifier.testTag("statsPlatform-" + item.platform)) {
             Text(lines.joinToString(" · "), style = MaterialTheme.typography.labelLarge)
         }
     }
-    if (pick) AlertDialog(
+    if (pick) StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = { pick = false },
         title = { Text(stringResource(Res.string.stats_choose_work)) },
         text = {
-            var query by remember { mutableStateOf("") }
+            val queryState = rememberTextFieldState()
+            val query = queryState.text.toString()
             val matches = remember(summary.works, query) {
                 summary.works.filter { (_, hit) -> hit.title.contains(query.trim(), true) || hit.subtitle.contains(query.trim(), true) }
             }
             Column {
-                StitchSearch(query, { query = it }, stringResource(Res.string.stats_find_work),
+                StitchSearch(queryState, stringResource(Res.string.stats_find_work),
                     Modifier.fillMaxWidth().testTag("statsWorkQuery"))
                 if (matches.isEmpty()) Text(stringResource(Res.string.stats_none))
                 LazyColumn(Modifier.heightIn(max = 400.dp)) {
@@ -90,7 +93,7 @@ internal fun ActivityDrillDown(
                 }
             }
         },
-        confirmButton = { TextButton({ pick = false }) { Text(stringResource(Res.string.cancel_label)) } },
+        confirmButton = { StitchTextButton({ pick = false }) { Text(stringResource(Res.string.cancel_label)) } },
     )
 }
 

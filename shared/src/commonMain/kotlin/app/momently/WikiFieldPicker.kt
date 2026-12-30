@@ -68,7 +68,7 @@ internal fun WikiFieldPicker(
     if (candidate == null) return
     key(kind, owner, candidate.externalId, language) {
         var show by remember { mutableStateOf(false) }
-        OutlinedButton({ show = true }, Modifier.testTag("wikiLoad"), enabled = enabled) {
+        StitchOutlinedButton({ show = true }, Modifier.testTag("wikiLoad"), enabled = enabled) {
             Text(stringResource(Res.string.wiki_load, candidate.externalId))
         }
         if (show) {
@@ -110,12 +110,12 @@ private fun WikiReview(
         target.read().isBlank() && picked.isNotEmpty() && picked.all { target.field.accepts(it, year) }
     }
     Dialog(onDismissRequest = close) {
-        Surface(Modifier.widthIn(max = 520.dp).imePadding(), shape = PanelShape) {
+        StitchDialogSurface(Modifier.widthIn(max = 520.dp).imePadding(), shape = PanelShape) {
             Column(Modifier.fillMaxWidth().padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.wiki_review), Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge)
-                    TextButton(close, Modifier.testTag("wikiCancel")) { Text(stringResource(Res.string.cancel_label)) }
+                    StitchTextButton(close, Modifier.testTag("wikiCancel")) { Text(stringResource(Res.string.cancel_label)) }
                 }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -128,7 +128,7 @@ private fun WikiReview(
                             Text(stringResource(error), Modifier.testTag("wikiError").semantics {
                                 liveRegion = LiveRegionMode.Polite
                             }, color = MaterialTheme.colorScheme.error)
-                            TextButton({ problem = null; request++ }, Modifier.testTag("wikiRetry")) {
+                            StitchTextButton({ problem = null; request++ }, Modifier.testTag("wikiRetry")) {
                                 Text(stringResource(Res.string.load_again))
                             }
                         }
@@ -171,7 +171,7 @@ private fun WikiReview(
                         }
                     }
                 }
-                if (result != null) Button({
+                if (result != null) StitchButton({
                     for (target in applicable) {
                         // The form stays mounted beneath the preview. Recheck before modifying its draft.
                         if (target.read().isNotBlank()) continue

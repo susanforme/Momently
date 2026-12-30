@@ -20,7 +20,7 @@ internal fun RecordingReleasePicker(
     choose: (RecordingRelease, TrackLocation) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    TextButton({ open = !open }, Modifier.testTag("browseReleases")) {
+    StitchTextButton({ open = !open }, Modifier.testTag("browseReleases")) {
         Text(stringResource(if (open) Res.string.metadata_close else Res.string.release_browse))
     }
     if (!open) return
@@ -48,11 +48,11 @@ internal fun RecordingReleasePicker(
     val positions = tracks
     val notice = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     if (selected != null) {
-        TextButton({ release = null }, Modifier.testTag("releaseChange")) { Text(stringResource(Res.string.maze_back)) }
+        StitchTextButton({ release = null }, Modifier.testTag("releaseChange")) { Text(stringResource(Res.string.maze_back)) }
         Text(selected.label(), style = MaterialTheme.typography.titleSmall)
     }
     if (selected == null && offsets.size > 1) {
-        TextButton({ offsets = offsets.dropLast(1) }, Modifier.testTag("releasePrevious")) {
+        StitchTextButton({ offsets = offsets.dropLast(1) }, Modifier.testTag("releasePrevious")) {
             Text(stringResource(Res.string.episodes_previous))
         }
     }
@@ -60,13 +60,13 @@ internal fun RecordingReleasePicker(
         failure != null -> {
             Text(stringResource(if (failure is ProviderBusyException) Res.string.metadata_busy
                 else Res.string.release_lookup_failed), notice, color = MaterialTheme.colorScheme.error)
-            TextButton({ retry++ }, Modifier.testTag("releaseRetry")) { Text(stringResource(Res.string.server_retry)) }
+            StitchTextButton({ retry++ }, Modifier.testTag("releaseRetry")) { Text(stringResource(Res.string.server_retry)) }
         }
         result == null || (selected != null && positions == null) -> BusyBar(Modifier.fillMaxWidth())
         selected != null -> {
             if (positions.isNullOrEmpty()) Text(stringResource(Res.string.release_no_track), notice)
             else positions.forEach { place ->
-                OutlinedButton({ choose(selected, place) },
+                StitchOutlinedButton({ choose(selected, place) },
                     Modifier.fillMaxWidth().testTag("trackChoice-${place.disc}-${place.track}")) {
                     Text(stringResource(Res.string.release_use_position, place.disc, place.track))
                 }
@@ -75,12 +75,12 @@ internal fun RecordingReleasePicker(
         else -> {
             if (result.entries.isEmpty()) Text(stringResource(Res.string.release_no_results), notice)
             result.entries.forEach { candidate ->
-                OutlinedButton({ release = candidate }, Modifier.fillMaxWidth().testTag("releaseChoice-" + candidate.id)) {
+                StitchOutlinedButton({ release = candidate }, Modifier.fillMaxWidth().testTag("releaseChoice-" + candidate.id)) {
                     Text(candidate.label())
                 }
             }
             result.nextOffset?.let { next ->
-                TextButton({
+                StitchTextButton({
                     previous = start to result
                     offsets = offsets + next
                 }, Modifier.testTag("releaseNext")) {

@@ -53,7 +53,7 @@ internal fun ServerAccessSheet(
                         Text(stringResource(if (newAccount) Res.string.stitch_settings_server_add else Res.string.server_signin),
                             Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         val label = stringResource(Res.string.cancel_label)
-                        IconButton(dismiss, Modifier.testTag("serverSheetClose").semantics { contentDescription = label },
+                        StitchIconButton(dismiss, Modifier.testTag("serverSheetClose").semantics { contentDescription = label },
                             enabled = enabled) { StitchIcon(Glyph.Close) }
                     }
                     if (notice != null) Text(stringResource(notice),

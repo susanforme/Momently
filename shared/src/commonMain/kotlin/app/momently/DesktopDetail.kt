@@ -38,8 +38,8 @@ internal fun DesktopDetailHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.weight(1f).widthIn(min = 140.dp).align(Alignment.CenterVertically),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(onBack, backModifier.size(32.dp).testTag(backTag).semantics { contentDescription = back }) {
-                StitchIcon(Glyph.Back, Modifier.size(20.dp), colors.onSurfaceVariant)
+            StitchIconButton(onBack, backModifier.size(32.dp).testTag(backTag).semantics { contentDescription = back }) {
+                StitchIcon(Glyph.Back, Modifier.size(20.dp))
             }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

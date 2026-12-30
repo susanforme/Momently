@@ -58,7 +58,7 @@ internal fun GameArchivePersonalMedia(library: ScreenshotLibrary, gameId: String
                     Modifier.testTag("gamePersonalImageCount"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }
-            OutlinedButton({ gallery(null) }, Modifier.testTag("gamePersonalGallery"), enabled = !busy,
+            StitchOutlinedButton({ gallery(null) }, Modifier.testTag("gamePersonalGallery"), enabled = !busy,
                 shape = PanelShape, contentPadding = PaddingValues(horizontal = 12.dp)) {
                 val empty = shots.isNullOrEmpty()
                 StitchIcon(if (empty) Glyph.Plus else Glyph.Grid, Modifier.size(16.dp))
@@ -71,7 +71,7 @@ internal fun GameArchivePersonalMedia(library: ScreenshotLibrary, gameId: String
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.personal_game_removed), Modifier.weight(1f)
                     .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
-                TextButton({ change(id, true) }, Modifier.testTag("gamePersonalUndo"), enabled = !busy) {
+                StitchTextButton({ change(id, true) }, Modifier.testTag("gamePersonalUndo"), enabled = !busy) {
                     Text(stringResource(Res.string.manage_undo))
                 }
             }
@@ -80,7 +80,7 @@ internal fun GameArchivePersonalMedia(library: ScreenshotLibrary, gameId: String
             result == null -> BusyBar(Modifier.fillMaxWidth())
             shots == null -> {
                 Text(stringResource(Res.string.shot_failed), color = MaterialTheme.colorScheme.error)
-                TextButton({ attempt++ }) { Text(stringResource(Res.string.library_retry)) }
+                StitchTextButton({ attempt++ }) { Text(stringResource(Res.string.library_retry)) }
             }
             shots.isNotEmpty() -> BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val width = when {
@@ -102,7 +102,7 @@ internal fun GameArchivePersonalMedia(library: ScreenshotLibrary, gameId: String
     }
     removing?.let { shot ->
         val cancel = { if (!busy) { removing = null; failed = false } }
-        AlertDialog(onDismissRequest = cancel, title = { Text(stringResource(Res.string.manage_move)) },
+        StitchAlertDialog(onDismissRequest = cancel, title = { Text(stringResource(Res.string.manage_move)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(shot.draft.description.ifBlank { shot.draft.fileName }, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -111,12 +111,12 @@ internal fun GameArchivePersonalMedia(library: ScreenshotLibrary, gameId: String
                 }
             },
             confirmButton = {
-                Button({ change(shot.id, false) }, Modifier.testTag("gamePersonalConfirm"), enabled = !busy) {
+                StitchButton({ change(shot.id, false) }, Modifier.testTag("gamePersonalConfirm"), enabled = !busy) {
                     Text(stringResource(Res.string.manage_move))
                 }
             },
             dismissButton = {
-                TextButton(cancel, Modifier.testTag("gamePersonalCancel"), enabled = !busy) {
+                StitchTextButton(cancel, Modifier.testTag("gamePersonalCancel"), enabled = !busy) {
                     Text(stringResource(Res.string.cancel_label))
                 }
             })
@@ -131,7 +131,7 @@ private fun PersonalImage(
     val caption = draft.description.ifBlank { draft.fileName }
     val view = stringResource(Res.string.personal_game_preview, caption)
     val trash = stringResource(Res.string.personal_game_remove, caption)
-    OutlinedCard(modifier, shape = BoardShape) {
+    StitchArtworkCard(modifier) {
         ShotImage(shot.id, caption, Modifier.fillMaxWidth().aspectRatio(16f / 9)
             .testTag("gamePersonalImage-" + shot.id).clickable(enabled = enabled, onClickLabel = view, role = Role.Button, onClick = preview), crop = true) {
             library.thumbnail(shot.id, render = Artwork::previewBytes)?.thumbnail()
@@ -144,10 +144,10 @@ private fun PersonalImage(
                 Text(listOfNotNull(source, draft.capturedAt?.take(10)).joinToString(" · "),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
-            IconButton(preview, Modifier.semantics { contentDescription = view }, enabled) {
+            StitchIconButton(preview, Modifier.semantics { contentDescription = view }, enabled) {
                 StitchIcon(Glyph.Search, Modifier.size(18.dp))
             }
-            IconButton(remove, Modifier.testTag("gamePersonalRemove-" + shot.id)
+            StitchIconButton(remove, Modifier.testTag("gamePersonalRemove-" + shot.id)
                 .semantics { contentDescription = trash }, enabled) {
                 StitchIcon(Glyph.Trash, Modifier.size(18.dp))
             }

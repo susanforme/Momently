@@ -86,7 +86,7 @@ internal fun GameDetailPage(
                             if (LocalShellCompact.current) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton({ editing = game.id }, Modifier.weight(1f).testTag("gameEdit"),
+                                    StitchOutlinedButton({ editing = game.id }, Modifier.weight(1f).testTag("gameEdit"),
                                         shape = PanelShape) {
                                         StitchIcon(Glyph.Edit, Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -120,13 +120,13 @@ internal fun GameDetailPage(
         shot = null
     }
     archive.games.find { it.id == manageId }?.let { target ->
-        AlertDialog(onDismissRequest = { manageId = null }, title = { Text(target.details.title) },
+        StitchAlertDialog(scrollBody = false, onDismissRequest = { manageId = null }, title = { Text(target.details.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     GameLinks(library, target, games) { manageId = null; open(it) }
                 }
             },
-            confirmButton = { TextButton({ manageId = null }) { Text(stringResource(Res.string.metadata_close)) } })
+            confirmButton = { StitchTextButton({ manageId = null }) { Text(stringResource(Res.string.metadata_close)) } })
     }
     if (managing) ArchivePlatformDialog(library, game, games, archive, relations) { managing = false }
     archive.games.find { it.id == editing }?.let { target ->
@@ -150,7 +150,7 @@ private fun ArchiveBar(game: Game, close: () -> Unit, edit: () -> Unit, log: () 
     Row(Modifier.fillMaxWidth().testTag("gameArchiveBar").heightIn(max = 112.dp).verticalScroll(rememberScrollState())
         .padding(start = if (compact) 4.dp else 10.dp, end = if (compact) 16.dp else 24.dp, top = if (compact) 4.dp else 8.dp, bottom = if (compact) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
-        IconButton(close, Modifier.focusRequester(focus).testTag("entryBack").semantics { contentDescription = back }) {
+        StitchIconButton(close, Modifier.focusRequester(focus).testTag("entryBack").semantics { contentDescription = back }) {
             StitchIcon(Glyph.Back)
         }
         Text(game.details.title, Modifier.weight(1f).semantics { heading() }, maxLines = 1,

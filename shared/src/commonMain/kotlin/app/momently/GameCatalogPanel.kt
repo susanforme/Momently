@@ -22,13 +22,13 @@ import androidx.compose.ui.unit.dp
 import app.momently.data.providers.GameCatalogClient
 import app.momently.media.*
 import app.momently.resources.*
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Instant
 
 internal val GameFact.label: StringResource get() = when (this) {
     GameFact.PLATFORM -> Res.string.game_platform
@@ -52,7 +52,7 @@ private val GridRole.label: StringResource get() = when (this) {
 private fun PublicLink(label: String, url: String) {
     val browser = LocalUriHandler.current
     var failed by remember(url) { mutableStateOf(false) }
-    TextButton({ failed = runCatching { browser.openUri(url) }.isFailure }) { Text(label) }
+    StitchTextButton({ failed = runCatching { browser.openUri(url) }.isFailure }) { Text(label) }
     if (failed) Text(stringResource(Res.string.metadata_browse_failed), color = MaterialTheme.colorScheme.error)
 }
 
@@ -61,7 +61,7 @@ internal fun GameCatalogPanel(library: GameLibrary, game: Game) {
     val store = library.catalog ?: return
     key(store, game.id) {
         var opened by remember { mutableStateOf(false) }
-        OutlinedButton({ opened = true }, Modifier.testTag("gameCatalogOpen")) {
+        StitchOutlinedButton({ opened = true }, Modifier.testTag("gameCatalogOpen")) {
             Text(stringResource(Res.string.catalog_title))
         }
         RecordFeed(remember { store.origins(game.id) }) { origins ->
@@ -96,7 +96,7 @@ private fun CatalogDialog(
             verticalArrangement = Arrangement.spacedBy(Gap)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.catalog_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(::close, enabled = !saving) { Text(stringResource(Res.string.cancel_label)) }
+                StitchTextButton(::close, enabled = !saving) { Text(stringResource(Res.string.cancel_label)) }
             }
             Text(listOf(game.details.title, game.details.platform, game.details.edition)
                 .filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
@@ -207,7 +207,7 @@ private fun CatalogSearch(
         StitchChoice(!local, { switchMode(false) }, { Text("API v2") }, enabled = !busy)
     }
     if (needsKey) {
-        if (source == GameCatalog.IGDB) OutlinedTextField(
+        if (source == GameCatalog.IGDB) StitchTextField(
             clientId, { clientId = it.trim(); clear() }, Modifier.fillMaxWidth(), enabled = !busy,
             label = { Text("Client-ID") }, singleLine = true,
         )
@@ -221,7 +221,7 @@ private fun CatalogSearch(
         LaunchedEffect(secret.text) { clear() }
     }
     if (local || (page == null && prior == null)) {
-        OutlinedTextField(term, { term = it.take(if (local) 500_000 else 256); clear() },
+        StitchTextField(term, { term = it.take(if (local) 500_000 else 256); clear() },
             Modifier.fillMaxWidth().testTag("gameCatalogTerm"), singleLine = !local, enabled = !busy,
             maxLines = if (local) 5 else 1,
             label = { Text(stringResource(if (local) Res.string.catalog_json else Res.string.game_title)) })
@@ -236,7 +236,7 @@ private fun CatalogSearch(
             }, { Text(stringResource(option.label)) }, enabled = !busy)
         }
     }
-    Button({
+    StitchButton({
         clear()
         run(if (local) Res.string.game_catalog_invalid else Res.string.metadata_search_failed) {
             val results = service.search(source, term, secret.text.toString().trim(), clientId, prior, page, language)
@@ -272,7 +272,7 @@ private fun CatalogSearch(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { PublicLink(credit, image.sourcePage) }
                 if (image.url.endsWith(".jpg") || image.url.endsWith(".png")) {
-                    TextButton({
+                    StitchTextButton({
                         preview = null
                         run(Res.string.metadata_download_failed) {
                             preview = image.id to decoder.decode(remote.download(ArtworkSource.URL, image.url))
@@ -292,11 +292,11 @@ private fun CatalogSearch(
         Row(Modifier.fillMaxWidth().toggleable(field in chosen, enabled = !busy, role = Role.Checkbox) {
             chosen = if (it) chosen + field else chosen - field
         }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(field in chosen, onCheckedChange = null)
+            StitchCheckbox(field in chosen, onCheckedChange = null, enabled = !busy)
             Text(stringResource(field.label) + " · " + value)
         }
     }
-    if (changes.isNotEmpty()) Button({
+    if (changes.isNotEmpty()) StitchButton({
         run(Res.string.catalog_save_failed) { save(item, chosen) }
     }, Modifier.testTag("gameCatalogConfirm"), enabled = !busy && chosen.isNotEmpty()) {
         Text(stringResource(Res.string.catalog_apply))

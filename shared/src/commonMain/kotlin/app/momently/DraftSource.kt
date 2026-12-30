@@ -3,7 +3,6 @@ package app.momently
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,7 +46,7 @@ internal fun DraftSource(
 ) {
     var searching by remember { mutableStateOf(false) }
     val match = source.value
-    TextButton({ searching = true }, Modifier.testTag("entryLookup")) {
+    StitchTextButton({ searching = true }, Modifier.testTag("entryLookup")) {
         StitchIcon(Glyph.Search)
         Spacer(Modifier.width(Gap))
         Text(stringResource(if (match == null) Res.string.lookup_open else Res.string.lookup_change))
@@ -64,7 +63,7 @@ internal fun DraftSource(
                 if (kind == MediaKind.MUSIC) {
                     Text(stringResource(Res.string.lookup_artist), style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton({ source.value = null }, Modifier.testTag("entryRemoveSource")) {
+                StitchTextButton({ source.value = null }, Modifier.testTag("entryRemoveSource")) {
                     Text(stringResource(Res.string.lookup_remove))
                 }
             }

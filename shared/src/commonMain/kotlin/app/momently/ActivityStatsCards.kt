@@ -228,7 +228,7 @@ internal fun StatsRecent(data: DashboardData, wide: Boolean, drill: (MediaRef?) 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.overview_recent), Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            TextButton({ drill(null) }, Modifier.testTag("overviewRecords")) {
+            StitchTextButton({ drill(null) }, Modifier.testTag("overviewRecords")) {
                 Text(stringResource(Res.string.overview_show))
                 StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp))
             }

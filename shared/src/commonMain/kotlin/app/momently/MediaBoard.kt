@@ -28,7 +28,7 @@ internal fun BoardHeader(
     Row(Modifier.fillMaxWidth().padding(horizontal = if (LocalShellCompact.current) 8.dp else 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val back = stringResource(Res.string.shell_back)
-        IconButton(close, Modifier.focusRequester(focus).testTag(backTag).semantics { contentDescription = back }) {
+        StitchIconButton(close, Modifier.focusRequester(focus).testTag(backTag).semantics { contentDescription = back }) {
             StitchIcon(Glyph.Back, Modifier.size(20.dp))
         }
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium,

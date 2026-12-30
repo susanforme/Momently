@@ -6,6 +6,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,7 +23,8 @@ import androidx.compose.ui.unit.dp
 /** Standard local query control. The window bar and inline shelf search have their own densities. */
 @Composable
 internal fun StitchSearch(
-    query: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, enabled: Boolean = true,
+    field: TextFieldState, hint: String, modifier: Modifier = Modifier, enabled: Boolean = true,
+    transform: InputTransformation? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
@@ -31,10 +35,10 @@ internal fun StitchSearch(
     val type = MaterialTheme.typography.bodyMedium
     val touchInset = if (LocalShellCompact.current) 4.dp else 0.dp
     BasicTextField(
-        value = query, onValueChange = onChange, interactionSource = source, enabled = enabled,
+        state = field, inputTransformation = transform, interactionSource = source, enabled = enabled,
         modifier = modifier.semantics { contentDescription = hint },
-        singleLine = true, cursorBrush = SolidColor(colors.primary), textStyle = type.copy(color = ink),
-        decorationBox = { edit ->
+        lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(colors.primary), textStyle = type.copy(color = ink),
+        decorator = { edit ->
             Row(Modifier.fillMaxWidth().padding(vertical = touchInset)
                 .clip(shape).background(colors.surfaceContainerLowest)
                 .border(1.dp, if (focused) colors.primary else colors.outlineVariant, shape)
@@ -42,7 +46,7 @@ internal fun StitchSearch(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StitchIcon(Glyph.Search, Modifier.size(18.dp), muted)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text(hint, style = type, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (field.text.isEmpty()) Text(hint, style = type, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     edit()
                 }
             }

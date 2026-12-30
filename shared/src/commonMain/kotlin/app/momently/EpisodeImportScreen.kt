@@ -151,10 +151,10 @@ internal fun EpisodeImportScreen(
     }, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = Gutter)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                TextButton(::back, Modifier.focusRequester(focus).testTag("episodesBack"), enabled = !saving) {
+                StitchTextButton(::back, Modifier.focusRequester(focus).testTag("episodesBack"), enabled = !saving) {
                     Text(stringResource(Res.string.server_up))
                 }
-                TextButton({ load(offsets) }, Modifier.testTag("episodesRefresh"), enabled = busy == null) {
+                StitchTextButton({ load(offsets) }, Modifier.testTag("episodesRefresh"), enabled = busy == null) {
                     Text(stringResource(Res.string.server_refresh))
                 }
             }
@@ -196,7 +196,7 @@ internal fun EpisodeImportScreen(
                                 if (profile.kind == ServerKind.EMBY && !current.review.embyPositionWrite) Text(stringResource(Res.string.batch_emby_positions))
                                 val skippedCount = current.differences.size - differences.size
                                 if (skippedCount > 0) {
-                                    TextButton({ skipped = emptySet() }, Modifier.testTag("episodesRestoreSkipped"), enabled = !saving) {
+                                    StitchTextButton({ skipped = emptySet() }, Modifier.testTag("episodesRestoreSkipped"), enabled = !saving) {
                                         Text(stringResource(Res.string.episode_review_skipped, skippedCount))
                                     }
                                 }
@@ -215,18 +215,18 @@ internal fun EpisodeImportScreen(
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                         if (offsets.size > 1) {
-                            OutlinedButton({ load(offsets.dropLast(1)) }, Modifier.testTag("episodesPrevious"),
+                            StitchOutlinedButton({ load(offsets.dropLast(1)) }, Modifier.testTag("episodesPrevious"),
                                 enabled = busy == null) { Text(stringResource(Res.string.episodes_previous)) }
                         }
                         current?.review?.page?.nextOffset?.let { next ->
-                            OutlinedButton({ load(offsets + next) }, Modifier.testTag("episodesNext"),
+                            StitchOutlinedButton({ load(offsets + next) }, Modifier.testTag("episodesNext"),
                                 enabled = busy == null) { Text(stringResource(Res.string.server_next)) }
                         }
                     }
                 }
             }
             if (!positionsOnly && current != null && current.submitted == null && current.missing.isNotEmpty()) {
-                Button({
+                StitchButton({
                     val approved = current.selected
                     if (approved.isNotEmpty() && editable) {
                         run(Res.string.server_saving) {
@@ -274,15 +274,15 @@ internal fun EpisodeImportScreen(
         }
     }
     discard?.let { proceed ->
-        AlertDialog(
+        StitchAlertDialog(
             onDismissRequest = { discard = null },
             text = { Text(stringResource(Res.string.episodes_discard)) },
             confirmButton = {
-                Button({ discard = null; proceed() }, Modifier.testTag("episodesDiscard")) {
+                StitchButton({ discard = null; proceed() }, Modifier.testTag("episodesDiscard")) {
                     Text(stringResource(Res.string.server_discard))
                 }
             },
-            dismissButton = { TextButton({ discard = null }, Modifier.testTag("episodesKeep")) {
+            dismissButton = { StitchTextButton({ discard = null }, Modifier.testTag("episodesKeep")) {
                 Text(stringResource(Res.string.cancel_label))
             } },
         )
@@ -328,11 +328,11 @@ private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean, positi
             Text(stringResource(Res.string.episodes_hint))
             Text(stringResource(Res.string.episodes_history), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                OutlinedButton({ selection.selected = selection.selected + selection.regular },
+                StitchOutlinedButton({ selection.selected = selection.selected + selection.regular },
                     Modifier.testTag("episodesSelect"), enabled = editable && !selection.selected.containsAll(selection.regular)) {
                     Text(stringResource(Res.string.episodes_select))
                 }
-                TextButton({ selection.selected = emptySet() }, Modifier.testTag("episodesClear"),
+                StitchTextButton({ selection.selected = emptySet() }, Modifier.testTag("episodesClear"),
                     enabled = editable && selection.selected.isNotEmpty()) { Text(stringResource(Res.string.episodes_clear)) }
             }
         }
@@ -362,7 +362,7 @@ private fun EpisodeRow(
                 .toggleable(selected, enabled = enabled, role = Role.Checkbox) { checked ->
                     selection.selected = if (checked) selection.selected + episode.id else selection.selected - episode.id
                 }.padding(Gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                Checkbox(selected, onCheckedChange = null, enabled = enabled)
+                StitchCheckbox(selected, onCheckedChange = null, enabled = enabled)
                 Column(Modifier.weight(1f)) {
                     Text(heading, style = MaterialTheme.typography.labelLarge)
                     if (episode.title.isNotBlank()) Text(episode.title, style = MaterialTheme.typography.titleMedium)
@@ -416,7 +416,7 @@ private fun PositionReviewRow(
                 Text(stringResource(Res.string.server_remote, comparisonTime(requireNotNull(episode.positionTicks))))
             }
             EpisodeActions(episode, local, kind, editable, false, embyPositionWrite, onChange)
-            TextButton(onSkip, Modifier.padding(horizontal = Gap).testTag("episodeSkip-" + episode.id), enabled = editable) {
+            StitchTextButton(onSkip, Modifier.padding(horizontal = Gap).testTag("episodeSkip-" + episode.id), enabled = editable) {
                 Text(stringResource(Res.string.server_skip))
             }
         }
@@ -446,7 +446,7 @@ private fun EpisodeActions(
     FlowRow(Modifier.padding(horizontal = Gap), horizontalArrangement = Arrangement.spacedBy(Gap)) {
         @Composable
         fun action(field: PlaybackField, direction: SyncDirection, label: StringResource) {
-            OutlinedButton({ onChange(EpisodeChange(episode, local, field, direction, label)) },
+            StitchOutlinedButton({ onChange(EpisodeChange(episode, local, field, direction, label)) },
                 Modifier.testTag("episode-${field.name}-${direction.name}-${episode.id}"), enabled = enabled) {
                 Text(stringResource(label))
             }
@@ -483,7 +483,8 @@ private fun EpisodeConfirm(
     val pull = change.direction == SyncDirection.PULL
     val experimental = !pull && profile.kind == ServerKind.EMBY
     var accepted by remember(change) { mutableStateOf(false) }
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = onCancel,
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -515,21 +516,21 @@ private fun EpisodeConfirm(
                     }))
                 }
                 if (experimental) {
-                    Row(Modifier.testTag("episodeEmbyConsent").toggleable(accepted, role = Role.Checkbox) { accepted = it },
+                    Row(Modifier.testTag("episodeEmbyConsent").heightIn(min = 48.dp).toggleable(accepted, role = Role.Checkbox) { accepted = it },
                         verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(accepted, onCheckedChange = null)
+                        StitchCheckbox(accepted, onCheckedChange = null)
                         Text(stringResource(Res.string.comparison_emby_consent))
                     }
                 }
             }
         },
         confirmButton = {
-            Button(onConfirm, Modifier.testTag("episodeConfirm"), enabled = !experimental || accepted) {
+            StitchButton(onConfirm, Modifier.testTag("episodeConfirm"), enabled = !experimental || accepted) {
                 Text(stringResource(change.label))
             }
         },
         dismissButton = {
-            TextButton(onCancel, Modifier.testTag("episodeCancel")) { Text(stringResource(Res.string.cancel_label)) }
+            StitchTextButton(onCancel, Modifier.testTag("episodeCancel")) { Text(stringResource(Res.string.cancel_label)) }
         },
     )
 }

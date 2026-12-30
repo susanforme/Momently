@@ -88,7 +88,7 @@ internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
             StorageRow(Res.string.art_thumbnails, it.thumbnails)
             if (it.cleanupPending) Text(stringResource(Res.string.art_cleanup_pending), color = MaterialTheme.colorScheme.error)
             if (it.unavailable.isNotEmpty()) {
-                TextButton({ review = true }, enabled = !busy, modifier = Modifier.testTag("reviewOriginals")) {
+                StitchTextButton({ review = true }, enabled = !busy, modifier = Modifier.testTag("reviewOriginals")) {
                     Text(stringResource(Res.string.art_review_originals, it.unavailable.size),
                         color = MaterialTheme.colorScheme.error)
                 }
@@ -103,7 +103,7 @@ internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             store.coverBatch?.let { batch ->
                 var open by remember(batch) { mutableStateOf(false) }
-                TextButton({ open = true }, Modifier.testTag("openCoverReview"), enabled = !busy) {
+                StitchTextButton({ open = true }, Modifier.testTag("openCoverReview"), enabled = !busy) {
                     Text(stringResource(Res.string.fill_covers))
                 }
                 if (open) CoverBatchReview(batch, LocalSources.current.service) {
@@ -113,7 +113,7 @@ internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
             }
             store.screenshots?.let { library ->
                 var open by remember(library) { mutableStateOf(false) }
-                TextButton({ open = true }, Modifier.testTag("openShotGallery"), enabled = !busy) {
+                StitchTextButton({ open = true }, Modifier.testTag("openShotGallery"), enabled = !busy) {
                     Text(stringResource(Res.string.shot_gallery))
                 }
                 if (open) ScreenshotGallery(library, LocalSources.current.files) {
@@ -121,30 +121,30 @@ internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
                     request(StorageAction.Refresh)
                 }
             }
-            TextButton({ request(StorageAction.Refresh) }, Modifier.testTag("refreshArtwork"), enabled = !busy) {
+            StitchTextButton({ request(StorageAction.Refresh) }, Modifier.testTag("refreshArtwork"), enabled = !busy) {
                 Text(stringResource(Res.string.art_refresh))
             }
-            TextButton({ request(StorageAction.Verify) }, Modifier.testTag("checkOriginals"), enabled = !busy) {
+            StitchTextButton({ request(StorageAction.Verify) }, Modifier.testTag("checkOriginals"), enabled = !busy) {
                 Text(stringResource(Res.string.art_verify))
             }
-            OutlinedButton({ confirm = true }, Modifier.testTag("settingsClearCache"),
+            StitchOutlinedButton({ confirm = true }, Modifier.testTag("settingsClearCache"),
                 enabled = canClear) {
                 Text(stringResource(Res.string.metadata_clear))
             }
         }
     }
-    if (confirm) AlertDialog(
+    if (confirm) StitchAlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(stringResource(Res.string.metadata_clear)) },
         text = { Text(stringResource(Res.string.metadata_clear_prompt)) },
         confirmButton = {
-            TextButton({
+            StitchTextButton({
                 confirm = false
                 request(StorageAction.Clear)
             }, Modifier.testTag("settingsClearConfirm")) { Text(stringResource(Res.string.metadata_clear)) }
         },
         dismissButton = {
-            TextButton({ confirm = false }, Modifier.testTag("settingsClearCancel")) {
+            StitchTextButton({ confirm = false }, Modifier.testTag("settingsClearCancel")) {
                 Text(stringResource(Res.string.cancel_label))
             }
         },
@@ -153,7 +153,8 @@ internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
 
 @Composable
 private fun UnavailableOriginals(rows: List<UnavailableOriginal>, dismiss: () -> Unit) {
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = dismiss,
         title = {
             Text(stringResource(Res.string.art_unavailable_count, rows.size), Modifier.semantics { heading() })
@@ -176,7 +177,7 @@ private fun UnavailableOriginals(rows: List<UnavailableOriginal>, dismiss: () ->
             }
         },
         confirmButton = {
-            TextButton(dismiss, Modifier.testTag("closeOriginals")) { Text(stringResource(Res.string.metadata_close)) }
+            StitchTextButton(dismiss, Modifier.testTag("closeOriginals")) { Text(stringResource(Res.string.metadata_close)) }
         },
     )
 }

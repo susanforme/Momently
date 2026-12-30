@@ -3,7 +3,6 @@ package app.momently
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +44,7 @@ internal fun AppearanceScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (compact) {
                 val back = stringResource(Res.string.server_up)
-                IconButton(onBack, Modifier.testTag("appearanceBack").semantics { contentDescription = back }) {
+                StitchIconButton(onBack, Modifier.testTag("appearanceBack").semantics { contentDescription = back }) {
                     StitchIcon(Glyph.Back)
                 }
             }
@@ -168,11 +167,7 @@ private fun DisplayPreferences(state: AppearanceState) {
         .heightIn(min = 48.dp).padding(horizontal = if (compact) 14.dp else 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(Gap), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.reduce_motion), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-        Box(Modifier.size(44.dp, 24.dp)
-            .background(if (state.reducedMotion) colors.primary else colors.surfaceContainerHighest, CircleShape)
-            .padding(4.dp), contentAlignment = if (state.reducedMotion) Alignment.CenterEnd else Alignment.CenterStart) {
-            Spacer(Modifier.size(16.dp).background(if (state.reducedMotion) colors.onPrimary else colors.onSurfaceVariant, CircleShape))
-        }
+        StitchSwitch(state.reducedMotion, null)
     }
     if (!state.reducedMotion && LocalReducedMotion.current) Text(stringResource(Res.string.motion_system),
         Modifier.testTag("motionSystem").padding(horizontal = 16.dp, vertical = 8.dp)

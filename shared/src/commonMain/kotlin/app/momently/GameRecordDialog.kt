@@ -104,8 +104,8 @@ internal fun GameRecordDialog(
                             if (!compact) StitchIcon(glyph)
                             Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                             val closeLabel = stringResource(Res.string.metadata_close)
-                            IconButton(::close, Modifier.testTag("gameRecordClose").semantics { contentDescription = closeLabel },
-                                enabled = !saving) { StitchIcon(Glyph.Close, tint = colors.onSurfaceVariant) }
+                            StitchIconButton(::close, Modifier.testTag("gameRecordClose").semantics { contentDescription = closeLabel },
+                                enabled = !saving) { StitchIcon(Glyph.Close) }
                         }
                     }
                     HorizontalDivider()
@@ -122,12 +122,12 @@ internal fun GameRecordDialog(
                     Row(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         val button = (if (compact) Modifier.weight(1f) else Modifier).heightIn(min = if (compact) 48.dp else 36.dp)
-                        OutlinedButton(::close, button.testTag("cancelEntry"), enabled = !saving, shape = PanelShape,
+                        StitchOutlinedButton(::close, button.testTag("cancelEntry"), enabled = !saving, shape = PanelShape,
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surfaceContainerLowest),
                             border = BorderStroke(1.dp, colors.outlineVariant), contentPadding = PaddingValues(12.dp, 8.dp)) {
                             Text(stringResource(Res.string.cancel_label), style = MaterialTheme.typography.labelMedium)
                         }
-                        Button(::submit, button.testTag("saveEntry"), enabled = valid && !saving,
+                        StitchButton(::submit, button.testTag("saveEntry"), enabled = valid && !saving,
                             shape = PanelShape, contentPadding = PaddingValues(if (compact) 8.dp else 16.dp, 8.dp)) {
                             Text(action, style = MaterialTheme.typography.labelMedium)
                         }

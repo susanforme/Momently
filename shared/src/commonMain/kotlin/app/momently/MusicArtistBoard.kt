@@ -38,7 +38,7 @@ internal fun MusicArtistBoard(
         Column {
             BoardHeader(title, "musicDirectoryBack", close, showSearch = true) {
                 if (albums.isNotEmpty() || songs.isNotEmpty()) {
-                    OutlinedButton({ correcting = !correcting }, Modifier.testTag("correctArtist"),
+                    StitchOutlinedButton({ correcting = !correcting }, Modifier.testTag("correctArtist"),
                         shape = BoardShape, contentPadding = PaddingValues(horizontal = 10.dp)) {
                         Text(stringResource(if (correcting) Res.string.cancel_label else Res.string.board_correct))
                     }
@@ -72,7 +72,7 @@ internal fun MusicArtistBoard(
                                     color = colors.onSurfaceVariant)
                             }
                             val edit = stringResource(Res.string.catalog_artist_edit)
-                            IconButton({ editing = true }, Modifier.testTag("editArtist").semantics { contentDescription = edit }) {
+                            StitchIconButton({ editing = true }, Modifier.testTag("editArtist").semantics { contentDescription = edit }) {
                                 StitchIcon(Glyph.Edit, Modifier.size(18.dp))
                             }
                         }
@@ -162,7 +162,7 @@ private fun ArtistReleaseCard(
         }
         val actions = @Composable { wide: Boolean ->
             if (rows.size > 1) Box {
-                OutlinedButton({ menu = true }, Modifier.testTag("editionMenu-" + album.id), shape = BoardShape) {
+                StitchOutlinedButton({ menu = true }, Modifier.testTag("editionMenu-" + album.id), shape = BoardShape) {
                     Text(stringResource(Res.string.board_switch_edition, rows.size))
                 }
                 StitchMenu(menu, { menu = false }) {
@@ -172,7 +172,7 @@ private fun ArtistReleaseCard(
                     }, { selected = version.id; menu = false }, Modifier.testTag("pickEdition-" + version.id))
                 }
             }
-            Button({ if (correcting) editing = album.id else logging = album.id },
+            StitchButton({ if (correcting) editing = album.id else logging = album.id },
                 Modifier.then(if (wide) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (wide) 36.dp else 48.dp)
                     .testTag((if (correcting) "fixArtist-" else "listenAlbum-") + album.id), shape = BoardShape) {
                 Text(stringResource(if (correcting) Res.string.board_correct_album else Res.string.catalog_log))

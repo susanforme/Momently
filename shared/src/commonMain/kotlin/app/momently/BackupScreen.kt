@@ -368,7 +368,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     if (pending.entries.isNotEmpty()) {
                         if (fullPreview != null) Text(stringResource(Res.string.import_partial),
                             Modifier.testTag("importPartial").semantics { liveRegion = LiveRegionMode.Polite })
-                        OutlinedButton(
+                        StitchOutlinedButton(
                             { reviewing = true; error = null },
                             Modifier.testTag("importInspect"), enabled = idle,
                         ) { Text(stringResource(Res.string.import_inspect)) }
@@ -381,7 +381,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     Summary(pending.summary, "backupPreview")
                     if (pending.summary.canRestore) {
                         if (!append) Text(stringResource(Res.string.backup_confirm_hint))
-                        Button(
+                        StitchButton(
                             { start(Operation.Restore) },
                             Modifier.heightIn(min = 48.dp).testTag("backupConfirm"),
                             enabled = idle,
@@ -404,7 +404,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                             error = null
                         },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                        Checkbox(includeArtwork, onCheckedChange = null, enabled = idle)
+                        StitchCheckbox(includeArtwork, onCheckedChange = null, enabled = idle)
                         Text(stringResource(Res.string.backup_artwork), modifier = Modifier.weight(1f))
                     }
                     Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -418,13 +418,13 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                     }, cancelFocus = selectionFocus, cancel = ::cancelSelection, export = { export(Operation.Selection) })
                     if (bundles != null) {
                         Text(stringResource(Res.string.complete_hint))
-                        OutlinedButton({ export(Operation.Archive) }, Modifier.testTag("archiveSelected"),
+                        StitchOutlinedButton({ export(Operation.Archive) }, Modifier.testTag("archiveSelected"),
                             enabled = idle && selected.isNotEmpty()) { Text(stringResource(Res.string.complete_selected)) }
                     }
                     HorizontalDivider(Modifier.padding(vertical = Gap))
                     SectionTitle(Res.string.backup_restore_title)
                     Text(stringResource(Res.string.backup_restore_info))
-                    OutlinedButton(
+                    StitchOutlinedButton(
                         { start(Operation.Open) },
                         Modifier.heightIn(min = 48.dp).testTag("backupOpen"),
                         enabled = idle,

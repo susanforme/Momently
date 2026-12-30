@@ -79,10 +79,10 @@ internal fun DuplicateConfirmation(match: DuplicateEntry, edit: () -> Unit, keep
                 style = MaterialTheme.typography.titleSmall)
         }
         Text(stringResource(Res.string.duplicate_separate))
-        Button(edit, Modifier.fillMaxWidth().focusRequester(focus).testTag("duplicateContinue")) {
+        StitchButton(edit, Modifier.fillMaxWidth().focusRequester(focus).testTag("duplicateContinue")) {
             Text(stringResource(Res.string.continue_edit))
         }
-        OutlinedButton(keep, Modifier.fillMaxWidth().testTag("duplicateKeep")) {
+        StitchOutlinedButton(keep, Modifier.fillMaxWidth().testTag("duplicateKeep")) {
             Text(stringResource(Res.string.duplicate_keep))
         }
         LaunchedEffect(match) { focus.requestFocus() }

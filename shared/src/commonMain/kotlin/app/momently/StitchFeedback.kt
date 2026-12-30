@@ -51,7 +51,7 @@ private fun FeedbackControls(
         }
         if (dismiss != null) {
             val label = stringResource(Res.string.metadata_close)
-            IconButton(dismiss, Modifier.size(size).testTag(closeTag).semantics { contentDescription = label },
+            StitchIconButton(dismiss, Modifier.size(size).testTag(closeTag).semantics { contentDescription = label },
                 enabled = enabled, colors = IconButtonDefaults.iconButtonColors(contentColor = ink.copy(alpha = .8f))) {
                 StitchIcon(Glyph.Close, Modifier.size(if (toast) 16.dp else 18.dp))
             }
@@ -158,7 +158,8 @@ internal fun StitchConfirmation(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = { if (!busy) dismiss() },
         modifier = Modifier.testTag(confirm.tag + "Dialog"),
         shape = MaterialTheme.shapes.extraLarge,
@@ -168,11 +169,11 @@ internal fun StitchConfirmation(
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content) },
         confirmButton = {
-            Button(confirm.click, Modifier.testTag(confirm.tag), enabled = enabled && !busy,
+            StitchButton(confirm.click, Modifier.testTag(confirm.tag), enabled = enabled && !busy,
                 shape = MaterialTheme.shapes.small) { Text(confirm.label) }
         },
         dismissButton = {
-            OutlinedButton(dismiss, Modifier.testTag(cancelTag), enabled = !busy,
+            StitchOutlinedButton(dismiss, Modifier.testTag(cancelTag), enabled = !busy,
                 border = BorderStroke(1.dp, colors.outlineVariant), shape = MaterialTheme.shapes.small) {
                 Text(stringResource(Res.string.cancel_label))
             }

@@ -119,8 +119,8 @@ internal fun MovieDetails(
                     val backLabel = stringResource(Res.string.back_library)
                     val controlSize = if (compact) 40.dp else 32.dp
                     Box {
-                        IconButton({ more = true }, Modifier.size(controlSize).testTag("movieMore")
-                            .semantics { contentDescription = moreLabel }) { StitchIcon(Glyph.More, tint = colors.onSurfaceVariant) }
+                        StitchIconButton({ more = true }, Modifier.size(controlSize).testTag("movieMore")
+                            .semantics { contentDescription = moreLabel }) { StitchIcon(Glyph.More) }
                         val search = LocalLibrarySearch.current
                         val showSearch = compact && LocalDesktopWindow.current == null && !LocalSearchPreview.current
                         StitchMenu(more, { more = false }) {
@@ -141,7 +141,7 @@ internal fun MovieDetails(
                         }
                     }
                     Spacer(Modifier.width(4.dp))
-                    IconButton(onBack, Modifier.focusRequester(close).size(controlSize).testTag("movieBack")
+                    StitchIconButton(onBack, Modifier.focusRequester(close).size(controlSize).testTag("movieBack")
                         .semantics { contentDescription = backLabel },
                         colors = IconButtonDefaults.iconButtonColors(
                             containerColor = if (compact) colors.surfaceContainerLow else colors.surfaceContainerLowest,
@@ -152,7 +152,7 @@ internal fun MovieDetails(
                 if (stackTitle) titleAndRating(Modifier.fillMaxWidth())
                 if (filteredOut) {
                     Text(stringResource(Res.string.filtered_out), Modifier.testTag("movieFilteredOut"), style = MaterialTheme.typography.bodyMedium)
-                    TextButton(clearFilters) { Text(stringResource(Res.string.clear_filters)) }
+                    StitchTextButton(clearFilters) { Text(stringResource(Res.string.clear_filters)) }
                 }
                 if (watches.isEmpty()) {
                     Spacer(Modifier.height(12.dp))
@@ -168,7 +168,7 @@ internal fun MovieDetails(
                     Text(stringResource(Res.string.drawer_review), Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                     val label = stringResource(Res.string.drawer_edit_review)
-                    TextButton({ editReview = true }, Modifier.heightIn(min = if (compact) 44.dp else 32.dp)
+                    StitchTextButton({ editReview = true }, Modifier.heightIn(min = if (compact) 44.dp else 32.dp)
                         .testTag("editShortReview")
                         .semantics { contentDescription = label }, enabled = !saving,
                         contentPadding = PaddingValues(horizontal = 8.dp)) {
@@ -243,7 +243,7 @@ private fun ViewingRows(movie: Movie, watches: List<Watch>, edit: (String) -> Un
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         val tag = if (index == 0) "editWatch" else "editWatch-" + watch.id
-                        TextButton({ edit(watch.id) }, Modifier.heightIn(min = 48.dp).testTag(tag)
+                        StitchTextButton({ edit(watch.id) }, Modifier.heightIn(min = 48.dp).testTag(tag)
                             .semantics { contentDescription = action }) {
                             Text(stringResource(Res.string.edit_label))
                         }
@@ -253,7 +253,7 @@ private fun ViewingRows(movie: Movie, watches: List<Watch>, edit: (String) -> Un
                 }
             }
         }
-        if (limit < watches.size) TextButton({ limit += 20 }, Modifier.testTag("movieMoreHistory")) {
+        if (limit < watches.size) StitchTextButton({ limit += 20 }, Modifier.testTag("movieMoreHistory")) {
             Text(stringResource(Res.string.record_more))
         }
     }

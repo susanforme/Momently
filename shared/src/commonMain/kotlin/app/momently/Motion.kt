@@ -29,7 +29,7 @@ internal fun BusyBar(modifier: Modifier = Modifier) {
         Text(stringResource(Res.string.working_static),
             modifier.progressSemantics().semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.labelMedium)
-    } else LinearProgressIndicator(modifier)
+    } else StitchProgress(modifier)
 }
 
 @Composable
@@ -37,5 +37,5 @@ internal fun BusySpinner(modifier: Modifier = Modifier) {
     if (LocalReducedMotion.current) {
         val label = stringResource(Res.string.working_static)
         Text("…", modifier.progressSemantics().semantics { contentDescription = label })
-    } else CircularProgressIndicator(modifier)
+    } else StitchSpinner(modifier)
 }

@@ -86,7 +86,7 @@ internal fun MovieSourceReview(movieId: String) {
                 Text(stringResource(if (difference) Res.string.sources_differ else Res.string.sources_saved),
                     style = MaterialTheme.typography.bodySmall, color = ink)
             }
-            TextButton({ open(profile, row) }, Modifier.testTag("sourceReview-" + profile.id)) {
+            StitchTextButton({ open(profile, row) }, Modifier.testTag("sourceReview-" + profile.id)) {
                 Text(stringResource(Res.string.sources_review), color = ink)
             }
         }

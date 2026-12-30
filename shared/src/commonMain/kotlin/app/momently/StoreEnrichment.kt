@@ -64,7 +64,7 @@ internal fun ColumnScope.StoreEnrichment(library: GameLibrary, ids: List<String>
         if (progress != 0) {
             BusyBar(Modifier.fillMaxWidth())
             Text("Wikidata · $progress / ${batch.size}")
-        } else OutlinedButton({
+        } else StitchOutlinedButton({
             progress = 1
             error = null
             scope.launch {
@@ -85,7 +85,7 @@ internal fun ColumnScope.StoreEnrichment(library: GameLibrary, ids: List<String>
         }, Modifier.testTag("storeLookup")) {
             Text(stringResource(Res.string.store_lookup, page + 1, pages.size))
         }
-        if (error != null) TextButton(::advance) { Text(stringResource(Res.string.store_skip_page)) }
+        if (error != null) StitchTextButton(::advance) { Text(stringResource(Res.string.store_skip_page)) }
         return
     }
     Text(stringResource(Res.string.store_found, suggestions.size, batch.size), style = MaterialTheme.typography.labelLarge)
@@ -94,8 +94,8 @@ internal fun ColumnScope.StoreEnrichment(library: GameLibrary, ids: List<String>
             val id = row.game.id
             Row(Modifier.fillMaxWidth().toggleable(id in chosen, !writing, Role.Checkbox) {
                 chosen = if (it) chosen + id else chosen - id
-            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(id in chosen, null)
+            }.heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                StitchCheckbox(id in chosen, null, enabled = !writing)
                 Column(Modifier.weight(1f)) {
                     Text(row.game.details.title + " · " + row.candidate.title + " · Q" + row.candidate.identity.id)
                     for ((field, value) in row.changes) {
@@ -106,8 +106,8 @@ internal fun ColumnScope.StoreEnrichment(library: GameLibrary, ids: List<String>
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        TextButton(::advance, enabled = !writing) { Text(stringResource(Res.string.store_skip_page)) }
-        if (suggestions.isNotEmpty()) Button({
+        StitchTextButton(::advance, enabled = !writing) { Text(stringResource(Res.string.store_skip_page)) }
+        if (suggestions.isNotEmpty()) StitchButton({
             saving(true)
             writing = true
             scope.launch {

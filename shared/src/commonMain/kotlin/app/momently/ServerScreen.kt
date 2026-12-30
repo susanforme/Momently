@@ -5,8 +5,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,8 +16,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -34,8 +35,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -320,13 +321,13 @@ internal fun ServerScreen(
                     is Step.Browse -> {
                         item {
                             ProfileLabel(step.profile)
-                            TextButton({ flow.start(Res.string.server_loading) { flow.browse(step.profile) } }, enabled = flow.idle) {
+                            StitchTextButton({ flow.start(Res.string.server_loading) { flow.browse(step.profile) } }, enabled = flow.idle) {
                                 Text(stringResource(Res.string.server_refresh))
                             }
                             if (step.views.isEmpty()) Text(stringResource(Res.string.server_no_libraries))
                             if (home != null) {
                                 val files = LocalSources.current.files
-                                OutlinedButton({
+                                StitchOutlinedButton({
                                     flow.start(Res.string.backup_reading, responseError = Res.string.server_history_invalid) {
                                         val document = files.open() ?: return@start
                                         flow.navigate(Step.Events(step, manager.previewEvents(step.profile, document)))
@@ -345,7 +346,7 @@ internal fun ServerScreen(
                             ProfileLabel(step.source.profile)
                             Text(stringResource(Res.string.server_history_hint, step.review.skipped))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                Button({
+                                StitchButton({
                                     val selected = step.selected.keys.toSet()
                                     flow.start(Res.string.server_saving) {
                                         step.expired = true
@@ -357,7 +358,7 @@ internal fun ServerScreen(
                                     enabled = flow.idle && !step.expired && step.selected.isNotEmpty()) {
                                     Text(stringResource(Res.string.server_apply, step.selected.size))
                                 }
-                                TextButton({ flow.navigate(step.source) }, enabled = flow.idle) {
+                                StitchTextButton({ flow.navigate(step.source) }, enabled = flow.idle) {
                                     Text(stringResource(Res.string.cancel_label))
                                 }
                             }
@@ -403,16 +404,17 @@ internal fun ServerScreen(
         }
     }
     flow.confirmation?.let { request ->
-        AlertDialog(
+        StitchAlertDialog(
+            scrollBody = false,
             onDismissRequest = { flow.confirmation = null },
             text = { Text(request.message, Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
-                Button({ flow.confirmation = null; request.confirm() }, Modifier.testTag("serverConfirm")) {
+                StitchButton({ flow.confirmation = null; request.confirm() }, Modifier.testTag("serverConfirm")) {
                     Text(stringResource(request.action))
                 }
             },
             dismissButton = {
-                TextButton({ flow.confirmation = null }, Modifier.testTag("serverCancel")) { Text(stringResource(Res.string.cancel_label)) }
+                StitchTextButton({ flow.confirmation = null }, Modifier.testTag("serverCancel")) { Text(stringResource(Res.string.cancel_label)) }
             },
         )
     }
@@ -447,7 +449,7 @@ private fun ServerAccounts(flow: ServerFlow) {
         }
         if (accounts.failed) {
             Text(stringResource(Res.string.server_load_failed), color = MaterialTheme.colorScheme.error)
-            OutlinedButton({ attempt++ }) { Text(stringResource(Res.string.server_retry)) }
+            StitchOutlinedButton({ attempt++ }) { Text(stringResource(Res.string.server_retry)) }
             return@Column
         }
         SettingsSection(Res.string.server_title) {
@@ -519,7 +521,7 @@ private fun ServerAccount(flow: ServerFlow, profile: ServerProfile, active: Bool
             Box {
                 var expanded by remember { mutableStateOf(false) }
                 val label = stringResource(Res.string.stitch_settings_source_more) + " · " + profile.name + " · " + profile.username
-                IconButton({ expanded = true }, Modifier.testTag("serverMore-" + profile.id)
+                StitchIconButton({ expanded = true }, Modifier.testTag("serverMore-" + profile.id)
                     .semantics { contentDescription = label }, enabled = flow.idle) { StitchIcon(Glyph.More) }
                 StitchMenu(expanded, { expanded = false }) {
                     StitchMenuItem({ Text(accessLabel) },
@@ -545,7 +547,7 @@ private fun ServerAccount(flow: ServerFlow, profile: ServerProfile, active: Bool
             SettingsAction(stringResource(Res.string.settings_action), "serverSettings-" + profile.id,
                 enabled = flow.idle, click = settings)
             SettingsAction(stringResource(signOutAction), "serverSignOut-" + profile.id, enabled = flow.idle, click = ::logout)
-            TextButton(::remove, Modifier.testTag("serverRemove-" + profile.id).heightIn(min = 32.dp), enabled = flow.idle,
+            StitchTextButton(::remove, Modifier.testTag("serverRemove-" + profile.id).heightIn(min = 32.dp), enabled = flow.idle,
                 contentPadding = PaddingValues(horizontal = 8.dp)) {
                 Text(stringResource(Res.string.server_remove), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelMedium)
@@ -580,14 +582,14 @@ private fun LibraryActions(source: Step.Browse, view: ServerView, flow: ServerFl
             if (view.music) Text(stringResource(Res.string.server_music_hint), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 if (offset != null && offset > 0) {
-                    Button({ flow.preview(source, view, offset) }, Modifier.testTag("serverResume-" + view.id),
+                    StitchButton({ flow.preview(source, view, offset) }, Modifier.testTag("serverResume-" + view.id),
                         enabled = flow.idle) { Text(stringResource(Res.string.server_resume, offset + 1)) }
                 }
-                OutlinedButton({ flow.preview(source, view, 0) }, Modifier.testTag("serverView-" + view.id),
+                StitchOutlinedButton({ flow.preview(source, view, 0) }, Modifier.testTag("serverView-" + view.id),
                     enabled = flow.idle) {
                     Text(stringResource(if (offset != null) Res.string.server_restart else Res.string.server_preview))
                 }
-                TextButton(discover, Modifier.testTag("serverDiscover-" + view.id), enabled = flow.idle) {
+                StitchTextButton(discover, Modifier.testTag("serverDiscover-" + view.id), enabled = flow.idle) {
                     Text(stringResource(Res.string.server_discovery))
                 }
             }
@@ -620,12 +622,12 @@ private fun ReviewHeader(review: Step.Review, flow: ServerFlow, discard: String)
             Text(stringResource(if (review.discovery) Res.string.server_discovery_manual else Res.string.server_preview_hint))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-            TextButton({
+            StitchTextButton({
                 flow.leaveReview(review, discard) { flow.preview(review.source, review.view, review.offset, review.discovery) }
             }, Modifier.testTag("serverRefresh"), enabled = flow.idle) { Text(stringResource(Res.string.server_refresh)) }
-            TextButton({ review.choices.clear() }, Modifier.testTag("serverSkipAll"),
+            StitchTextButton({ review.choices.clear() }, Modifier.testTag("serverSkipAll"),
                 enabled = flow.idle && !review.needsRefresh && review.choices.isNotEmpty()) { Text(stringResource(Res.string.server_skip_all)) }
-            if (!review.discovery) TextButton({
+            if (!review.discovery) StitchTextButton({
                 review.choices.clear()
                 review.choices.putAll(review.defaults)
             }, enabled = flow.idle && !review.needsRefresh && review.choices.toMap() != review.defaults) {
@@ -703,7 +705,7 @@ private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean, f
                     { Text(stringResource(Res.string.server_skip)) },
                     Modifier.testTag("serverSkip-" + item.id), enabled = enabled)
                 if (row.match != MatchKind.LINKED) {
-                    TextButton(findLocal, Modifier.testTag("serverFind-" + item.id), enabled = enabled) {
+                    StitchTextButton(findLocal, Modifier.testTag("serverFind-" + item.id), enabled = enabled) {
                         Text(stringResource(Res.string.server_find))
                     }
                 }
@@ -721,14 +723,15 @@ private fun LocalMatchDialog(
     dismiss: () -> Unit,
     select: (LocalMatch) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     val focus = remember { FocusRequester() }
     Dialog(onDismissRequest = dismiss) {
-        Surface(Modifier.widthIn(max = 520.dp).imePadding(), shape = PanelShape) {
+        StitchDialogSurface(Modifier.widthIn(max = 520.dp).imePadding(), shape = PanelShape) {
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Text(item.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                StitchSearch(query, { query = it }, stringResource(Res.string.server_find),
+                StitchSearch(queryState, stringResource(Res.string.server_find),
                     Modifier.fillMaxWidth().testTag("serverLocalQuery").focusRequester(focus))
                 LaunchedEffect(focus) { focus.requestFocus() }
                 val term = query.trim()
@@ -746,7 +749,7 @@ private fun LocalMatchDialog(
                             if (matches.isEmpty()) Text(stringResource(Res.string.shelf_no_results))
                             LazyColumn {
                                 items(matches, key = { it.id }) { match ->
-                                    OutlinedButton({ select(match) },
+                                    StitchOutlinedButton({ select(match) },
                                         Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverResult-" + match.id)) {
                                         Text(match.displayLabel())
                                     }
@@ -756,7 +759,7 @@ private fun LocalMatchDialog(
                         }
                     }
                 }
-                TextButton(dismiss, Modifier.testTag("serverFindCancel")) { Text(stringResource(Res.string.cancel_label)) }
+                StitchTextButton(dismiss, Modifier.testTag("serverFindCancel")) { Text(stringResource(Res.string.cancel_label)) }
             }
         }
     }
@@ -781,7 +784,7 @@ private fun ReviewFooter(review: Step.Review, flow: ServerFlow, discard: String)
         ImportCounts(create, selected.size - create - refresh, refresh, review.visible.size - selected.size)
         if (review.canFinish) {
             val prompt = stringResource(Res.string.server_finish_prompt, review.source.profile.name, review.view.name)
-            OutlinedButton({
+            StitchOutlinedButton({
                 flow.confirmation = ConfirmationRequest(prompt, Res.string.server_finish_empty) {
                     flow.applyPage(review, finishOnly = true)
                 }
@@ -789,13 +792,13 @@ private fun ReviewFooter(review: Step.Review, flow: ServerFlow, discard: String)
                 Text(stringResource(Res.string.server_finish_empty))
             }
         } else {
-            Button({ flow.applyPage(review) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverApply"),
+            StitchButton({ flow.applyPage(review) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverApply"),
                 enabled = flow.idle && !review.needsRefresh && selected.isNotEmpty()) {
                 Text(stringResource(Res.string.server_apply, selected.size))
             }
         }
         if (!review.discovery) review.page.nextOffset?.let { offset ->
-            TextButton({
+            StitchTextButton({
                 flow.leaveReview(review, discard) { flow.preview(review.source, review.view, offset) }
             }, Modifier.testTag("serverSkipPage"), enabled = flow.idle && !review.needsRefresh) {
                 Text(stringResource(Res.string.server_skip_page))
@@ -815,11 +818,11 @@ private fun Receipt(receipt: Step.Receipt, flow: ServerFlow) {
         ImportCounts(result.created, result.linked, result.refreshed, review.visible.size - review.choices.size)
         if (!review.discovery) review.page.nextOffset?.let { offset ->
             Text(stringResource(Res.string.server_saved_position, offset + 1), style = MaterialTheme.typography.bodySmall)
-            Button({ flow.preview(receipt.source, receipt.view, offset) }, Modifier.testTag("serverNext"), enabled = flow.idle) {
+            StitchButton({ flow.preview(receipt.source, receipt.view, offset) }, Modifier.testTag("serverNext"), enabled = flow.idle) {
                 Text(stringResource(Res.string.server_next))
             }
         }
-        OutlinedButton({ flow.navigate(Step.Index) }, Modifier.testTag("serverDone"), enabled = flow.idle) {
+        StitchOutlinedButton({ flow.navigate(Step.Index) }, Modifier.testTag("serverDone"), enabled = flow.idle) {
             Text(stringResource(Res.string.server_finish))
         }
     }

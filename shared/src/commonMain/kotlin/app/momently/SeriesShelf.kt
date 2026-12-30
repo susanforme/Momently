@@ -114,7 +114,7 @@ private fun NextEpisode(entry: SeriesEntry, library: SeriesLibrary) {
     var episode by rememberSaveable { mutableIntStateOf(0) }
     if (upcoming != null) {
         HorizontalDivider()
-        Button({
+        StitchButton({
             season = upcoming.first
             episode = upcoming.second
         }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
@@ -170,7 +170,7 @@ private fun EpisodeHistory(
                             Text(date, style = MaterialTheme.typography.labelLarge)
                             Text(label, style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton({ edit(watch.id) }, Modifier.heightIn(min = 48.dp)
+                        StitchTextButton({ edit(watch.id) }, Modifier.heightIn(min = 48.dp)
                             .testTag("episodeWatchEdit").semantics { contentDescription = action }) {
                             Text(stringResource(Res.string.log_update))
                         }
@@ -180,7 +180,7 @@ private fun EpisodeHistory(
                 }
             }
         }
-        if (limit < viewings.size) TextButton({ limit += 20 }, Modifier.testTag("seriesMoreHistory")) {
+        if (limit < viewings.size) StitchTextButton({ limit += 20 }, Modifier.testTag("seriesMoreHistory")) {
             Text(stringResource(Res.string.record_more))
         }
     }
@@ -242,16 +242,16 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
     if (mappingError) Text(stringResource(Res.string.emap_error), color = MaterialTheme.colorScheme.error)
     val tools: @Composable () -> Unit = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (desktop) TextButton(log, Modifier.testTag("seriesLog")) { Text(stringResource(Res.string.series_log)) }
-            else TextButton({ editing = true }, Modifier.testTag("seriesEdit")) { Text(stringResource(Res.string.series_edit)) }
-            TextButton({ managing = true; marksSaved = false }, Modifier.testTag("seriesBatch")) {
+            if (desktop) StitchTextButton(log, Modifier.testTag("seriesLog")) { Text(stringResource(Res.string.series_log)) }
+            else StitchTextButton({ editing = true }, Modifier.testTag("seriesEdit")) { Text(stringResource(Res.string.series_edit)) }
+            StitchTextButton({ managing = true; marksSaved = false }, Modifier.testTag("seriesBatch")) {
                 Text(stringResource(Res.string.series_batch))
             }
-            TextButton({
+            StitchTextButton({
                 season = group?.number ?: 1
                 seasonDetails = true
             }, Modifier.testTag("seasonDetails")) { Text(stringResource(Res.string.season_details)) }
-            TextButton({
+            StitchTextButton({
                 season = group?.number ?: 1
                 val existing = group?.episodes.orEmpty()
                 episode = (existing.indices.firstOrNull { existing[it].number != it + 1 } ?: existing.size) + 1
@@ -355,7 +355,7 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
                     })
                 } else {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({
+                        StitchTextButton({
                             season = group.number
                             episode = item.number
                             recording = true
@@ -373,7 +373,7 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         val edit = stringResource(Res.string.episode_edit_label, label)
-                        IconButton({
+                        StitchIconButton({
                             season = group.number
                             episode = item.number
                             creatingEpisode = false
@@ -395,7 +395,7 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
             }
         }
         if (limit < group.episodes.size) {
-            TextButton({ limit += 20 }, Modifier.testTag("moreEpisodes")) { Text(stringResource(Res.string.series_more)) }
+            StitchTextButton({ limit += 20 }, Modifier.testTag("moreEpisodes")) { Text(stringResource(Res.string.series_more)) }
         }
     }
     if (desktop) tools()
@@ -412,7 +412,7 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
 private fun ImportedMark(label: String, clear: suspend () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
     Text(stringResource(Res.string.seen_no_history))
-    TextButton({ confirming = true }, Modifier.testTag("clearEpisodeMark")) {
+    StitchTextButton({ confirming = true }, Modifier.testTag("clearEpisodeMark")) {
         Text(stringResource(Res.string.series_clear_mark))
     }
     if (confirming) {

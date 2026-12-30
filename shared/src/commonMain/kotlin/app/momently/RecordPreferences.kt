@@ -1,9 +1,7 @@
 package app.momently
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -102,10 +100,6 @@ private fun RecordDisplayToggle(
             Text(label, style = MaterialTheme.typography.labelLarge)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        Box(Modifier.size(44.dp, 24.dp)
-            .background(if (checked) colors.primary else colors.surfaceContainerHighest, CircleShape).padding(4.dp),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart) {
-            Spacer(Modifier.size(16.dp).background(if (checked) colors.onPrimary else colors.onSurfaceVariant, CircleShape))
-        }
+        StitchSwitch(checked, null, enabled = enabled)
     }
 }

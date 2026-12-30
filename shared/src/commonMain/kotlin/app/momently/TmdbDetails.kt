@@ -135,7 +135,7 @@ private fun TmdbRecordContent(ref: MediaRef) {
         if (failed) Text(stringResource(Res.string.tmdb_retry), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (busy) BusyBar(Modifier.fillMaxWidth())
-        if (!LocalSearchPreview.current) TextButton({ scope.launch { load(true) } }, Modifier.testTag("tmdbRefresh"), enabled = !busy) {
+        if (!LocalSearchPreview.current) StitchTextButton({ scope.launch { load(true) } }, Modifier.testTag("tmdbRefresh"), enabled = !busy) {
             Text(stringResource(Res.string.tmdb_refresh))
         }
     }

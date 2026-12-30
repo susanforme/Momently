@@ -33,7 +33,7 @@ private val ControlShape = RoundedCornerShape(12.dp)
 internal fun CollectionAdd(label: String, tag: String, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val compact = LocalShellCompact.current
     val size = if (compact) 48.dp else 32.dp
-    Button(
+    StitchButton(
         onClick = onAdd,
         modifier = modifier.testTag(tag).then(if (layoutFontScale > 1f) Modifier.heightIn(min = size) else Modifier.height(size)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (compact) 12.dp else 8.dp),
@@ -79,12 +79,12 @@ internal fun CollectionBar(
             if (compact && gameSearch != null) CompactDetailSearch()
             if (onHistory != null && empty) {
                 val label = stringResource(Res.string.shelf_history)
-                IconButton(onHistory, Modifier.size(controlSize).testTag("timeline").semantics { contentDescription = label }) {
+                StitchIconButton(onHistory, Modifier.size(controlSize).testTag("timeline").semantics { contentDescription = label }) {
                     StitchIcon(Glyph.Clock)
                 }
             }
             if (!compact && platformImport != null) {
-                OutlinedButton(platformImport.launch, Modifier.then(if (scale > 1f) Modifier.heightIn(min = controlSize) else Modifier.height(controlSize))
+                StitchOutlinedButton(platformImport.launch, Modifier.then(if (scale > 1f) Modifier.heightIn(min = controlSize) else Modifier.height(controlSize))
                     .testTag("platformImport"),
                     shape = ControlShape, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                     StitchIcon(Glyph.Download, Modifier.size(16.dp))
@@ -97,7 +97,7 @@ internal fun CollectionBar(
                 val organize = LocalOrganize.current
                 val manage = @Composable {
                     if (organize != null) {
-                        TextButton({ organize(false) }, Modifier.heightIn(min = controlSize).testTag("libraryManage"),
+                        StitchTextButton({ organize(false) }, Modifier.heightIn(min = controlSize).testTag("libraryManage"),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                             Text(stringResource(Res.string.manage_select), style = MaterialTheme.typography.labelMedium)
                         }
@@ -108,10 +108,10 @@ internal fun CollectionBar(
                 val list = stringResource(Res.string.shelves_list)
                 if (compact) {
                     val target = stringResource(Res.string.film_switch_view, if (grid) list else wall)
-                    IconButton({ onGrid(!grid) }, Modifier.size(controlSize)
+                    StitchIconButton({ onGrid(!grid) }, Modifier.size(controlSize)
                         .testTag(tag + if (grid) "List" else "Grid")
                         .semantics { contentDescription = target }) {
-                        StitchIcon(if (grid) Glyph.Grid else Glyph.List, Modifier.size(20.dp), colors.onSurfaceVariant)
+                        StitchIcon(if (grid) Glyph.Grid else Glyph.List, Modifier.size(20.dp))
                     }
                     if (gameSearch != null) {
                         GameShelfActions(gameSearch, onAdd.takeIf { platformImport != null }, organize)
@@ -158,7 +158,7 @@ private fun GameShelfActions(search: () -> Unit, add: (() -> Unit)?, organize: (
     var expanded by remember { mutableStateOf(false) }
     val more = stringResource(Res.string.film_more)
     Box {
-        IconButton({ expanded = true }, Modifier.size(48.dp).testTag("gameShelfActions")
+        StitchIconButton({ expanded = true }, Modifier.size(48.dp).testTag("gameShelfActions")
             .semantics { contentDescription = more }) { StitchIcon(Glyph.More, Modifier.size(20.dp)) }
         StitchMenu(expanded, { expanded = false }) {
             StitchMenuItem(
@@ -227,13 +227,13 @@ internal fun CollectionSearch(
                     }
                     if (query.isNotEmpty()) {
                         val clear = stringResource(Res.string.shelves_clear_query)
-                        IconButton({ fieldState.clearText(); focus.requestFocus() }, Modifier.size(if (compact) 48.dp else 36.dp).testTag(searchTag + "Clear")
+                        StitchIconButton({ fieldState.clearText(); focus.requestFocus() }, Modifier.size(if (compact) 48.dp else 36.dp).testTag(searchTag + "Clear")
                             .semantics { contentDescription = clear }) {
                             StitchIcon(Glyph.Close, Modifier.size(if (compact) 20.dp else 16.dp))
                         }
                     } else if (closeSearch != null) {
                         val close = stringResource(Res.string.metadata_close)
-                        IconButton(closeSearch, Modifier.size(48.dp).testTag(searchTag + "Close")
+                        StitchIconButton(closeSearch, Modifier.size(48.dp).testTag(searchTag + "Close")
                             .semantics { contentDescription = close }) {
                             StitchIcon(Glyph.Close, Modifier.size(20.dp))
                         }

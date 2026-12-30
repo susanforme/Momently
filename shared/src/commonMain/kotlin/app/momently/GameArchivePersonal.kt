@@ -15,13 +15,13 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.time.Clock
 
 private enum class PersonalField(val title: StringResource) {
     Status(Res.string.game_status),
@@ -57,7 +57,7 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
                         Text(rating?.let { personalRatingScale.label(it) } ?: stringResource(Res.string.shelf_unrated),
                             Modifier.weight(1f).testTag("gamePersonalRating"),
                             style = if (rating == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleLarge)
-                        OutlinedButton({ open(PersonalField.Rating, rating?.let(::ratingText).orEmpty()) },
+                        StitchOutlinedButton({ open(PersonalField.Rating, rating?.let(::ratingText).orEmpty()) },
                             Modifier.testTag("gamePersonalAdjust"), shape = PanelShape,
                             contentPadding = PaddingValues(horizontal = 12.dp)) {
                             Text(stringResource(Res.string.personal_game_adjust))
@@ -84,7 +84,7 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.personal_game_notes), Modifier.weight(1f),
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                TextButton(editNotes, Modifier.testTag("gamePersonalEditNotes")) {
+                StitchTextButton(editNotes, Modifier.testTag("gamePersonalEditNotes")) {
                     StitchIcon(Glyph.Edit, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(Res.string.personal_game_edit_notes))
@@ -135,13 +135,13 @@ private fun PersonalDate(value: LocalDate?, field: PersonalField, tag: String, e
     val date = value?.toString() ?: stringResource(Res.string.personal_game_no_date)
     FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (LocalShellCompact.current) 1 else 2) {
-        OutlinedButton({ edit(value?.toString().orEmpty()) }, Modifier.weight(1f).testTag(tag)
+        StitchOutlinedButton({ edit(value?.toString().orEmpty()) }, Modifier.weight(1f).testTag(tag)
             .semantics { contentDescription = "$label · $date" }, shape = PanelShape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
             Text(date, Modifier.weight(1f))
             StitchIcon(Glyph.Calendar, Modifier.size(16.dp))
         }
-        if (field == PersonalField.Finished && value == null) TextButton({
+        if (field == PersonalField.Finished && value == null) StitchTextButton({
             edit(Clock.System.todayIn(TimeZone.currentSystemDefault()).toString())
         }, Modifier.testTag("gamePersonalToday")) { Text(stringResource(Res.string.personal_game_today)) }
     }

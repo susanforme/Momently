@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -268,7 +269,8 @@ internal fun ServerSyncScreen(
     val online = profile.id in connected
     var tab by remember(flow) { mutableStateOf(if (logsInitially) ReviewTab.Logs else ReviewTab.Changes) }
     val backFocus = remember { FocusRequester() }
-    var query by remember(flow) { mutableStateOf("") }
+    val queryState = remember(flow) { TextFieldState() }
+    val query = queryState.text.toString()
     var conflictsOnly by remember(flow, conflictsInitially) { mutableStateOf(conflictsInitially) }
     var savedLinks by remember(flow) { mutableStateOf<ServerBinding?>(null) }
     var episodes by remember(flow) { mutableStateOf<ServerBinding?>(null) }
@@ -381,7 +383,7 @@ internal fun ServerSyncScreen(
                         }
                         if (!rows.isNullOrEmpty() && (!conflictsOnly || count > 0)) {
                             item {
-                                StitchSearch(query, { query = it }, stringResource(Res.string.sync_query),
+                                StitchSearch(queryState, stringResource(Res.string.sync_query),
                                     Modifier.fillMaxWidth().testTag("syncQuery"))
                             }
                             if (filtered.isNotEmpty()) item {
@@ -410,17 +412,17 @@ internal fun ServerSyncScreen(
                                             remote, snapshot = true,
                                         )
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                            OutlinedButton({ flow.compare(row) }, Modifier.testTag("syncCompare-" + row.remoteId),
+                                            StitchOutlinedButton({ flow.compare(row) }, Modifier.testTag("syncCompare-" + row.remoteId),
                                                 enabled = online && flow.idle) { Text(stringResource(Res.string.sync_compare)) }
                                             if (row.ref.kind == MediaKind.SERIES) {
-                                                OutlinedButton({ episodes = row }, Modifier.testTag("syncEpisodes-" + row.remoteId),
+                                                StitchOutlinedButton({ episodes = row }, Modifier.testTag("syncEpisodes-" + row.remoteId),
                                                     enabled = online && flow.idle) { Text(stringResource(Res.string.episodes_open)) }
-                                                TextButton({ savedLinks = row }, Modifier.testTag("syncSavedEpisodes-" + row.remoteId),
+                                                StitchTextButton({ savedLinks = row }, Modifier.testTag("syncSavedEpisodes-" + row.remoteId),
                                                     enabled = flow.idle) { Text(stringResource(Res.string.saved_episodes_open)) }
                                             }
-                                            OutlinedButton({ flow.previewPoster(row) }, Modifier.testTag("syncPoster-" + row.remoteId),
+                                            StitchOutlinedButton({ flow.previewPoster(row) }, Modifier.testTag("syncPoster-" + row.remoteId),
                                                 enabled = online && flow.idle) { Text(stringResource(Res.string.server_poster_preview)) }
-                                            TextButton({ flow.pending = Change.Unlink(row) }, Modifier.testTag("syncUnlink-" + row.remoteId),
+                                            StitchTextButton({ flow.pending = Change.Unlink(row) }, Modifier.testTag("syncUnlink-" + row.remoteId),
                                                 enabled = flow.idle) { Text(stringResource(Res.string.sync_unlink)) }
                                         }
                                     }
@@ -442,16 +444,16 @@ internal fun ServerSyncScreen(
                         if (review.remoteFavorite == review.binding.localFavorite) {
                             Text(stringResource(Res.string.sync_equal))
                             if (review.binding.conflict) {
-                                OutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
+                                StitchOutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
                                     Modifier.testTag("syncConfirmMatch"), enabled = online && flow.idle) {
                                     Text(stringResource(Res.string.sync_confirm_match))
                                 }
                             }
                         } else {
                             Text(stringResource(Res.string.sync_scope))
-                            Button({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
+                            StitchButton({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
                                 Modifier.testTag("syncPull"), enabled = online && flow.idle) { Text(stringResource(Res.string.sync_pull)) }
-                            OutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PUSH) },
+                            StitchOutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PUSH) },
                                 Modifier.testTag("syncPush"), enabled = online && flow.idle) { Text(stringResource(Res.string.sync_push)) }
                         }
                         if (review.binding.ref.kind == MediaKind.MOVIE) {
@@ -484,7 +486,8 @@ internal fun ServerSyncScreen(
             var accepted by remember(preview) { mutableStateOf(false) }
             LaunchedEffect(preview) { flow.watchPoster(preview) }
             fun cancel() { flow.discardPoster() }
-            AlertDialog(
+            StitchAlertDialog(
+                scrollBody = false,
                 onDismissRequest = ::cancel,
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -498,17 +501,17 @@ internal fun ServerSyncScreen(
                                 .toggleable(accepted, role = Role.Checkbox) { accepted = it },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(accepted, null)
+                            StitchCheckbox(accepted, null)
                             Text(stringResource(Res.string.metadata_rights), Modifier.padding(start = 8.dp))
                         }
                     }
                 },
                 confirmButton = {
-                    Button({ flow.applyPoster(preview, store) }, Modifier.testTag("syncPosterApply"),
+                    StitchButton({ flow.applyPoster(preview, store) }, Modifier.testTag("syncPosterApply"),
                         enabled = accepted && flow.idle) { Text(stringResource(Res.string.server_poster_apply)) }
                 },
                 dismissButton = {
-                    TextButton(::cancel, Modifier.testTag("syncPosterCancel")) { Text(stringResource(Res.string.cancel_label)) }
+                    StitchTextButton(::cancel, Modifier.testTag("syncPosterCancel")) { Text(stringResource(Res.string.cancel_label)) }
                 },
             )
         }
@@ -547,9 +550,9 @@ internal fun ServerSyncScreen(
             if (change is Change.Field) FieldWarning(change)
             if (embyPosition) StitchAlert(stringResource(Res.string.emby_position_warning), FeedbackTone.Warning)
             if (experimental) {
-                Row(Modifier.testTag("syncEmbyConsent").toggleable(accepted, role = Role.Checkbox) { accepted = it },
+                Row(Modifier.testTag("syncEmbyConsent").heightIn(min = 48.dp).toggleable(accepted, role = Role.Checkbox) { accepted = it },
                     verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(accepted, onCheckedChange = null)
+                    StitchCheckbox(accepted, onCheckedChange = null)
                     Text(stringResource(Res.string.comparison_emby_consent))
                 }
             }
@@ -583,7 +586,7 @@ internal fun FavoriteReview.playedDirection(kind: ServerKind): SyncDirection? {
 
 @Composable
 internal fun WatchedControls(expanded: Boolean, onToggle: () -> Unit) {
-    TextButton(onToggle, Modifier.testTag("syncPlayedAdvanced")) {
+    StitchTextButton(onToggle, Modifier.testTag("syncPlayedAdvanced")) {
         Text(stringResource(if (expanded) Res.string.settings_watched_hide else Res.string.settings_watched_manual))
     }
 }
@@ -607,7 +610,7 @@ private fun PlayedActions(profile: ServerProfile, review: FavoriteReview, flow: 
         val pull = direction == SyncDirection.PULL
         val change = Change.Played(review, direction, !pull && profile.kind == ServerKind.EMBY)
         Text(stringResource(change.prompt()))
-        OutlinedButton(
+        StitchOutlinedButton(
             { flow.pending = change },
             Modifier.testTag(if (pull) "syncPlayedPull" else "syncPlayedPush"),
             enabled = online && flow.idle,
@@ -672,12 +675,12 @@ private fun FieldActions(
     else if (pull.remote == pull.local) Text(stringResource(Res.string.comparison_same))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         if (pull.allowed(profile.kind)) {
-            OutlinedButton({ flow.pending = pull }, Modifier.testTag(tag + "Pull"), enabled = online && flow.idle) {
+            StitchOutlinedButton({ flow.pending = pull }, Modifier.testTag(tag + "Pull"), enabled = online && flow.idle) {
                 Text(stringResource(pull.label))
             }
         }
         if (push.allowed(profile.kind)) {
-            OutlinedButton({ flow.pending = push }, Modifier.testTag(tag + "Push"), enabled = online && flow.idle) {
+            StitchOutlinedButton({ flow.pending = push }, Modifier.testTag(tag + "Push"), enabled = online && flow.idle) {
                 Text(stringResource(push.label))
             }
         }

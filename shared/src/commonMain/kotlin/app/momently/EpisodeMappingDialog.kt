@@ -70,7 +70,7 @@ internal fun MappingButton(
     entry: SeriesEntry, store: EpisodeMappings, initialSeason: Int, links: List<EpisodeMapping>,
 ) {
     var visible by remember { mutableStateOf(false) }
-    TextButton({ visible = true }, Modifier.testTag("seriesMappings")) {
+    StitchTextButton({ visible = true }, Modifier.testTag("seriesMappings")) {
         Text(stringResource(Res.string.emap_title))
     }
     if (visible) EpisodeMappingDialog(entry, store, initialSeason, links) { visible = false }
@@ -155,7 +155,7 @@ internal fun EpisodeMappingDialog(
                                         StitchTextField(episodeInfo.value.title, { episodeInfo.value = episodeInfo.value.copy(title = it.take(512)) },
                                             Modifier.fillMaxWidth().testTag("mapTitle"), singleLine = true,
                                             label = { Text(stringResource(Res.string.emap_name)) })
-                                        TextButton({ showInfo = !showInfo }, Modifier.testTag("mapInfo")) {
+                                        StitchTextButton({ showInfo = !showInfo }, Modifier.testTag("mapInfo")) {
                                             Text(stringResource(Res.string.emap_details))
                                         }
                                         if (showInfo) {
@@ -168,7 +168,7 @@ internal fun EpisodeMappingDialog(
                                                 label = { Text(stringResource(Res.string.emap_name)) })
                                             FactsFields(seasonInfo)
                                         }
-                                        Button({
+                                        StitchButton({
                                             candidate = EpisodeCandidate(localKey, s, n, episodeInfo.snapshot(), seasonInfo.snapshot())
                                         }, Modifier.testTag("mapCompare"), shape = BoardShape,
                                             enabled = s >= 0 && n > 0 && episodeInfo.valid && seasonInfo.valid) {
@@ -187,7 +187,7 @@ internal fun EpisodeMappingDialog(
                                         saved.forEach { (seasonNo, episode) ->
                                             MappingIdentity(seasonNo, episode)
                                         }
-                                        TextButton({ candidate = link.candidate }, Modifier.testTag("mapReview-" + link.candidate.key.id)) {
+                                        StitchTextButton({ candidate = link.candidate }, Modifier.testTag("mapReview-" + link.candidate.key.id)) {
                                             Text(stringResource(Res.string.emap_change))
                                         }
                                     }
@@ -204,7 +204,7 @@ internal fun EpisodeMappingDialog(
                                         .toggleable(checked, !busy, Role.Checkbox) {
                                             selected = if (it) selected + id else selected - id
                                         }, verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked, null)
+                                        StitchCheckbox(checked, null, enabled = !busy)
                                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                             MappingIdentity(match.season, match.episode)
                                             val evidence = listOfNotNull(
@@ -226,12 +226,12 @@ internal fun EpisodeMappingDialog(
                     if (unlink) Text(stringResource(Res.string.emap_unlink_confirm))
                     HorizontalDivider()
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                        TextButton(::back, Modifier.testTag("mapCancel"), enabled = !busy) { Text(stringResource(Res.string.cancel_label)) }
-                        if (previous != null) OutlinedButton({ if (unlink) save(emptySet()) else unlink = true }, shape = BoardShape,
+                        StitchTextButton(::back, Modifier.testTag("mapCancel"), enabled = !busy) { Text(stringResource(Res.string.cancel_label)) }
+                        if (previous != null) StitchOutlinedButton({ if (unlink) save(emptySet()) else unlink = true }, shape = BoardShape,
                             modifier = Modifier.testTag(if (unlink) "mapUnlinkConfirm" else "mapUnlink"), enabled = !busy) {
                             Text(stringResource(Res.string.emap_unlink))
                         }
-                        if (!unlink && target != null) Button({ save(selected) }, Modifier.testTag("mapSave"),
+                        if (!unlink && target != null) StitchButton({ save(selected) }, Modifier.testTag("mapSave"),
                             enabled = selected.isNotEmpty() && !busy, shape = BoardShape) {
                             Text(stringResource(if (selected.size > 1) Res.string.board_map_multi else Res.string.emap_save, selected.size))
                         }

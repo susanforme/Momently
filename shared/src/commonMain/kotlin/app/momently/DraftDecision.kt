@@ -31,10 +31,10 @@ internal fun DraftDecision(question: String, action: String, edit: () -> Unit, c
             heading()
             liveRegion = LiveRegionMode.Polite
         }, style = MaterialTheme.typography.titleLarge)
-        Button(edit, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(focus).testTag("draftKeepEditing")) {
+        StitchButton(edit, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(focus).testTag("draftKeepEditing")) {
             Text(stringResource(Res.string.continue_edit))
         }
-        OutlinedButton(confirm, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("draftConfirm")) {
+        StitchOutlinedButton(confirm, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("draftConfirm")) {
             Text(action)
         }
         LaunchedEffect(Unit) { focus.requestFocus() }

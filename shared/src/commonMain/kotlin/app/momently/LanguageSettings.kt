@@ -96,7 +96,7 @@ private fun LanguagePicker(
                             Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         val close = stringResource(Res.string.metadata_close)
-                        IconButton({ show = false }, Modifier.testTag(tag + "Close").semantics { contentDescription = close }) {
+                        StitchIconButton({ show = false }, Modifier.testTag(tag + "Close").semantics { contentDescription = close }) {
                             StitchIcon(Glyph.Close)
                         }
                     }

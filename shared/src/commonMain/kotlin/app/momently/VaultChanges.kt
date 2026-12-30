@@ -52,7 +52,7 @@ internal fun VaultChanges(
                                 .heightIn(min = 48.dp).padding(vertical = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(Gap),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected, null, enabled = idle)
+                                StitchRadioButton(selected, null, enabled = idle)
                                 Column(Modifier.weight(1f)) {
                                     Text(label, style = MaterialTheme.typography.labelLarge)
                                     Text(value)
@@ -68,10 +68,10 @@ internal fun VaultChanges(
     val remote = choices.filterValues { it }.keys.toSet()
     val description = changes + "\n" + stringResource(Res.string.vault_sync_warning, remote.size)
     Text(stringResource(Res.string.vault_review_info))
-    Button({ apply(description, remote) }, Modifier.testTag("vaultApply"), enabled = idle && resolved) {
+    StitchButton({ apply(description, remote) }, Modifier.testTag("vaultApply"), enabled = idle && resolved) {
         Text(stringResource(Res.string.vault_sync_apply))
     }
-    TextButton(skip, Modifier.testTag("vaultSkip"), enabled = idle) { Text(stringResource(Res.string.vault_skip)) }
+    StitchTextButton(skip, Modifier.testTag("vaultSkip"), enabled = idle) { Text(stringResource(Res.string.vault_skip)) }
 }
 
 @Composable

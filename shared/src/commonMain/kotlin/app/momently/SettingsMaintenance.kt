@@ -24,7 +24,7 @@ internal fun SettingsMaintenance(
 ) {
     var details by remember(store) { mutableStateOf(false) }
     SettingsSection(Res.string.maintenance_title, action = {
-        TextButton({ details = !details }, Modifier.testTag("maintenanceArtwork")) {
+        StitchTextButton({ details = !details }, Modifier.testTag("maintenanceArtwork")) {
             Text(stringResource(if (details) Res.string.metadata_close else Res.string.stitch_settings_storage))
         }
     }) {
@@ -72,7 +72,7 @@ private fun ArchiveReset(compact: Boolean, library: LibraryManagement, openManag
         Text(stringResource(Res.string.maintenance_reset), Modifier.weight(1f),
             style = MaterialTheme.typography.labelLarge, color = colors.error)
         if (compact) StitchIcon(Glyph.Trash, Modifier.size(18.dp), colors.error)
-        else OutlinedButton(::start, Modifier.testTag("archiveReset"), enabled = !busy, shape = PanelShape) {
+        else StitchOutlinedButton(::start, Modifier.testTag("archiveReset"), enabled = !busy, shape = PanelShape) {
             Text(stringResource(Res.string.maintenance_action), color = colors.error)
         }
     }
@@ -81,19 +81,19 @@ private fun ArchiveReset(compact: Boolean, library: LibraryManagement, openManag
     undo?.let { refs ->
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 14.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.maintenance_done, refs.size), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            TextButton({ runAction { library.restore(refs); undo = null } }, Modifier.testTag("archiveUndo"), enabled = !busy) {
+            StitchTextButton({ runAction { library.restore(refs); undo = null } }, Modifier.testTag("archiveUndo"), enabled = !busy) {
                 Text(stringResource(Res.string.manage_undo))
             }
-            TextButton(openManagement, enabled = !busy) { Text(stringResource(Res.string.maintenance_manage)) }
+            StitchTextButton(openManagement, enabled = !busy) { Text(stringResource(Res.string.maintenance_manage)) }
         }
     }
     preview?.let { refs ->
         fun cancel() { if (!busy) preview = null }
-        AlertDialog(onDismissRequest = ::cancel, title = { Text(stringResource(Res.string.maintenance_reset)) },
+        StitchAlertDialog(onDismissRequest = ::cancel, title = { Text(stringResource(Res.string.maintenance_reset)) },
             text = { Text(if (refs.isEmpty()) stringResource(Res.string.maintenance_empty)
                 else stringResource(Res.string.maintenance_prompt, refs.size)) },
             confirmButton = {
-                if (refs.isNotEmpty()) TextButton({
+                if (refs.isNotEmpty()) StitchTextButton({
                     runAction {
                         library.trash(refs)
                         undo = refs
@@ -104,7 +104,7 @@ private fun ArchiveReset(compact: Boolean, library: LibraryManagement, openManag
                 }
             },
             dismissButton = {
-                TextButton(::cancel, Modifier.testTag("archiveResetCancel"), enabled = !busy) {
+                StitchTextButton(::cancel, Modifier.testTag("archiveResetCancel"), enabled = !busy) {
                     Text(stringResource(Res.string.cancel_label))
                 }
             })

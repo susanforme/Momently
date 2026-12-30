@@ -80,7 +80,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
     }, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = Gutter),
             verticalArrangement = Arrangement.spacedBy(Gap)) {
-            TextButton(::back, Modifier.focusRequester(focus).testTag("watchedBack"), enabled = !saving) {
+            StitchTextButton(::back, Modifier.focusRequester(focus).testTag("watchedBack"), enabled = !saving) {
                 Text(stringResource(Res.string.server_up))
             }
             if (current == null && message == null && finished == null) {
@@ -110,7 +110,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                         verified?.let { count ->
                             Text(stringResource(Res.string.watched_verified_before_stop, count), Modifier.testTag("watchedVerified"))
                         }
-                        OutlinedButton({ failure = null; verified = null; revision++ }, Modifier.testTag("watchedRetry")) {
+                        StitchOutlinedButton({ failure = null; verified = null; revision++ }, Modifier.testTag("watchedRetry")) {
                             Text(stringResource(Res.string.settings_watched_start))
                         }
                     }
@@ -126,7 +126,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                             Text(stringResource(Res.string.settings_watched_total, total), Modifier.testTag("watchedTotal"),
                                 style = MaterialTheme.typography.titleMedium)
                             Text(stringResource(Res.string.settings_watched_hint))
-                            TextButton({
+                            StitchTextButton({
                                 if (omitted.isEmpty()) current.items.forEach { omitted[it.id] = Unit } else omitted.clear()
                             }, Modifier.testTag("watchedSelectAll")) {
                                 Text(stringResource(if (omitted.isEmpty()) Res.string.settings_watched_none else Res.string.settings_watched_all))
@@ -140,7 +140,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                                     if (it) omitted.remove(item.id) else omitted[item.id] = Unit
                                 }.padding(Gap), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                    Checkbox(checked, onCheckedChange = null)
+                                    StitchCheckbox(checked, onCheckedChange = null)
                                     Column(Modifier.weight(1f)) {
                                         Text(item.title, style = MaterialTheme.typography.titleMedium)
                                         Text(stringResource(if (item.direction == SyncDirection.PULL)
@@ -154,8 +154,8 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
             }
             if (current != null && total > 0) {
                 FlowRow(Modifier.padding(bottom = Gap), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    TextButton(::back, Modifier.testTag("watchedSkipAll")) { Text(stringResource(Res.string.settings_watched_skip)) }
-                    Button({ confirming = true }, Modifier.testTag("watchedReview"), enabled = selected > 0) {
+                    StitchTextButton(::back, Modifier.testTag("watchedSkipAll")) { Text(stringResource(Res.string.settings_watched_skip)) }
+                    StitchButton({ confirming = true }, Modifier.testTag("watchedReview"), enabled = selected > 0) {
                         Text(stringResource(Res.string.settings_watched_review, selected))
                     }
                 }
@@ -165,7 +165,8 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
     if (confirming && current != null) {
         val rows = current.items.filterNot { it.id in omitted }
         val push = rows.count { it.direction == SyncDirection.PUSH }
-        AlertDialog(
+        StitchAlertDialog(
+            scrollBody = false,
             onDismissRequest = { confirming = false },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -181,7 +182,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                 }
             },
             confirmButton = {
-                Button({
+                StitchButton({
                     if (preview === current && confirming && !saving && rows.isNotEmpty()) {
                         // A partial or uncertain write must never be retried from the previous snapshot.
                         val ids = rows.mapTo(mutableSetOf()) { it.id }
@@ -204,7 +205,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                 }, Modifier.testTag("watchedConfirm")) { Text(stringResource(Res.string.settings_watched_apply, selected)) }
             },
             dismissButton = {
-                TextButton({ confirming = false }, Modifier.testTag("watchedCancel")) { Text(stringResource(Res.string.cancel_label)) }
+                StitchTextButton({ confirming = false }, Modifier.testTag("watchedCancel")) { Text(stringResource(Res.string.cancel_label)) }
             },
         )
     }

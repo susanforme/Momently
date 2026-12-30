@@ -3,6 +3,7 @@ package app.momently
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,9 +22,10 @@ internal data class LogTarget(val ref: MediaRef, val event: String? = null)
 @Composable
 internal fun LogPicker(library: MediaLibrary, initial: MediaKind?, cancel: () -> Unit, choose: (LogTarget) -> Unit) {
     var kind by remember { mutableStateOf(initial ?: MediaKind.MOVIE) }
-    var text by remember { mutableStateOf("") }
+    val query = rememberTextFieldState()
+    val text = query.text.toString()
     Dialog(onDismissRequest = cancel) {
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        StitchDialogSurface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLowest) {
             Column(Modifier.widthIn(max = 460.dp).heightIn(max = 560.dp).imePadding().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.log_pick), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -35,10 +37,7 @@ internal fun LogPicker(library: MediaLibrary, initial: MediaKind?, cancel: () ->
                         SearchPill(category.label(), "logPick-$category", category == kind) { kind = category }
                     }
                 }
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().testTag("logQuery"),
-                    singleLine = true, shape = PanelShape,
-                    placeholder = { Text(stringResource(Res.string.library_search)) },
-                    leadingIcon = { StitchIcon(Glyph.Search) })
+                StitchSearch(query, stringResource(Res.string.library_search), Modifier.fillMaxWidth().testTag("logQuery"))
                 Spacer(Modifier.height(8.dp))
                 key(library, kind, text.trim()) {
                     SearchResults(library, text.trim(), SearchFilter(kinds = setOf(kind), loggableOnly = true), setOf(kind),
@@ -114,8 +113,8 @@ internal fun ActivityEditor(library: MediaLibrary, target: LogTarget, close: () 
     val ready = editor
     when {
         ready != null -> ready()
-        failed -> AlertDialog(onDismissRequest = close, text = { Text(stringResource(Res.string.log_missing)) },
-            confirmButton = { TextButton(close) { Text(stringResource(Res.string.shell_back)) } })
+        failed -> StitchAlertDialog(onDismissRequest = close, text = { Text(stringResource(Res.string.log_missing)) },
+            confirmButton = { StitchTextButton(close) { Text(stringResource(Res.string.shell_back)) } })
         else -> Dialog(onDismissRequest = close) { BusySpinner() }
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,7 +18,8 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ImportPicker(review: ImportReview, idle: Boolean, choose: (Set<MediaRef>) -> Unit) {
-    var query by remember(review) { mutableStateOf("") }
+    val queryState = remember(review) { TextFieldState() }
+    val query = queryState.text.toString()
     var conflictsOnly by remember(review) { mutableStateOf(false) }
     var chosen by remember(review) { mutableStateOf(emptySet<MediaRef>()) }
     val rows = remember(review, query, conflictsOnly) {
@@ -29,7 +31,7 @@ internal fun ImportPicker(review: ImportReview, idle: Boolean, choose: (Set<Medi
     }
     val selectable = remember(rows) { rows.filter { it.conflict == null }.map { it.ref } }
     Text(stringResource(Res.string.import_scope), style = MaterialTheme.typography.bodySmall)
-    StitchSearch(query, { query = it }, stringResource(Res.string.import_query),
+    StitchSearch(queryState, stringResource(Res.string.import_query),
         Modifier.fillMaxWidth().testTag("importQuery"), enabled = idle)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         if ((review.skipped ?: 0) > 0) {
@@ -37,11 +39,11 @@ internal fun ImportPicker(review: ImportReview, idle: Boolean, choose: (Set<Medi
                 label = { Text(stringResource(Res.string.import_conflicts)) },
                 modifier = Modifier.testTag("importConflicts"))
         }
-        TextButton({ chosen = chosen + selectable }, enabled = idle && selectable.any { it !in chosen },
+        StitchTextButton({ chosen = chosen + selectable }, enabled = idle && selectable.any { it !in chosen },
             modifier = Modifier.testTag("importAddVisible")) {
             Text(stringResource(Res.string.import_visible, selectable.size))
         }
-        TextButton({ chosen = emptySet() }, enabled = idle && chosen.isNotEmpty()) {
+        StitchTextButton({ chosen = emptySet() }, enabled = idle && chosen.isNotEmpty()) {
             Text(stringResource(Res.string.selection_clear))
         }
     }
@@ -55,7 +57,7 @@ internal fun ImportPicker(review: ImportReview, idle: Boolean, choose: (Set<Medi
                         chosen = if (it) chosen + row.ref else chosen - row.ref
                     }.heightIn(min = 48.dp).padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    Checkbox(checked, onCheckedChange = null, enabled = idle && row.conflict == null)
+                    StitchCheckbox(checked, onCheckedChange = null, enabled = idle && row.conflict == null)
                     Column(Modifier.weight(1f)) {
                         Text(row.title)
                         val trash = if (row.trashed) stringResource(Res.string.manage_trash) else ""
@@ -74,7 +76,7 @@ internal fun ImportPicker(review: ImportReview, idle: Boolean, choose: (Set<Medi
             }
         }
     }
-    Button({ choose(chosen) }, Modifier.testTag("importReviewSelection")
+    StitchButton({ choose(chosen) }, Modifier.testTag("importReviewSelection")
         .semantics { liveRegion = LiveRegionMode.Polite }, enabled = idle && chosen.isNotEmpty()) {
         Text(stringResource(Res.string.import_review, chosen.size))
     }

@@ -3,12 +3,10 @@ package app.momently
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -82,12 +80,7 @@ internal fun AutomaticBackup(
                         read == null -> BusySpinner(Modifier.size(20.dp))
                         schedule == null -> SettingsAction(stringResource(Res.string.load_again),
                             "backupScheduleRetry", enabled = enabled, click = refresh)
-                        else -> Box(Modifier.size(44.dp, 24.dp)
-                            .background(if (active) colors.primary else colors.surfaceVariant, CircleShape).padding(4.dp),
-                            contentAlignment = if (active) Alignment.CenterEnd else Alignment.CenterStart) {
-                            Spacer(Modifier.size(16.dp).shadow(1.dp, CircleShape)
-                                .background(if (active) colors.onPrimary else colors.surfaceContainerLowest))
-                        }
+                        else -> StitchSwitch(active, null, enabled = enabled)
                     }
                 }
                 if (schedule != null && (!active || local)) {
@@ -135,7 +128,7 @@ private fun SnapshotConsent(vault: BackupVault, change: SnapshotChange, refresh:
     var problem by remember { mutableStateOf<StringResource?>(null) }
     val matches = form.password.text.contentEquals(form.repeat.text)
     val valid = form.password.text.validBackupPassword()
-    AlertDialog(onDismissRequest = { if (!busy) close() },
+    StitchAlertDialog(scrollBody = false, onDismissRequest = { if (!busy) close() },
         title = { Text(stringResource(if (stopping) Res.string.snapshot_current else Res.string.snapshot_local)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -182,8 +175,8 @@ private fun SnapshotConsent(vault: BackupVault, change: SnapshotChange, refresh:
             }
         },
         confirmButton = {
-            TextButton({
-                if (busy) return@TextButton
+            StitchTextButton({
+                if (busy) return@StitchTextButton
                 busy = true
                 problem = null
                 scope.launch {
@@ -219,7 +212,7 @@ private fun SnapshotConsent(vault: BackupVault, change: SnapshotChange, refresh:
             }
         },
         dismissButton = {
-            TextButton(close, Modifier.testTag("snapshotCancel"), enabled = !busy) {
+            StitchTextButton(close, Modifier.testTag("snapshotCancel"), enabled = !busy) {
                 Text(stringResource(Res.string.cancel_label))
             }
         },

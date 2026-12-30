@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.input.*
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,10 +19,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -77,7 +78,7 @@ internal fun rememberGameImportAction(library: GameLibrary, open: (String) -> Un
 @Composable
 internal fun StoreEntry(library: GameLibrary, open: (String) -> Unit) {
     val action = rememberGameImportAction(library, open) ?: return
-    Button(action.launch, Modifier.fillMaxWidth().testTag("storeEntry")) {
+    StitchButton(action.launch, Modifier.fillMaxWidth().testTag("storeEntry")) {
         Text(stringResource(if (action.hasSavedAccount) Res.string.store_check else Res.string.store_entry))
     }
     Text(stringResource(Res.string.store_help), style = MaterialTheme.typography.labelMedium)
@@ -286,7 +287,7 @@ private fun StoreSheet(
                         ids != null -> {
                             Text(stringResource(Res.string.store_saved_count, ids.size),
                                 Modifier.testTag("storeSaved").semantics { liveRegion = LiveRegionMode.Polite })
-                            Button({ open(ids.first()) }, Modifier.testTag("storeOpen"), enabled = !committing) { Text(stringResource(Res.string.store_open)) }
+                            StitchButton({ open(ids.first()) }, Modifier.testTag("storeOpen"), enabled = !committing) { Text(stringResource(Res.string.store_open)) }
                             if (steam) StoreEnrichment(library, ids) { committing = it }
                         }
                         plan != null -> StoreReview(plan, scrollReview, !busy, ::back) { rows ->
@@ -351,20 +352,20 @@ private fun StoreSheet(
                                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, PanelShape).padding(14.dp),
                                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface))
                                         FlowRow {
-                                            TextButton({
+                                            StitchTextButton({
                                                 try { handler.openUri("https://steamcommunity.com/dev/apikey") }
                                                 catch (_: Exception) { failure = Res.string.metadata_browse_failed }
                                             }) { Text(stringResource(Res.string.store_key_link)) }
-                                            if (saved != null) TextButton({ removing = true }, enabled = !busy) {
+                                            if (saved != null) StitchTextButton({ removing = true }, enabled = !busy) {
                                                 Text(stringResource(Res.string.store_forget))
                                             }
                                         }
                                         if (secret.text.isNotBlank()) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                             .toggleable(keep, !busy, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically) {
-                                            Checkbox(keep, null)
+                                            StitchCheckbox(keep, null, enabled = !busy)
                                             Text(stringResource(Res.string.store_save))
                                         }
-                                        Button({ action {
+                                        StitchButton({ action {
                                             val key = secret.text.toString().trim()
                                             val batch = service.steamGames(account, key, keep)
                                             if (keep && key.isNotBlank()) {
@@ -381,7 +382,7 @@ private fun StoreSheet(
                                     if (!steam && files is StoreFolderPicker) {
                                         val local = files.epicImport
                                         Text(stringResource(local.help), style = MaterialTheme.typography.bodySmall)
-                                        OutlinedButton({
+                                        StitchOutlinedButton({
                                             action(error = local.failure) { preview(local.pick(account)) }
                                         }, Modifier.fillMaxWidth().testTag("storeLocalEpic"), enabled = !busy) {
                                             Text(stringResource(local.title))
@@ -406,13 +407,13 @@ private fun StoreSheet(
                 }
             }
         }
-        if (removing) AlertDialog(onDismissRequest = { removing = false },
+        if (removing) StitchAlertDialog(onDismissRequest = { removing = false },
             text = { Text(stringResource(Res.string.store_forget_help)) },
-            confirmButton = { TextButton({
+            confirmButton = { StitchTextButton({
                 removing = false
                 action { service.forgetSteam(); rememberId(null); secret.clearText(); keep = false }
             }) { Text(stringResource(Res.string.store_forget)) } },
-            dismissButton = { TextButton({ removing = false }) { Text(stringResource(Res.string.server_up)) } })
+            dismissButton = { StitchTextButton({ removing = false }) { Text(stringResource(Res.string.server_up)) } })
     }
 }
 
@@ -453,11 +454,11 @@ private fun StoreSignInActions(
         Text(stringResource(Res.string.store_session_account, saved), Modifier.testTag("storeSignedInAccount"),
             style = MaterialTheme.typography.titleSmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ start(true, false) }, Modifier.weight(1f).focusRequester(focus).testTag("storeSyncSignedIn"),
+            StitchButton({ start(true, false) }, Modifier.weight(1f).focusRequester(focus).testTag("storeSyncSignedIn"),
                 enabled = idle, shape = PanelShape) {
                 Text(stringResource(Res.string.store_session_sync))
             }
-            TextButton({ removing = true }, Modifier.testTag("storeForgetSignIn"), enabled = idle) {
+            StitchTextButton({ removing = true }, Modifier.testTag("storeForgetSignIn"), enabled = idle) {
                 Text(stringResource(Res.string.store_session_forget))
             }
         }
@@ -466,7 +467,7 @@ private fun StoreSignInActions(
         if (error != failure) Text(stringResource(error), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (error == Res.string.store_session_secure) {
-            TextButton({ refresh++ }, Modifier.testTag("storeSessionRetry"), enabled = idle) {
+            StitchTextButton({ refresh++ }, Modifier.testTag("storeSessionRetry"), enabled = idle) {
                 Text(stringResource(Res.string.server_retry))
             }
         }
@@ -475,11 +476,11 @@ private fun StoreSignInActions(
         Text(stringResource(option.help), style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("storeRememberSignIn")
             .toggleable(keep, idle, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(keep, null, enabled = idle)
+            StitchCheckbox(keep, null, enabled = idle)
             Text(stringResource(Res.string.store_session_remember))
         }
         val modifier = Modifier.fillMaxWidth().testTag("storeSignIn")
-        Button({
+        StitchButton({
             start(false, keep)
             keep = false
         }, if (saved == null) modifier.focusRequester(focus) else modifier, enabled = idle, shape = PanelShape) {
@@ -490,15 +491,15 @@ private fun StoreSignInActions(
         HorizontalDivider()
         Text(stringResource(Res.string.store_other_options), style = MaterialTheme.typography.titleSmall)
     }
-    if (removing) AlertDialog(onDismissRequest = { removing = false },
+    if (removing) StitchAlertDialog(onDismissRequest = { removing = false },
         text = { Text(stringResource(Res.string.store_session_forget_help, store.label)) },
         confirmButton = {
-            TextButton({
+            StitchTextButton({
                 removing = false
                 forget { account = null; keep = false }
             }, Modifier.testTag("storeForgetSignInConfirm")) { Text(stringResource(Res.string.store_session_forget)) }
         },
-        dismissButton = { TextButton({ removing = false }) { Text(stringResource(Res.string.cancel_label)) } })
+        dismissButton = { StitchTextButton({ removing = false }) { Text(stringResource(Res.string.cancel_label)) } })
 }
 
 @Composable
@@ -526,7 +527,7 @@ private fun ColumnScope.StoreSignInWait(attempt: SignInAttempt, cancel: () -> Un
         Text(stringResource(if (attempt.sync) Res.string.store_session_review else option.safety),
             style = MaterialTheme.typography.bodyMedium)
     }
-    OutlinedButton(cancel, Modifier.align(Alignment.CenterHorizontally).focusRequester(focus).testTag("storeSignInCancel")) {
+    StitchOutlinedButton(cancel, Modifier.align(Alignment.CenterHorizontally).focusRequester(focus).testTag("storeSignInCancel")) {
         Text(stringResource(if (attempt.sync) Res.string.cancel_label else Res.string.store_cancel_sign_in))
     }
 }
@@ -624,7 +625,8 @@ private fun ColumnScope.StoreReview(
 ) {
     val defaults = remember(plan) { plan.rows.filter { it.selectedByDefault }.toSet() }
     var selected by remember(plan) { mutableStateOf(defaults) }
-    var term by remember(plan) { mutableStateOf("") }
+    val queryState = remember(plan) { TextFieldState() }
+    val term = queryState.text.toString().trimStart()
     var filter by remember(plan) { mutableStateOf<StoreAction?>(null) }
     val counts = remember(plan) { plan.rows.groupingBy { it.action }.eachCount() }
     val visible = remember(plan, term, filter) { plan.rows.filter {
@@ -647,16 +649,16 @@ private fun ColumnScope.StoreReview(
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(term, { term = it.trimStart() }, Modifier.weight(1f).testTag("storeFilterTerm"),
-                singleLine = true, label = { Text(stringResource(Res.string.store_search)) })
+            StitchSearch(queryState, stringResource(Res.string.store_search),
+                Modifier.weight(1f).testTag("storeFilterTerm"))
             if (!compact) {
-                TextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
-                TextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
+                StitchTextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
+                StitchTextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
             }
         }
         if (compact) FlowRow {
-            TextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
-            TextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
+            StitchTextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
+            StitchTextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
         }
         if (plan.skipped > 0) Text(stringResource(Res.string.store_summary, counts[StoreAction.ADD] ?: 0,
             counts[StoreAction.UPDATE] ?: 0, counts[StoreAction.UNCHANGED] ?: 0, counts[StoreAction.REVIEW] ?: 0,
@@ -672,7 +674,7 @@ private fun ColumnScope.StoreReview(
                         selected = if (it) selected + row else selected - row
                     }.heightIn(min = 60.dp).padding(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Checkbox(checked, null, enabled = idle && row.canConfirm)
+                    StitchCheckbox(checked, null, enabled = idle && row.canConfirm)
                     if (!compact) {
                         val frame = Modifier.size(44.dp, 64.dp).clip(MaterialTheme.shapes.small)
                         val id = row.gameId
@@ -726,8 +728,8 @@ private fun ColumnScope.StoreReview(
         itemVerticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.v2_game_selected, selected.size, selected.count { it.action == StoreAction.ADD },
             selected.count { it.action == StoreAction.UPDATE }), style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(skip, enabled = idle, shape = PanelShape) { Text(stringResource(Res.string.v2_game_skip)) }
-        Button({ confirm(plan.rows.filter { it in selected }) }, Modifier.testTag("storeConfirm"),
+        StitchOutlinedButton(skip, enabled = idle, shape = PanelShape) { Text(stringResource(Res.string.v2_game_skip)) }
+        StitchButton({ confirm(plan.rows.filter { it in selected }) }, Modifier.testTag("storeConfirm"),
             shape = PanelShape, enabled = idle && selected.isNotEmpty()) {
             Text(stringResource(Res.string.store_apply_batch, selected.size))
         }

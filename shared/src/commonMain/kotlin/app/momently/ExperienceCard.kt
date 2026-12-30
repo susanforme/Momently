@@ -39,8 +39,8 @@ internal fun ExperienceCard(kind: MediaKind, count: Int, latest: LocalDate?, tag
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
-            Button(onLog, Modifier.heightIn(min = if (movie && !LocalShellCompact.current) 36.dp else 48.dp).testTag(tag),
-                shape = if (movie) MaterialTheme.shapes.large else ButtonDefaults.shape,
+            StitchButton(onLog, Modifier.heightIn(min = if (movie && !LocalShellCompact.current) 36.dp else 48.dp).testTag(tag),
+                shape = if (movie) MaterialTheme.shapes.large else MaterialTheme.shapes.small,
                 contentPadding = PaddingValues(horizontal = 16.dp)) {
                 if (!movie) {
                     StitchIcon(Glyph.Plus, Modifier.size(18.dp))

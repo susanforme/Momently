@@ -4,7 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,9 +11,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,9 +24,9 @@ import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -58,7 +57,7 @@ internal val LocalAddDraft = staticCompositionLocalOf<AddDraft?> { null }
 internal fun EditCandidateDetails(): Boolean {
     if (LocalAddDraft.current?.source == null) return true
     var expanded by rememberSaveable { mutableStateOf(false) }
-    TextButton({ expanded = !expanded }, Modifier.testTag("editAddDetails")) {
+    StitchTextButton({ expanded = !expanded }, Modifier.testTag("editAddDetails")) {
         Text(stringResource(if (expanded) Res.string.add_collapse else Res.string.add_change))
         StitchIcon(if (expanded) Glyph.Close else Glyph.ChevronRight, Modifier.size(16.dp))
     }
@@ -75,9 +74,7 @@ internal fun EditorSurface(
         SideEffect { draft.close = dismiss }
         Box(Modifier.fillMaxSize()) { content() }
     } else Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = !movie)) {
-        Surface(modifier, shape = if (movie) MaterialTheme.shapes.extraLarge else PanelShape,
-            border = if (movie) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-            color = if (movie) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surface,
+        StitchDialogSurface(modifier, shape = if (movie) MaterialTheme.shapes.extraLarge else PanelShape,
             content = content)
     }
 }
@@ -154,10 +151,10 @@ internal fun AddForm(
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                if (!compact || draft.source == null) OutlinedButton(cancel, Modifier.testTag("cancelEntry").heightIn(min = 48.dp), enabled = !saving, shape = PanelShape) {
+                if (!compact || draft.source == null) StitchOutlinedButton(cancel, Modifier.testTag("cancelEntry").heightIn(min = 48.dp), enabled = !saving, shape = PanelShape) {
                     Text(stringResource(Res.string.cancel_label))
                 }
-                Button(save, (if (compact) Modifier.weight(1f) else Modifier).testTag(tag).heightIn(min = 48.dp),
+                StitchButton(save, (if (compact) Modifier.weight(1f) else Modifier).testTag(tag).heightIn(min = 48.dp),
                     enabled = valid && !saving, shape = PanelShape) {
                     Text(stringResource(Res.string.add_join))
                 }
@@ -301,7 +298,7 @@ internal fun UnifiedAdd(
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 12.dp else 20.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    if (compact || settings || confirming) IconButton(::back, Modifier.testTag("addBack")) {
+                    if (compact || settings || confirming) StitchIconButton(::back, Modifier.testTag("addBack")) {
                         val description = stringResource(if (confirming) Res.string.add_back else Res.string.server_up)
                         StitchIcon(Glyph.Back, Modifier.semantics { contentDescription = description })
                     }
@@ -309,7 +306,7 @@ internal fun UnifiedAdd(
                         style = MaterialTheme.typography.titleLarge)
                     if (!settings && !confirming && data != null) {
                         val action = stringResource(Res.string.add_source_hint)
-                        TextButton(::configure, Modifier.testTag("addSettings").semantics { contentDescription = action }) {
+                        StitchTextButton(::configure, Modifier.testTag("addSettings").semantics { contentDescription = action }) {
                             StitchIcon(Glyph.Settings, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(when (providers.size) {
@@ -319,7 +316,7 @@ internal fun UnifiedAdd(
                             })
                         }
                     }
-                    if (!compact && !settings) IconButton({ navigate(dismiss) }, Modifier.testTag("closeAddMovie")) {
+                    if (!compact && !settings) StitchIconButton({ navigate(dismiss) }, Modifier.testTag("closeAddMovie")) {
                         val close = stringResource(Res.string.metadata_close)
                         StitchIcon(Glyph.Close, Modifier.semantics { contentDescription = close })
                     }
@@ -345,7 +342,7 @@ internal fun UnifiedAdd(
                             waiting -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 BusySpinner(Modifier.size(28.dp))
                                 Hint(Res.string.add_loading)
-                                TextButton({ waiting = false; partial = true }) { Text(stringResource(Res.string.add_skip)) }
+                                StitchTextButton({ waiting = false; partial = true }) { Text(stringResource(Res.string.add_skip)) }
                             }
                             confirming -> key(chosen, manual) {
                                 CompositionLocalProvider(LocalAddDraft provides draft) {
@@ -388,10 +385,8 @@ private fun SearchPane(
         val pinned = maxHeight >= 260.dp * layoutFontScale
         val frame = if (pinned) Modifier.height(maxHeight) else Modifier
         Column(Modifier.verticalScroll(rememberScrollState()).then(frame)) {
-            OutlinedTextField(field, Modifier.padding(16.dp).fillMaxWidth().testTag("addQuery").focusRequester(focus),
-                placeholder = { Text(stringResource(Res.string.add_hint, kind.label()), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                lineLimits = TextFieldLineLimits.SingleLine, shape = PanelShape,
-                leadingIcon = { StitchIcon(Glyph.Search) })
+            StitchSearch(field, stringResource(Res.string.add_hint, kind.label()),
+                Modifier.padding(16.dp).fillMaxWidth().testTag("addQuery").focusRequester(focus))
             LaunchedEffect(confirming) {
                 if (!confirming) { withFrameNanos { }; focus.requestFocus() }
             }
@@ -407,18 +402,18 @@ private fun SearchPane(
                     found.take(limit).forEach { match ->
                         key(match.id) {
                             MatchRow(kind, match.title, match.detail, localId = match.id) { show(match.id) }
-                            if (edition != null) TextButton({ edition(match.id) }, Modifier.testTag("localEdition-" + match.id)) {
+                            if (edition != null) StitchTextButton({ edition(match.id) }, Modifier.testTag("localEdition-" + match.id)) {
                                 Text(stringResource(Res.string.edition_add))
                             }
                         }
                     }
-                    if (found.size > limit) TextButton({ limit += 8 }) { Hint(Res.string.add_more) }
+                    if (found.size > limit) StitchTextButton({ limit += 8 }) { Hint(Res.string.add_more) }
                 }
                 SectionLabel(Res.string.add_remote, providers.joinToString(" · ") { it.label })
                 when {
                     providers.isEmpty() -> {
                         Hint(Res.string.add_off)
-                        if (setup != null) TextButton(setup) {
+                        if (setup != null) StitchTextButton(setup) {
                             Text(stringResource(Res.string.add_setup))
                         }
                     }
@@ -426,7 +421,7 @@ private fun SearchPane(
                     query.length > 256 -> Hint(Res.string.add_length)
                     !send || error != null -> {
                         error?.let { Hint(it) }
-                        Button(search, Modifier.testTag("addSearchNow"), enabled = !composing && query.length <= 256) {
+                        StitchButton(search, Modifier.testTag("addSearchNow"), enabled = !composing && query.length <= 256) {
                             Text(stringResource(if (error != null) Res.string.server_retry else Res.string.add_search_current))
                         }
                     }
@@ -448,12 +443,12 @@ private fun SearchPane(
                                     if (active != null) show(active.id) else select(item)
                                 }
                                 if (active != null && edition != null) {
-                                    TextButton({ edition(active.id) }, Modifier.testTag("linkedEdition-" + c.externalId)) {
+                                    StitchTextButton({ edition(active.id) }, Modifier.testTag("linkedEdition-" + c.externalId)) {
                                         Text(stringResource(Res.string.edition_add))
                                     }
                                 }
                                 if (linked.isNotEmpty() && kind == MediaKind.GAME) {
-                                    TextButton({ select(item) }) { Text(stringResource(Res.string.add_game_version)) }
+                                    StitchTextButton({ select(item) }) { Text(stringResource(Res.string.add_game_version)) }
                                 }
                             }
                         }
@@ -461,7 +456,7 @@ private fun SearchPane(
                 }
             }
             HorizontalDivider()
-            TextButton(manual, Modifier.fillMaxWidth().padding(6.dp)
+            StitchTextButton(manual, Modifier.fillMaxWidth().padding(6.dp)
                 .heightIn(min = 48.dp).testTag("addManual")) {
                 StitchIcon(Glyph.Plus)
                 Text(stringResource(Res.string.add_hand))

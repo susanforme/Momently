@@ -35,7 +35,7 @@ internal fun EpisodeLinkRow(episode: RemoteEpisode, target: EpisodeIdentity, ena
                 style = MaterialTheme.typography.bodySmall)
         }
         val prefix = if (link) "episodeLink-" else "episodeUnlink-"
-        TextButton(onClick, Modifier.testTag(prefix + episode.id), enabled = enabled) {
+        StitchTextButton(onClick, Modifier.testTag(prefix + episode.id), enabled = enabled) {
             Text(stringResource(if (link) Res.string.episode_link_review else Res.string.episode_unlink_review))
         }
     }
@@ -51,7 +51,8 @@ internal fun EpisodeLinkDialog(
     onConfirm: () -> Unit,
 ) {
     val link = target.remoteId == null
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (link) Res.string.episode_link_review else Res.string.episode_unlink_review)) },
         text = {
@@ -71,12 +72,12 @@ internal fun EpisodeLinkDialog(
             }
         },
         confirmButton = {
-            Button(onConfirm, Modifier.testTag("episodeLinkConfirm")) {
+            StitchButton(onConfirm, Modifier.testTag("episodeLinkConfirm")) {
                 Text(stringResource(if (link) Res.string.episode_link_confirm else Res.string.episode_unlink_review))
             }
         },
         dismissButton = {
-            TextButton(onDismiss, Modifier.testTag("episodeLinkCancel")) { Text(stringResource(Res.string.cancel_label)) }
+            StitchTextButton(onDismiss, Modifier.testTag("episodeLinkCancel")) { Text(stringResource(Res.string.cancel_label)) }
         },
     )
 }

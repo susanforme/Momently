@@ -115,7 +115,7 @@ internal fun DesktopMovieProfile(
                             StitchIcon(Glyph.Star, Modifier.size(16.dp), colors.secondary)
                             Text(movie.rating?.let { personalRatingScale.label(it) } ?: stringResource(Res.string.shelf_unrated),
                                 Modifier.testTag("movieProfileRating"), style = MaterialTheme.typography.titleMedium)
-                            TextButton({ edit(Editor.Rating, null) }, Modifier.testTag("editRating")) {
+                            StitchTextButton({ edit(Editor.Rating, null) }, Modifier.testTag("editRating")) {
                                 Text(stringResource(Res.string.edit_rating))
                             }
                         }
@@ -131,7 +131,7 @@ internal fun DesktopMovieProfile(
                                 Text(date, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace)
                                 if (index == 2) StitchIcon(Glyph.Calendar, Modifier.size(16.dp), colors.onSurfaceVariant)
-                                else TextButton({
+                                else StitchTextButton({
                                     if (watch == null) edit(Editor.Watch, null) else edit(Editor.EditToday, watch.id)
                                 }, Modifier.testTag("movieToday"), enabled = !saving) {
                                     Text(stringResource(Res.string.movie_page_today), style = MaterialTheme.typography.labelMedium)

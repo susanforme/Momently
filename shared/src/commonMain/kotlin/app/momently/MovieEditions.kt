@@ -68,7 +68,7 @@ internal fun EditionDialog(movie: Movie, library: MovieLibrary, expected: MovieE
         StitchTextField(length, { length = it }, Modifier.fillMaxWidth().testTag("editionLength"),
             singleLine = true, label = { Text(stringResource(Res.string.edition_length)) })
         if (tmdb != null && tmdb != minutes) {
-            SuggestionChip({ length = tmdb.toString() }, {
+            StitchChoice(false, { length = tmdb.toString() }, {
                 Text("TMDB · " + mediaDuration(tmdb.toLong(), DurationStyle.Exact))
             }, Modifier.testTag("tmdbEditionLength"))
         }

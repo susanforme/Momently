@@ -77,7 +77,7 @@ internal fun EmptyMovieShelf(onAdd: () -> Unit) {
                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Text(stringResource(Res.string.start_hint), Modifier.padding(top = 8.dp, bottom = 20.dp),
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
-            Button(onAdd, Modifier.heightIn(min = 48.dp).testTag("addMovie"), shape = MovieCorner) {
+            StitchButton(onAdd, Modifier.heightIn(min = 48.dp).testTag("addMovie"), shape = MovieCorner) {
                 StitchIcon(Glyph.Plus, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(Res.string.add_first_movie))
@@ -285,7 +285,7 @@ internal fun MovieListRow(
                     val label = stringResource(Res.string.record_watch)
                     val showAction = hasDifference || hovered || focused || actionHovered || actionFocused
                     val highlight = actionFocused || actionHovered
-                    OutlinedButton(onWatch, Modifier.widthIn(max = 106.dp)
+                    StitchOutlinedButton(onWatch, Modifier.widthIn(max = 106.dp)
                         .then(if (layoutFontScale > 1f) Modifier.heightIn(min = 28.dp) else Modifier.height(28.dp))
                         .alpha(if (showAction) 1f else 0f).testTag("movieListWatch-" + movie.id)
                         .semantics { contentDescription = label + " · " + movie.title },

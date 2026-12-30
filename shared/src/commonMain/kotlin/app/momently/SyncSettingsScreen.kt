@@ -215,7 +215,7 @@ internal fun SyncSettingsScreen(
                 }
                 if (loadFailed) refresh()
                 job?.let { active ->
-                    OutlinedButton({ active.cancel() }, Modifier.testTag("settingsStop")) {
+                    StitchOutlinedButton({ active.cancel() }, Modifier.testTag("settingsStop")) {
                         Text(stringResource(Res.string.settings_stop))
                     }
                 }
@@ -233,7 +233,7 @@ internal fun SyncSettingsScreen(
                     Text(stringResource(Res.string.settings_progress, progress.checked, progress.total), Modifier.testTag("settingsProgress"))
                     Text(stringResource(Res.string.settings_remaining, progress.conflicts),
                         Modifier.testTag("settingsProgressTotals"), style = MaterialTheme.typography.bodySmall)
-                    if (progress.total > 0) LinearProgressIndicator(
+                    if (progress.total > 0) StitchProgress(
                         progress = { (progress.checked.toFloat() / progress.total).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                     ) else BusyBar(Modifier.fillMaxWidth())
@@ -317,7 +317,7 @@ internal fun SyncSettingsScreen(
                     }
                     if (snapshot.unresolved > 0) {
                         Text(stringResource(Res.string.settings_conflict_hint))
-                        OutlinedButton(onLinkedMedia, Modifier.testTag("settingsConflicts"), enabled = !localBusy && !dirty) {
+                        StitchOutlinedButton(onLinkedMedia, Modifier.testTag("settingsConflicts"), enabled = !localBusy && !dirty) {
                             Text(stringResource(Res.string.settings_conflicts) + " (" + snapshot.unresolved + ")")
                         }
                     }
@@ -334,7 +334,7 @@ internal fun SyncSettingsScreen(
                             if (onRemove != null) {
                                 val account = profile.name + " · " + profile.username + " · " + profile.baseUrl
                                 val prompt = stringResource(Res.string.server_remove_prompt, account)
-                                OutlinedButton({ onRemove(prompt) }, Modifier.testTag("settingsRemove"),
+                                StitchOutlinedButton({ onRemove(prompt) }, Modifier.testTag("settingsRemove"),
                                     shape = PanelShape, enabled = editable && !dirty) {
                                     Text(stringResource(Res.string.stitch_settings_source_disconnect),
                                         color = if (editable && !dirty) MaterialTheme.colorScheme.error else LocalContentColor.current)
@@ -352,22 +352,22 @@ internal fun SyncSettingsScreen(
             }
         }
     }
-    if (discard) AlertDialog(
+    if (discard) StitchAlertDialog(
         onDismissRequest = { discard = false },
         text = { Text(stringResource(Res.string.confirm_discard)) },
         confirmButton = {
-            TextButton({ discard = false; intervalDraft = null; onBack() }, Modifier.testTag("settingsDiscard")) {
+            StitchTextButton({ discard = false; intervalDraft = null; onBack() }, Modifier.testTag("settingsDiscard")) {
                 Text(stringResource(Res.string.discard))
             }
         },
         dismissButton = {
-            TextButton({ discard = false }, Modifier.testTag("settingsContinue")) {
+            StitchTextButton({ discard = false }, Modifier.testTag("settingsContinue")) {
                 Text(stringResource(Res.string.continue_edit))
             }
         },
     )
     consent?.let { pending ->
-        AlertDialog(onDismissRequest = { consent = null },
+        StitchAlertDialog(scrollBody = false, onDismissRequest = { consent = null },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(profile)
@@ -375,11 +375,11 @@ internal fun SyncSettingsScreen(
                 }
             },
             confirmButton = {
-                Button({ consent = null; save(pending.current, pending.proposed) }, Modifier.testTag("settingsConfirm"),
+                StitchButton({ consent = null; save(pending.current, pending.proposed) }, Modifier.testTag("settingsConfirm"),
                     enabled = editable) { Text(stringResource(pending.confirm)) }
             },
             dismissButton = {
-                TextButton({ consent = null }, Modifier.testTag("settingsCancel")) { Text(stringResource(Res.string.cancel_label)) }
+                StitchTextButton({ consent = null }, Modifier.testTag("settingsCancel")) { Text(stringResource(Res.string.cancel_label)) }
             })
     }
 }

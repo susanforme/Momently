@@ -35,6 +35,7 @@ internal fun BackupSecret(
     state: TextFieldState, tag: String, label: StringResource, enabled: Boolean, invalid: Boolean = false,
 ) {
     OutlinedSecureTextField(state, Modifier.fillMaxWidth().testTag(tag), enabled = enabled,
+        shape = PanelShape, colors = stitchFieldColors(),
         label = { Text(stringResource(label)) }, isError = invalid, textObfuscationMode = TextObfuscationMode.Hidden)
 }
 
@@ -46,7 +47,7 @@ internal fun BackupToggle(
         .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = change)
         .heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(Gap),
         verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        StitchCheckbox(checked, onCheckedChange = null, enabled = enabled)
         Text(stringResource(label), Modifier.weight(1f))
     }
 }
@@ -70,7 +71,7 @@ internal fun BackupPasswordDialog(
     val scroll = rememberScrollState()
     val title = stringResource(if (unlock) Res.string.protection_unlock else Res.string.protection_title)
     Dialog(onDismissRequest = { if (!busy) dismiss() }) {
-        Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding().semantics { paneTitle = title },
+        StitchDialogSurface(Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding().semantics { paneTitle = title },
             shape = PanelShape) {
             Column(Modifier.verticalScroll(scroll).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
@@ -99,7 +100,7 @@ internal fun BackupPasswordDialog(
                     Text(stringResource(Res.string.protection_failed), Modifier.testTag("backupUnlockFailed")
                         .semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                 }
-                Button({
+                StitchButton({
                     val secret = password.text.toString().takeIf { encrypt }
                     password.clearText()
                     confirmation.clearText()
@@ -111,7 +112,7 @@ internal fun BackupPasswordDialog(
                         else -> Res.string.protection_plain
                     }))
                 }
-                TextButton(dismiss, Modifier.testTag("backupDismiss").fillMaxWidth(), enabled = !busy) {
+                StitchTextButton(dismiss, Modifier.testTag("backupDismiss").fillMaxWidth(), enabled = !busy) {
                     Text(stringResource(Res.string.cancel_label))
                 }
             }

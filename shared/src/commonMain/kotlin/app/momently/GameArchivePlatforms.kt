@@ -57,9 +57,9 @@ internal fun GameArchivePlatforms(
                 Text(stringResource(if (compact) Res.string.archive_platform_add_short else Res.string.archive_platform_add),
                     style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
             }
-            if (compact) TextButton(add, Modifier.testTag("gamePlatformAdd"), contentPadding = PaddingValues(0.dp),
+            if (compact) StitchTextButton(add, Modifier.testTag("gamePlatformAdd"), contentPadding = PaddingValues(0.dp),
                 content = addLabel)
-            else OutlinedButton(add, Modifier.testTag("gamePlatformAdd"), shape = PanelShape,
+            else StitchOutlinedButton(add, Modifier.testTag("gamePlatformAdd"), shape = PanelShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), content = addLabel)
         }
         ShelfRows {
@@ -262,7 +262,7 @@ private fun PlatformMenu(
     val label = stringResource(Res.string.archive_platform_more,
         listOf(name, game.details.edition).filter { it.isNotBlank() }.joinToString(" · "))
     Box {
-        IconButton({ open = true }, Modifier.testTag("gamePlatformMenu-" + game.id)
+        StitchIconButton({ open = true }, Modifier.testTag("gamePlatformMenu-" + game.id)
             .semantics { contentDescription = label }) { StitchIcon(Glyph.More) }
         StitchMenu(open, { open = false }) {
             StitchMenuItem(
@@ -304,7 +304,7 @@ private fun PlatformSessions(
         }
         var choosing by remember(selected) { mutableStateOf(false) }
         Box {
-            TextButton({
+            StitchTextButton({
                 if (selected == null) log(current) else if (games.size == 1) log(games.single()) else choosing = true
             }, Modifier.testTag("gameSessionAdd"), contentPadding = PaddingValues(horizontal = 8.dp)) {
                 StitchIcon(Glyph.Plus, Modifier.size(16.dp))
@@ -321,12 +321,12 @@ private fun PlatformSessions(
     }
     if (selected != null) {
         val label = stringResource(Res.string.archive_platform_clear)
-        InputChip(selected = true, onClick = clear, modifier = Modifier.testTag("gamePlatformClear")
+        StitchChoice(selected = true, removable = true, onClick = clear, modifier = Modifier.testTag("gamePlatformClear")
             .semantics { contentDescription = label },
             label = {
                 val name = selected.name.ifBlank { stringResource(Res.string.archive_platform_unassigned) }
                 Text(name)
-            }, trailingIcon = { StitchIcon(Glyph.Close, Modifier.size(16.dp)) })
+            })
     }
     if (!expanded) return
     if (sessions.isEmpty()) {
@@ -347,7 +347,7 @@ private fun PlatformSessions(
                 SessionLine(session, source, { editSession(owner, session) }, { removeSession(owner, session) })
             }
         }
-        if (limit < sessions.size) TextButton({ limit += 20 }, Modifier.testTag("gameMoreHistory")) {
+        if (limit < sessions.size) StitchTextButton({ limit += 20 }, Modifier.testTag("gameMoreHistory")) {
             Text(stringResource(Res.string.record_more))
         }
     }
@@ -375,11 +375,11 @@ private fun SessionLine(session: GameSession, source: String, edit: () -> Unit, 
         Text(if (compact) mediaDuration(session.minutes.toLong(), DurationStyle.Compact) else duration,
             Modifier.padding(horizontal = if (compact) 4.dp else 8.dp),
             style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-        IconButton(edit, Modifier.testTag("gameSessionEdit").semantics { contentDescription = editLabel }) {
+        StitchIconButton(edit, Modifier.testTag("gameSessionEdit").semantics { contentDescription = editLabel }) {
             StitchIcon(Glyph.Edit, Modifier.size(16.dp))
         }
-        IconButton(remove, Modifier.testTag("gameSessionRemove-" + session.id).semantics { contentDescription = removeLabel }) {
-            StitchIcon(Glyph.Trash, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        StitchIconButton(remove, Modifier.testTag("gameSessionRemove-" + session.id).semantics { contentDescription = removeLabel }) {
+            StitchIcon(Glyph.Trash, Modifier.size(16.dp))
         }
     }
 }

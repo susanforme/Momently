@@ -3,6 +3,8 @@ package app.momently
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,7 +46,7 @@ internal fun BackupSelection(
             Result.failure(failure)
         }
     }
-    TextButton(cancel, Modifier.focusRequester(cancelFocus).testTag("backupSelectionCancel"), enabled = enabled) {
+    StitchTextButton(cancel, Modifier.focusRequester(cancelFocus).testTag("backupSelectionCancel"), enabled = enabled) {
         StitchIcon(Glyph.Close, Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
         Text(stringResource(Res.string.selection_cancel))
@@ -57,14 +59,15 @@ internal fun BackupSelection(
     val entries = status.getOrNull()
     if (entries == null) {
         Text(stringResource(Res.string.shelf_load_error), color = MaterialTheme.colorScheme.error)
-        TextButton({ attempt++ }, Modifier.testTag("backupSelectionRetry"), enabled = enabled) {
+        StitchTextButton({ attempt++ }, Modifier.testTag("backupSelectionRetry"), enabled = enabled) {
             Text(stringResource(Res.string.load_again))
         }
         return
     }
     var group by remember { mutableStateOf(ExportGroup.Library) }
     var kind by remember { mutableStateOf<MediaKind?>(null) }
-    var query by remember { mutableStateOf("") }
+    val queryState = rememberTextFieldState()
+    val query = queryState.text.toString()
     val chosen = remember(entries, selected) { entries.filter { it.ref in selected } }
     val rows = remember(entries, group, kind, query, if (group == ExportGroup.Selected) selected else null) {
         val term = query.trim()
@@ -90,12 +93,12 @@ internal fun BackupSelection(
             StitchChoice(group == tab, {
                 group = tab
                 kind = null
-                query = ""
+                queryState.clearText()
             }, label = { Text(stringResource(label)) }, enabled = enabled,
                 modifier = Modifier.testTag("backupGroup-$tab"))
         }
     }
-    StitchSearch(query, { query = it }, stringResource(Res.string.manage_query),
+    StitchSearch(queryState, stringResource(Res.string.manage_query),
         Modifier.fillMaxWidth().testTag("backupSelectionQuery"), enabled = enabled)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (category in listOf(null) + MediaKind.entries) {
@@ -105,11 +108,11 @@ internal fun BackupSelection(
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({ select(selected + rows.map { it.ref }) }, Modifier.testTag("backupSelectVisible"),
+        StitchTextButton({ select(selected + rows.map { it.ref }) }, Modifier.testTag("backupSelectVisible"),
             enabled = enabled && rows.any { it.ref !in selected }) {
             Text(stringResource(Res.string.selection_list, rows.size))
         }
-        TextButton({ select(emptySet()) }, Modifier.testTag("backupSelectionClear"),
+        StitchTextButton({ select(emptySet()) }, Modifier.testTag("backupSelectionClear"),
             enabled = enabled && selected.isNotEmpty()) {
             Text(stringResource(Res.string.selection_clear))
         }
@@ -129,7 +132,7 @@ internal fun BackupSelection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked, null, enabled = enabled)
+                    StitchCheckbox(checked, null, enabled = enabled)
                     Column(Modifier.weight(1f)) {
                         Text(item.title, style = MaterialTheme.typography.titleMedium)
                         val label = listOfNotNull(

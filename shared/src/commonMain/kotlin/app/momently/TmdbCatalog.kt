@@ -51,21 +51,22 @@ private fun CatalogContent(kind: MediaKind, item: MetadataCandidate) {
     Text(ids.joinToString(" · "), style = MaterialTheme.typography.labelMedium)
     if (info.aliases.isNotEmpty()) {
         var more by remember { mutableStateOf(false) }
-        TextButton({ more = !more }, Modifier.testTag("tmdbAliases")) {
+        StitchTextButton({ more = !more }, Modifier.testTag("tmdbAliases")) {
             Text(stringResource(Res.string.tmdb_also) + " · " + info.aliases.joinToString(" / "),
                 maxLines = if (more) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
         }
     }
     FlowRow {
-        TextButton({ gallery = true }, Modifier.testTag("tmdbGallery")) { Text(stringResource(Res.string.tmdb_gallery)) }
+        StitchTextButton({ gallery = true }, Modifier.testTag("tmdbGallery")) { Text(stringResource(Res.string.tmdb_gallery)) }
         if (info.seasonIndex.isNotEmpty()) {
-            TextButton({ seasons = true }, Modifier.testTag("tmdbSeasons")) { Text(stringResource(Res.string.tmdb_season_list)) }
+            StitchTextButton({ seasons = true }, Modifier.testTag("tmdbSeasons")) { Text(stringResource(Res.string.tmdb_season_list)) }
         }
     }
     if (!gallery && !seasons) return
     fun close() { gallery = false; seasons = false; selected = null }
     val season = selected
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = { if (season != null) selected = null else close() },
         title = { Text(when {
             season != null -> stringResource(Res.string.tmdb_season_name, season.number)
@@ -102,7 +103,7 @@ private fun CatalogContent(kind: MediaKind, item: MetadataCandidate) {
                     }
                     else -> LazyColumn(list) {
                         items(info.seasonIndex, key = { it.externalId }) { row ->
-                            TextButton({ selected = row }, Modifier.fillMaxWidth().testTag("tmdbSeason-" + row.number)) {
+                            StitchTextButton({ selected = row }, Modifier.fillMaxWidth().testTag("tmdbSeason-" + row.number)) {
                                 Text(listOfNotNull(row.title.ifBlank { stringResource(Res.string.tmdb_season_name, row.number) },
                                     row.episodes?.let { stringResource(Res.string.tmdb_episodes, it.toString()) })
                                     .joinToString(" · "))
@@ -112,9 +113,9 @@ private fun CatalogContent(kind: MediaKind, item: MetadataCandidate) {
                 }
             }
         },
-        confirmButton = { TextButton({ close() }, Modifier.testTag("tmdbCloseCatalog")) { Text(stringResource(Res.string.metadata_close)) } },
+        confirmButton = { StitchTextButton({ close() }, Modifier.testTag("tmdbCloseCatalog")) { Text(stringResource(Res.string.metadata_close)) } },
         dismissButton = {
-            if (season != null) TextButton({ selected = null }) { Text(stringResource(Res.string.tmdb_season_list)) }
+            if (season != null) StitchTextButton({ selected = null }) { Text(stringResource(Res.string.tmdb_season_list)) }
         },
     )
 }
@@ -143,7 +144,7 @@ private fun ImageChoice(image: ScreenImage, selected: Boolean, choose: () -> Uni
     })
     val language = if (image.language == "und") stringResource(Res.string.tmdb_no_language) else image.language
     val text = listOfNotNull(label, language, image.width?.let { it.toString() + " × " + image.height }).joinToString(" · ")
-    TextButton(choose, Modifier.fillMaxWidth().testTag("tmdbImage-" + image.role)) { Text(text) }
+    StitchTextButton(choose, Modifier.fillMaxWidth().testTag("tmdbImage-" + image.role)) { Text(text) }
     if (selected) RemoteResult({ service.tmdbPreview(image) }) {
         CoverImage(it, text, Modifier.fillMaxWidth().height(180.dp).testTag("tmdbImagePreview"))
     }
@@ -168,7 +169,7 @@ private fun <T : Any> RemoteResult(load: suspend () -> T, content: @Composable (
                 is ProviderBusyException -> Res.string.metadata_busy
                 else -> Res.string.tmdb_error
             }), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
-            TextButton({ failure = null; attempt++ }) { Text(stringResource(Res.string.library_retry)) }
+            StitchTextButton({ failure = null; attempt++ }) { Text(stringResource(Res.string.library_retry)) }
         }
         else -> BusyBar(Modifier.fillMaxWidth())
     }

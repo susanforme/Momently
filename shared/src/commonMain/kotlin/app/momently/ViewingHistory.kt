@@ -65,7 +65,7 @@ internal fun ViewingHistory(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxSize().padding(horizontal = Gutter)) {
-            TextButton(onBack, Modifier.focusRequester(back).testTag("timelineBack")) {
+            StitchTextButton(onBack, Modifier.focusRequester(back).testTag("timelineBack")) {
                 StitchIcon(Glyph.Back)
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(Res.string.back_library))

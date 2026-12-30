@@ -79,8 +79,8 @@ private fun ShellPage.label() = stringResource(
 
 @Composable
 internal fun ShellButton(icon: Glyph, label: String, tag: String, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(48.dp).semantics { contentDescription = label }.testTag(tag)) {
-        StitchIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    StitchIconButton(onClick, Modifier.size(48.dp).semantics { contentDescription = label }.testTag(tag)) {
+        StitchIcon(icon)
     }
 }
 

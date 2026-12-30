@@ -138,14 +138,14 @@ internal fun ScreenshotGallery(
                 Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 24.dp, vertical = if (compact) 4.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val returnLabel = stringResource(Res.string.server_up)
-                    IconButton(::back, Modifier.testTag("shotBack").semantics { contentDescription = returnLabel },
+                    StitchIconButton(::back, Modifier.testTag("shotBack").semantics { contentDescription = returnLabel },
                         enabled = !state.busy) { StitchIcon(Glyph.Back) }
                     Text(title, Modifier.weight(1f).semantics { heading() },
                         style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (compact && detail == null && !trash && state.preview.isEmpty() && state.selection.isEmpty()) {
                         val filters = stringResource(Res.string.query_filters)
-                        IconToggleButton(state.showFilters, { state.showFilters = it },
+                        StitchIconToggleButton(state.showFilters, { state.showFilters = it },
                             Modifier.testTag("shotFilters").semantics { contentDescription = filters }) {
                             StitchIcon(Glyph.Filter)
                         }
@@ -153,7 +153,7 @@ internal fun ScreenshotGallery(
                     if (detail == null && !trash && state.preview.isEmpty() && state.selection.isEmpty() && picker != null) {
                         val enabled = !state.busy && !games.isNullOrEmpty()
                         if (!compact) picker.steamFolderPicker?.let { scan ->
-                            OutlinedButton({ state.selectFiles(library, scan) }, Modifier.testTag("shotScan"),
+                            StitchOutlinedButton({ state.selectFiles(library, scan) }, Modifier.testTag("shotScan"),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 enabled = enabled, shape = PanelShape) {
                                 ArchivePlatformLogo("Steam", Modifier.size(16.dp))
@@ -178,7 +178,7 @@ internal fun ScreenshotGallery(
                 state.error?.let { Text(stringResource(it), status, color = MaterialTheme.colorScheme.error) }
                 if (data?.isFailure == true) {
                     Text(stringResource(Res.string.shot_failed), status)
-                    TextButton({ refresh++ }) { Text(stringResource(Res.string.library_retry)) }
+                    StitchTextButton({ refresh++ }) { Text(stringResource(Res.string.library_retry)) }
                 }
                 data?.getOrNull()?.let { (games, shots) ->
                     when {
@@ -286,7 +286,7 @@ private fun GalleryGrid(
                             "shotAll", Glyph.Check, enabled = free) {
                             state.selection = visible.map { it.id }.toSet()
                         }
-                        if (!trash && undo.isNotEmpty()) TextButton({
+                        if (!trash && undo.isNotEmpty()) StitchTextButton({
                             state.run {
                                 library.undo(undo)
                                 state.undo = emptySet()
@@ -307,8 +307,7 @@ private fun GalleryGrid(
                 draft.capturedAt?.take(10) ?: stringResource(Res.string.unknown_date)).joinToString(" · ")
             val checked = shot.id in selected
             val colors = MaterialTheme.colorScheme
-            OutlinedCard(Modifier.fillMaxWidth(), shape = PanelShape,
-                colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceContainerLowest),
+            StitchArtworkCard(Modifier.fillMaxWidth(),
                 border = BorderStroke(1.dp, if (checked) colors.primary else colors.outlineVariant)) {
                 if (!trash) {
                     ShotImage(shot.id, label, Modifier.fillMaxWidth().aspectRatio(16f / 9)
@@ -326,7 +325,7 @@ private fun GalleryGrid(
                     }.heightIn(min = if (compact) 44.dp else 48.dp).padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (selected.isNotEmpty() || trash) Checkbox(checked, null, Modifier.size(18.dp), enabled = free)
+                        if (selected.isNotEmpty() || trash) StitchCheckbox(checked, null, Modifier.size(18.dp), enabled = free)
                         else ArchivePlatformLogo(platformName.orEmpty(), Modifier.size(16.dp))
                         Text(subtitle, Modifier.weight(1f), style = if (compact) MaterialTheme.typography.labelSmall
                             else MaterialTheme.typography.labelMedium, maxLines = 1,
@@ -363,8 +362,8 @@ private fun GalleryActions(
         }, selected.size))
         if (action == ShotAction.Move) ShotMenu("shotTarget", Res.string.shot_assign, options, target, enabled) { target = it }
         Row {
-            TextButton({ state.action = null }, enabled = enabled) { Text(stringResource(Res.string.cancel_label)) }
-            Button({
+            StitchTextButton({ state.action = null }, enabled = enabled) { Text(stringResource(Res.string.cancel_label)) }
+            StitchButton({
                 state.run {
                     when (action) {
                         ShotAction.Move -> {
@@ -382,13 +381,13 @@ private fun GalleryActions(
             }
         }
     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        if (selected.size < visible.size) TextButton({ state.selection = visible.map { it.id }.toSet() },
+        if (selected.size < visible.size) StitchTextButton({ state.selection = visible.map { it.id }.toSet() },
             Modifier.testTag("shotAll"), enabled = enabled) {
             Text(stringResource(Res.string.manage_all))
         }
         if (selected.isNotEmpty()) {
-            TextButton({ state.clearSelection() }, enabled = enabled) { Text(stringResource(Res.string.manage_clear)) }
-            if (trash) TextButton({
+            StitchTextButton({ state.clearSelection() }, enabled = enabled) { Text(stringResource(Res.string.manage_clear)) }
+            if (trash) StitchTextButton({
                 state.run {
                     library.undo(selected)
                     state.undo = state.undo - selected
@@ -396,8 +395,8 @@ private fun GalleryActions(
                     state.clearSelection()
                 }
             }, enabled = enabled) { Text(stringResource(Res.string.manage_restore)) }
-            else TextButton({ state.action = ShotAction.Move }, enabled = enabled) { Text(stringResource(Res.string.shot_move)) }
-            TextButton({ state.action = if (trash) ShotAction.Purge else ShotAction.Remove },
+            else StitchTextButton({ state.action = ShotAction.Move }, enabled = enabled) { Text(stringResource(Res.string.shot_move)) }
+            StitchTextButton({ state.action = if (trash) ShotAction.Purge else ShotAction.Remove },
                 Modifier.testTag("shotRemove"), enabled = enabled) {
                 Text(stringResource(if (trash) Res.string.shot_purge else Res.string.manage_move),
                     color = MaterialTheme.colorScheme.error)
@@ -443,16 +442,16 @@ private fun ScreenshotPreview(library: ScreenshotLibrary, games: List<Screenshot
                         state.preview = choices.map { if (it.game == null && it.checked) it.copy(game = game) else it }
                     }
                     val all = visible.all { it.checked }
-                    TextButton({
+                    StitchTextButton({
                         val included = visible.mapTo(mutableSetOf()) { it.file }
                         state.preview = choices.map { if (it.file in included) it.copy(checked = !all) else it }
                     }, enabled = enabled && visible.isNotEmpty()) {
                         Text(stringResource(if (all) Res.string.manage_clear else Res.string.manage_all))
                     }
-                    TextButton({ state.preview = emptyList() }, Modifier.testTag("shotSkip"), enabled = enabled) {
+                    StitchTextButton({ state.preview = emptyList() }, Modifier.testTag("shotSkip"), enabled = enabled) {
                         Text(stringResource(Res.string.server_skip_all))
                     }
-                    Button({
+                    StitchButton({
                         state.run {
                             val fresh = library.games.first()
                             val failed = mutableSetOf<ScreenshotFile>()
@@ -489,7 +488,7 @@ private fun ScreenshotPreview(library: ScreenshotLibrary, games: List<Screenshot
         }
         items(visible) { row ->
             val file = row.file
-            OutlinedCard(Modifier.fillMaxWidth(), shape = PanelShape) {
+            StitchArtworkCard(Modifier.fillMaxWidth()) {
                 ShotImage(file to row.failed, file.name, Modifier.fillMaxWidth().aspectRatio(16f / 9)) {
                     val bytes = file.read()
                     val (image, hash) = withContext(Dispatchers.Default) {
@@ -520,7 +519,7 @@ private fun ShotCheck(label: String, checked: Boolean, enabled: Boolean, tag: St
     Row(Modifier.fillMaxWidth().testTag(tag).toggleable(checked, enabled, Role.Checkbox, onValueChange = toggle)
         .heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        Checkbox(checked, null, enabled = enabled)
+        StitchCheckbox(checked, null, enabled = enabled)
         Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -546,7 +545,7 @@ internal fun ShotImage(key: Any, label: String, modifier: Modifier, crop: Boolea
         when {
             image != null -> Image(image, label, Modifier.fillMaxSize(), contentScale = if (crop) ContentScale.Crop else ContentScale.Fit)
             bitmap == null -> BusySpinner(Modifier.size(24.dp))
-            else -> TextButton({ attempt++ }) { Text(stringResource(Res.string.shot_unreadable)) }
+            else -> StitchTextButton({ attempt++ }) { Text(stringResource(Res.string.shot_unreadable)) }
         }
     }
 }
@@ -571,7 +570,7 @@ private fun ScreenshotDetail(library: ScreenshotLibrary, files: BackupFiles, sho
                 label = { Text(stringResource(Res.string.shot_description)) }, enabled = enabled, maxLines = 3)
             Text(stringResource(Res.string.shot_warning), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                Button({
+                StitchButton({
                     state.run {
                         library.describe(shot.id, description)
                         state.detail = null
@@ -580,10 +579,10 @@ private fun ScreenshotDetail(library: ScreenshotLibrary, files: BackupFiles, sho
                 }, Modifier.testTag("shotSave"), enabled = enabled && description != shot.draft.description) {
                     Text(stringResource(Res.string.save_local))
                 }
-                TextButton({ state.run { files.saveImage(checkNotNull(library.read(shot.id))) } }, enabled = enabled) {
+                StitchTextButton({ state.run { files.saveImage(checkNotNull(library.read(shot.id))) } }, enabled = enabled) {
                     Text(stringResource(Res.string.original_export))
                 }
-                if (files is ScreenshotShare) TextButton({
+                if (files is ScreenshotShare) StitchTextButton({
                     state.run { files.shareScreenshot(checkNotNull(library.read(shot.id))) }
                 }, enabled = enabled) { Text(stringResource(Res.string.shot_share)) }
             }

@@ -134,7 +134,7 @@ internal fun ArchivePlatformDialog(
             }
         }
         if (prior == null) Text(stringResource(Res.string.game_form_prior_error), color = MaterialTheme.colorScheme.error)
-        if (canLink && !dirty) TextButton({ linking = true }, Modifier.testTag("gameArchiveLink"), enabled = LocalGameRecordEnabled.current) {
+        if (canLink && !dirty) StitchTextButton({ linking = true }, Modifier.testTag("gameArchiveLink"), enabled = LocalGameRecordEnabled.current) {
             Text(stringResource(Res.string.archive_existing))
         }
     }

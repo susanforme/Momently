@@ -126,7 +126,7 @@ internal fun MusicAlbumShelf(
                     Text(stringResource(if (groups.isEmpty()) Res.string.music_no_albums else Res.string.music_no_matches),
                         style = MaterialTheme.typography.bodyLarge)
                     if (groups.isEmpty()) CollectionAdd(label, "addEntry", add)
-                    else TextButton(browsing::reset) { Text(stringResource(Res.string.clear_filters)) }
+                    else StitchTextButton(browsing::reset) { Text(stringResource(Res.string.clear_filters)) }
                 }
             } else {
                 LazyVerticalGrid(

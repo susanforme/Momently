@@ -78,7 +78,7 @@ internal fun DeviceWatchSettings(watch: DeviceWatch, refresh: Int, idle: Boolean
     }
     // When status is unreadable the only safe action is revocation.
     val stop = failed || state?.enabled == true
-    TextButton({ change(!stop) }, Modifier.testTag("watchToggle"), enabled = idle) {
+    StitchTextButton({ change(!stop) }, Modifier.testTag("watchToggle"), enabled = idle) {
         Text(stringResource(if (stop) Res.string.watch_disable else Res.string.watch_enable))
     }
 }

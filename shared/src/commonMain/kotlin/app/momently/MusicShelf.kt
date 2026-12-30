@@ -128,7 +128,7 @@ internal fun MusicDetails(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("listen-" + listen.id)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(listen.date.toString(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                            TextButton({ editingListenId = listen.id }, Modifier.testTag("listenEdit")) {
+                            StitchTextButton({ editingListenId = listen.id }, Modifier.testTag("listenEdit")) {
                                 Text(stringResource(Res.string.music_edit_listen))
                             }
                         }
@@ -137,12 +137,12 @@ internal fun MusicDetails(
                     }
                 }
             }
-            if (limit < listens.size) TextButton({ limit += 20 }, Modifier.testTag("musicMoreHistory")) {
+            if (limit < listens.size) StitchTextButton({ limit += 20 }, Modifier.testTag("musicMoreHistory")) {
                 Text(stringResource(Res.string.record_more))
             }
         }
     }
-    TextButton({ editing = true }, Modifier.testTag("musicEdit")) { Text(stringResource(Res.string.music_edit)) }
+    StitchTextButton({ editing = true }, Modifier.testTag("musicEdit")) { Text(stringResource(Res.string.music_edit)) }
     if (draft.note.isNotBlank()) Text(draft.note, Modifier.testTag("songReview"))
     if (draft.collaborators.isNotEmpty()) {
         Text(stringResource(Res.string.music_guests), style = MaterialTheme.typography.labelLarge,
@@ -197,7 +197,7 @@ private fun AlbumTracks(current: Song, entries: List<Song>, albumId: String, sel
             }
         }
     }
-    if (tracks.size > limit) TextButton({ limit += 12 }) { Text(stringResource(Res.string.shelves_more_tracks)) }
+    if (tracks.size > limit) StitchTextButton({ limit += 12 }) { Text(stringResource(Res.string.shelves_more_tracks)) }
 }
 
 @Composable

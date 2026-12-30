@@ -79,11 +79,11 @@ internal fun DataSettings() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.data_privacy), style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().testTag("dataAuto")
+            Row(Modifier.fillMaxWidth().testTag("dataAuto").heightIn(min = 48.dp)
                 .toggleable(data.automatic, role = Role.Switch, onValueChange = data::setAuto),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.data_auto), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                Switch(data.automatic, null)
+                StitchSwitch(data.automatic, null)
             }
             if (data.failed) Text(stringResource(Res.string.data_failed),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
@@ -142,7 +142,7 @@ private fun ProviderChoices(data: DataPreferences, kind: MediaKind) {
                 .toggleable(index >= 0, role = Role.Checkbox) {
                     data.select(kind, if (it) selected + source else selected - source)
                 }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(index >= 0, null)
+                StitchCheckbox(index >= 0, null)
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(if (index < 0) source.label else "${index + 1}. ${source.label}")
@@ -154,7 +154,7 @@ private fun ProviderChoices(data: DataPreferences, kind: MediaKind) {
             if (index >= 0 && selected.size > 1) {
                 for (delta in listOf(-1, 1)) {
                     val label = stringResource(if (delta < 0) Res.string.data_up else Res.string.data_down, source.label)
-                    IconButton({
+                    StitchIconButton({
                         val next = selected.toMutableList()
                         next.add(index + delta, next.removeAt(index))
                         data.select(kind, next)
@@ -219,12 +219,7 @@ internal fun CompactSources(enabled: Boolean, open: () -> Unit) {
                 if (data.failed) Text(stringResource(Res.string.data_failed),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
             }
-            val track = if (data.vaultArtwork) colors.primary else colors.surfaceVariant
-            Box(Modifier.size(44.dp, 24.dp).background(track, CircleShape).padding(4.dp),
-                contentAlignment = if (data.vaultArtwork) Alignment.CenterEnd else Alignment.CenterStart) {
-                Spacer(Modifier.size(16.dp).background(
-                    if (data.vaultArtwork) colors.onPrimary else colors.surfaceContainerLowest, CircleShape))
-            }
+            StitchSwitch(data.vaultArtwork, null, enabled = enabled)
         }
     }
     SettingsSection(Res.string.source_catalog_title) {

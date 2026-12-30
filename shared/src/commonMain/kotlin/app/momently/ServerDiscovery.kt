@@ -96,11 +96,11 @@ internal fun ServerDiscovery(
         }
     }
     Dialog(onDismissRequest = dismiss) {
-        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth(), shape = PanelShape) {
+        StitchDialogSurface(Modifier.widthIn(max = 560.dp).fillMaxWidth(), shape = PanelShape) {
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(view.name, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                    TextButton(dismiss, Modifier.testTag("discoveryClose")) {
+                    StitchTextButton(dismiss, Modifier.testTag("discoveryClose")) {
                         Text(stringResource(if (report.busy) Res.string.cancel_label else Res.string.metadata_close))
                     }
                 }
@@ -119,7 +119,7 @@ internal fun ServerDiscovery(
                     when {
                         problem != null -> item {
                             Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
-                            TextButton({ retry++ }, Modifier.testTag("discoveryRetry")) {
+                            StitchTextButton({ retry++ }, Modifier.testTag("discoveryRetry")) {
                                 Text(stringResource(Res.string.server_refresh))
                             }
                         }
@@ -127,7 +127,7 @@ internal fun ServerDiscovery(
                             Text(stringResource(Res.string.server_discovery_none), Modifier.testTag("discoveryNone"))
                         }
                         !report.busy && !report.complete -> item {
-                            OutlinedButton({ report.busy = true; batch++ }, Modifier.testTag("discoveryContinue")) {
+                            StitchOutlinedButton({ report.busy = true; batch++ }, Modifier.testTag("discoveryContinue")) {
                                 Text(stringResource(Res.string.server_discovery_continue))
                             }
                         }
@@ -138,7 +138,7 @@ internal fun ServerDiscovery(
                                 Text(stringResource(Res.string.server_discovery_counts, page.new, page.review, page.conflicts),
                                     style = MaterialTheme.typography.titleSmall)
                                 Text(page.example, maxLines = 2)
-                                OutlinedButton({ preview(page.offset) }, Modifier.testTag("discoveryReview-" + page.offset),
+                                StitchOutlinedButton({ preview(page.offset) }, Modifier.testTag("discoveryReview-" + page.offset),
                                     enabled = !report.busy) {
                                     Text(stringResource(Res.string.server_discovery_review, page.offset + 1, page.end))
                                 }

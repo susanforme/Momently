@@ -131,7 +131,8 @@ private fun SearchHistoryDialog(
     val pending = purge
     val active = !actions.busy
     val close = { if (active) { if (pending != null) purge = null else dismiss() } }
-    AlertDialog(
+    StitchAlertDialog(
+        scrollBody = false,
         onDismissRequest = close,
         title = { Text(stringResource(Res.string.search_history)) },
         text = {
@@ -140,7 +141,7 @@ private fun SearchHistoryDialog(
                 when {
                     actions.readFailed -> {
                         SearchHistoryNotice(Res.string.search_history_error)
-                        TextButton({ actions.retry++ }) { Text(stringResource(Res.string.load_again)) }
+                        StitchTextButton({ actions.retry++ }) { Text(stringResource(Res.string.load_again)) }
                     }
                     state == null -> BusyBar(Modifier.fillMaxWidth())
                     pending != null -> Text(stringResource(
@@ -153,7 +154,7 @@ private fun SearchHistoryDialog(
                                 else actions.change { setEnabled(enable) }
                             }, verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(Res.string.search_history_enable), Modifier.weight(1f))
-                            Switch(state.enabled, onCheckedChange = null, enabled = active)
+                            StitchSwitch(state.enabled, onCheckedChange = null, enabled = active)
                         }
                         Text(stringResource(Res.string.search_history_help, SEARCH_HISTORY_LIMIT),
                             style = MaterialTheme.typography.bodySmall)
@@ -182,22 +183,22 @@ private fun SearchHistoryDialog(
         },
         dismissButton = {
             if (pending != null) {
-                TextButton(close, Modifier.testTag("searchHistoryCancel"), enabled = active) {
+                StitchTextButton(close, Modifier.testTag("searchHistoryCancel"), enabled = active) {
                     Text(stringResource(Res.string.cancel_label))
                 }
             } else if (!state?.terms.isNullOrEmpty()) {
-                TextButton({ purge = Purge.CLEAR }, Modifier.testTag("searchHistoryClear"), enabled = active) {
+                StitchTextButton({ purge = Purge.CLEAR }, Modifier.testTag("searchHistoryClear"), enabled = active) {
                     Text(stringResource(Res.string.search_history_clear))
                 }
             }
         },
         confirmButton = {
             if (pending == null) {
-                TextButton(close, Modifier.testTag("searchHistoryClose"), enabled = active) {
+                StitchTextButton(close, Modifier.testTag("searchHistoryClose"), enabled = active) {
                     Text(stringResource(Res.string.search_history_done))
                 }
             } else {
-                TextButton({
+                StitchTextButton({
                     actions.change { if (pending == Purge.DISABLE) setEnabled(false) else clear() }
                     purge = null
                 }, Modifier.testTag("searchHistoryPurge"), enabled = active) {

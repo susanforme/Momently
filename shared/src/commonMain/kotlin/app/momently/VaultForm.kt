@@ -88,6 +88,7 @@ internal fun VaultFormContent(
     }
     OutlinedTextField(form.location, Modifier.fillMaxWidth().testTag("vaultLocation"), enabled = idle,
         label = { Text(stringResource(label)) }, isError = !validLocation && location.isNotEmpty(),
+        shape = PanelShape, colors = stitchFieldColors(),
         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine)
     Text(stringResource(when (target) {
         VaultTarget.LOCAL -> if (absolute) Res.string.vault_desktop_hint else Res.string.vault_local_hint
@@ -95,12 +96,12 @@ internal fun VaultFormContent(
         VaultTarget.WEBDAV -> Res.string.vault_dav_hint
     }), style = MaterialTheme.typography.bodySmall, color = muted)
     if (target == VaultTarget.LOCAL && listArchives != null) {
-        TextButton(listArchives, Modifier.testTag("vaultLocalArchives"), enabled = idle) {
+        StitchTextButton(listArchives, Modifier.testTag("vaultLocalArchives"), enabled = idle) {
             Text(stringResource(if (archives == null) Res.string.archive_list else Res.string.archive_hide))
         }
         if (archives?.isEmpty() == true) Text(stringResource(Res.string.archive_empty))
         for (name in vaultPage(archives.orEmpty(), idle)) {
-            OutlinedButton({
+            StitchOutlinedButton({
                 form.clear()
                 form.encrypted = true
                 form.location.setTextAndPlaceCursorAtEnd(name)
@@ -111,6 +112,7 @@ internal fun VaultFormContent(
     if (target == VaultTarget.WEBDAV) {
         OutlinedTextField(form.username, Modifier.fillMaxWidth().testTag("vaultUsername"), enabled = idle,
             label = { Text(stringResource(Res.string.vault_username)) },
+            shape = PanelShape, colors = stitchFieldColors(),
             lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine)
     }
     if (target != VaultTarget.LOCAL) {
@@ -146,22 +148,22 @@ internal fun VaultFormContent(
     VaultSection(stringResource(Res.string.vault_versions))
     BackupToggle(form.artwork, Res.string.vault_include, "vaultArtwork", idle) { form.artwork = it }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        Button({ approve(VaultAction.Snapshot, plan, 0) }, Modifier.testTag("vaultSnapshot"), enabled = canWrite) {
+        StitchButton({ approve(VaultAction.Snapshot, plan, 0) }, Modifier.testTag("vaultSnapshot"), enabled = canWrite) {
             Text(stringResource(Res.string.vault_snapshot))
         }
-        OutlinedButton(history, Modifier.testTag("vaultHistory"), enabled = canRead) {
+        StitchOutlinedButton(history, Modifier.testTag("vaultHistory"), enabled = canRead) {
             Text(stringResource(Res.string.vault_history))
         }
     }
     VaultSection(stringResource(Res.string.vault_manual))
     Text(stringResource(Res.string.vault_sync_info))
     Text(stringResource(Res.string.vault_devices), style = MaterialTheme.typography.bodySmall, color = muted)
-    OutlinedButton(sync, Modifier.testTag("vaultSync"), enabled = canWrite) {
+    StitchOutlinedButton(sync, Modifier.testTag("vaultSync"), enabled = canWrite) {
         Text(stringResource(Res.string.vault_compare))
     }
     if (originals != null) {
         Text(stringResource(Res.string.originals_explain), style = MaterialTheme.typography.bodySmall, color = muted)
-        OutlinedButton(originals, Modifier.testTag("vaultImages"), enabled = canWrite && form.encrypted) {
+        StitchOutlinedButton(originals, Modifier.testTag("vaultImages"), enabled = canWrite && form.encrypted) {
             Text(stringResource(Res.string.originals_compare))
         }
     }
@@ -169,7 +171,7 @@ internal fun VaultFormContent(
     Text(stringResource(Res.string.vault_schedule_info))
     if (statusFailed) {
         Text(stringResource(Res.string.vault_status_failed), color = MaterialTheme.colorScheme.error)
-        TextButton(retry, Modifier.testTag("vaultRetry"), enabled = idle) { Text(stringResource(Res.string.load_again)) }
+        StitchTextButton(retry, Modifier.testTag("vaultRetry"), enabled = idle) { Text(stringResource(Res.string.load_again)) }
     } else if (schedule == null) BusyBar(Modifier.fillMaxWidth())
     else {
         val running = schedule.hours > 0
@@ -193,14 +195,14 @@ internal fun VaultFormContent(
             Modifier.widthIn(max = 320.dp).fillMaxWidth(), field = true, enabled = idle,
             description = stringResource(Res.string.vault_schedule)) { hours = durations[it] }
         val consent = stringResource(Res.string.vault_consent, hours) + "\n" + plan
-        OutlinedButton({ approve(VaultAction.Schedule, consent, hours) },
+        StitchOutlinedButton({ approve(VaultAction.Schedule, consent, hours) },
             Modifier.testTag("vaultEnable"), enabled = canWrite) {
             Text(stringResource(Res.string.vault_enable))
         }
     }
     if (statusFailed || (schedule?.hours ?: 0) > 0) {
         val stop = stringResource(Res.string.vault_stop_info)
-        TextButton({ approve(VaultAction.Disable, stop, 0) }, Modifier.testTag("vaultDisable"), enabled = idle) {
+        StitchTextButton({ approve(VaultAction.Disable, stop, 0) }, Modifier.testTag("vaultDisable"), enabled = idle) {
             Text(stringResource(Res.string.vault_disable))
         }
     }
