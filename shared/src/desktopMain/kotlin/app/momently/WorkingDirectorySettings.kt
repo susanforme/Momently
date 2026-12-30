@@ -1,0 +1,121 @@
+package app.momently
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import app.momently.data.DirectoryIssue
+import app.momently.data.DirectoryReport
+import app.momently.data.desktopWorkingDirectory
+import app.momently.media.LibraryBackup
+import app.momently.resources.*
+import java.awt.EventQueue
+import java.awt.KeyboardFocusManager
+import java.nio.file.Path
+import java.text.NumberFormat
+import javax.swing.JFileChooser
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal actual fun WorkingDirectorySettings(backup: LibraryBackup, enabled: Boolean) {
+    val directory = remember(backup) { backup.desktopWorkingDirectory() } ?: return
+    val scope = rememberCoroutineScope()
+    var expanded by remember(directory) { mutableStateOf(false) }
+    var busy by remember(directory) { mutableStateOf(false) }
+    var report by remember(directory) { mutableStateOf<DirectoryReport?>(null) }
+    var error by remember(directory) { mutableStateOf<StringResource?>(null) }
+    fun checkDirectory(choose: Boolean) {
+        if (busy || !enabled) return
+        busy = true
+        error = null
+        report = null
+        scope.launch {
+            var picking = choose
+            try {
+                val candidate = if (choose) chooseLocalFolder() else null
+                picking = false
+                report = directory.inspect(candidate)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = if (picking) Res.string.folder_picker_failed else Res.string.folder_failed
+            } finally {
+                busy = false
+            }
+        }
+    }
+    HorizontalDivider()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.folder_heading), Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium)
+        OutlinedButton({
+            expanded = !expanded
+            if (expanded) checkDirectory(false) else {
+                report = null
+                error = null
+            }
+        }, Modifier.testTag("folderDetails"), enabled = enabled && !busy) {
+            Text(stringResource(if (expanded) Res.string.folder_hide else Res.string.folder_details))
+        }
+        if (expanded) {
+            if (busy) BusyBar(Modifier.fillMaxWidth())
+            val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            error?.let { Text(stringResource(it), status, color = MaterialTheme.colorScheme.error) }
+            report?.let {
+                SelectionContainer { Text(it.current.toString(), Modifier.testTag("folderPath")) }
+                Text(stringResource(Res.string.folder_usage, bytes(it.databaseBytes), bytes(it.originalBytes)),
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(stringResource(Res.string.folder_description), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ checkDirectory(true) }, Modifier.testTag("folderCheck"), enabled = enabled && !busy) {
+                    Text(stringResource(Res.string.folder_check))
+                }
+                TextButton({ checkDirectory(false) }, Modifier.testTag("folderRefresh"), enabled = enabled && !busy) {
+                    Text(stringResource(Res.string.folder_refresh))
+                }
+            }
+            val result = report
+            result?.target?.let { path ->
+                SelectionContainer { Text(path.toString()) }
+                result.availableBytes?.let { space ->
+                    Text(stringResource(Res.string.folder_space, bytes(result.requiredBytes), bytes(space)))
+                }
+                val label = when (result.issue) {
+                    null -> Res.string.folder_ok
+                    DirectoryIssue.INVALID -> Res.string.folder_invalid
+                    DirectoryIssue.REMOTE -> Res.string.folder_remote
+                    DirectoryIssue.NESTED -> Res.string.folder_nested
+                    DirectoryIssue.OCCUPIED -> Res.string.folder_occupied
+                    DirectoryIssue.PERMISSION -> Res.string.folder_permission
+                    DirectoryIssue.CAPACITY -> Res.string.folder_capacity
+                }
+                Text(stringResource(label), status.testTag("folderResult"),
+                    color = if (result.issue == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+private fun bytes(value: Long): String = NumberFormat.getIntegerInstance().format(value) + " B"
+
+private suspend fun chooseLocalFolder(): Path? = suspendCancellableCoroutine { result ->
+    EventQueue.invokeLater {
+        if (!result.isActive) return@invokeLater
+        result.resumeWith(runCatching {
+            val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow ?: return@runCatching null
+            val picker = JFileChooser().apply { fileSelectionMode = JFileChooser.DIRECTORIES_ONLY }
+            result.invokeOnCancellation { EventQueue.invokeLater { picker.cancelSelection() } }
+            if (picker.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) picker.selectedFile.toPath() else null
+        })
+    }
+}

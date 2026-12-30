@@ -1,0 +1,19 @@
+<resources>
+    <string name="folder_heading">工作目录</string>
+    <string name="folder_details">查看位置与占用</string>
+    <string name="folder_hide">收起目录信息</string>
+    <string name="folder_description">迁移前可预检本机空目录。预检不会复制文件或切换资料库。请避开云盘和共享磁盘。</string>
+    <string name="folder_usage">数据库及临时文件 %1$s · 原件 %2$s</string>
+    <string name="folder_check">预检其他目录</string>
+    <string name="folder_refresh">刷新占用</string>
+    <string name="folder_failed">无法读取工作目录。请检查数据库与原件的访问权限，再刷新。</string>
+    <string name="folder_picker_failed">无法打开目录选择器，请重新选择。</string>
+    <string name="folder_space">预计至少需要 %1$s · 可用 %2$s</string>
+    <string name="folder_ok">目录预检通过，仍在使用原资料库。</string>
+    <string name="folder_invalid">请直接选择本机目录，不支持快捷方式或符号链接。</string>
+    <string name="folder_nested">请选择其他目录。新旧目录不能相同或互相包含。</string>
+    <string name="folder_remote">请选择支持 SQLite 文件锁的本机磁盘目录。</string>
+    <string name="folder_permission">请选择可读写的私有目录。Mac 和 Linux 上需仅允许所有者访问。</string>
+    <string name="folder_occupied">该目录已有文件。请选择空目录，以免覆盖数据。</string>
+    <string name="folder_capacity">可用空间不足，请先清理空间或选择容量更大的本机磁盘。</string>
+</resources>

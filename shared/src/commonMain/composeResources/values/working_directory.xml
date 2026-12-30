@@ -1,0 +1,19 @@
+<resources>
+    <string name="folder_heading">Working directory</string>
+    <string name="folder_details">Show location and usage</string>
+    <string name="folder_hide">Hide location</string>
+    <string name="folder_description">Check an empty local folder before moving. This check will not copy files or switch libraries. Avoid cloud folders and shared drives.</string>
+    <string name="folder_usage">Database and temporary files %1$s · Originals %2$s</string>
+    <string name="folder_check">Check another folder</string>
+    <string name="folder_refresh">Refresh usage</string>
+    <string name="folder_failed">Could not read the working folder. Check access to the database and originals, then refresh.</string>
+    <string name="folder_picker_failed">Could not open the folder picker. Choose a folder again.</string>
+    <string name="folder_space">Estimated minimum %1$s · Available %2$s</string>
+    <string name="folder_ok">Folder checks passed. The current library is unchanged.</string>
+    <string name="folder_invalid">Choose a local folder directly. Shortcuts and symbolic links are unsupported.</string>
+    <string name="folder_nested">Choose a different folder outside the current one. Neither folder may contain the other.</string>
+    <string name="folder_remote">Choose a folder on a local drive that supports SQLite locking.</string>
+    <string name="folder_permission">Choose a private folder you can read and write. On Mac and Linux, only the owner should have access.</string>
+    <string name="folder_occupied">The selected folder contains files. Choose an empty folder to avoid overwriting data.</string>
+    <string name="folder_capacity">Not enough space. Free up space or choose a larger local drive.</string>
+</resources>
