@@ -12,11 +12,13 @@ import app.momently.media.GameSession
 import app.momently.media.GameStatus
 import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
+import app.momently.media.StoreGame
+import app.momently.media.StorePreview
 import app.momently.media.isValidEventDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
@@ -50,7 +52,17 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary {
         }
     }
 
-    override val games = queries.gameList().asFlow().mapToList(Dispatchers.IO).map { rows ->
+    override suspend fun previewStoreGames(items: List<StoreGame>) = withContext(Dispatchers.IO) {
+        db.transactionWithResult { db.previewHoldings(items) }
+    }
+
+    override suspend fun confirmStoreGames(selected: List<StorePreview>) = withContext(Dispatchers.IO) {
+        db.transactionWithResult { db.confirmHoldings(selected.toList()) }
+    }
+
+    // Observe both sets of tables but read them in one snapshot, avoiding a session × account join.
+    override val games = queries.gameList().asFlow().combine(db.gameHoldingsQueries.allHoldings().asFlow()) { list, _ ->
+        val (rows, holdings) = db.transactionWithResult { list.executeAsList() to db.holdingsByGame() }
         rows.groupBy { it.gameId }.values.map { group ->
             val item = group.first()
             val details = GameDraft(
@@ -74,7 +86,7 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary {
                     GameSession(id, LocalDate.parse(checkNotNull(row.played_on)), checkNotNull(row.minutes).toInt(),
                         row.sessionNote.orEmpty())
                 }
-            })
+            }, holdings[item.gameId].orEmpty())
         }
     }.flowOn(Dispatchers.IO)
 

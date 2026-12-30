@@ -3,6 +3,7 @@ package app.momently.data
 import app.momently.db.MomentlyDatabase
 import app.momently.media.BackupSummary
 import app.momently.media.CustomField
+import app.momently.media.GameHolding
 import app.momently.media.GameRelationType
 import app.momently.media.GameStatus
 import app.momently.media.ImportChangedException
@@ -111,6 +112,7 @@ internal class SqlLibraryBackup(
 
     private fun readSnapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
         with(queries) {
+            val holdings = database.holdingsByGame()
             Snapshot(
                 format = FORMAT,
                 version = if (includeArtwork) ARTWORK_VERSION else JOURNAL_VERSION,
@@ -118,7 +120,7 @@ internal class SqlLibraryBackup(
                 movies = backupMovies(::MovieRow).executeAsList(),
                 movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
                 movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
-                games = backupGames(::GameRow).executeAsList(),
+                games = backupGames(::GameRow).executeAsList().map { it.copy(holdings = holdings[it.id].orEmpty()) },
                 relations = database.gameRelationsQueries.backupGameRelations(::GameLinkRow).executeAsList(),
                 sessions = backupSessions(::SessionRow).executeAsList(),
                 series = backupSeries(::SeriesRow).executeAsList(),
@@ -257,6 +259,7 @@ internal class SqlLibraryBackup(
                 it.title, it.platform, it.edition, it.status, it.priorMinutes, it.rating, it.favorite, it.notes,
                 it.developer, it.publisher, it.genre, it.releaseDate, it.startedOn, it.completedOn, it.id,
             )
+            it.holdings.forEach { holding -> insertHolding(it.id, holding) }
         }
         snapshot.relations.forEach { gameRelationsQueries.insertGameRelation(it.sourceId, it.targetId, it.type) }
         snapshot.sessions.forEach {
@@ -339,7 +342,11 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
             require(prev.movieId == row.movieId)
             mergeQueries.mergeMovieWatch(row.date, row.note, row.trashedAt, row.id)
         },
-        games = games.newRows(old.games, GameRow::id) { _, row ->
+        games = games.newRows(old.games, GameRow::id) { previous, row ->
+            if (previous.holdings != row.holdings) {
+                gameHoldingsQueries.removeHoldings(row.id)
+                row.holdings.forEach { insertHolding(row.id, it) }
+            }
             gamesQueries.editGame(
                 row.title, row.platform, row.edition, row.status, row.priorMinutes, row.rating, row.favorite, row.notes,
                 row.developer, row.publisher, row.genre, row.releaseDate, row.startedOn, row.completedOn, row.id,
@@ -554,7 +561,9 @@ private data class Snapshot(
         }
 
         val gameIds = games.ids { it.id }
+        games.flatMap { it.holdings }.requireUnique { it.item.key }
         games.forEach {
+            require(it.holdings.distinctBy { h -> h.item.store to h.item.externalId }.size <= 1)
             validateRecord(it.title, it.rating, it.favorite)
             it.releaseDate?.let { text ->
                 val release = LocalDate.parse(text)
@@ -682,6 +691,8 @@ private fun Snapshot.additions(
     fun newEntry(kind: String, id: String) = (kind to id) !in keys && (kind to id) !in skipped
 
     movieWatches.forEach { if ("viewing" to it.id in keys) skipped += "MOVIE" to it.movieId }
+    val owned = db.holdingsByGame().values.flatten().mapTo(mutableSetOf()) { it.item.key }
+    games.forEach { if (it.holdings.any { h -> h.item.key in owned }) skipped += "GAME" to it.id }
     sessions.forEach { if ("session" to it.id in keys) skipped += "GAME" to it.gameId }
     listens.forEach { if ("listen" to it.id in keys) skipped += "MUSIC" to it.songId }
     val shows = seasons.associate { it.id to it.seriesId }
@@ -851,6 +862,7 @@ private data class GameRow(
     val priorMinutes: Long, val rating: Long?, val favorite: Long, val notes: String,
     val developer: String = "", val publisher: String = "", val genre: String = "",
     val releaseDate: String? = null, val startedOn: String? = null, val completedOn: String? = null,
+    val holdings: List<GameHolding> = emptyList(),
 )
 
 @Serializable

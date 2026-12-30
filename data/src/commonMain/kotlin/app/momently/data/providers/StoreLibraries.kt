@@ -1,0 +1,109 @@
+package app.momently.data.providers
+
+import app.momently.data.servers.TokenVault
+import app.momently.media.*
+import io.ktor.client.HttpClient
+import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.*
+import io.ktor.utils.io.readRemaining
+import kotlinx.coroutines.CancellationException
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.*
+
+private val steamId = Regex("[0-9]{17}")
+private val iconHash = Regex("[a-fA-F0-9]{40}")
+private val steamGate = RequestGate(500)
+private const val MAX_BODY = 16 * 1024 * 1024
+
+internal class SteamLibrary(private val client: HttpClient, private val vault: TokenVault?) {
+    suspend fun load(account: String, key: String, remember: Boolean): StoreBatch {
+        require(steamId.matches(account))
+        val secret = key.ifBlank {
+            vault?.steamLogin()?.takeIf { it.first == account }?.second ?: throw ProviderAccessException()
+        }
+        if (!secret.matches(Regex("[0-9A-Fa-f]{32}"))) throw ProviderAccessException()
+        val payload = steamGate.read {
+            client.prepareGet("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/") {
+                header("x-webapi-key", secret)
+                parameter("steamid", account)
+                parameter("include_appinfo", "true")
+                parameter("include_played_free_games", "true")
+                parameter("format", "json")
+            }.execute { response ->
+                when (response.status.value) {
+                    401, 403 -> throw ProviderAccessException()
+                    429, 503 -> throw ProviderBusyException()
+                    else -> check(response.status == HttpStatusCode.OK)
+                }
+                check(response.contentType()?.withoutParameters() == ContentType.Application.Json)
+                response.contentLength()?.let { require(it in 1L..MAX_BODY.toLong()) }
+                val bytes = response.bodyAsChannel().readRemaining(MAX_BODY + 1L).readByteArray()
+                require(bytes.size in 1..MAX_BODY)
+                bytes.decodeToString(throwOnInvalidSequence = true)
+            }
+        }
+        val result = ownedGames(account, payload.jsonObject)
+        if (remember && key.isNotBlank()) {
+            try {
+                checkNotNull(vault).saveSteamLogin(account, secret)
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { throw StoreCredentialException() }
+        }
+        return result
+    }
+}
+
+private fun JsonArray.batch(transform: (JsonObject) -> StoreGame): StoreBatch {
+    require(size <= 100_000)
+    val games = mapNotNull { row ->
+        try { (row as? JsonObject)?.let(transform) }
+        catch (_: IllegalArgumentException) { null }
+    }
+    return StoreBatch(games, size - games.size)
+}
+
+private fun ownedGames(account: String, root: JsonObject): StoreBatch {
+    require(steamId.matches(account))
+    val body = root["response"] as? JsonObject ?: throw StoreHiddenException()
+    val rows = body["games"] as? JsonArray
+        ?: if (body.field("game_count") == "0") return StoreBatch(emptyList()) else throw StoreHiddenException()
+    return rows.batch {
+        val id = it.field("appid")
+        val time = it.field("playtime_forever")
+        val hash = it.field("img_icon_url")
+        StoreGame(GameStore.STEAM, account, id, it.field("name").trim().ifBlank { "Steam · $id" },
+            if (time.isEmpty()) null else time.toLong(),
+            if (iconHash.matches(hash)) "https://media.steampowered.com/steamcommunity/public/images/apps/$id/$hash.jpg" else null)
+    }
+}
+
+private fun epicGame(account: String, row: JsonObject): StoreGame {
+    val metadata = row["metadata"] as? JsonObject
+    val namespace = row.field("CatalogNamespace").ifBlank { metadata?.field("namespace").orEmpty() }
+    val item = row.field("CatalogItemId").ifBlank { metadata?.field("id").orEmpty() }
+    val app = row.field("AppName").ifBlank { row.field("app_name") }
+    require(app.isNotBlank() && row.field("bIsIncompleteInstall") != "true")
+    val title = row.field("DisplayName").ifBlank { row.field("app_title") }.ifBlank { app }
+    return StoreGame(GameStore.EPIC, account, "$namespace:$item", title.trim())
+}
+
+internal fun parseStoreFile(store: GameStore, account: String, text: String): StoreBatch {
+    require(text.length in 1..MAX_BODY)
+    val source = text.removePrefix("\uFEFF").trim()
+    val label = account.ifBlank { "local" }
+    if (store == GameStore.STEAM && source.startsWith("\"AppState\"")) {
+        fun field(name: String) = Regex("""(?im)^\s*"$name"\s*"([^"\r\n]+)"\s*$""")
+            .find(source)?.groupValues?.get(1).orEmpty()
+        val id = field("appid")
+        require(label == "local" || steamId.matches(label))
+        return StoreBatch(listOf(StoreGame(store, label, id, field("name").ifBlank { "Steam · $id" })))
+    }
+    val root = Json.parseToJsonElement(source)
+    if (store == GameStore.STEAM) return ownedGames(account, root.jsonObject)
+    return when (root) {
+        is JsonArray -> root.batch { epicGame(label, it) }
+        is JsonObject -> StoreBatch(listOf(epicGame(label, root)))
+        else -> throw IllegalArgumentException()
+    }
+}
