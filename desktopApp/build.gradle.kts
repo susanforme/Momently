@@ -28,16 +28,19 @@ compose.desktop {
             description = "Personal media journal"
             modules("java.sql", "java.prefs", "jdk.unsupported", "jdk.localedata")
             macOS {
+                iconFile.set(project.file("icons/Momently.icns"))
                 bundleID = "app.momently"
                 // JDK 21 jpackage requires a positive first version component on macOS.
                 packageVersion = if (releaseVersion.startsWith("0.")) "1.0.0" else releaseVersion
                 if (releaseBuild != null) packageBuildVersion = releaseBuild
             }
             linux {
+                iconFile.set(project.file("src/main/resources/app/momently/Momently.png"))
                 packageName = "momently"
                 if (releaseBuild != null) appRelease = releaseBuild
             }
             windows {
+                iconFile.set(project.file("icons/Momently.ico"))
                 menu = true
                 upgradeUuid = "74d28b45-cd11-499d-949b-62426d7dff54"
             }

@@ -1,26 +1,36 @@
 package app.momently
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import app.momently.data.servers.platformVault
 import java.awt.CheckboxMenuItem
-import java.awt.Color
 import java.awt.EventQueue
+import java.awt.Image
 import java.awt.MenuItem
 import java.awt.PopupMenu
-import java.awt.RenderingHints
 import java.awt.SystemTray
+import java.awt.Taskbar
 import java.awt.TrayIcon
-import java.awt.image.BufferedImage
 import java.util.ResourceBundle
+import javax.imageio.ImageIO
 
 fun main() = application {
     val state = rememberMomentlyWindowState()
+    val windowIcon = remember { appIcon.toPainter() }
+    LaunchedEffect(Unit) {
+        // Packaged macOS apps already have a native high-resolution Dock icon.
+        if (useNativeMacFrame && System.getProperty("jpackage.app-path") == null && Taskbar.isTaskbarSupported()) {
+            val taskbar = Taskbar.getTaskbar()
+            if (taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) taskbar.iconImage = appIcon
+        }
+    }
     val vault = remember { platformVault() }
     var scheduled by remember { mutableStateOf(false) }
     var visible by remember { mutableStateOf(true) }
@@ -30,6 +40,7 @@ fun main() = application {
     }
     Window(
         title = "Momently",
+        icon = windowIcon,
         onCloseRequest = requestClose,
         undecorated = !useNativeMacFrame,
         visible = visible,
@@ -79,7 +90,9 @@ private fun installTray(open: () -> Unit, quit: () -> Unit): BackgroundTray? {
             addSeparator()
             add(MenuItem(labels.getString("quit")).apply { addActionListener { quit() } })
         }
-        val icon = TrayIcon(trayImage(), "Momently", menu).apply {
+        val size = system.trayIconSize
+        val image = appIcon.getScaledInstance(size.width, size.height, Image.SCALE_SMOOTH)
+        val icon = TrayIcon(image, "Momently", menu).apply {
             isImageAutoSize = true
             addActionListener { open() }
         }
@@ -91,16 +104,7 @@ private fun installTray(open: () -> Unit, quit: () -> Unit): BackgroundTray? {
     }
 }
 
-private fun trayImage() = BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB).apply {
-    val graphics = createGraphics()
-    try {
-        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        graphics.color = Color(0x18181B)
-        graphics.fillRoundRect(1, 1, 62, 62, 20, 20)
-        graphics.color = Color.WHITE
-        graphics.stroke = java.awt.BasicStroke(7f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
-        graphics.drawPolyline(intArrayOf(15, 15, 32, 49, 49), intArrayOf(47, 17, 36, 17, 47), 5)
-    } finally {
-        graphics.dispose()
-    }
+private val appIcon by lazy {
+    val resource = checkNotNull(BackgroundTray::class.java.getResource("Momently.png"))
+    checkNotNull(ImageIO.read(resource))
 }
