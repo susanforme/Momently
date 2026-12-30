@@ -21,7 +21,7 @@
     <string name="game_date_error">请填写有效日期，不得晚于今天。</string>
     <string name="game_positive">请填写大于零的整数分钟。</string>
     <string name="game_nonnegative">请填写非负整数分钟。</string>
-    <string name="game_time">%1$s 小时 %2$s 分</string>
+    <string name="game_prior_display">以往时长 · %1$s</string>
     <string name="game_total">累计时长</string>
     <string name="game_history">游玩历史</string>
     <string name="game_no_sessions">尚未记录游玩。</string>

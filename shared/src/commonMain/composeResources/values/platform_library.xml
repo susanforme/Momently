@@ -22,7 +22,6 @@
     <string name="store_secure">Secure storage unavailable. Clear Remember and retry.</string>
     <string name="store_stale">The library changed. Read the source again before confirming.</string>
     <string name="store_error">Unable to save. No changes were applied.</string>
-    <string name="store_unknown">Unknown playtime</string>
     <string name="store_summary">%1$d new · %2$d updates · %3$d unchanged · %4$d to review · %5$d skipped</string>
     <string name="store_add">New</string>
     <string name="store_update">Update</string>

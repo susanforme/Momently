@@ -659,14 +659,6 @@ private fun Change.Field.display(value: Long?): String {
 }
 
 @Composable
-internal fun comparisonTime(value: Long): String {
-    val seconds = value / 10_000_000L
-    val fraction = (value % 10_000_000L).toString().padStart(7, '0').trimEnd('0')
-    val suffix = if (fraction.isEmpty()) "" else "." + fraction
-    return stringResource(Res.string.comparison_time, (seconds / 60).toString(), (seconds % 60).toString() + suffix)
-}
-
-@Composable
 private fun FieldActions(
     profile: ServerProfile,
     review: FavoriteReview,

@@ -273,7 +273,7 @@ private fun MappingIdentity(season: Int, episode: SeriesEpisode) {
             if (episode.title.isNotBlank()) Text(episode.title, style = MaterialTheme.typography.titleSmall)
             BoardLabel(when {
                 episode.watched -> stringResource(Res.string.filter_watched)
-                episode.progressMinutes > 0 -> stringResource(Res.string.series_resume, episode.progressMinutes)
+                episode.progressMinutes > 0 -> episodeProgressLabel(episode.progressMinutes)
                 else -> stringResource(Res.string.series_unplayed)
             })
         }

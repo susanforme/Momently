@@ -136,6 +136,10 @@ internal fun suggestedEpisode(show: SeriesEntry, selectedSeason: Int? = null): P
     return group.number to episode
 }
 
+@Composable
+internal fun episodeProgressLabel(minutes: Int): String =
+    stringResource(Res.string.series_resume, mediaDuration(minutes.toLong(), DurationStyle.Exact))
+
 private data class EpisodeViewing(val season: Int, val episode: Int, val watch: Watch)
 
 @Composable
@@ -208,7 +212,7 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
     group?.episodes?.firstOrNull { it.progressMinutes > 0 }?.let { paused ->
         val name = if (group.number == 0) stringResource(Res.string.series_special_label, paused.number)
             else stringResource(Res.string.series_label, group.number, paused.number)
-        Text(name + " · " + stringResource(Res.string.series_resume, paused.progressMinutes),
+        Text(name + " · " + episodeProgressLabel(paused.progressMinutes),
             Modifier.testTag("seriesCurrentProgress"), style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -350,7 +354,7 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item.origin?.let { TvMazeEpisodeCredit(it) }
                 if (mappingStore != null) byEpisode[item.id].orEmpty().forEach { MappingFacts(mappingStore, it) }
-                if (item.progressMinutes > 0) Text(stringResource(Res.string.series_resume, item.progressMinutes),
+                if (item.progressMinutes > 0) Text(episodeProgressLabel(item.progressMinutes),
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 if (item.seenWithoutHistory && item.watches.isEmpty()) {
                     key(item.id) { ImportedMark(label) { library.clearSeenFlag(item.id) } }
@@ -491,7 +495,8 @@ internal fun EpisodeEditor(
         if (complete) {
             if (original == null && current?.watched == true) Text(stringResource(Res.string.series_again))
             if (original == null && current != null && !current.watched && current.progressMinutes > 0) {
-                Text(stringResource(Res.string.series_progress_reset, current.progressMinutes))
+                Text(stringResource(Res.string.series_progress_reset,
+                    mediaDuration(current.progressMinutes.toLong(), DurationStyle.Exact)))
             }
             if (!unknown) {
                 OutlinedTextField(dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("seriesDate"),

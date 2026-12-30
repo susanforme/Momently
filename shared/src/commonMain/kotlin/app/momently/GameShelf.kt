@@ -42,14 +42,9 @@ internal fun GameStatus.label() = stringResource(
 )
 
 @Composable
-internal fun durationLabel(minutes: Long) =
-    if (minutes < 60) stringResource(Res.string.shell_play_time, minutes.toInt())
-    else stringResource(Res.string.game_time, (minutes / 60).toString(), (minutes % 60).toString())
-
-@Composable
 private fun Game.summary() = listOf(
     details.platform, details.edition, details.status.label(),
-    if (hasKnownPlaytime) durationLabel(totalMinutes) else stringResource(Res.string.store_unknown),
+    mediaDuration(knownPlaytimeMinutes),
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
 @Composable
@@ -69,11 +64,10 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
             val summary = listOf(game.storeLabels(), info.platform, info.edition, info.status.label())
                 .filter(String::isNotBlank).distinct().joinToString(" · ")
             ShelfCaption(summary, info.rating, info.favorite, date, year = info.releaseDate?.year,
-                playTime = if (game.hasKnownPlaytime) gameHours(game.totalMinutes) + "h"
-                    else stringResource(Res.string.v2_game_unknown))
+                playTime = mediaDuration(game.knownPlaytimeMinutes, DurationStyle.Compact))
         },
         rating = { it.details.rating },
-        metricLabel = stringResource(Res.string.shelf_play_time), metric = { if (it.hasKnownPlaytime) it.totalMinutes else -1L },
+        metricLabel = stringResource(Res.string.shelf_play_time), metric = { it.knownPlaytimeMinutes ?: -1L },
         filters = listOf(
             ShelfFilter<Game>(GameStatus.PLAYING.label()) { it.details.status == GameStatus.PLAYING },
             ShelfFilter<Game>(GameStatus.COMPLETED.label()) { it.details.status == GameStatus.COMPLETED },
@@ -138,7 +132,7 @@ private fun GameJournal(
             game.sessions.take(limit).forEachIndexed { index, session ->
                 key(session.id) {
                     if (index > 0) HorizontalDivider()
-                    val duration = durationLabel(session.minutes.toLong())
+                    val duration = mediaDuration(session.minutes.toLong(), DurationStyle.Exact)
                     val edit = stringResource(Res.string.game_edit_session_action, session.date.toString(), duration)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("gameSession-" + session.id)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -162,7 +156,7 @@ private fun GameJournal(
         }
     }
     if (details.priorMinutes > 0) {
-        Text(stringResource(Res.string.game_prior) + " · " + details.priorMinutes,
+        Text(stringResource(Res.string.game_prior_display, mediaDuration(details.priorMinutes.toLong())),
             style = MaterialTheme.typography.bodySmall)
     }
     if (details.notes.isNotBlank()) {

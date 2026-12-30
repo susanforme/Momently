@@ -824,5 +824,5 @@ internal fun serverStatus(played: Boolean?, favorite: Boolean?, ticks: Long?): S
     listOfNotNull(
         played?.let { stringResource(if (it) Res.string.server_status_played else Res.string.server_status_unplayed) },
         favorite?.let { stringResource(if (it) Res.string.server_status_favorite else Res.string.server_status_not_favorite) },
-        ticks?.takeIf { it > 0L }?.let { stringResource(Res.string.server_status_position, (it / 600_000_000L).toString()) },
+        ticks?.takeIf { it > 0L }?.let { stringResource(Res.string.server_status_position, comparisonTime(it)) },
     ).joinToString(" · ")

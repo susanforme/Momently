@@ -1,0 +1,10 @@
+<resources>
+    <string name="duration_unknown">Unknown duration</string>
+    <string name="duration_minutes">%1$s min</string>
+    <string name="duration_short_minutes">%1$s min</string>
+    <string name="duration_hours">%1$s hr</string>
+    <string name="duration_short_hours">%1$s h</string>
+    <string name="duration_hours_minutes">%1$s hr %2$s min</string>
+    <string name="duration_seconds">%1$s sec</string>
+    <string name="comparison_time">%1$s %2$s sec</string>
+</resources>

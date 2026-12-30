@@ -8,7 +8,6 @@
     <string name="comparison_rating_warning">修改 Jellyfin 评分也可能改变此作品的喜欢或不喜欢状态。</string>
     <string name="comparison_clear">此操作将清除已保存的播放进度。</string>
     <string name="comparison_rewind">此操作将使已保存的播放进度回退。</string>
-    <string name="comparison_time">%1$s 分 %2$s 秒</string>
     <string name="comparison_local">将本机的「%1$s」改为「%2$s」？服务器保持不变。</string>
     <string name="comparison_remote">将此 Jellyfin 账号的「%1$s」改为「%2$s」？使用同一账号的其他应用也会看到此修改。</string>
     <string name="comparison_same">两端数值一致。</string>

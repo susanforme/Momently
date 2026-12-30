@@ -36,7 +36,10 @@ internal fun ScreenSummary(item: MetadataCandidate) {
     if (caption.isNotEmpty()) Text(caption, style = MaterialTheme.typography.bodyMedium)
     ScreenScore(info)
     val facts = listOfNotNull(
-        info.minutes?.let { stringResource(if (tv) Res.string.tmdb_episode_time else Res.string.tmdb_minutes, it.toString()) },
+        info.minutes?.let {
+            val duration = mediaDuration(it.toLong(), DurationStyle.Exact)
+            if (tv) stringResource(Res.string.tmdb_episode_time, duration) else duration
+        },
         info.seasons?.let { stringResource(Res.string.tmdb_seasons, it.toString()) },
         info.episodes?.let { stringResource(Res.string.tmdb_episodes, it.toString()) },
         info.genres, info.countries, info.language.uppercase(),

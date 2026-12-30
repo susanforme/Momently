@@ -1,7 +1,5 @@
 <resources>
     <string name="v2_game_local">Local files</string>
-    <string name="v2_game_hours">%1$s h</string>
-    <string name="v2_game_unknown">Unknown</string>
     <string name="v2_game_known">Total known playtime</string>
     <string name="v2_game_unknown_sources">Missing playtime</string>
     <string name="v2_game_updated">Last platform update</string>

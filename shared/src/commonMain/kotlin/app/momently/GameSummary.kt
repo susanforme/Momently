@@ -25,13 +25,9 @@ import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
-internal val Game.hasKnownPlaytime get() = holdings.isEmpty() || storeMinutes != null || manualMinutes > 0
-
-internal fun gameHours(minutes: Long): String {
-    if (minutes in 1..5) return "<0.1"
-    val tenths = minutes / 6 + if (minutes % 6 >= 3) 1 else 0
-    return "${tenths / 10}.${tenths % 10}"
-}
+// A missing store counter stays unknown until a local session or prior time supplies a value.
+internal val Game.knownPlaytimeMinutes: Long?
+    get() = totalMinutes.takeIf { holdings.isEmpty() || storeMinutes != null || manualMinutes > 0 }
 
 private fun updatedAt(time: Long): String {
     val stamp = Instant.fromEpochMilliseconds(time).toLocalDateTime(TimeZone.currentSystemDefault())
@@ -116,7 +112,7 @@ private fun GameSummary(library: GameLibrary, game: Game, games: List<Game>, edi
     val relations by library.relations.collectAsState(emptyList())
     val group = remember(game, games, relations) {
         gameGroup(game.id, games, relations).ifEmpty { listOf(game) }
-            .sortedWith(compareByDescending<Game> { it.id == game.id }.thenByDescending { it.hasKnownPlaytime })
+            .sortedWith(compareByDescending<Game> { it.id == game.id }.thenByDescending { it.knownPlaytimeMinutes != null })
     }
     val details = game.details
     val origins by remember(library, game.id) { library.catalog?.origins(game.id)?.catch { emit(emptyList()) } }
@@ -174,10 +170,10 @@ private fun GameSummary(library: GameLibrary, game: Game, games: List<Game>, edi
                 val source = when {
                     item.minutes != null -> stringResource(Res.string.v2_game_snapshot)
                     item.store == GameStore.EPIC -> stringResource(Res.string.v2_game_local)
-                    else -> stringResource(Res.string.store_unknown)
+                    else -> null
                 }
                 HoldingRow(item.store.label + account,
-                    (edition + id + source).distinct().joinToString(" · "), item.minutes, time)
+                    (edition + listOfNotNull(id, source)).distinct().joinToString(" · "), item.minutes, time)
             }
         }
     }
@@ -202,16 +198,11 @@ private fun GameBadge(value: String, star: Boolean = false) {
 private fun GameMetrics(group: List<Game>, wide: Boolean) {
     val holdings = group.flatMap { it.holdings }
     val missing = holdings.filter { it.item.minutes == null }
-    val minutes = group.sumOf { it.totalMinutes }
-    val known = when {
-        group.none { it.hasKnownPlaytime } -> stringResource(Res.string.v2_game_unknown)
-        minutes < 60 -> durationLabel(minutes)
-        else -> stringResource(Res.string.v2_game_hours, gameHours(minutes))
-    }
+    val minutes = group.mapNotNull { it.knownPlaytimeMinutes }.takeIf { it.isNotEmpty() }?.sum()
     val unknown = missing.map { it.item.store.label }.distinct().joinToString(" · ").takeIf { it.isNotEmpty() }
         ?.plus(" (${missing.size})") ?: "0"
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        GameMetric(stringResource(Res.string.v2_game_known), known, "groupMinutes")
+        GameMetric(stringResource(Res.string.v2_game_known), mediaDuration(minutes), "groupMinutes")
         GameMetric(stringResource(Res.string.v2_game_unknown_sources), unknown, "unknownHoldings")
         if (wide) GameMetric(stringResource(Res.string.v2_game_updated),
             holdings.maxOfOrNull { it.updatedAt }?.let(::updatedAt) ?: "—", "gameUpdated")
@@ -242,17 +233,13 @@ private fun HoldingRow(title: String, description: String, minutes: Long?, time:
             horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (minutes == null) {
                 Surface(shape = RoundedCornerShape(50), color = colors.secondaryContainer) {
-                    Text(stringResource(Res.string.v2_game_unknown), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    Text(mediaDuration(null), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelMedium, color = colors.onSecondaryContainer)
                 }
             } else {
-                val amount = when {
-                    minutes < 60 -> durationLabel(minutes)
-                    LocalShellCompact.current -> gameHours(minutes) + "h"
-                    else -> stringResource(Res.string.v2_game_hours, gameHours(minutes))
-                }
-                val exact = durationLabel(minutes)
-                Text(amount, Modifier.semantics { contentDescription = exact },
+                val style = if (LocalShellCompact.current) DurationStyle.Compact else DurationStyle.Standard
+                val exact = mediaDuration(minutes, DurationStyle.Exact)
+                Text(mediaDuration(minutes, style), Modifier.semantics { contentDescription = exact },
                     style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
             }
             if (time != null && !LocalShellCompact.current) Text(updatedAt(time),

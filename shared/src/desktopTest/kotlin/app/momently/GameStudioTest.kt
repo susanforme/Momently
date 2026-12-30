@@ -21,11 +21,40 @@ class GameStudioTest {
     fun distinguishesMissingCountersFromZeroAndSmallValues() {
         val item = StoreGame(GameStore.EPIC, "local", "ns:one", "Test")
         val game = Game("a", GameDraft("Test"), emptyList(), listOf(GameHolding(item, 42L)))
-        assertFalse(game.hasKnownPlaytime)
-        assertTrue(game.copy(holdings = listOf(GameHolding(item.copy(minutes = 0), 42L))).hasKnownPlaytime)
-        assertEquals("0.0", gameHours(0))
-        assertEquals("<0.1", gameHours(1))
-        assertEquals("1.5", gameHours(90))
+        assertNull(game.knownPlaytimeMinutes)
+        assertEquals(0L, game.copy(holdings = listOf(GameHolding(item.copy(minutes = 0), 42L))).knownPlaytimeMinutes)
+        assertEquals(1L, game.copy(details = game.details.copy(priorMinutes = 1)).knownPlaytimeMinutes)
+    }
+
+    @Test
+    fun shelfDisplaysUnknownZeroOneMinuteAndFractionalHours() {
+        val path = Files.createTempDirectory("game-durations")
+        val library = openMediaLibrary(path.resolve("test.db"))
+        try {
+            val ids = runBlocking {
+                val games = listOf(null, 0L, 1L, 150L).mapIndexed { index, minutes ->
+                    StoreGame(GameStore.EPIC, "local", "ns:$index", "Game $index", minutes)
+                }
+                library.games.confirmStoreGames(library.games.previewStoreGames(games))
+            }
+            runComposeUiTest {
+                setContent {
+                    WithMetadata(library.enrichment, NoDocuments) { GameShelf(library.games, null) }
+                }
+                val expected = listOf("—", "0 min", "1 min", "2.5 h")
+                assertEquals(expected.size, ids.size)
+                for ((id, text) in ids.zip(expected)) {
+                    val tag = "tileTime-$id"
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
+                        onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    onNodeWithTag(tag, useUnmergedTree = true).assertTextEquals(text)
+                }
+            }
+        } finally {
+            library.close()
+            path.toFile().deleteRecursively()
+        }
     }
 
     @Test

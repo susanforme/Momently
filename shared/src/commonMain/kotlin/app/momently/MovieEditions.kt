@@ -69,16 +69,18 @@ internal fun EditionDialog(movie: Movie, library: MovieLibrary, expected: MovieE
             singleLine = true, label = { Text(stringResource(Res.string.edition_length)) })
         if (tmdb != null && tmdb != minutes) {
             SuggestionChip({ length = tmdb.toString() }, {
-                Text("TMDB · " + stringResource(Res.string.tmdb_minutes, tmdb.toString()))
-            })
+                Text("TMDB · " + mediaDuration(tmdb.toLong(), DurationStyle.Exact))
+            }, Modifier.testTag("tmdbEditionLength"))
         }
         OutlinedTextField(file, { file = it }, Modifier.fillMaxWidth().testTag("editionFile"),
             singleLine = true, label = { Text(stringResource(Res.string.edition_file)) })
         EditionServers(movie, expected, server) { server = it }
         if (dirty && !valid) Text(stringResource(Res.string.edition_invalid), color = MaterialTheme.colorScheme.error)
         if (dirty && valid && old != null) {
-            Text(listOfNotNull(old.name, old.runtimeMinutes, old.fileRef).joinToString(" · ") + " → " +
-                listOfNotNull(name.trim(), minutes, file.takeIf { it.isNotBlank() }).joinToString(" · "))
+            val before = old.runtimeMinutes?.let { mediaDuration(it.toLong(), DurationStyle.Exact) }
+            val after = minutes?.let { mediaDuration(it.toLong(), DurationStyle.Exact) }
+            Text(listOfNotNull(old.name, before, old.fileRef).joinToString(" · ") + " → " +
+                listOfNotNull(name.trim(), after, file.takeIf { it.isNotBlank() }).joinToString(" · "))
         }
     }
 }

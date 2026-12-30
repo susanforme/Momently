@@ -106,11 +106,9 @@ internal fun vaultFieldValue(field: String, value: String?): String = when {
     value.isEmpty() -> stringResource(Res.string.vault_empty_value)
     (field == "favorite" || field == "seenWithoutHistory") && value in listOf("1", "0") ->
         stringResource(if (value == "1") Res.string.vault_yes else Res.string.vault_no)
-    field == "progressMinutes" || field == "runtimeMinutes" -> stringResource(Res.string.vault_minutes_unit, value)
-    field == "positionTicks" -> value.toLongOrNull()?.let {
-        val seconds = it / 10_000_000
-        (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
-    } ?: value
+    field == "progressMinutes" || field == "runtimeMinutes" || field == "minutes" || field == "priorMinutes" ->
+        value.toLongOrNull()?.let { mediaDuration(it, DurationStyle.Exact) } ?: value
+    field == "positionTicks" -> value.toLongOrNull()?.let { comparisonTime(it) } ?: value
     else -> value
 }
 

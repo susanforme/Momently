@@ -8,7 +8,6 @@
     <string name="comparison_rating_warning">Changing a Jellyfin rating may also change whether you like or dislike this title.</string>
     <string name="comparison_clear">This will clear the saved resume position.</string>
     <string name="comparison_rewind">This will move the saved resume position backwards.</string>
-    <string name="comparison_time">%1$s min %2$s sec</string>
     <string name="comparison_local">Replace %1$s with %2$s on this device? The server will stay unchanged.</string>
     <string name="comparison_remote">Replace %1$s with %2$s on this Jellyfin account? Other apps using this account will see the change.</string>
     <string name="comparison_same">Values already match.</string>

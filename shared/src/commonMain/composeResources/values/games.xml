@@ -21,7 +21,7 @@
     <string name="game_date_error">Enter a valid date up to today.</string>
     <string name="game_positive">Enter a positive number of minutes.</string>
     <string name="game_nonnegative">Enter zero or more whole minutes.</string>
-    <string name="game_time">%1$s h %2$s min</string>
+    <string name="game_prior_display">Prior playtime · %1$s</string>
     <string name="game_total">Total playtime</string>
     <string name="game_history">Play history</string>
     <string name="game_no_sessions">No sessions logged yet.</string>

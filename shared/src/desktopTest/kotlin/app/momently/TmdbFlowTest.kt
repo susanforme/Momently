@@ -120,6 +120,11 @@ class TmdbFlowTest {
                         runBlocking { library.enrichment.artwork(ref).first()?.bytes != null }
                     }
                     assertEquals("Director", runBlocking { library.enrichment.links(ref).first().single().screen?.creators })
+                    val facts = hasAnyAncestor(hasTestTag("tmdbRecord")) and hasText("Drama", substring = true)
+                    waitUntil(conditionDescription = "TMDB facts", timeoutMillis = 10000) {
+                        onAllNodes(facts).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    onNode(facts).assertTextContains("49", substring = true)
                     if (movie) {
                         node("tmdbGallery").performScrollTo().performClick()
                         node("tmdbImage-LOGO").performClick()
@@ -156,11 +161,15 @@ class TmdbFlowTest {
                 node("addSearchNow").performScrollTo().performClick()
                 node("linkedEdition-42").performScrollTo().performClick()
                 node("editionName").performTextInput("Cinema")
+                node("tmdbEditionLength").assertTextContains("49", substring = true).performScrollTo().performClick()
+                node("editionLength").assertTextContains("169")
                 node("saveEdition").performScrollTo().performClick()
                 waitUntil(timeoutMillis = 10000) {
                     runBlocking { library.movies.entries.first().single().editions.size == 1 }
                 }
-                assertNotEquals("42", runBlocking { library.movies.entries.first().single().editions.single().id })
+                val edition = runBlocking { library.movies.entries.first().single().editions.single() }
+                assertNotEquals("42", edition.id)
+                assertEquals(169, edition.details.runtimeMinutes)
                 node("movieBack").performClick()
                 node("addMovie").performClick()
                 node("addSettings").performClick()

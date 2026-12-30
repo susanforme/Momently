@@ -14,8 +14,7 @@
     <string name="tmdb_none">No TMDB rating yet</string>
     <string name="tmdb_creators">Creators</string>
     <string name="tmdb_people">Cast</string>
-    <string name="tmdb_minutes">%1$s min</string>
-    <string name="tmdb_episode_time">%1$s min per episode</string>
+    <string name="tmdb_episode_time">%1$s per episode</string>
     <string name="tmdb_seasons">%1$s seasons</string>
     <string name="tmdb_episodes">%1$s episodes</string>
     <string name="tmdb_refresh">Refresh TMDB details</string>

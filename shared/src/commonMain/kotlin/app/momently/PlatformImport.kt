@@ -340,8 +340,9 @@ private fun ColumnScope.StoreReview(plan: Preview, idle: Boolean, skip: () -> Un
                             style = MaterialTheme.typography.titleMedium)
                         val before = row.previousMinutes ?: row.manualMinutes.takeIf { it > 0 }
                         val after = row.item.minutes ?: row.previousMinutes
-                        val old = if (before == null || before == after) "" else durationLabel(before) + " → "
-                        val amount = old + if (after == null) stringResource(Res.string.store_unknown) else durationLabel(after)
+                        val amount = if (before != null && before != after) {
+                            mediaDuration(before, DurationStyle.Exact) + " → " + mediaDuration(after, DurationStyle.Exact)
+                        } else mediaDuration(after)
                         Text(row.item.store.label + " · " + row.item.externalId + " · " + amount,
                             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         if (row.action == StoreAction.REVIEW) Text(stringResource(if (row.ambiguous)

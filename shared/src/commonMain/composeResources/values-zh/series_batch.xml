@@ -13,5 +13,5 @@
     <string name="series_protected">有观看记录</string>
     <string name="series_new_number">新增集数</string>
     <string name="series_mark_saved">已更新剧集标记</string>
-    <string name="series_progress_reset">完成观看会清除当前 %1$d 分钟的续播进度。</string>
+    <string name="series_progress_reset">完成观看后将清除续播进度（%1$s）。</string>
 </resources>

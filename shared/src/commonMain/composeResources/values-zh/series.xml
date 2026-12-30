@@ -9,7 +9,7 @@
     <string name="series_special">特别篇请填写第 0 季</string>
     <string name="series_label">第 %1$d 季 · 第 %2$d 集</string>
     <string name="series_special_label">特别篇 · 第 %1$d 集</string>
-    <string name="series_resume">进度 %1$d 分钟</string>
+    <string name="series_resume">进度 %1$s</string>
     <string name="series_position">看到第几分钟</string>
     <string name="series_progress">观看中</string>
     <string name="series_complete">已看</string>

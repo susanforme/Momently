@@ -9,7 +9,7 @@
     <string name="series_special">Use season 0 for specials</string>
     <string name="series_label">Season %1$d · Episode %2$d</string>
     <string name="series_special_label">Special %1$d</string>
-    <string name="series_resume">Resume at %1$d min</string>
+    <string name="series_resume">Resume at %1$s</string>
     <string name="series_position">Resume position (minutes)</string>
     <string name="series_progress">In progress</string>
     <string name="series_complete">Watched</string>

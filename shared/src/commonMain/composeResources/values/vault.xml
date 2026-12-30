@@ -88,7 +88,7 @@
     <string name="vault_progress">Playback position</string>
     <string name="vault_seen">Watched mark</string>
     <string name="vault_date">Date</string>
-    <string name="vault_minutes">Minutes</string>
+    <string name="vault_minutes">Duration</string>
     <string name="vault_field">Field value</string>
     <string name="vault_relation">Related record · %1$s</string>
     <string name="vault_incoming">From storage to this device</string>
@@ -99,13 +99,12 @@
     <string name="vault_yes">Yes</string>
     <string name="vault_no">No</string>
     <string name="vault_sync_location">Sync destination</string>
-    <string name="vault_prior">Earlier play time (minutes)</string>
+    <string name="vault_prior">Prior playtime</string>
     <string name="vault_platform">Platform</string>
     <string name="vault_edition">Edition</string>
     <string name="vault_number">Number</string>
     <string name="vault_track">Track position</string>
     <string name="vault_disc">Disc</string>
-    <string name="vault_minutes_unit">%1$s min</string>
     <string name="vault_film_info">Movie details</string>
     <string name="vault_series_info">Episode details</string>
     <string name="vault_song_info">Song details</string>

@@ -22,7 +22,6 @@
     <string name="store_secure">系统密钥库不可用，请取消记住凭据后重试。</string>
     <string name="store_stale">本地记录已变化，请重新读取后核对。</string>
     <string name="store_error">保存失败，未应用本批变更。</string>
-    <string name="store_unknown">时长未知</string>
     <string name="store_summary">新增 %1$d · 更新 %2$d · 无变化 %3$d · 待核对 %4$d · 跳过 %5$d</string>
     <string name="store_add">新增</string>
     <string name="store_update">更新</string>

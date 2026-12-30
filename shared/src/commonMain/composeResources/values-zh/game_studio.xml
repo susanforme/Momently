@@ -1,7 +1,5 @@
 <resources>
     <string name="v2_game_local">本机清单</string>
-    <string name="v2_game_hours">%1$s 小时</string>
-    <string name="v2_game_unknown">未知</string>
     <string name="v2_game_known">已知合计总时长</string>
     <string name="v2_game_unknown_sources">未知时长来源</string>
     <string name="v2_game_updated">最近平台更新</string>

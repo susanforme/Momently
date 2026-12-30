@@ -109,7 +109,7 @@ internal fun SeriesBatchDialog(
                             Text(stringResource(context), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (item != null && item.progressMinutes > 0) {
-                                Text(stringResource(Res.string.series_resume, item.progressMinutes),
+                                Text(episodeProgressLabel(item.progressMinutes),
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }

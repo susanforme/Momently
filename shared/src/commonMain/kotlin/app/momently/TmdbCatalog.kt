@@ -125,7 +125,7 @@ private fun EpisodeSummary(season: Int, episode: ScreenEpisode) {
         else stringResource(Res.string.series_label, season, episode.number)
     Text(listOf(label, episode.title).filter(String::isNotBlank).joinToString(" · "), Modifier.testTag("tmdbEpisode-" + episode.externalId), style = MaterialTheme.typography.titleSmall)
     Text(listOfNotNull("TMDB " + episode.externalId, episode.airedOn?.toString(),
-        episode.minutes?.let { stringResource(Res.string.tmdb_minutes, it.toString()) }).joinToString(" · "),
+        episode.minutes?.let { mediaDuration(it.toLong(), DurationStyle.Exact) }).joinToString(" · "),
         style = MaterialTheme.typography.labelMedium)
     if (episode.directors.isNotEmpty()) Text(stringResource(Res.string.movie_directors) + " · " + episode.directors)
     if (episode.guests.isNotEmpty()) Text(stringResource(Res.string.tmdb_people) + " · " + episode.guests)

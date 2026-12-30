@@ -86,7 +86,7 @@ internal fun MovieVersionBoard(
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(cut.details.name, style = MaterialTheme.typography.titleMedium)
                                     Text(listOfNotNull(
-                                        cut.details.runtimeMinutes?.let { stringResource(Res.string.tmdb_minutes, it.toString()) },
+                                        cut.details.runtimeMinutes?.let { mediaDuration(it.toLong(), DurationStyle.Exact) },
                                         stringResource(Res.string.film_watch_count, plays.size),
                                         plays.mapNotNull { it.date }.maxOrNull()?.toString(),
                                     ).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)

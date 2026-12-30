@@ -13,5 +13,5 @@
     <string name="series_protected">Logged viewing</string>
     <string name="series_new_number">New episode</string>
     <string name="series_mark_saved">Episode marks updated</string>
-    <string name="series_progress_reset">Logging a viewing clears the current resume position of %1$d min.</string>
+    <string name="series_progress_reset">Logging a viewing clears the current resume position of %1$s.</string>
 </resources>

@@ -14,8 +14,7 @@
     <string name="tmdb_none">TMDB 暂无评分</string>
     <string name="tmdb_creators">主创</string>
     <string name="tmdb_people">主演</string>
-    <string name="tmdb_minutes">%1$s 分钟</string>
-    <string name="tmdb_episode_time">每集 %1$s 分钟</string>
+    <string name="tmdb_episode_time">每集 %1$s</string>
     <string name="tmdb_seasons">%1$s 季</string>
     <string name="tmdb_episodes">%1$s 集</string>
     <string name="tmdb_refresh">刷新 TMDB 资料</string>

@@ -88,7 +88,7 @@
     <string name="vault_progress">播放进度</string>
     <string name="vault_seen">已看标记</string>
     <string name="vault_date">日期</string>
-    <string name="vault_minutes">分钟数</string>
+    <string name="vault_minutes">时长</string>
     <string name="vault_field">字段值</string>
     <string name="vault_relation">关联记录 · %1$s</string>
     <string name="vault_incoming">存储端传入本机</string>
@@ -99,13 +99,12 @@
     <string name="vault_yes">是</string>
     <string name="vault_no">否</string>
     <string name="vault_sync_location">同步目标</string>
-    <string name="vault_prior">既往游玩分钟数</string>
+    <string name="vault_prior">既往游玩时长</string>
     <string name="vault_platform">平台</string>
     <string name="vault_edition">版本</string>
     <string name="vault_number">编号</string>
     <string name="vault_track">曲序</string>
     <string name="vault_disc">碟号</string>
-    <string name="vault_minutes_unit">%1$s 分钟</string>
     <string name="vault_film_info">电影资料</string>
     <string name="vault_series_info">分集资料</string>
     <string name="vault_song_info">歌曲资料</string>

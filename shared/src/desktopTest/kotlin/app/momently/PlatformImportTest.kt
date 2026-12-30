@@ -51,6 +51,43 @@ class PlatformImportTest {
         }
     }
 
+    @Test fun previewDistinguishesUpdatesWithinTheSameRoundedHour() {
+        val dir = Files.createTempDirectory("momently-store-minutes")
+        val library = openMediaLibrary(dir.resolve("sample.db"))
+        val account = "76561198000000001"
+        val files = object : BackupFiles by NoDocuments {
+            override suspend fun open() =
+                """{"response":{"games":[{"appid":42,"name":"Lake","playtime_forever":121}]}}"""
+        }
+        try {
+            runBlocking {
+                val game = StoreGame(GameStore.STEAM, account, "42", "Lake", 120)
+                library.games.confirmStoreGames(library.games.previewStoreGames(listOf(game)))
+            }
+            runComposeUiTest {
+                setContent {
+                    WithMetadata(library.enrichment, files) { GameShelf(library.games, null) }
+                }
+                fun ready(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                ready("platformImport").performClick()
+                ready("storeAccount").performTextReplacement(account)
+                ready("storeFile").performClick()
+                ready("storeRow-42").assert(
+                    hasText("2 小时 → 2 小时 1 分钟", substring = true) or
+                        hasText("2 hr → 2 hr 1 min", substring = true),
+                )
+            }
+        } finally {
+            library.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun previewCancelConfirmAndRepeatFileImport() {
         val dir = Files.createTempDirectory("momently-store-import")
         val library = openMediaLibrary(dir.resolve("sample.db"))
