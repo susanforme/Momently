@@ -270,7 +270,8 @@ internal fun UnifiedAdd(
                 selected.value = full
                 suggestion = EntrySuggestion(full)
             } else {
-                val facts = sources.service.wikiFacts(kind, chosen.externalId, language)
+                val locale = chosen.language.substringBefore('-').takeIf { it == "zh" || it == "en" } ?: language
+                val facts = sources.service.wikiFacts(kind, chosen.externalId, locale)
                 ensureActive()
                 suggestion = EntrySuggestion(chosen, facts = facts)
             }

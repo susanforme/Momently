@@ -236,12 +236,22 @@ class UnifiedAddTest {
                 }
                 await("librarySettings").performClick()
                 await("appearanceProviders").performScrollTo().performClick()
+                await("data-MOVIE-WIKIDATA").performScrollTo().assertIsOn()
+                onNodeWithTag("sourceTab-providers").assertDoesNotExist()
+                onNodeWithTag("uiLanguage").assertDoesNotExist()
+                val language = state.uiLanguage
+                await("metadataSwap").performScrollTo().performClick()
+                runOnIdle {
+                    assertEquals(language, state.uiLanguage)
+                    assertNotEquals(LanguageChoice.Follow, state.metadataLanguage)
+                }
                 await("data-MOVIE-WIKIDATA").performScrollTo().performClick()
                 runOnIdle { assertEquals(listOf(ProviderId.TMDB), state.data[MediaKind.MOVIE]) }
                 await("data-MOVIE-all").performScrollTo().performClick()
-                await("data-MOVIE-TMDB-1").performScrollTo().performClick()
+                await("data-MOVIE-TMDB-down").performScrollTo().performClick()
                 runOnIdle { assertEquals(MediaKind.MOVIE.searchProviders().reversed(), state.data[MediaKind.MOVIE]) }
                 await("serverBack").performClick()
+                await("appearanceTitle").assertHasNoClickAction()
                 await("categoryMovies").assertIsEnabled().performClick()
                 await("addMovie").performClick()
                 await("addQuery").performTextInput("Offline draft")

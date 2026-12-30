@@ -130,9 +130,12 @@ private fun ProviderChoices(data: DataPreferences, kind: MediaKind) {
             data.select(kind, emptyList())
         }
     }
+    val inline = !LocalShellCompact.current && layoutFontScale <= 1.3f
     for (source in selected + (available - selected.toSet())) key(kind, source) {
         val index = selected.indexOf(source)
-        val id = "$tag-" + source.name
+        val id = "$tag-${source.name}"
+        val ready = source != ProviderId.TMDB || data.tmdbConnected
+        val testable = index >= 0 && ready
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).testTag(id)
                 .toggleable(index >= 0, role = Role.Checkbox) {
@@ -142,10 +145,11 @@ private fun ProviderChoices(data: DataPreferences, kind: MediaKind) {
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(if (index < 0) source.label else "${index + 1}. ${source.label}")
-                    if (source == ProviderId.TMDB && !data.tmdbConnected)
-                        Text(stringResource(Res.string.source_connect), style = MaterialTheme.typography.labelSmall)
+                    if (!ready)
+                        Text(stringResource(Res.string.data_not_connected), style = MaterialTheme.typography.labelSmall)
                 }
             }
+            if (inline && testable) TestProvider(kind, source)
             if (index >= 0 && selected.size > 1) {
                 for (delta in listOf(-1, 1)) {
                     val label = stringResource(if (delta < 0) Res.string.data_up else Res.string.data_down, source.label)
@@ -153,14 +157,14 @@ private fun ProviderChoices(data: DataPreferences, kind: MediaKind) {
                         val next = selected.toMutableList()
                         next.add(index + delta, next.removeAt(index))
                         data.select(kind, next)
-                    }, Modifier.testTag("$id-$delta").semantics { contentDescription = label },
+                    }, Modifier.testTag("$id-" + if (delta < 0) "up" else "down").semantics { contentDescription = label },
                         enabled = index + delta in selected.indices) {
                         Text(if (delta < 0) "↑" else "↓", style = MaterialTheme.typography.titleLarge)
                     }
                 }
             }
         }
-        if (index >= 0 && (source != ProviderId.TMDB || data.tmdbConnected)) TestProvider(kind, source)
+        if (!inline && testable) TestProvider(kind, source)
     }
 }
 
@@ -177,9 +181,11 @@ private fun TestProvider(kind: MediaKind, provider: ProviderId) {
             true
         } catch (c: CancellationException) { throw c } catch (_: Exception) { false }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton({ result = null; count++ }, Modifier.testTag("test-${kind.name}-${provider.name}"), enabled = !pending) {
-            Text(stringResource(Res.string.data_test))
+    Row(Modifier.widthIn(max = 218.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsAction(stringResource(Res.string.data_test), "test-${kind.name}-${provider.name}", enabled = !pending) {
+            result = null
+            count++
         }
         if (pending) BusySpinner(Modifier.size(20.dp))
         result?.let {

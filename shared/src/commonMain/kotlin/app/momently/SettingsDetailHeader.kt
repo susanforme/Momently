@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -9,9 +8,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -68,8 +64,7 @@ internal fun SettingsDetailHeader(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(backModifier.size(if (compact) 48.dp else 32.dp).clip(CircleShape)
                         .semantics { contentDescription = backLabel }
-                        .pointerHoverIcon(PointerIcon.Hand)
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onBack),
+                        .controlInput(CircleShape, enabled, colors.primary, onClick = onBack),
                         contentAlignment = Alignment.Center) {
                         StitchIcon(Glyph.Back, Modifier.size(20.dp), ink)
                     }
