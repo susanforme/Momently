@@ -16,6 +16,7 @@ private const val MAX_DOCUMENT = 64 * 1024 * 1024
 @Serializable
 internal data class CompleteCover(
     val kind: String, val owner: String, val role: String, val path: String, val sha256: String,
+    val localOnly: Boolean = false,
 ) {
     fun ref() = MediaRef(MediaKind.valueOf(kind), owner)
 }
@@ -84,6 +85,7 @@ suspend fun LibraryBackup.exportComplete(
     val shots = mutableListOf<Screenshot>()
     val records = sql.database.transactionWithResult { sql.archiveRecords(refs) }.encodeToByteArray()
     fun included(kind: String, id: String) = refs == null || MediaRef(MediaKind.valueOf(kind), id) in refs
+    val protected = sql.database.screenshotsQueries.privateDigests().executeAsList().toSet()
     val titles = sql.database.backupQueries.backupGames().executeAsList().associate { it.id to it.title }
     for (row in sql.database.backupQueries.archiveRestrictions().executeAsList()) {
         if (included(row.media_kind, row.media_id)) {
@@ -100,7 +102,8 @@ suspend fun LibraryBackup.exportComplete(
         val ext = if (original.first() == 0xff.toByte()) "jpg" else "png"
         val path = "artwork/${row.media_kind}/${row.media_id.shortId()}_${row.role}_${covers.size}.$ext"
         checkPath(path, "artwork")
-        covers += CompleteCover(row.media_kind, row.media_id, row.role, path, original.originalDigest())
+        val digest = original.originalDigest()
+        covers += CompleteCover(row.media_kind, row.media_id, row.role, path, digest, digest in protected)
         keys += checkNotNull(row.file_key)
     }
     for (shot in store.list().first()) {
@@ -173,6 +176,7 @@ private class Reader(val input: ArchiveInput) {
                 target.database.enrichmentQueries.saveArtwork(item.kind, item.owner, role.name, "FILE", null,
                     image.width.toLong(), image.height.toLong(), file, null, null)
                 target.database.recordOriginal(file, bytes)
+                if (item.localOnly) target.database.screenshotsQueries.protectCopies(item.sha256)
             }
         }
         for ((index, item) in manifest.screenshots.withIndex()) {

@@ -2,6 +2,7 @@ package app.momently.data.vault
 
 import app.momently.data.*
 import app.momently.media.*
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okio.Buffer
@@ -30,19 +31,6 @@ private class Originals(private val library: SqlLibraryBackup) {
     fun available(slot: Slot) = db.managementQueries.ownerState(slot.kind.name, slot.owner).executeAsOneOrNull() == false &&
         db.enrichmentQueries.selectedArtwork(slot.kind.name, slot.owner, slot.role.name).executeAsOneOrNull() == null
 
-    // Exclude both active and soft-deleted screenshots, including a separate cover imported
-    // from the same bytes. Older screenshot roles may predate the integrity table.
-    fun privateDigests(): Set<String> {
-        val hashes = db.screenshotsQueries.allAssets().executeAsList().mapTo(mutableSetOf()) { it.digest }
-        for (row in db.enrichmentQueries.exportCovers().executeAsList()) {
-            if (row.role != "SCREENSHOT" || row.art_source != "FILE") continue
-            val key = checkNotNull(row.file_key)
-            hashes += db.originalIntegrityQueries.integrityByKey(key).executeAsOneOrNull()?.digest
-                ?: checkNotNull(db.readOriginal(files, key)).originalDigest()
-        }
-        return hashes
-    }
-
     fun candidates(excluded: Set<String>): Map<Slot, Upload> = buildMap {
         for (row in db.enrichmentQueries.exportCovers().executeAsList()) {
             if (row.art_source != "FILE" || row.role == "SCREENSHOT") continue
@@ -67,7 +55,7 @@ internal suspend fun prepareOriginals(library: SqlLibraryBackup, versions: Versi
         require(objectName.matches(item.digest) && item.chunks.size in 1..(MAX_ARTWORK_BYTES + CHUNK - 1) / CHUNK)
         require(item.chunks.all { objectName.matches(it) })
     }
-    val excluded = actual.privateDigests()
+    val excluded = actual.db.privateDigests(actual.files)
     val uploads = actual.candidates(excluded).filterKeys { it !in slots }
     val arrivals = slots.filter { (slot, value) -> value.digest !in excluded && actual.available(slot) }
     val titles = library.exportEntries().associate { it.ref to it.title }
@@ -78,7 +66,7 @@ internal suspend fun prepareOriginals(library: SqlLibraryBackup, versions: Versi
     }
     fun verifyLocal() {
         val now = Originals(library)
-        val private = now.privateDigests()
+        val private = now.db.privateDigests(now.files)
         if (now.aliases != actual.aliases || now.candidates(private).filterKeys { it !in slots } != uploads ||
             arrivals.any { (slot, item) -> !now.available(slot) || item.digest in private }) throw VaultChanged()
     }
@@ -86,49 +74,51 @@ internal suspend fun prepareOriginals(library: SqlLibraryBackup, versions: Versi
     return VaultReview(uploads.size, arrivals.size, emptyList(), changes) { choices ->
         require(choices.isEmpty())
         versions.verify()
-        verifyLocal()
-        val staged = mutableMapOf<Slot, String>()
-        try {
-            for ((slot, item) in arrivals) {
-                val data = Buffer()
-                for (chunk in item.chunks) {
-                    val bytes = versions.readImageChunk(chunk)
-                    require(bytes.size in 1..CHUNK && data.size + bytes.size <= MAX_ARTWORK_BYTES)
-                    data.write(bytes)
-                }
-                val bytes = data.readByteArray()
-                require(bytes.originalDigest() == item.digest)
-                inspectArtwork(bytes)
-                staged[slot] = actual.files.save(true, bytes)
-            }
-            if (uploads.isNotEmpty()) {
-                val known = remote.associate { it.digest to it.chunks }.toMutableMap()
-                val additions = uploads.map { (slot, upload) ->
-                    val bytes = checkNotNull(actual.db.readOriginal(actual.files, upload.key))
-                    require(bytes.originalDigest() == upload.digest)
-                    val chunks = known.getOrPut(upload.digest) {
-                        (bytes.indices step CHUNK).map { start ->
-                            versions.writeImageChunk(bytes.copyOfRange(start, minOf(start + CHUNK, bytes.size)))
-                        }
+        artworkWrites.withLock {
+            verifyLocal()
+            val staged = mutableMapOf<Slot, String>()
+            try {
+                for ((slot, item) in arrivals) {
+                    val data = Buffer()
+                    for (chunk in item.chunks) {
+                        val bytes = versions.readImageChunk(chunk)
+                        require(bytes.size in 1..CHUNK && data.size + bytes.size <= MAX_ARTWORK_BYTES)
+                        data.write(bytes)
                     }
-                    Original(slot, upload.digest, chunks)
+                    val bytes = data.readByteArray()
+                    require(bytes.originalDigest() == item.digest)
+                    inspectArtwork(bytes)
+                    staged[slot] = actual.files.save(true, bytes)
                 }
-                versions.publish(Json.encodeToString(Index.serializer(), Index(1, remote + additions)), true) { verifyLocal() }
-            } else versions.verify()
-            actual.db.transaction {
-                verifyLocal()
-                for ((slot, key) in staged) {
-                    val bytes = checkNotNull(actual.files.read(true, key))
-                    require(bytes.originalDigest() == arrivals.getValue(slot).digest)
-                    val image = inspectArtwork(bytes)
-                    actual.db.enrichmentQueries.saveArtwork(slot.kind.name, slot.owner, slot.role.name, "FILE", null,
-                        image.width.toLong(), image.height.toLong(), key, null, null)
-                    actual.db.recordOriginal(key, bytes)
+                if (uploads.isNotEmpty()) {
+                    val known = remote.associate { it.digest to it.chunks }.toMutableMap()
+                    val additions = uploads.map { (slot, upload) ->
+                        val bytes = checkNotNull(actual.db.readOriginal(actual.files, upload.key))
+                        require(bytes.originalDigest() == upload.digest)
+                        val chunks = known.getOrPut(upload.digest) {
+                            (bytes.indices step CHUNK).map { start ->
+                                versions.writeImageChunk(bytes.copyOfRange(start, minOf(start + CHUNK, bytes.size)))
+                            }
+                        }
+                        Original(slot, upload.digest, chunks)
+                    }
+                    versions.publish(Json.encodeToString(Index.serializer(), Index(1, remote + additions)), true) { verifyLocal() }
+                } else versions.verify()
+                actual.db.transaction {
+                    verifyLocal()
+                    for ((slot, key) in staged) {
+                        val bytes = checkNotNull(actual.files.read(true, key))
+                        require(bytes.originalDigest() == arrivals.getValue(slot).digest)
+                        val image = inspectArtwork(bytes)
+                        actual.db.enrichmentQueries.saveArtwork(slot.kind.name, slot.owner, slot.role.name, "FILE", null,
+                            image.width.toLong(), image.height.toLong(), key, null, null)
+                        actual.db.recordOriginal(key, bytes)
+                    }
                 }
+                staged.clear()
+            } finally {
+                staged.values.forEach { actual.files.remove(true, it) }
             }
-            staged.clear()
-        } finally {
-            staged.values.forEach { actual.files.remove(true, it) }
         }
     }
 }

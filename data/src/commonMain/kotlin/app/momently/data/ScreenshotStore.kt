@@ -74,6 +74,7 @@ internal class ScreenshotStore(
                 check(existing.byte_count == size && originals.read(existing.relative_path, size, digest) != null)
                 existing.relative_path
             }
+            queries.protectCopies(digest)
             queries.linkScreenshot(
                 id, digest, draft.gameId, draft.sessionId, draft.platform, draft.edition, draft.fileName,
                 draft.capturedAt, draft.precision, draft.description, draft.source,

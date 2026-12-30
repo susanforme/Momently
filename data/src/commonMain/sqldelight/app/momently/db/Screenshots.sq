@@ -100,3 +100,25 @@ DELETE FROM screenshot_thumbnail WHERE file_key = ?;
 
 clearPreviews:
 DELETE FROM screenshot_thumbnail;
+
+CREATE TABLE private_artwork (
+    file_key TEXT NOT NULL PRIMARY KEY REFERENCES original_integrity(file_key) ON DELETE CASCADE
+);
+
+privateDigests:
+SELECT DISTINCT i.digest FROM original_integrity i JOIN private_artwork p ON i.file_key = p.file_key;
+
+protectCopies:
+INSERT OR IGNORE INTO private_artwork(file_key)
+SELECT file_key FROM original_integrity WHERE digest = ?;
+
+inheritPrivacy:
+INSERT OR IGNORE INTO private_artwork(file_key)
+SELECT file_key FROM original_integrity WHERE digest = :digest AND (
+    EXISTS (SELECT 1 FROM screenshot_asset WHERE digest = :digest)
+    OR EXISTS (
+        SELECT 1 FROM original_integrity i JOIN artwork a ON i.file_key = a.file_key
+        LEFT JOIN private_artwork p ON p.file_key = i.file_key
+        WHERE i.digest = :digest AND (a.role = 'SCREENSHOT' OR p.file_key IS NOT NULL)
+    )
+);

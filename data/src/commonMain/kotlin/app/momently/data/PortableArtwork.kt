@@ -125,15 +125,18 @@ internal fun MomentlyDatabase.portableArtwork(
 ): PortableArtwork {
     fun include(kind: String, id: String) = refs == null || MediaRef(MediaKind.valueOf(kind), id) in refs
     val links = enrichmentQueries.exportLinks(::PortableLink).executeAsList().filter { include(it.kind, it.owner) }
+    val excluded = if (embedFiles) privateDigests(files) else emptySet()
     var budget = maxBytes
     val covers = enrichmentQueries.exportCovers().executeAsList().mapNotNull { row ->
         if (!include(row.media_kind, row.media_id)) return@mapNotNull null
+        if (embedFiles && row.role == ArtworkRole.SCREENSHOT.name) return@mapNotNull null
         val bytes = if (row.art_source == ArtworkSource.FILE.name) {
             if (!embedFiles) return@mapNotNull null
             val bytes = row.file_key?.let { readOriginal(files, it) }
                 ?: throw OriginalUnavailableException(
                     MediaRef(MediaKind.valueOf(row.media_kind), row.media_id), ArtworkRole.valueOf(row.role),
                 )
+            if (bytes.originalDigest() in excluded) return@mapNotNull null
             budget -= (bytes.size + 2) / 3 * 4
             require(budget >= 0)
             bytes
