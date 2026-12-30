@@ -17,15 +17,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.momently.media.MediaKind
-import app.momently.media.MediaRef
 import app.momently.media.Song
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-// A rating, favorite or play belongs to a recording. When combining facets,
-// require a single recording on this release to match every selected condition.
+// Match all facets on one recording or on the independent album, never across records.
 internal fun MusicGroup.matchesTracks(query: String, predicates: List<(Song) -> Boolean>): Boolean {
-    val matchGroup = title.contains(query, true) || artist?.contains(query, true) == true
+    val matchGroup = title.contains(query, true) || artist?.contains(query, true) == true ||
+        album?.edition?.contains(query, true) == true || album?.review?.contains(query, true) == true
+    if (predicates.isEmpty() && matchGroup) return true
     return songs.any { song ->
         predicates.all { it(song) } && (matchGroup || song.details.title.contains(query, true) ||
             song.details.artist.contains(query, true) || song.details.genre.contains(query, true) ||
@@ -51,17 +51,26 @@ internal fun MusicAlbumShelf(
     val query = browsing.field.text.toString().trim()
     val filters = listOf(
         ShelfFilter<Song>(stringResource(Res.string.stitch_album_listened)) { it.listens.isNotEmpty() },
-        ShelfFilter<Song>(stringResource(Res.string.stitch_album_favorites), ShelfFacet.Favorite) { it.details.favorite },
+        ShelfFilter<Song>(stringResource(Res.string.filter_favorites), ShelfFacet.Favorite) { it.details.favorite },
         ShelfFilter<Song>(stringResource(Res.string.stitch_album_rated), ShelfFacet.Rating) { it.details.rating != null },
     )
     val order = browsing.order
     val chosen = browsing.selected
     val visible = remember(groups, query, chosen, order) {
         val predicates = chosen.map { filters[it - 1].accepts }
-        val matches = groups.filter { it.matchesTracks(query, predicates) }
+        val matches = groups.filter { group ->
+            val profile = group.album
+            val own = profile != null && chosen.isNotEmpty() &&
+                chosen.all { when (it) {
+                    1 -> profile.listens.isNotEmpty()
+                    2 -> profile.favorite
+                    else -> profile.rating != null
+                } } && group.matchesTracks(query, emptyList())
+            own || group.matchesTracks(query, predicates)
+        }
         when (order) {
             1 -> matches.sortedByDescending { it.latest }
-            2 -> matches.sortedByDescending { it.listens }
+            2 -> matches.sortedByDescending { it.listens + it.album?.listens.orEmpty().size }
             else -> matches
         }
     }
@@ -100,7 +109,7 @@ internal fun MusicAlbumShelf(
                         stringResource(Res.string.stitch_album_search), "musicDirectorySearch",
                         filters,
                         (0..filters.size).map { "albumFilter$it" }, chosen, { browsing.toggle(it, filters) },
-                        listOf(Res.string.shelves_title, Res.string.stitch_album_latest, Res.string.shelf_listen_count)
+                        listOf(Res.string.shelves_title, Res.string.catalog_latest, Res.string.shelf_listen_count)
                             .map { stringResource(it) }, order, { browsing.order = it }, directFilters = true,
                     )
                 }
@@ -126,7 +135,7 @@ internal fun MusicAlbumShelf(
                     items(visible, key = { it.key }) { group ->
                         Column {
                             ShelfTile(
-                                MediaRef(MediaKind.MUSIC, group.representative.id), group.title,
+                                group.coverRef, group.title,
                                 group.albumCaption(), grid,
                                 returning.item(group.key), tag = group.key,
                             ) { open(group.id) }

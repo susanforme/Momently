@@ -1,0 +1,32 @@
+<resources>
+    <string name="catalog_add_album">新建独立专辑</string>
+    <string name="catalog_add_artist">新建艺人</string>
+    <string name="catalog_edition">发行版（如黑胶、豪华版）</string>
+    <string name="catalog_review">专辑评价</string>
+    <string name="catalog_artist_name">艺人名称</string>
+    <string name="catalog_aliases">别名，每行一个</string>
+    <string name="catalog_bio">艺人简介</string>
+    <string name="catalog_source">来源编号，例如 MusicBrainz 艺人 ID</string>
+    <string name="catalog_portrait">选择歌曲的艺人图片</string>
+    <string name="catalog_clear_portrait">不使用艺人图片</string>
+    <string name="catalog_pick_artist">选择艺人以区分同名记录</string>
+    <string name="catalog_pick_album">选择发行版</string>
+    <string name="catalog_trash">移除专辑</string>
+    <string name="catalog_trash_hint">专辑和整张收听将移入已移除专辑。歌曲和单曲历史会保留。</string>
+    <string name="catalog_restore">恢复</string>
+    <string name="catalog_removed">已移除专辑</string>
+    <string name="catalog_more">更多</string>
+    <string name="catalog_log">记录整张收听</string>
+    <string name="catalog_count">整张收听 · %1$d</string>
+    <string name="catalog_event_remove">移除本次整张收听</string>
+    <string name="catalog_event_restore">恢复本次整张收听</string>
+    <string name="catalog_album_edit">编辑专辑</string>
+    <string name="catalog_artist_edit">编辑艺人</string>
+    <string name="catalog_change_artist">更换艺人也会更正本专辑主曲目的主艺人。合作署名保留。</string>
+    <string name="catalog_empty">此专辑尚未添加曲目。</string>
+    <string name="catalog_invalid">请检查名称、别名或来源编号。</string>
+    <string name="catalog_link">从本机艺人中搜索或新建</string>
+    <string name="catalog_latest">最近收听</string>
+    <string name="catalog_log_track">记录单曲收听</string>
+    <string name="catalog_track_hint">此处会同时创建专辑和首曲。评分、收藏属于歌曲，整张专辑可在详情中单独评价。</string>
+</resources>

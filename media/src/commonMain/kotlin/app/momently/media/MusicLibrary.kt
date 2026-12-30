@@ -86,6 +86,11 @@ interface MusicLibrary : MusicCatalog {
         songId: String, artist: String, album: String, disc: Int? = null, track: Int? = null,
         expectedRecording: String? = null,
     )
+    suspend fun attachRelease(
+        songId: String, artist: String, album: String, disc: Int?, track: Int?,
+        selection: RecordingSelection, expectedRecording: String? = null,
+    ) = addRelease(songId, artist, album, disc, track, expectedRecording)
+
     suspend fun removeRelease(songId: String, release: MusicRelease)
     suspend fun logListen(songId: String, date: LocalDate, note: String)
     suspend fun editListen(listenId: String, date: LocalDate, note: String)

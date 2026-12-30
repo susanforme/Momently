@@ -27,6 +27,8 @@ class MusicCatalogTest {
             assertFails { music.addSong(draft) }
             assertFails { music.saveRecording(null, draft, RecordingSelection(second, original)) }
             val song = music.saveRecording(null, draft, RecordingSelection(artist, deluxe))
+            music.attachRelease(song, "Echo", "Rain", 3, 9, RecordingSelection(artist, original))
+            assertEquals(original, music.songs.first().single().releases.single().albumId)
             music.logListen(song, day, "Single")
             music.editSong(song, draft.copy(note = "Edited"))
             assertEquals(deluxe, music.songs.first().single().albumId)
