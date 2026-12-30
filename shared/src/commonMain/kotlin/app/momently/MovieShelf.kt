@@ -172,6 +172,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                             Res.string.shelf_high_rating, Res.string.shelf_low_rating, Res.string.shelves_newest)
                             .map { stringResource(it) },
                         order, { browsing.order = it; listState.requestScrollToItem(0) },
+                        history = if (compact) ({ timeline = true }) else null,
                     )
                 }
                 HorizontalDivider()
@@ -188,6 +189,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                     } else {
                         val columns = when {
                             !grid -> 1
+                            compact && layoutFontScale > 1.5f && this@BoxWithConstraints.maxWidth < 400.dp -> 1
                             compact -> if (this@BoxWithConstraints.maxWidth < 560.dp) 2 else 3
                             this@BoxWithConstraints.maxWidth < 1088.dp -> 4
                             else -> 5
@@ -266,12 +268,13 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             editor = null
         }
         if (mode == Editor.New) {
+            val ratingScale = personalRatingScale
             UnifiedAdd(MediaKind.MOVIE, Res.string.add_movie, { finish(null) }, { reset(); finish(it) },
                 addEdition = { id -> reset(); selectedId = id; editionOwner = id },
                 local = { term ->
                     movies.filter { it.matchesShelf(term) }.map {
                         AddMatch(it.id, it.title, listOfNotNull(it.year, it.details.originalTitle.takeIf(String::isNotBlank),
-                            it.rating?.let { score -> ratingText(score) + " / 10" }).joinToString(" · "))
+                            it.rating?.let { score -> ratingScale.label(score) }).joinToString(" · "))
                     }
                 }) { created, cancel ->
                 MovieEditor(library, movies, mode, null, null, cancel, created)

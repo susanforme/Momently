@@ -63,9 +63,10 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
     val query = session.query
     val text = query.text.toString()
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.medium
-    Row(modifier.heightIn(min = 40.dp).background(colors.surfaceContainerLow, shape)
-        .then(if (session.focused) Modifier.border(1.dp, colors.outline, shape) else Modifier)
+    val shape = MaterialTheme.shapes.large
+    val fill = if (desktop && session.visible) colors.surfaceContainerLowest else colors.surfaceContainerLow
+    Row(modifier.heightIn(min = 40.dp).background(fill, shape)
+        .then(if (session.focused) Modifier.border(1.dp, colors.primary, shape) else Modifier)
         .padding(start = 12.dp, end = if (session.visible) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StitchIcon(Glyph.Search, Modifier.size(18.dp), colors.onSurfaceVariant)
@@ -86,7 +87,9 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
                     field()
                 }
             })
-        if (!session.visible && desktop) Text(if (mac) "⌘K" else "Ctrl K", style = MaterialTheme.typography.labelMedium)
+        if (desktop && (!session.visible || text.isEmpty())) Text(if (mac) "⌘K" else "Ctrl K",
+            Modifier.background(colors.surfaceContainer, MaterialTheme.shapes.small).padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
         if (session.visible && text.isNotEmpty()) ShellButton(Glyph.Close, stringResource(Res.string.shell_clear), "clearQuery") {
             query.clearText()
             session.focus.requestFocus()
@@ -119,23 +122,21 @@ internal fun LibrarySearch(library: MediaLibrary, session: LibrarySearchSession)
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ShellButton(Glyph.Back, stringResource(Res.string.shell_back), "shellBack", session::close)
                 if (compact) GlobalSearchInput(session, Modifier.weight(1f), desktop = false)
-                else {
-                    Text(stringResource(Res.string.index_label), style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.weight(1f))
-                    if (filter.active) TextButton({ session.filter = SearchFilter() }, Modifier.testTag("resetSearchFilters")) {
-                        Text(stringResource(Res.string.shell_reset))
-                    }
+                else Box(Modifier.weight(1f)) {
+                    SearchFilterBar(filter, library.searchTags) { session.filter = it }
                 }
                 SearchHistoryButtons(history, input) { query.setTextAndPlaceCursorAtEnd(it) }
             }
             history.feedback?.let { SearchHistoryNotice(it) }
-            SearchFilterBar(filter, library.searchTags) { session.filter = it }
+            if (compact) SearchFilterBar(filter, library.searchTags) { session.filter = it }
         }
         HorizontalDivider()
         count?.let { (size, more) ->
-            Row(Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(horizontal = 16.dp, vertical = 8.dp),
+            Row(Modifier.fillMaxWidth().background(if (compact) colors.surfaceContainerLowest else colors.surfaceContainerLow)
+                .padding(horizontal = if (compact) 16.dp else 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(Res.string.index_results), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(if (compact) Res.string.index_results else Res.string.index_label), Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 val duration = if (compact) null else elapsed?.let { stringResource(Res.string.index_elapsed, it.toInt()) }
                 Text(listOfNotNull(stringResource(if (more) Res.string.search_showing else Res.string.shell_results, size),
                     duration).joinToString(" · "), Modifier.testTag("searchCount").semantics { liveRegion = LiveRegionMode.Polite },
@@ -240,6 +241,7 @@ internal fun SearchResults(
             onCount(visible.size, current.hasMore, latency)
         }
         val selected = session?.selected ?: -1
+        val cards = !picker && LocalShellCompact.current
         LaunchedEffect(selected, visible) {
             if (selected in visible.indices && scroll.layoutInfo.visibleItemsInfo.none { it.index == selected }) {
                 scroll.scrollToItem(selected)
@@ -252,10 +254,12 @@ internal fun SearchResults(
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false).testTag("searchResults"),
                 state = scroll,
+                contentPadding = if (cards) PaddingValues(horizontal = 16.dp, vertical = 12.dp) else PaddingValues(0.dp),
+                verticalArrangement = Arrangement.spacedBy(if (cards) 8.dp else 0.dp),
             ) {
                 items(visible, key = { "${it.kind}-${it.id}" }) { hit ->
                     val highlighted = !picker && visible.getOrNull(selected) == hit
-                    MediaResult(hit, (if (picker) "logTitle-" else "hit-") + hit.id, open, highlighted)
+                    MediaResult(hit, (if (picker) "logTitle-" else "hit-") + hit.id, open, highlighted, cards)
                 }
                 if (current.hasMore) item(key = "searchLoadMore") {
                     TextButton(
@@ -278,18 +282,21 @@ internal fun MediaRef.resultLabel(): String = when {
 }
 
 @Composable
-internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, highlighted: Boolean = false) {
+internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, highlighted: Boolean = false, card: Boolean = false) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val compact = LocalShellCompact.current
     val ref = MediaRef(hit.kind, hit.id)
     val category = ref.resultLabel()
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.large
     Row(
         Modifier.fillMaxWidth().testTag(tag)
+            .then(if (card) Modifier.clip(shape).border(1.dp, colors.outlineVariant, shape) else Modifier)
             .then(if (highlighted) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .semantics { selected = true } else Modifier)
             .clickable(role = Role.Button) { open(hit) }
-            .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+            .padding(horizontal = if (card) 8.dp else 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 8.dp),
     ) {
         val width = if (compact) 44.dp else 36.dp
         val artworkHeight = if (hit.kind == MediaKind.MUSIC) width else if (compact) 64.dp else 48.dp
@@ -298,28 +305,51 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, h
             Modifier.size(width, artworkHeight).clip(MaterialTheme.shapes.small),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(hit.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!compact) Text(category,
-                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.small)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelSmall, color = muted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(hit.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.background(if (highlighted) colors.surfaceContainer else colors.surfaceContainerLow,
+                    MaterialTheme.shapes.small).padding(horizontal = 6.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StitchIcon(hit.kind.icon, Modifier.size(12.dp))
+                    Text(category, style = MaterialTheme.typography.labelSmall)
+                }
             }
+            val play = hit.play
+            val platforms = play?.platforms.orEmpty().map(::archivePlatformName).distinctBy { it.lowercase() }
+            val summary = card && play != null
+            // Keep editions distinguishable, even when the totals belong to the same work.
             val detail = listOfNotNull(
-                category.takeIf { compact },
-                hit.releaseYear?.toString(), hit.subtitle.takeIf { it.isNotBlank() },
+                play?.let { mediaDuration(it.minutes, DurationStyle.Compact) },
+                hit.releaseYear?.takeUnless { summary }?.toString(),
+                hit.subtitle.takeIf { it.isNotBlank() }?.let { subtitle ->
+                    val first = subtitle.substringBefore(" · ")
+                    if (platforms.singleOrNull() == archivePlatformName(first))
+                        subtitle.substringAfter(" · ", "").takeIf(String::isNotBlank)
+                    else subtitle
+                },
                 hit.watchedEpisodes?.let { stringResource(Res.string.discover_episodes, it.toString()) },
-                hit.lastActivity?.let { CollectionDate(it) },
+                hit.lastActivity?.takeUnless { summary }?.let { CollectionDate(it) },
+                hit.rating?.takeIf { card && !summary }?.let { personalRatingScale.label(it) },
             )
-            if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
-                color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotEmpty() || platforms.isNotEmpty()) Row(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (platforms.isNotEmpty()) Row(
+                    Modifier.semantics { contentDescription = platforms.joinToString(", ") }.testTag("searchPlatforms-" + hit.id),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (name in platforms.take(3)) ArchivePlatformLogo(name, Modifier.size(14.dp))
+                    if (platforms.size > 3) Text("+${platforms.size - 3}", style = MaterialTheme.typography.labelSmall)
+                }
+                Text(detail.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                    color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
-        if (hit.favorite) {
+        if (hit.favorite && !card) {
             val favoriteLabel = stringResource(Res.string.favorite_label)
             StitchIcon(Glyph.Heart, Modifier.size(16.dp).semantics { contentDescription = favoriteLabel })
         }
-        hit.rating?.let { rating ->
+        if (!card) hit.rating?.let { rating ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 CollectionScore(rating)
             }
@@ -328,5 +358,5 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, h
         else if (highlighted && hit.rating == null) Text(stringResource(Res.string.index_enter),
             style = MaterialTheme.typography.labelSmall, color = muted)
     }
-    HorizontalDivider()
+    if (!card) HorizontalDivider()
 }

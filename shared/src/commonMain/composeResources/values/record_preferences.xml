@@ -1,0 +1,8 @@
+<resources>
+    <string name="records_relative_time">Relative dates</string>
+    <string name="records_relative_example">Today / Yesterday / 3 days ago / May 3</string>
+    <string name="records_rating_scale">Personal rating scale</string>
+    <string name="records_ten_points">10 points</string>
+    <string name="records_five_stars">5 stars</string>
+    <string name="records_marquee">Scroll long titles on hover</string>
+</resources>

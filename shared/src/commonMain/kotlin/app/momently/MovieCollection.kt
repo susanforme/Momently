@@ -88,7 +88,7 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val revealTitle = (hovered || focused) && !compact
-    val still = LocalReducedMotion.current
+    val still = !allowTitleMarquee
     Column(modifier.fillMaxWidth().testTag("movieCard").clickable(
         interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick,
     )) {
@@ -119,7 +119,7 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
             val lines = if (compact) 2 else 1
             Text(movie.title, Modifier.weight(1f).then(if (revealTitle && !still) Modifier.basicMarquee() else Modifier),
                 style = MaterialTheme.typography.titleMedium,
-                minLines = lines, maxLines = if (revealTitle && still) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
+                maxLines = if (revealTitle && still) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
             movie.year?.let { NumberLabel(it.toString(), Modifier.padding(top = 3.dp)) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -145,6 +145,8 @@ private fun movieDate(movie: Movie): String {
 
 @Composable
 internal fun CollectionDate(date: LocalDate): String {
+    if (LocalAppearance.current?.records?.relative == false)
+        return stringResource(Res.string.film_full_day, date.year, date.month.number, date.day)
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     return when (val elapsed = date.daysUntil(today)) {
         0 -> stringResource(Res.string.film_today)
@@ -156,18 +158,41 @@ internal fun CollectionDate(date: LocalDate): String {
 }
 
 @Composable
-internal fun CollectionScore(rating: Int) {
-    val number = ratingText(rating) + if (rating % 2 == 0) ".0" else ""
+internal fun CollectionScore(rating: Int, showScale: Boolean = true) {
+    val scale = personalRatingScale
+    val number = scale.number(rating, decimal = true)
     StitchIcon(Glyph.Star, Modifier.size(14.dp), MaterialTheme.colorScheme.secondary)
     Text(number, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.SemiBold)
-    NumberLabel("/10")
+    if (showScale) NumberLabel("/" + scale.maximum)
 }
 
 @Composable
 private fun NumberLabel(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+// Never assign a multi-edition movie to an arbitrary cut when the last viewing is unlabelled.
+internal fun Movie.listEdition(): EditionDraft? {
+    val latest = watches.filter { it.date != null }.maxByOrNull { checkNotNull(it.date) }
+    val editionId = latest?.editionId ?: return editions.singleOrNull()?.details
+    return editions.firstOrNull { it.id == editionId }?.details
+}
+
+@Composable
+private fun MovieListCaption(movie: Movie) {
+    val edition = movie.listEdition()
+    val label = when {
+        edition != null -> listOfNotNull(edition.name, edition.runtimeMinutes?.let {
+            stringResource(Res.string.duration_minutes, it.toString())
+        }).joinToString(" · ")
+        movie.watches.isNotEmpty() -> stringResource(Res.string.history_label) + " · " +
+            stringResource(Res.string.film_watch_count, movie.watches.size)
+        else -> return
+    }
+    Text(label, Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -197,7 +222,7 @@ internal fun MovieListRow(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val score = movie.rating?.let { ratingText(it) + if (it % 2 == 0) ".0" else "" }
+    val score = movie.rating?.let { personalRatingScale.label(it, decimal = true) }
     val stackScore = compact && layoutFontScale > 1.25f
     Column {
         Row(modifier.fillMaxWidth().testTag("movieCard").clip(MovieCorner)
@@ -223,19 +248,15 @@ internal fun MovieListRow(
                     }
                     if (compact) {
                         NumberLabel(listOfNotNull(movie.year, movieDate(movie)).joinToString(" · "))
-                        if (stackScore && score != null) NumberLabel("$score / 10")
-                    } else if (movie.watches.isNotEmpty()) Text(
-                        stringResource(Res.string.history_label) + " · " + stringResource(Res.string.film_watch_count, movie.watches.size),
-                        Modifier.padding(top = 2.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-                    )
+                        if (stackScore && score != null) NumberLabel(score)
+                    } else MovieListCaption(movie)
                 }
             }
             if (!compact) {
                 NumberLabel(movie.year?.toString() ?: "—", Modifier.width(72.dp))
                 Text(movieDate(movie), Modifier.width(dateWidth), style = MaterialTheme.typography.bodyMedium)
             }
-            if (!stackScore) Text(score?.let { "$it / 10" } ?: stringResource(Res.string.unrated_label), if (compact) Modifier else Modifier.width(88.dp),
+            if (!stackScore) Text(score ?: stringResource(Res.string.unrated_label), if (compact) Modifier else Modifier.width(88.dp),
                 style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
             Row(if (compact) Modifier else Modifier.width(132.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {

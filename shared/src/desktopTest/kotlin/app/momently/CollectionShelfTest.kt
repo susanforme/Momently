@@ -44,6 +44,11 @@ class CollectionShelfTest {
                 }
                 node("categoryGames").performClick()
                 node("entryList").performClick()
+                onNodeWithTag("entrySearch").assertDoesNotExist()
+                onNodeWithTag("libraryManage").assertDoesNotExist()
+                node("gameShelfActions").performClick()
+                node("libraryManage").assertIsDisplayed()
+                node("gameShelfFind").performClick()
                 node("entrySearch").performTextInput("pc")
                 node("entrySearchFilter").performClick()
                 node("entryFilter1").performClick()

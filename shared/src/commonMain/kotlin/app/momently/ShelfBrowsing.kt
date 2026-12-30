@@ -6,10 +6,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.focus.FocusRequester
 
 // Local queries may contain titles and private notes. Keep them out of platform saved state.
+internal fun interface ShelfSearchFocus {
+    fun requestFocus()
+}
+
 internal class ShelfSession {
     private val shelves = mutableMapOf<String, ShelfBrowsing>()
     fun shelf(key: String) = shelves.getOrPut(key) { ShelfBrowsing() }
-    var focus: FocusRequester? = null
+    var focus: ShelfSearchFocus? = null
 }
 
 internal val LocalShelfSession = compositionLocalOf<ShelfSession?> { null }
@@ -21,15 +25,19 @@ internal fun rememberShelfBrowsing(key: String): ShelfBrowsing {
 }
 
 @Composable
-internal fun ShelfSearchTarget(requester: FocusRequester, enabled: Boolean) {
+internal fun ShelfSearchTarget(
+    requester: FocusRequester, enabled: Boolean, request: () -> Unit = { requester.requestFocus() },
+) {
     val session = LocalShelfSession.current ?: return
+    val latest by rememberUpdatedState(request)
     if (enabled) DisposableEffect(session, requester) {
-        session.focus = requester
-        onDispose { if (session.focus === requester) session.focus = null }
+        val target = ShelfSearchFocus { latest() }
+        session.focus = target
+        onDispose { if (session.focus === target) session.focus = null }
     }
 }
 
-internal enum class ShelfFacet { Status, Favorite, Rating }
+internal enum class ShelfFacet { Status, Favorite, Rating, Platform }
 
 internal class ShelfFilter<T>(
     val label: String,

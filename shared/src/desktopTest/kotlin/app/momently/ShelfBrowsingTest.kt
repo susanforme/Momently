@@ -58,7 +58,12 @@ class ShelfBrowsingTest {
                 await("entry-$playing").assertIsDisplayed()
                 onNodeWithTag("entry-$paused").assertDoesNotExist()
                 onNodeWithTag("entry-$other").assertDoesNotExist()
-                await("entrySearch").performTextInput("summer")
+                await("categoryGames").requestFocus().performKeyInput {
+                    keyDown(Key.CtrlLeft)
+                    pressKey(Key.F)
+                    keyUp(Key.CtrlLeft)
+                }
+                await("entrySearch").assertIsFocused().performTextInput("summer")
                 await("entry-$playing").performClick()
                 await("entryBack").performClick()
                 await("categoryMovies").performClick()
@@ -69,6 +74,8 @@ class ShelfBrowsingTest {
                 await("entryFilter1").assertIsSelected()
                 await("entrySearchClear").performClick()
                 await("entrySearch").assertIsFocused()
+                await("entrySearchClose").performClick()
+                onNodeWithTag("entrySearch").assertDoesNotExist()
                 choose("entrySearchFilter", "entryFilter0")
                 await("entry-$other").assertExists()
             }

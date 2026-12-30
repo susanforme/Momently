@@ -32,7 +32,7 @@ private val ControlShape = RoundedCornerShape(12.dp)
 @Composable
 internal fun CollectionAdd(label: String, tag: String, onAdd: () -> Unit, modifier: Modifier = Modifier) {
     val compact = LocalShellCompact.current
-    val size = if (compact) 44.dp else 32.dp
+    val size = if (compact) 48.dp else 32.dp
     Button(
         onClick = onAdd,
         modifier = modifier.testTag(tag).then(if (layoutFontScale > 1f) Modifier.heightIn(min = size) else Modifier.height(size)),
@@ -57,6 +57,8 @@ internal fun CollectionBar(
     addTag: String,
     onAdd: () -> Unit,
     gridLabel: String? = null,
+    platformImport: GameImportAction? = null,
+    gameSearch: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val scale = layoutFontScale
@@ -73,10 +75,19 @@ internal fun CollectionBar(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (compact) CompactDetailSearch()
-            if (onHistory != null) {
+            if (onHistory != null && (!compact || empty)) {
                 val label = stringResource(Res.string.shelf_history)
                 IconButton(onHistory, Modifier.size(controlSize).testTag("timeline").semantics { contentDescription = label }) {
                     StitchIcon(Glyph.Clock)
+                }
+            }
+            if (!compact && platformImport != null) {
+                OutlinedButton(platformImport.launch, Modifier.heightIn(min = controlSize).testTag("platformImport"),
+                    shape = ControlShape, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    StitchIcon(Glyph.Download, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(if (platformImport.hasSavedAccount) Res.string.store_check else Res.string.store_entry),
+                        style = MaterialTheme.typography.labelMedium)
                 }
             }
             if (!empty) {
@@ -99,7 +110,9 @@ internal fun CollectionBar(
                         .semantics { contentDescription = target }) {
                         StitchIcon(if (grid) Glyph.Grid else Glyph.List, Modifier.size(20.dp), colors.onSurfaceVariant)
                     }
-                    manage()
+                    if (gameSearch != null) {
+                        GameShelfActions(gameSearch, onAdd.takeIf { platformImport != null }, organize)
+                    } else manage()
                 } else {
                     manage()
                     Row(Modifier.clip(ControlShape).background(colors.surfaceContainerLow).padding(2.dp)) {
@@ -139,6 +152,33 @@ internal fun CollectionBar(
 }
 
 @Composable
+private fun GameShelfActions(search: () -> Unit, add: (() -> Unit)?, organize: ((Boolean) -> Unit)?) {
+    var expanded by remember { mutableStateOf(false) }
+    val more = stringResource(Res.string.film_more)
+    Box {
+        IconButton({ expanded = true }, Modifier.size(48.dp).testTag("gameShelfActions")
+            .semantics { contentDescription = more }) { StitchIcon(Glyph.More, Modifier.size(20.dp)) }
+        DropdownMenu(expanded, { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.shelves_game_search)) },
+                leadingIcon = { StitchIcon(Glyph.Search) },
+                modifier = Modifier.testTag("gameShelfFind"), onClick = { expanded = false; search() },
+            )
+            if (add != null) DropdownMenuItem(
+                text = { Text(stringResource(Res.string.game_add)) },
+                leadingIcon = { StitchIcon(Glyph.Plus) },
+                modifier = Modifier.testTag("addEntry"), onClick = { expanded = false; add() },
+            )
+            if (organize != null) DropdownMenuItem(
+                text = { Text(stringResource(Res.string.manage_select)) },
+                leadingIcon = { StitchIcon(Glyph.Check) },
+                modifier = Modifier.testTag("libraryManage"), onClick = { expanded = false; organize(false) },
+            )
+        }
+    }
+}
+
+@Composable
 internal fun CollectionSearch(
     compact: Boolean,
     fieldState: TextFieldState,
@@ -153,6 +193,9 @@ internal fun CollectionSearch(
     order: Int,
     onOrder: (Int) -> Unit,
     directFilters: Boolean = false,
+    searchVisible: Boolean = true,
+    closeSearch: (() -> Unit)? = null,
+    history: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val field = @Composable { modifier: Modifier ->
@@ -162,8 +205,8 @@ internal fun CollectionSearch(
             fieldState, modifier
                 .focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag(searchTag)
                 .semantics { contentDescription = placeholder }
-                .clip(ControlShape).background(colors.surfaceContainerLow)
-                .then(if (focused) Modifier.border(1.dp, colors.primary, ControlShape) else Modifier),
+                .clip(ControlShape).background(if (focused) colors.surfaceContainerLowest else colors.surfaceContainerLow)
+                .then(if (focused) Modifier.border(1.dp, colors.outline, ControlShape) else Modifier),
             textStyle = (if (compact || directFilters) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall).copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary), lineLimits = TextFieldLineLimits.SingleLine,
             decorator = { text ->
@@ -174,7 +217,8 @@ internal fun CollectionSearch(
                     StitchIcon(Glyph.Search, Modifier.size(18.dp), colors.onSurfaceVariant)
                     Box(Modifier.weight(1f)) {
                         if (query.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            overflow = TextOverflow.Ellipsis,
+                            style = if (compact || directFilters) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall)
                         text()
                     }
                     if (query.isNotEmpty()) {
@@ -183,6 +227,12 @@ internal fun CollectionSearch(
                             .semantics { contentDescription = clear }) {
                             StitchIcon(Glyph.Close, Modifier.size(if (compact) 20.dp else 16.dp))
                         }
+                    } else if (closeSearch != null) {
+                        val close = stringResource(Res.string.metadata_close)
+                        IconButton(closeSearch, Modifier.size(48.dp).testTag(searchTag + "Close")
+                            .semantics { contentDescription = close }) {
+                            StitchIcon(Glyph.Close, Modifier.size(20.dp))
+                        }
                     }
                 }
             }
@@ -190,7 +240,7 @@ internal fun CollectionSearch(
     }
     val filterLabels = listOf(stringResource(Res.string.filter_all)) + filters.map { it.label }
     val filterControls = @Composable { modifier: Modifier, narrow: Boolean ->
-        val height = if (compact) 48.dp else 36.dp
+        val height = if (compact) 48.dp else if (directFilters) 32.dp else 36.dp
         val menuTag = searchTag + "Filter"
         val description = stringResource(Res.string.shelf_filter_count, filter.size)
         val iconsOnly = directFilters || layoutFontScale > 1.25f || narrow
@@ -231,20 +281,29 @@ internal fun CollectionSearch(
                 }
             }
             // Group by meaning without changing the saved indices or the order of the quick chips.
-            val (states, flags) = (1..filters.size).partition { filters[it - 1].facet == ShelfFacet.Status }
-            val indices = listOf(0) + states + flags
+            val (platforms, others) = (1..filters.size).partition { filters[it - 1].facet == ShelfFacet.Platform }
+            val (states, flags) = others.partition { filters[it - 1].facet == ShelfFacet.Status }
+            val indices = listOf(0) + states + flags + platforms
             val label = if (filter.size > 1) description else stringResource(
                 Res.string.select_filter_value, filterLabels[filter.firstOrNull() ?: 0])
-            StitchSelect(label, menuTag, indices.map { index ->
+            val filterName = if (compact && platforms.isNotEmpty()) Res.string.duplicate_platform else Res.string.shelves_filter
+            StitchSelect(stringResource(filterName), menuTag, indices.map { index ->
                 val tag = if (index in visible) menuTag + "Option" + index else filterTags[index]
                 SelectOption(filterLabels[index], tag, if (index == 0) filter.isEmpty() else index in filter,
-                    dividerBefore = index == states.firstOrNull() || index == flags.firstOrNull())
-            }, icon = Glyph.Filter, iconOnly = iconsOnly && visible.isNotEmpty(), compact = compact) { onFilter(indices[it]) }
+                    dividerBefore = index == states.firstOrNull() || index == flags.firstOrNull() || index == platforms.firstOrNull())
+            }, icon = Glyph.Filter, description = label, iconOnly = iconsOnly && visible.isNotEmpty(),
+                compact = compact, shelfPill = true) { onFilter(indices[it]) }
             if (orderLabels.isNotEmpty()) {
-                StitchSelect(orderLabels[order], searchTag + "Sort", orderLabels.mapIndexed { index, text ->
+                val orders = orderLabels.mapIndexed { index, text ->
                     SelectOption(text, searchTag + "Order" + index, order == index)
-                }, icon = Glyph.Sort, iconOnly = iconsOnly, compact = compact,
-                    description = stringResource(Res.string.shelves_sort, orderLabels[order]), onSelect = onOrder)
+                }
+                val items = if (history == null) orders else orders +
+                    SelectOption(stringResource(Res.string.shelf_history), "timeline", false, dividerBefore = true)
+                StitchSelect(orderLabels[order], searchTag + "Sort", items, icon = Glyph.Sort,
+                    iconOnly = iconsOnly, compact = compact, shelfPill = true,
+                    description = stringResource(Res.string.shelves_sort, orderLabels[order])) {
+                    if (it < orders.size) onOrder(it) else history?.invoke()
+                }
             }
         }
     }
@@ -252,8 +311,8 @@ internal fun CollectionSearch(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (compact || maxWidth < 580.dp || layoutFontScale > 1.25f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    field(Modifier.fillMaxWidth())
-                    filterControls(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxWidth < 440.dp * layoutFontScale)
+                    if (searchVisible) field(Modifier.fillMaxWidth())
+                    filterControls(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxWidth < 350.dp * layoutFontScale)
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -267,6 +326,23 @@ internal fun CollectionSearch(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SavedStoreStrip(check: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = check, modifier = Modifier.fillMaxWidth().testTag("storeCheckUpdates"),
+        color = colors.surfaceContainerLow, shape = ControlShape) {
+        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StitchIcon(Glyph.Download, Modifier.size(18.dp))
+            Text(stringResource(Res.string.v2_game_prepared), Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(Res.string.store_check), Modifier.widthIn(max = 130.dp)
+                .background(colors.primary, MaterialTheme.shapes.medium).padding(horizontal = 10.dp, vertical = 6.dp),
+                color = colors.onPrimary, style = MaterialTheme.typography.labelSmall)
         }
     }
 }

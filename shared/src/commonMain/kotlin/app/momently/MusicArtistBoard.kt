@@ -148,7 +148,7 @@ private fun ArtistReleaseCard(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
-                        BoardLabel(album.rating?.let { stringResource(Res.string.board_album_rating, ratingText(it)) }
+                        BoardLabel(album.rating?.let { stringResource(Res.string.board_album_rating, personalRatingScale.label(it)) }
                             ?: stringResource(Res.string.shelf_unrated), mono = true)
                         Text(stringResource(Res.string.board_album_plays, album.listens.size),
                             style = MaterialTheme.typography.labelMedium)

@@ -1,0 +1,8 @@
+<resources>
+    <string name="records_relative_time">相对时间显示</string>
+    <string name="records_relative_example">今天 / 昨天 / 3天前 / 5月3日</string>
+    <string name="records_rating_scale">个人评分制式</string>
+    <string name="records_ten_points">10 分制</string>
+    <string name="records_five_stars">5 星制</string>
+    <string name="records_marquee">长标题悬停滚动</string>
+</resources>

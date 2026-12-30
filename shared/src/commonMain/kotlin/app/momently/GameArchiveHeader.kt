@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,14 +124,18 @@ private fun ArchiveIntro(text: String) {
 @Composable
 private fun ArchiveMetrics(archive: GameArchive, wide: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val latest = archive.lastPlayed
+    val compact = LocalShellCompact.current
+    val latest = archive.latestSession?.let { it.dateLabel(compact && it.date.year == archive.today.year) }
     val dated = archive.sessions.isNotEmpty()
     val metrics = listOf(
-        Triple(Glyph.Clock, Res.string.archive_total, if (archive.totalMinutes > 0) mediaDuration(archive.totalMinutes)
-            else stringResource(Res.string.archive_platform_never)),
+        Triple(Glyph.Clock, Res.string.archive_total, when {
+            archive.totalMinutes > 0 || dated -> mediaDuration(archive.totalMinutes)
+            archive.games.any { it.knownPlaytimeMinutes == null } -> mediaDuration(null)
+            else -> stringResource(Res.string.archive_platform_never)
+        }),
         Triple(Glyph.Game, Res.string.archive_platforms, if (archive.platformCount > 0)
             stringResource(Res.string.archive_platform_count, archive.platformCount) else "—"),
-        Triple(Glyph.Calendar, Res.string.archive_latest, latest?.toString() ?: "—"),
+        Triple(Glyph.Calendar, Res.string.archive_latest, latest ?: "—"),
         Triple(Glyph.Stats, Res.string.archive_month, if (dated) mediaDuration(archive.monthMinutes) else "—"),
     )
     val tags = listOf("groupMinutes", "gamePlatformCount", "gameLastPlayed", "gameMonthTime")
@@ -143,11 +148,27 @@ private fun ArchiveMetrics(archive: GameArchive, wide: Boolean) {
                         border = BorderStroke(1.dp, colors.outlineVariant), color = colors.surfaceContainerLow) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                StitchIcon(icon, Modifier.size(16.dp), colors.onSurfaceVariant)
+                                if (!compact) StitchIcon(icon, Modifier.size(16.dp), colors.onSurfaceVariant)
                                 Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                             }
-                            Text(value, Modifier.testTag(tags[i]), fontWeight = FontWeight.Bold,
-                                style = if (i == 2) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                            if (i == 2) {
+                                Text(value, Modifier.testTag(tags[i]), fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.labelMedium)
+                            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically) {
+                                Text(value, Modifier.testTag(tags[i]), fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleLarge)
+                                val change = archive.monthlyChange
+                                if (i == 3 && change != null) {
+                                    val percentage = (if (change > 0) "+" else "") + change + "%"
+                                    val description = stringResource(Res.string.game_form_month_change, percentage)
+                                    Text(percentage, Modifier.testTag("gameMonthChange")
+                                        .background(colors.surfaceContainer, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .semantics { contentDescription = description },
+                                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                 }

@@ -2,6 +2,7 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,6 +85,7 @@ internal fun <T : Any> RecordShelf(
     onAdd: () -> Unit,
     addDialog: @Composable (List<T>, (String) -> Unit) -> Unit,
     tabs: (@Composable () -> Unit)? = null,
+    platformImport: GameImportAction? = null,
     fullDetails: (@Composable (T, List<T>, () -> Unit, (T) -> Unit) -> Unit)? = null,
     detailFooter: (@Composable (T) -> Unit)? = null,
     details: @Composable (T, List<T>, (T) -> Unit) -> Unit,
@@ -98,6 +100,15 @@ internal fun <T : Any> RecordShelf(
     val search = remember { FocusRequester() }
     val returning = remember { ShelfReturnFocus() }
     val compact = LocalShellCompact.current
+    val gameHeader = compact && kind == MediaKind.GAME
+    var expanded by remember(browsing) { mutableStateOf(query.isNotEmpty()) }
+    var focusWhenShown by remember { mutableStateOf(false) }
+    val searchVisible = !gameHeader || expanded || query.isNotEmpty()
+    val openSearch: () -> Unit = {
+        expanded = true
+        focusWhenShown = true
+    }
+    val closeSearch = { field.clearText(); expanded = false; focusWhenShown = false }
     val colors = MaterialTheme.colorScheme
     val gutter = if (compact) 16.dp else 24.dp
     val close = { returning.returnTo(selectedId); selectedId = null }
@@ -133,8 +144,15 @@ internal fun <T : Any> RecordShelf(
             }
         }
         val selected = selectedId?.let { key -> entries.firstOrNull { id(it) == key } }
-        returning.Fallback(search, entries.isNotEmpty()) { key -> filtered.any { id(it) == key } }
-        ShelfSearchTarget(search, selected == null && entries.isNotEmpty())
+        val searchable = selected == null && entries.isNotEmpty()
+        LaunchedEffect(focusWhenShown, searchable) {
+            if (focusWhenShown) {
+                if (searchable) search.requestFocus()
+                focusWhenShown = false
+            }
+        }
+        returning.Fallback(search, entries.isNotEmpty(), openSearch) { key -> filtered.any { id(it) == key } }
+        ShelfSearchTarget(search, searchable, openSearch)
         LaunchedEffect(selectedId, filtered) {
             val key = selectedId ?: return@LaunchedEffect
             if (state.layoutInfo.visibleItemsInfo.none { it.key == key }) {
@@ -143,8 +161,8 @@ internal fun <T : Any> RecordShelf(
             }
         }
         if (LocalNavigationEventDispatcherOwner.current != null) {
-            NavigationBackHandler(rememberNavigationEventState(EntryPage), isBackEnabled = selected != null,
-                onBackCompleted = close)
+            NavigationBackHandler(rememberNavigationEventState(EntryPage), isBackEnabled = selected != null || gameHeader && searchVisible && searchable,
+                onBackCompleted = if (selected != null) close else closeSearch)
         }
         BoxWithConstraints(
             Modifier.fillMaxSize().background(colors.surfaceContainerLowest).onPreviewKeyEvent { event ->
@@ -155,18 +173,22 @@ internal fun <T : Any> RecordShelf(
                         selectedId = null
                         true
                     }
-                    selected == null && entries.isNotEmpty() && event.key == Key.F &&
-                        (event.isCtrlPressed || event.isMetaPressed) -> { search.requestFocus(); true }
+                    searchable && gameHeader && searchVisible && event.key == Key.Escape -> { closeSearch(); true }
+                    searchable && event.key == Key.F &&
+                        (event.isCtrlPressed || event.isMetaPressed) -> { openSearch(); true }
                     else -> false
                 }
             },
         ) {
             val behind = if (selected == null) Modifier else Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false }
             val empty = entries.isEmpty()
+            val floatingImport = compact && platformImport != null
+            val importClearance = if (floatingImport) 32.dp + 48.dp * layoutFontScale.coerceAtLeast(1f) else gutter
             val columns = when {
                 !grid -> 1
                 compact && layoutFontScale > 1.5f && maxWidth < 400.dp -> 1
                 compact -> if (maxWidth < 560.dp) 2 else 3
+                maxWidth < 832.dp && kind != MediaKind.GAME -> 3
                 maxWidth < 1088.dp -> 4
                 else -> 5
             }
@@ -176,8 +198,10 @@ internal fun <T : Any> RecordShelf(
                         .padding(horizontal = gutter, vertical = if (compact) 12.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CollectionBar(kind.label(), compact, empty, grid, { grid = it }, null, addLabel, "addEntry", onAdd)
+                    CollectionBar(kind.label(), compact, empty, grid, { grid = it }, null, addLabel, "addEntry", onAdd,
+                        platformImport = platformImport, gameSearch = openSearch.takeIf { gameHeader })
                     if (compact) ShellCategories()
+                    if (compact && platformImport?.hasSavedAccount == true) SavedStoreStrip(platformImport.launch)
                     tabs?.invoke()
                     if (!empty) {
                         val placeholder = when (kind) {
@@ -195,14 +219,16 @@ internal fun <T : Any> RecordShelf(
                                 Res.string.shelf_high_rating, Res.string.shelf_low_rating)
                                 .map { stringResource(it) } + metricLabel,
                             order, { browsing.order = it; state.requestScrollToItem(0) },
-                            directFilters = kind != MediaKind.GAME,
+                            directFilters = kind != MediaKind.GAME, searchVisible = searchVisible,
+                            closeSearch = closeSearch.takeIf { gameHeader },
                         )
                     }
                 }
                 HorizontalDivider()
                 if (filtered.isEmpty()) {
                     Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(gutter),
+                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                            .padding(start = gutter, top = gutter, end = gutter, bottom = importClearance),
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -224,9 +250,11 @@ internal fun <T : Any> RecordShelf(
                 } else {
                     LazyVerticalGrid(
                         GridCells.Fixed(columns), Modifier.weight(1f).fillMaxWidth().testTag("entryCollection"),
-                        state = state, contentPadding = PaddingValues(gutter),
-                        horizontalArrangement = Arrangement.spacedBy(if (kind == MediaKind.GAME || compact) 16.dp else 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (!grid) 0.dp else if (compact) 16.dp else 24.dp),
+                        state = state, contentPadding = PaddingValues(gutter, gutter, gutter, importClearance),
+                        horizontalArrangement = Arrangement.spacedBy(if (kind == MediaKind.GAME && compact) 12.dp
+                            else if (kind == MediaKind.GAME || compact) 16.dp else 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (!grid) 0.dp
+                            else if (compact && kind != MediaKind.GAME) 16.dp else 24.dp),
                     ) {
                         items(filtered, key = id) { entry ->
                             val date = remember(entry) { activity(entry) }
@@ -240,9 +268,19 @@ internal fun <T : Any> RecordShelf(
                         }
                     }
                 }
-                if (compact && !empty) {
+                if (compact && !empty && !floatingImport) {
                     HorizontalDivider()
                     CollectionAdd(addLabel, "addEntry", onAdd, Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp))
+                }
+            }
+            if (compact && platformImport != null && selected == null) {
+                Button(platformImport.launch, Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                    .heightIn(min = 48.dp).testTag("platformImport"),
+                    shape = RoundedCornerShape(50), elevation = ButtonDefaults.elevatedButtonElevation(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                    StitchIcon(Glyph.Plus, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(Res.string.store_entry), style = MaterialTheme.typography.labelMedium)
                 }
             }
             if (selected != null) key(id(selected)) {

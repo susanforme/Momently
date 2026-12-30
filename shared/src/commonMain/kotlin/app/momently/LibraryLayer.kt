@@ -39,7 +39,7 @@ internal class LibrarySearchSession(val history: SearchHistoryActions) {
     var matches: List<MediaHit> = emptyList()
     private var revision = 0L
     var displayed: Pair<String, SearchFilter>? = null
-    var returnTarget: FocusRequester? = null
+    var returnTarget: ShelfSearchFocus? = null
     var restore by mutableStateOf(false)
     var limit by mutableIntStateOf(50)
     var list = LazyListState()
@@ -119,7 +119,7 @@ internal fun BoxScope.SearchLayer(library: MediaLibrary, session: LibrarySearchS
         else Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 4.dp)
             .widthIn(max = 576.dp).heightIn(max = 580.dp).fillMaxWidth()
     Surface(frame.testTag("searchLayer").semantics { paneTitle = label },
-        shape = if (compact) androidx.compose.ui.graphics.RectangleShape else PanelShape,
+        shape = if (compact) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = 10.dp,
         border = if (compact) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         LibrarySearch(library, session)

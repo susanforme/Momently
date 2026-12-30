@@ -68,7 +68,8 @@ internal fun SearchFilterBar(
                 onChange(filter.copy(favoritesOnly = !filter.favoritesOnly))
             }
             if (!quickRating && (filter.minRating != null || filter.maxRating != null)) {
-                val bounds = ratingText(filter.minRating ?: 0) + "–" + ratingText(filter.maxRating ?: 20)
+                val scale = personalRatingScale
+                val bounds = scale.number(filter.minRating ?: 0) + "–" + scale.number(filter.maxRating ?: 20)
                 SearchPill(stringResource(Res.string.my_rating) + " " + bounds, "searchRating", true) {
                     onChange(filter.copy(minRating = null, maxRating = null))
                 }
@@ -100,7 +101,7 @@ internal fun SearchFilterBar(
             leadingIcon = { StitchIcon(Glyph.Filter, Modifier.size(16.dp)) },
             shape = CircleShape, modifier = Modifier.testTag("searchAdvanced"),
         )
-        if (LocalShellCompact.current && filter.active) {
+        if (filter.active) {
             ShellButton(Glyph.Close, stringResource(Res.string.shell_reset), "resetSearchFilters") {
                 onChange(SearchFilter())
             }

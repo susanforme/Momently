@@ -1,5 +1,7 @@
 package app.momently
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import app.momently.data.openMediaLibrary
@@ -103,13 +105,19 @@ class ScreenshotGalleryTest {
         val bytes = image()
         val files = object : BackupFiles by NoDocuments, ScreenshotPicker {
             override suspend fun pickScreenshots() = listOf(ScreenshotFile("sky.png", "42") { bytes })
+            override val steamFolderPicker: suspend () -> List<ScreenshotFile>? = { pickScreenshots() }
         }
         try {
             val id = runBlocking {
                 library.games.saveGame(null, GameDraft("Sky", "PC"), GamePage.Steam.resolve("42"))
             }
             runComposeUiTest {
-                setContent { WithMetadata(library.enrichment, files) { ArtworkSettings(library.enrichment) } }
+                val compact = mutableStateOf(false)
+                setContent {
+                    CompositionLocalProvider(LocalShellCompact provides compact.value) {
+                        WithMetadata(library.enrichment, files) { ArtworkSettings(library.enrichment) }
+                    }
+                }
                 fun node(tag: String): SemanticsNodeInteraction {
                     waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
                         onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
@@ -118,16 +126,21 @@ class ScreenshotGalleryTest {
                 }
                 node("openShotGallery").performClick()
                 node("shotPick").performClick()
-                node("shotPreviewTab-2").performClick()
+                node("shotPreviewTab-2").performClick().assertIsSelected()
                 onNodeWithTag("shotInclude").assertDoesNotExist()
                 onNodeWithTag("shotImport").assertIsNotEnabled()
-                node("shotPreviewTab-1").performClick()
+                node("shotPreviewTab-1").performClick().assertIsSelected()
                 node("shotInclude").assertIsOn()
                 node("shotSkip").performClick()
                 assertTrue(runBlocking { library.screenshots.list().first().isEmpty() })
                 node("shotPick").performClick()
                 node("shotImport").performClick()
+                node("shotAll")
+                runOnIdle { compact.value = true }
+                node("shotFilters").performClick()
+                node("shotScan").assertIsEnabled()
                 node("shotAll").performClick()
+                runOnIdle { compact.value = false }
                 val shot = runBlocking { library.screenshots.list().first().single() }
                 assertEquals(id, shot.draft.gameId)
                 assertEquals("PC", shot.draft.platform)

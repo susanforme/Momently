@@ -1,0 +1,30 @@
+<resources>
+    <string name="game_form_choose">Choose a platform</string>
+    <string name="game_form_other">Other platform</string>
+    <string name="game_form_device">Account or device</string>
+    <string name="game_form_edition">Game edition</string>
+    <string name="game_form_ownership">Ownership</string>
+    <string name="game_form_subscription">Subscription</string>
+    <string name="game_form_lent">Lent out</string>
+    <string name="game_form_wishlist">Wishlist</string>
+    <string name="game_form_prior">Prior playtime (optional)</string>
+    <string name="game_form_hours">Hours</string>
+    <string name="game_form_minutes">Minutes</string>
+    <string name="game_form_origin">Source</string>
+    <string name="game_form_append">Add sessions anytime</string>
+    <string name="game_form_prior_error">Enter a nonnegative number of hours, rounded to the nearest minute.</string>
+    <string name="game_form_log">Log a play session</string>
+    <string name="game_form_save">Save session</string>
+    <string name="game_form_current">%1$s total · %2$s</string>
+    <string name="game_form_played_on">Platform</string>
+    <string name="game_form_date">Play date</string>
+    <string name="game_form_start">Start time</string>
+    <string name="game_form_clock_error">Use a 24-hour time like 20:30, or leave it blank.</string>
+    <string name="game_form_duration">Playtime</string>
+    <string name="game_form_duration_error">Enter a positive duration with minutes between 0 and 59.</string>
+    <string name="game_form_total">%1$s total after saving</string>
+    <string name="game_form_total_short">%1$s total</string>
+    <string name="game_form_note">Session note (optional)</string>
+    <string name="game_form_note_hint">Add progress, achievements or thoughts…</string>
+    <string name="game_form_month_change">%1$s compared with last month</string>
+</resources>

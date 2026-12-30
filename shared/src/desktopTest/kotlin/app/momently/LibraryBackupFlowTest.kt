@@ -109,7 +109,7 @@ class LibraryBackupFlowTest {
 
                         awaitTag("categoryGames")
                         onNodeWithTag("categoryGames").performClick()
-                        awaitTag("entrySearch")
+                        awaitTag("entry-$gameId")
                         onNodeWithText(title).assertIsDisplayed()
                         assertEquals(gameId, runBlocking { target.games.games.first().single().id })
                     }

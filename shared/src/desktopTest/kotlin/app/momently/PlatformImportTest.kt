@@ -76,7 +76,11 @@ class PlatformImportTest {
                 }
                 ready("platformImport").performClick()
                 ready("storeAccount").performTextReplacement(account)
-                ready("storeFile").performClick()
+                ready("storeManual").performClick()
+                ready("gameTitle").assertExists()
+                ready("cancelEntry").performScrollTo().performClick()
+                ready("storeAccount").assertTextContains(account)
+                ready("storeFile").performScrollTo().performClick()
                 ready("storeRow-42").assert(
                     hasText("2 小时 → 2 小时 1 分钟", substring = true) or
                         hasText("2 hr → 2 hr 1 min", substring = true),
@@ -110,10 +114,10 @@ class PlatformImportTest {
                 }
                 ready("addEntry").performClick()
                 ready("storeEntry").performScrollTo().performClick()
-                ready("storeEPIC").performClick()
-                ready("storeFile").assertIsDisplayed().performClick()
+                ready("storeSTEAM").assertIsSelected()
+                ready("storeLegendary").assertIsDisplayed().performClick()
                 ready("storeConfirm").assertIsEnabled()
-                ready("storeFilter-ADD").performClick()
+                ready("storeFilter-ADD").performClick().assertIsSelected()
                 ready("storeRow-ns:one").assertIsOn().performClick()
                 ready("storeConfirm").assertIsNotEnabled()
                 ready("storeRow-ns:one").performClick()
@@ -123,14 +127,15 @@ class PlatformImportTest {
                 ready("storeRow-ns:one").assertIsOn()
                 assertTrue(records().isEmpty())
                 ready("storeBack").performClick()
-                ready("storeFile").assertIsDisplayed().performClick()
+                ready("storeEPIC").assertIsSelected()
+                ready("storeLegendary").assertIsDisplayed().performClick()
                 ready("storeConfirm").performClick()
                 ready("storeSaved")
                 assertNull(records().single().holdings.single().item.minutes)
                 ready("storeBack").performClick()
                 ready("storeEntry").performScrollTo().performClick()
                 ready("storeEPIC").performClick()
-                ready("storeFile").assertIsDisplayed().performClick()
+                ready("storeLegendary").assertIsDisplayed().performClick()
                 ready("storeConfirm").assertIsNotEnabled()
                 assertEquals(1, records().size)
             }

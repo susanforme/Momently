@@ -2,6 +2,14 @@ package app.momently
 
 import app.momently.media.*
 import kotlinx.datetime.*
+import kotlin.math.roundToLong
+
+internal val playSessionOrder = compareBy<GameSession>({ it.date }, { it.startedAt })
+
+internal fun GameSession.dateLabel(short: Boolean = false): String {
+    val day = if (short) date.toString().takeLast(5) else date.toString()
+    return listOfNotNull(day, startedAt?.toString()?.take(5)).joinToString(" ")
+}
 
 internal data class ArchivePlatform(
     val name: String,
@@ -17,9 +25,17 @@ internal data class GameArchive(
     val totalMinutes: Long,
     val sessions: List<GameSession>,
 ) {
-    val lastPlayed = sessions.maxOfOrNull { it.date }
+    val latestSession = sessions.firstOrNull()
+    val lastPlayed = latestSession?.date
     val monthMinutes = sessions.filter { it.date.year == today.year && it.date.month == today.month }
         .sumOf { it.minutes.toLong() }
+    val monthlyChange: Long? = run {
+        val previous = today.minus(1, DateTimeUnit.MONTH)
+        val lastMonth = sessions.sumOf {
+            if (it.date.year == previous.year && it.date.month == previous.month) it.minutes.toLong() else 0L
+        }
+        if (lastMonth == 0L) null else ((monthMinutes - lastMonth) * 100.0 / lastMonth).roundToLong()
+    }
     val platformCount = platforms.count { it.name.isNotBlank() }
 }
 
@@ -40,6 +56,10 @@ internal fun archivePlatformName(name: String): String {
 internal fun gameArchive(game: Game, games: List<Game>, relations: List<GameRelation>, today: LocalDate): GameArchive {
     val group = gameGroup(game.id, games, relations).ifEmpty { listOf(game) }
         .distinctBy { it.id }.sortedByDescending { it.id == game.id }
+    return gameArchive(group, today)
+}
+
+internal fun gameArchive(group: List<Game>, today: LocalDate): GameArchive {
     val platforms = group.groupBy { version ->
         (version.holdings.firstOrNull()?.item?.store?.label ?: archivePlatformName(version.details.platform)).lowercase()
     }.values.map { editions ->
@@ -51,6 +71,6 @@ internal fun gameArchive(game: Game, games: List<Game>, relations: List<GameRela
         val manual = editions.filter { it.storeMinutes == null }.sumOf { it.manualMinutes }
         ArchivePlatform(name, editions, counters + manual, holdings)
     }.sortedByDescending { it.minutes }
-    val sessions = group.flatMap { it.sessions }.filter { it.date <= today }.sortedByDescending { it.date }
+    val sessions = group.flatMap { it.sessions }.filter { it.date <= today }.sortedWith(playSessionOrder.reversed())
     return GameArchive(group, platforms, today, platforms.sumOf { it.minutes }, sessions)
 }

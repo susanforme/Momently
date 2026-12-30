@@ -66,6 +66,7 @@ internal fun StitchSelect(
     description: String = value,
     compact: Boolean = LocalShellCompact.current,
     enabled: Boolean = true,
+    shelfPill: Boolean = false,
     onSelect: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -79,10 +80,10 @@ internal fun StitchSelect(
     var expanded by remember(available) { mutableStateOf(false) }
     var width by remember { mutableIntStateOf(0) }
     val active = expanded || focus
-    val shape = MaterialTheme.shapes.large
+    val shape = if (shelfPill) androidx.compose.foundation.shape.CircleShape else MaterialTheme.shapes.large
     val ink = if (available) colors.onSurface else colors.onSurface.copy(alpha = .38f)
     val accent = if (available) colors.onSurfaceVariant else ink
-    val height = if (compact) 48.dp else if (field) 40.dp else 32.dp
+    val height = if (compact) 48.dp else if (field) 40.dp else if (shelfPill) 36.dp else 32.dp
     Box(modifier) {
         Row(
             Modifier.then(when {
@@ -116,7 +117,7 @@ internal fun StitchSelect(
                 Text(value, if (field) Modifier.weight(1f) else Modifier.widthIn(max = 146.dp), color = ink,
                     maxLines = if (field) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     style = if (field) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium)
-                StitchIcon(if (field) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(if (field) 18.dp else 16.dp), accent)
+                if (!shelfPill) StitchIcon(if (field) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(if (field) 18.dp else 16.dp), accent)
             }
         }
         if (expanded) {

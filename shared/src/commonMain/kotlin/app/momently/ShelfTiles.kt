@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,6 +41,7 @@ internal class ShelfCaption(
     val year: Int? = null,
     val useArtwork: Boolean = true,
     val playTime: String? = null,
+    val platforms: List<String> = emptyList(),
 )
 
 private val MediaRef.ratio get() = if (kind == MediaKind.MUSIC) 1f else 2f / 3f
@@ -59,7 +62,7 @@ private fun CaptionMeta(caption: ShelfCaption) {
                 Text(CollectionDate(date), color = muted, style = MaterialTheme.typography.bodySmall)
             }
         }
-        if (caption.playTime != null && caption.rating == null) {
+        if (caption.playTime != null && caption.rating == null && caption.date == null) {
             Text(stringResource(Res.string.shelf_unrated), color = muted, style = MaterialTheme.typography.bodySmall)
         }
         caption.rating?.let { rating ->
@@ -97,17 +100,20 @@ private fun ShelfYear(year: Int) {
 }
 
 @Composable
-private fun ShelfTitle(title: String, favorite: Boolean, detail: Boolean, grid: Boolean, year: Int?, hovered: Boolean) {
-    val lines = if (grid && !LocalShellCompact.current) 1 else 2
-    val marquee = hovered && grid && lines == 1 && !LocalReducedMotion.current
+private fun ShelfTitle(
+    title: String, favorite: Boolean, detail: Boolean, grid: Boolean, year: Int?, reveal: Boolean, lines: Int,
+) {
+    val marquee = reveal && grid && lines == 1 && allowTitleMarquee
     val stackYear = year != null && layoutFontScale > 1.2f
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = if (grid && lines == 2) Alignment.Top else Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             title, Modifier.weight(1f).then(if (detail) Modifier.semantics { heading() } else Modifier)
                 .then(if (marquee) Modifier.basicMarquee() else Modifier),
             style = if (detail) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            maxLines = if (detail) Int.MAX_VALUE else lines,
+            minLines = if (grid) lines else 1,
+            maxLines = if (detail || reveal && !marquee) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
         )
         if (year != null && !stackYear) ShelfYear(year)
@@ -121,16 +127,50 @@ private fun ShelfTitle(title: String, favorite: Boolean, detail: Boolean, grid: 
 }
 
 @Composable
+private fun CompactGameMeta(caption: ShelfCaption) {
+    val colors = MaterialTheme.colorScheme
+    val platforms = caption.platforms
+    val unknown = stringResource(Res.string.stats_unknown_platform)
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.align(Alignment.CenterVertically).semantics {
+            contentDescription = platforms.joinToString(" · ").ifBlank { unknown }
+        }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (platforms.isEmpty()) StitchIcon(Glyph.Game, Modifier.size(16.dp), colors.onSurfaceVariant)
+            platforms.forEach { ArchivePlatformLogo(it, Modifier.size(16.dp)) }
+        }
+        if (caption.rating != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CollectionScore(caption.rating, showScale = false)
+            }
+        } else Text(stringResource(Res.string.shelf_unrated), color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
 private fun ShelfText(
-    title: String, caption: ShelfCaption, detail: Boolean, modifier: Modifier, grid: Boolean = false, hovered: Boolean = false,
+    title: String, caption: ShelfCaption, detail: Boolean, modifier: Modifier, gridKind: MediaKind? = null, reveal: Boolean = false,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (detail) 8.dp else 4.dp)) {
-        ShelfTitle(title, caption.favorite && !grid, detail, grid, caption.year, hovered)
-        Text(caption.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = if (detail) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-            maxLines = if (detail) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
-        if (!detail) caption.progress?.let { ShelfProgress(it) }
-        CaptionMeta(caption)
+    val compact = LocalShellCompact.current
+    val game = gridKind == MediaKind.GAME
+    val grid = gridKind != null
+    val music = gridKind == MediaKind.MUSIC
+    val lines = if (!grid || compact && gridKind == MediaKind.SERIES || layoutFontScale > 1.25f) 2 else 1
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (detail) 8.dp else if (music) 2.dp else 4.dp)) {
+        ShelfTitle(title, caption.favorite && !grid, detail, grid, caption.year.takeUnless { compact && game },
+            reveal, lines)
+        if (compact && game) {
+            CompactGameMeta(caption)
+        } else {
+            if (!grid || music || caption.date == null) {
+                Text(caption.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = if (detail) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                    maxLines = if (detail) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (!detail && !grid) caption.progress?.let { ShelfProgress(it) }
+            CaptionMeta(caption)
+        }
     }
 }
 
@@ -164,17 +204,21 @@ internal fun ShelfTile(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val raised = hovered || focused
     Surface(
-        onClick = open, modifier = modifier.fillMaxWidth().testTag(tag),
+        onClick = open, modifier = modifier.fillMaxWidth().testTag(tag).semantics {
+            if (grid && ref.kind != MediaKind.MUSIC) stateDescription = caption.subtitle
+        },
         interactionSource = interaction,
-        shape = TileCorner,
-        color = if (hovered && !grid) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = if (grid) RoundedCornerShape(0.dp) else TileCorner,
+        color = if (raised && !grid) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         if (grid) {
-            Column(verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current || ref.kind == MediaKind.MUSIC) 6.dp else 8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (!LocalShellCompact.current && ref.kind == MediaKind.GAME) 8.dp else 6.dp)) {
                 Box {
                     ShelfArtwork(ref, title, caption, Modifier.fillMaxWidth().aspectRatio(ref.ratio)
-                        .shadow(if (hovered) 6.dp else 2.dp, TileCorner).clip(TileCorner))
+                        .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner))
                     caption.playTime?.let { duration ->
                         Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = RoundedCornerShape(4.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {
@@ -192,7 +236,7 @@ internal fun ShelfTile(
                         }
                     }
                 }
-                ShelfText(title, caption, false, Modifier.fillMaxWidth(), grid = true, hovered = hovered)
+                ShelfText(title, caption, false, Modifier.fillMaxWidth(), gridKind = ref.kind, reveal = raised && !LocalShellCompact.current)
             }
         } else {
             Row(

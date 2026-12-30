@@ -345,7 +345,7 @@ private fun LogRow(
                     if (event.external) stringResource(Res.string.stats_external) else null,
                     hit.subtitle.takeIf { it.isNotBlank() },
                     duration?.let { mediaDuration(it, DurationStyle.Exact) },
-                    hit.rating?.let { stringResource(Res.string.my_rating) + " " + ratingText(it) + "/10" },
+                    hit.rating?.let { stringResource(Res.string.my_rating) + " " + personalRatingScale.label(it, compact = true) },
                 )
                 if (line.isNotEmpty()) Text(line.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)

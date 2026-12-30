@@ -3,7 +3,6 @@ package app.momently
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -15,54 +14,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-
-@Composable
-internal fun ArchivePlatformDialog(
-    library: GameLibrary, game: Game, games: List<Game>, archive: GameArchive,
-    relations: List<GameRelation>, dismiss: () -> Unit,
-) {
-    val linked = relations.mapNotNull { it.otherId(game.id) }.toSet()
-    val canLink = games.any { it.id != game.id && it.id !in linked }
-    var create by rememberSaveable { mutableStateOf<Boolean?>(if (canLink) null else true) }
-    when (create) {
-        null -> AlertDialog(
-            onDismissRequest = dismiss,
-            title = { Text(stringResource(Res.string.archive_platform_add)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ create = true }, Modifier.fillMaxWidth().testTag("gameArchiveCreate"), shape = PanelShape) {
-                        Text(stringResource(Res.string.archive_create))
-                    }
-                    OutlinedButton({ create = false }, Modifier.fillMaxWidth().testTag("gameArchiveLink"), shape = PanelShape) {
-                        Text(stringResource(Res.string.archive_existing))
-                    }
-                }
-            },
-            confirmButton = { TextButton(dismiss) { Text(stringResource(Res.string.cancel_label)) } },
-        )
-        false -> LinkGameDialog(library, game, games, linked, dismiss)
-        true -> {
-            var platform by rememberSaveable { mutableStateOf("") }
-            var edition by rememberSaveable { mutableStateOf("") }
-            val duplicate = platform.isNotBlank() && archive.platforms.any { p ->
-                p.name.equals(archivePlatformName(platform), true) &&
-                    p.games.any { it.details.edition.trim().equals(edition.trim(), true) }
-            }
-            EntryDialog(
-                stringResource(Res.string.archive_create), platform.isNotBlank() || edition.isNotBlank(),
-                platform.isNotBlank() && !duplicate, dismiss, onSave = { library.addPlatform(game.id, platform, edition) },
-            ) {
-                Text(game.details.title, style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(Res.string.archive_new_hint))
-                OutlinedTextField(platform, { platform = it }, Modifier.fillMaxWidth().testTag("gameArchivePlatform"),
-                    label = { Text(stringResource(Res.string.archive_device)) }, singleLine = true)
-                OutlinedTextField(edition, { edition = it }, Modifier.fillMaxWidth().testTag("gameArchiveEdition"),
-                    label = { Text(stringResource(Res.string.game_edition)) }, singleLine = true, isError = duplicate)
-                if (duplicate) Text(stringResource(Res.string.archive_duplicate), color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-}
 
 @Composable
 internal fun ArchiveRemoval(management: LibraryManagement, pending: Pair<Game, GameSession>?, dismiss: () -> Unit) {
@@ -98,7 +49,7 @@ internal fun ArchiveRemoval(management: LibraryManagement, pending: Pair<Game, G
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(listOf(owner.details.title, owner.storeLabels(), owner.details.platform, owner.details.edition,
-                        session.date.toString(), mediaDuration(session.minutes.toLong(), DurationStyle.Exact))
+                        session.dateLabel(), mediaDuration(session.minutes.toLong(), DurationStyle.Exact))
                         .filter { it.isNotBlank() }.distinct().joinToString(" · "))
                     Text(stringResource(Res.string.manage_event_notice))
                     if (failed) Text(stringResource(Res.string.manage_failed), color = MaterialTheme.colorScheme.error)
