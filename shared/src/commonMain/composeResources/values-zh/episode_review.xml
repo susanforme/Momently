@@ -1,0 +1,7 @@
+<resources>
+    <string name="episode_review_positions">只看本页续播差异（%1$d）</string>
+    <string name="episode_review_summary">还有 %1$d 集续播位置不同，另有 %2$d 集缺少服务器进度。按整分钟比较，可逐集确认或跳过。</string>
+    <string name="episode_review_skipped">重新显示已跳过的集（%1$d）</string>
+    <string name="episode_review_conflicts">有 %1$d 集的服务器编号、季集号或标题与导入时不一致，已暂停这些集的导入和同步。</string>
+    <string name="episode_review_blocked">请在服务器上核对该集信息后刷新。</string>
+</resources>

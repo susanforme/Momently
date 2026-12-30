@@ -1,12 +1,12 @@
 <resources>
     <string name="batch_rating_unsupported">The server rating cannot be represented in half points from 0 to 10. It will stay unchanged.</string>
-    <string name="batch_movie_fields">Movie data</string>
+    <string name="batch_movie_fields">Media data</string>
     <string name="batch_positions">Check movie positions (%1$d)</string>
-    <string name="batch_ratings">Check movie ratings (%1$d)</string>
+    <string name="batch_ratings">Check movie and series ratings (%1$d)</string>
     <string name="batch_position_title">Review movie positions</string>
-    <string name="batch_rating_title">Review movie ratings</string>
+    <string name="batch_rating_title">Review movie and series ratings</string>
     <string name="batch_position_scope">Only movie positions will change. Watched status, favorites, ratings and viewing history stay unchanged.</string>
-    <string name="batch_rating_scope">Only the movie rating will be sent or saved. Favorites, playback positions and viewing history stay unchanged.</string>
+    <string name="batch_rating_scope">Only movie and series ratings will be sent or saved. Favorites, playback positions and viewing history stay unchanged.</string>
     <string name="batch_emby_positions">Emby positions can only be copied to this device.</string>
     <string name="batch_playback_none">No differences with comparable values.</string>
     <string name="batch_playback_ignored">Skipped %1$d titles with missing or unsupported values. Both sides need a known value.</string>

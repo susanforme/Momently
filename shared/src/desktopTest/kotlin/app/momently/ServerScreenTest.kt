@@ -189,6 +189,7 @@ class ServerScreenTest {
         val episodeSelections = mutableListOf<Set<String>>()
         val localEpisodes = mutableListOf(LocalEpisode(1, 1, false, 7))
         var firstEpisode = RemoteEpisode("first", 1, 1, "First", true, null)
+        var episodeConflicts = emptySet<String>()
         var episodeReads = 0
         val episodeChanges = mutableListOf<Pair<PlaybackField, SyncDirection>>()
         override suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview {
@@ -203,7 +204,7 @@ class ServerScreenTest {
                 4 -> EpisodePage(listOf(RemoteEpisode("third", 1, 3, "Third", false, null)), null, total = 5)
                 else -> error("Unexpected offset")
             }
-            return EpisodeReview(expected, offset, page, localEpisodes.toList())
+            return EpisodeReview(expected, offset, page, localEpisodes.toList(), episodeConflicts)
         }
 
         override suspend fun syncEpisode(
@@ -809,6 +810,44 @@ class ServerScreenTest {
         runOnIdle {
             assertEquals(listOf(SyncDirection.PUSH), manager.playedChanges)
             assertEquals(true, manager.played)
+        }
+    }
+
+    @Test
+    fun episodePositionReviewSkipsConflictsAndRequiresIndividualConfirmation() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
+        val binding = manager.saved!!.copy(remoteId = "show", ref = MediaRef(MediaKind.SERIES, "series"))
+        manager.saved = binding
+        manager.connected.value = setOf(profile.id)
+        manager.firstEpisode = manager.firstEpisode.copy(positionTicks = 0)
+        manager.episodeConflicts = setOf("regular")
+        manager.localEpisodes += LocalEpisode(0, 1, false, 12)
+        setContent { MomentlyTheme { EpisodeImportScreen(manager, profile, binding) {} } }
+        fun scroll(tag: String): SemanticsNodeInteraction {
+            onNodeWithTag("episodesList").performScrollToNode(hasTestTag(tag))
+            return onNodeWithTag(tag).performScrollTo()
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episodesConflicts").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("episodesApply").assertDoesNotExist()
+        scroll("episode-regular").assertIsNotEnabled()
+        scroll("episodeConflict-regular").assertExists()
+        scroll("episodesPositions").performClick()
+        scroll("episodesPositionSummary").assertTextContains("1", substring = true)
+        scroll("episodeSkip-first").performClick()
+        scroll("episodesPositionSummary").assertTextContains("0", substring = true)
+        scroll("episodesRestoreSkipped").performClick()
+        scroll("episode-POSITION-PULL-first").performClick()
+        onNodeWithTag("episode-POSITION-PUSH-first").assertDoesNotExist()
+        onNodeWithTag("episodeWarning").assertExists()
+        assertTrue(manager.episodeChanges.isEmpty())
+        onNodeWithTag("episodeConfirm").performClick()
+        waitUntil(timeoutMillis = 10_000) { manager.episodeReads == 2 }
+        scroll("episodesPositionSummary").assertTextContains("0", substring = true)
+        runOnIdle {
+            assertEquals(listOf(PlaybackField.POSITION to SyncDirection.PULL), manager.episodeChanges)
+            assertEquals(12, manager.localEpisodes.last().progressMinutes)
+            assertTrue(manager.episodeSelections.isEmpty())
         }
     }
 

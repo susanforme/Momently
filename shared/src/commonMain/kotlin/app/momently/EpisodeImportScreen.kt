@@ -33,7 +33,13 @@ private object EpisodeImportPage : NavigationEventInfo()
 private class EpisodeSelection(val review: EpisodeReview) {
     var expanded by mutableStateOf(false)
     val existing = review.existing.associateBy { it.season to it.number }
-    val missing = review.page.items.filter { it.season >= 0 && it.number > 0 && (it.season to it.number) !in existing }
+    private val safe = review.page.items.filterNot { it.id in review.identityConflicts }
+    val missing = safe.filter { it.season >= 0 && it.number > 0 && (it.season to it.number) !in existing }
+    val differences = safe.mapNotNull { episode ->
+        val local = existing[episode.season to episode.number] ?: return@mapNotNull null
+        if (episode.differsFrom(local)) episode to local else null
+    }
+    val unknown = safe.count { it.positionTicks == null && (it.season to it.number) in existing }
     val regular = missing.filter { it.season > 0 }.map { it.id }
     var selected by mutableStateOf(emptySet<String>())
     var submitted by mutableStateOf<Int?>(null)
@@ -52,6 +58,9 @@ internal fun EpisodeImportScreen(
     val list = rememberLazyListState()
     var selection by remember { mutableStateOf<EpisodeSelection?>(null) }
     var offsets by remember { mutableStateOf(listOf(0)) }
+    var positionsOnly by remember { mutableStateOf(false) }
+    // Keep a skip only while both sides of this specific difference remain unchanged.
+    var skipped by remember(offsets) { mutableStateOf(emptySet<Pair<RemoteEpisode, LocalEpisode>>()) }
     var busy by remember { mutableStateOf<StringResource?>(null) }
     var failure by remember { mutableStateOf<StringResource?>(null) }
     var discard by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -162,9 +171,41 @@ internal fun EpisodeImportScreen(
                 if (current != null) {
                     val review = current.review
                     val page = review.page
-                    item { EpisodeHeader(current, editable) }
-                    items(page.items) { episode ->
-                        EpisodeRow(episode, current, editable, profile.kind) { pending = it }
+                    val differences = current.differences.filterNot { it in skipped }
+                    item {
+                        EpisodeHeader(current, editable, positionsOnly)
+                        if (current.submitted == null && (positionsOnly || current.differences.isNotEmpty() || current.unknown > 0)) {
+                            FilterChip(
+                                selected = positionsOnly,
+                                onClick = { positionsOnly = !positionsOnly; skipped = emptySet() },
+                                label = { Text(stringResource(Res.string.episode_review_positions, differences.size)) },
+                                modifier = Modifier.testTag("episodesPositions"),
+                                enabled = busy == null && current.selected.isEmpty(),
+                            )
+                        }
+                    }
+                    if (positionsOnly) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+                                Text(stringResource(Res.string.episode_review_summary, differences.size, current.unknown),
+                                    Modifier.testTag("episodesPositionSummary").semantics { liveRegion = LiveRegionMode.Polite })
+                                if (profile.kind == ServerKind.EMBY) Text(stringResource(Res.string.batch_emby_positions))
+                                val skippedCount = current.differences.size - differences.size
+                                if (skippedCount > 0) {
+                                    TextButton({ skipped = emptySet() }, Modifier.testTag("episodesRestoreSkipped"), enabled = !saving) {
+                                        Text(stringResource(Res.string.episode_review_skipped, skippedCount))
+                                    }
+                                }
+                            }
+                        }
+                        items(differences, key = { it.first.id }) { pair ->
+                            PositionReviewRow(pair.first, pair.second, profile.kind, editable,
+                                onSkip = { skipped = skipped + pair }, onChange = { pending = it })
+                        }
+                    } else {
+                        items(page.items) { episode ->
+                            EpisodeRow(episode, current, editable, profile.kind) { pending = it }
+                        }
                     }
                 }
                 item {
@@ -180,7 +221,7 @@ internal fun EpisodeImportScreen(
                     }
                 }
             }
-            if (current != null && current.submitted == null && current.missing.isNotEmpty()) {
+            if (!positionsOnly && current != null && current.submitted == null && current.missing.isNotEmpty()) {
                 Button({
                     val approved = current.selected
                     if (approved.isNotEmpty() && editable) {
@@ -228,7 +269,7 @@ internal fun EpisodeImportScreen(
 }
 
 @Composable
-private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean) {
+private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean, positionsOnly: Boolean) {
     val review = selection.review
     val page = review.page
     val end = page.nextOffset ?: (review.offset + page.items.size + page.skipped)
@@ -244,6 +285,11 @@ private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean) {
         if (review.binding.remoteTitle != title) Text(stringResource(Res.string.sync_title, review.binding.remoteTitle))
         if (page.skipped > 0) Text(stringResource(Res.string.episodes_skipped, page.skipped))
         if (page.items.isEmpty()) Text(stringResource(Res.string.episodes_empty))
+        if (review.identityConflicts.isNotEmpty()) {
+            Text(stringResource(Res.string.episode_review_conflicts, review.identityConflicts.size),
+                Modifier.testTag("episodesConflicts"), color = MaterialTheme.colorScheme.error)
+        }
+        if (positionsOnly) return@Column
         if (selection.selected.isNotEmpty() && selection.submitted == null && selection.existing.isNotEmpty()) {
             Text(stringResource(Res.string.episodes_pending), style = MaterialTheme.typography.bodySmall)
         }
@@ -306,7 +352,10 @@ private fun EpisodeRow(
                     }
                 }
             }
-            if (local != null && selection.submitted == null) {
+            if (episode.id in selection.review.identityConflicts) {
+                Text(stringResource(Res.string.episode_review_blocked), Modifier.padding(Gap).testTag("episodeConflict-" + episode.id),
+                    color = MaterialTheme.colorScheme.error)
+            } else if (local != null && selection.submitted == null) {
                 EpisodeActions(episode, local, kind, editable && selection.selected.isEmpty(),
                     selection.expanded, onChange)
             }
@@ -315,6 +364,36 @@ private fun EpisodeRow(
 }
 
 private const val EpisodeMinute = 600_000_000L
+
+private fun RemoteEpisode.differsFrom(local: LocalEpisode): Boolean =
+    positionTicks?.let { it / EpisodeMinute != local.progressMinutes.toLong() } == true
+
+@Composable
+private fun PositionReviewRow(
+    episode: RemoteEpisode,
+    local: LocalEpisode,
+    kind: ServerKind,
+    editable: Boolean,
+    onSkip: () -> Unit,
+    onChange: (EpisodeChange) -> Unit,
+) {
+    val heading = if (episode.season == 0) stringResource(Res.string.series_special_label, episode.number)
+        else stringResource(Res.string.series_label, episode.season, episode.number)
+    Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(vertical = Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
+            Column(Modifier.padding(horizontal = Gap)) {
+                Text(listOf(heading, episode.title).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(Res.string.sync_local, comparisonTime(local.progressMinutes * EpisodeMinute)))
+                Text(stringResource(Res.string.server_remote, comparisonTime(requireNotNull(episode.positionTicks))))
+            }
+            EpisodeActions(episode, local, kind, editable, manualWatched = false, onChange = onChange)
+            TextButton(onSkip, Modifier.padding(horizontal = Gap).testTag("episodeSkip-" + episode.id), enabled = editable) {
+                Text(stringResource(Res.string.server_skip))
+            }
+        }
+    }
+}
 
 private class EpisodeChange(
     val remote: RemoteEpisode,
@@ -333,8 +412,7 @@ private fun EpisodeActions(
     manualWatched: Boolean,
     onChange: (EpisodeChange) -> Unit,
 ) {
-    val serverMinutes = episode.positionTicks?.div(EpisodeMinute)
-    val canChangePosition = serverMinutes != null && serverMinutes != local.progressMinutes.toLong()
+    val canChangePosition = episode.differsFrom(local)
     val jellyfin = kind == ServerKind.JELLYFIN
     FlowRow(Modifier.padding(horizontal = Gap), horizontalArrangement = Arrangement.spacedBy(Gap)) {
         @Composable

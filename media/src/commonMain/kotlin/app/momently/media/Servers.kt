@@ -55,6 +55,8 @@ data class EpisodeReview(
     val offset: Int,
     val page: EpisodePage,
     val existing: List<LocalEpisode>,
+    /** A previously imported identity no longer matches this page. Never selectable for import or sync. */
+    val identityConflicts: Set<String> = emptySet(),
 )
 
 enum class ServerError { VAULT, BUSY, ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED, ITEM_UNAVAILABLE }

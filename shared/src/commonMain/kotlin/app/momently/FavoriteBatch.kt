@@ -6,7 +6,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal enum class ReviewField { Favorite, Position, Rating }
+internal enum class ReviewField {
+    Favorite, Position, Rating;
+
+    fun accepts(kind: MediaKind) = kind == MediaKind.MOVIE || (kind == MediaKind.SERIES && this != Position)
+}
 internal enum class PositionRisk { Clear, Rewind }
 internal enum class FavoriteStage { Ready, Reading, Review, Writing, Complete, Stopped, Failed }
 
@@ -18,7 +22,7 @@ internal class FavoriteBatch(
     private val write: suspend (ServerProfile, FavoriteReview, SyncDirection) -> Unit,
     val field: ReviewField = ReviewField.Favorite,
 ) {
-    private val snapshot = rows.filter { field == ReviewField.Favorite || it.ref.kind == MediaKind.MOVIE }
+    private val snapshot = rows.filter { field.accepts(it.ref.kind) }
     val canPush = field == ReviewField.Favorite || profile.kind == ServerKind.JELLYFIN
     var ignored by mutableIntStateOf(0)
         private set

@@ -33,12 +33,15 @@ private object BatchPage : NavigationEventInfo()
 internal fun BatchActions(
     profile: ServerProfile, rows: List<ServerBinding>, enabled: Boolean, open: (ReviewField) -> Unit,
 ) {
-    val movies = remember(rows) { rows.count { it.ref.kind == MediaKind.MOVIE } }
+    val movies = remember(rows) { rows.count { ReviewField.Position.accepts(it.ref.kind) } }
+    val ratings = remember(rows, profile.kind) {
+        if (profile.kind == ServerKind.JELLYFIN) rows.count { ReviewField.Rating.accepts(it.ref.kind) } else 0
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         TextButton({ open(ReviewField.Favorite) }, Modifier.testTag("batchFavorites"), enabled = enabled) {
             Text(stringResource(Res.string.batch_favorite_check, rows.size))
         }
-        if (movies > 0) {
+        if (movies > 0 || ratings > 0) {
             var expanded by remember(rows, profile, enabled) { mutableStateOf(false) }
             Box {
                 TextButton({ expanded = true }, Modifier.testTag("batchMovieMenu"), enabled = enabled) {
@@ -46,13 +49,13 @@ internal fun BatchActions(
                     StitchIcon(Glyph.More, Modifier.padding(start = 4.dp))
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    DropdownMenuItem(
+                    if (movies > 0) DropdownMenuItem(
                         text = { Text(stringResource(Res.string.batch_positions, movies)) },
                         onClick = { expanded = false; open(ReviewField.Position) },
                         modifier = Modifier.testTag("batchPositions"),
                     )
-                    if (profile.kind == ServerKind.JELLYFIN) DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.batch_ratings, movies)) },
+                    if (ratings > 0) DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.batch_ratings, ratings)) },
                         onClick = { expanded = false; open(ReviewField.Rating) },
                         modifier = Modifier.testTag("batchRatings"),
                     )

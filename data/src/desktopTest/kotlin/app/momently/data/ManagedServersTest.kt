@@ -627,6 +627,103 @@ class ManagedServersTest {
     }
 
     @Test
+    fun importedEpisodeIdentityBlocksRenumberingAndReplacementAcrossPagesAndReconnect() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
+        jelly.episodePage = EpisodePage(listOf(pilot), 40)
+        val profile = link()
+        val show = binding(profile)
+        assertEquals(1, manager.importEpisodes(profile, manager.episodes(profile, show, 0), setOf(pilot.id)))
+        restart()
+        manager.reconnect(profile, "synthetic")
+        library.series.saveProgress(show.ref.id, 1, 1, 7)
+
+        val moved = pilot.copy(number = 41)
+        val replacement = pilot.copy(id = "replacement", played = false, positionTicks = 0)
+        jelly.episodePage = EpisodePage(listOf(moved, replacement, second), null)
+        suspend fun fresh() = manager.episodes(profile, show, 40)
+        assertEquals(setOf(moved.id, replacement.id), fresh().identityConflicts)
+        rejected(ServerError.STALE) { manager.importEpisodes(profile, fresh(), setOf(moved.id, second.id)) }
+        assertEquals(listOf(LocalEpisode(1, 1, true, 7)), library.servers.episodeStates(show))
+        for (direction in listOf(PULL, PUSH)) {
+            rejected(ServerError.STALE) {
+                manager.syncEpisode(profile, fresh(), replacement.id, PlaybackField.POSITION, direction)
+            }
+        }
+        rejected(ServerError.STALE) {
+            manager.syncEpisode(profile, fresh(), replacement.id, PlaybackField.PLAYED, PUSH)
+        }
+        assertEquals(1, manager.importEpisodes(profile, fresh(), setOf(second.id)))
+        jelly.episodePage = EpisodePage(listOf(pilot.copy(title = "Different")), null)
+        assertEquals(setOf(pilot.id), fresh().identityConflicts)
+        assertTrue(jelly.fieldWrites.isEmpty())
+        assertTrue(jelly.playedWrites.isEmpty())
+        jelly.episodePage = EpisodePage(listOf(pilot), null)
+        assertTrue(fresh().identityConflicts.isEmpty())
+        manager.syncEpisode(profile, fresh(), pilot.id, PlaybackField.POSITION, PULL)
+        assertEquals(listOf(LocalEpisode(1, 1, true, 2), LocalEpisode(1, 2, false, 1)),
+            library.servers.episodeStates(show))
+    }
+
+    @Test
+    fun bothServersRecheckEpisodeIdentityAndProgressForWatchedAndPositionActions() {
+        for (kind in listOf(ServerKind.JELLYFIN, ServerKind.EMBY)) withLibrary {
+            val api = if (kind == ServerKind.JELLYFIN) jelly else emby
+            val original = pilot.copy(played = false, positionTicks = 0)
+            api.remote = api.remote.copy(kind = MediaKind.SERIES)
+            api.episodePage = EpisodePage(listOf(original), null)
+            val profile = link(api)
+            val show = binding(profile)
+            suspend fun fresh() = manager.episodes(profile, show, 0)
+            assertEquals(1, manager.importEpisodes(profile, fresh(), setOf(original.id)))
+            library.series.saveProgress(show.ref.id, 1, 1, 9)
+            api.episodePage = EpisodePage(listOf(pilot), null)
+            val manual = fresh()
+            val marks = manager.previewWatched(profile)
+            val selected = setOf(marks.items.single().id)
+            api.episodePage = EpisodePage(listOf(pilot.copy(title = "Edited remotely")), null)
+            rejected(ServerError.STALE) { manager.syncEpisode(profile, manual, pilot.id, PlaybackField.POSITION, PULL) }
+            assertEquals(WatchedResult(0, 1), manager.confirmWatched(profile, marks, selected))
+            assertTrue(manager.previewWatched(profile).items.isEmpty())
+
+            api.episodePage = EpisodePage(listOf(pilot), null)
+            val corrected = manager.previewWatched(profile)
+            val earlier = fresh()
+            library.series.saveProgress(show.ref.id, 1, 1, 11)
+            rejected(ServerError.STALE) { manager.syncEpisode(profile, earlier, pilot.id, PlaybackField.POSITION, PULL) }
+            assertEquals(WatchedResult(0, 1), manager.confirmWatched(profile, corrected, setOf(corrected.items.single().id)))
+            assertEquals(listOf(LocalEpisode(1, 1, false, 11)), library.servers.episodeStates(show))
+            assertTrue(api.playedWrites.isEmpty())
+            assertTrue(api.fieldWrites.isEmpty())
+        }
+    }
+
+    @Test
+    fun jellyfinSeriesRatingVerifiesReadbackAndPreservesEpisodesAndNotes() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES, rating = 15)
+        val profile = link()
+        val id = binding(profile).ref.id
+        val details = SeriesDraft("Example", 17, favorite = true, note = "Private")
+        library.series.editSeries(id, details)
+        library.series.recordEpisode(id, 1, 1, WatchDraft(null, "History"))
+        library.series.saveProgress(id, 1, 1, 11)
+        val original = library.series.entries.first().single()
+        val field = PlaybackField.RATING
+        jelly.ignoreWrite = true
+        val pending = review(profile)
+        rejected(ServerError.STALE) { manager.syncField(profile, pending, field, PUSH) }
+        rejected(ServerError.STALE) { manager.syncField(profile, pending, field, PUSH) }
+        assertEquals(15, jelly.remote.rating)
+        jelly.ignoreWrite = false
+        manager.syncField(profile, review(profile), field, PUSH)
+        assertEquals(17, jelly.remote.rating)
+        assertEquals(false, jelly.remote.favorite)
+        jelly.remote = jelly.remote.copy(rating = 13)
+        manager.syncField(profile, review(profile), field, PULL)
+        assertEquals(original.copy(details = details.copy(rating = 13)), library.series.entries.first().single())
+        assertEquals(listOf(field to 17L, field to 17L), jelly.fieldWrites)
+    }
+
+    @Test
     fun episodePositionChecksBothSidesAndPreservesLocalViewingHistory() = withLibrary {
         jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
         jelly.episodePage = EpisodePage(listOf(pilot), null)

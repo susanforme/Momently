@@ -1,0 +1,7 @@
+<resources>
+    <string name="episode_review_positions">Only position differences on this page (%1$d)</string>
+    <string name="episode_review_summary">%1$d different positions remaining. %2$d episodes have no server position. Compare whole minutes and confirm or skip each change.</string>
+    <string name="episode_review_skipped">Show skipped episodes again (%1$d)</string>
+    <string name="episode_review_conflicts">%1$d episodes no longer match their imported ID, number or title. Import and sync are blocked for these episodes.</string>
+    <string name="episode_review_blocked">Check the episode details on the server before refreshing.</string>
+</resources>

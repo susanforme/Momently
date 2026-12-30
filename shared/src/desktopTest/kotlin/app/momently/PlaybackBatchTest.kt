@@ -21,7 +21,7 @@ class PlaybackBatchTest {
     private val series = movie.copy(remoteId = "show", ref = MediaRef(MediaKind.SERIES, "show"))
 
     @Test
-    fun onlyComparableMovieValuesAreEligibleAndEmbyCannotPushOrRate() = runBlocking {
+    fun onlyComparableRatingsIncludeSeriesAndEmbyCannotPushOrRate() = runBlocking {
         val rows = listOf(movie, series,
             movie.copy(remoteId = "unknownLocal", localPositionTicks = null, localRating = null),
             movie.copy(remoteId = "unknownRemote"), movie.copy(remoteId = "equal"))
@@ -34,7 +34,7 @@ class PlaybackBatchTest {
                     reads += row.remoteId
                     when (row.remoteId) {
                         "unknownRemote" -> FavoriteReview(row, true, false, null, null)
-                        "equal" -> FavoriteReview(row, true, false, row.localPositionTicks, row.localRating)
+                        "show", "equal" -> FavoriteReview(row, true, false, row.localPositionTicks, row.localRating)
                         else -> FavoriteReview(row, true, false, 0L, 0)
                     }
                 }, { _, _, direction -> writes += direction }, field)
@@ -44,9 +44,9 @@ class PlaybackBatchTest {
                     assertTrue(reads.isEmpty())
                     continue
                 }
-                assertEquals(4, plan.total)
+                assertEquals(if (field == ReviewField.Rating) 5 else 4, plan.total)
                 assertEquals(2, plan.ignored)
-                assertFalse("show" in reads)
+                assertEquals(field == ReviewField.Rating, "show" in reads)
                 val review = plan.differences.single()
                 assertEquals(movie, review.binding)
                 assertEquals(0, plan.count)
@@ -79,6 +79,7 @@ class PlaybackBatchTest {
             ) {
                 assertSame(last, review)
                 assertEquals(jelly, profile)
+                assertEquals(if (field == PlaybackField.POSITION) movie else series, review.binding)
                 writes += field to direction
             }
         }
@@ -87,7 +88,8 @@ class PlaybackBatchTest {
                 for (field in listOf(ReviewField.Position, ReviewField.Rating)) {
                     val batch = manager.reviewBatch(jelly, listOf(movie, series), field)
                     batch.scan()
-                    val row = batch.differences.single()
+                    val selected = if (field == ReviewField.Position) movie else series
+                    val row = batch.differences.single { it.binding == selected }
                     batch.choose(row, SyncDirection.PUSH)
                     if (field == ReviewField.Position) assertEquals(PositionRisk.Rewind, batch.risk(row))
                     batch.ask()
@@ -113,6 +115,16 @@ class PlaybackBatchTest {
             library.close()
             directory.toFile().deleteRecursively()
         }
+    }
+
+    @Test
+    fun jellyfinSeriesOnlyMenuOffersRatingsButNeverMoviePositions() = runComposeUiTest {
+        val opened = mutableListOf<ReviewField>()
+        setContent { MomentlyTheme { BatchActions(jelly, listOf(series), true) { opened += it } } }
+        onNodeWithTag("batchMovieMenu").performClick()
+        onNodeWithTag("batchPositions").assertDoesNotExist()
+        onNodeWithTag("batchRatings").performClick()
+        runOnIdle { assertEquals(listOf(ReviewField.Rating), opened) }
     }
 
     @Test
