@@ -29,11 +29,11 @@ internal fun ImportPicker(review: ImportReview, idle: Boolean, choose: (Set<Medi
     }
     val selectable = remember(rows) { rows.filter { it.conflict == null }.map { it.ref } }
     Text(stringResource(Res.string.import_scope), style = MaterialTheme.typography.bodySmall)
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("importQuery"),
-        label = { Text(stringResource(Res.string.import_query)) }, singleLine = true, enabled = idle)
+    StitchSearch(query, { query = it }, stringResource(Res.string.import_query),
+        Modifier.fillMaxWidth().testTag("importQuery"), enabled = idle)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         if ((review.skipped ?: 0) > 0) {
-            FilterChip(conflictsOnly, { conflictsOnly = !conflictsOnly }, enabled = idle,
+            StitchChoice(conflictsOnly, { conflictsOnly = !conflictsOnly }, enabled = idle,
                 label = { Text(stringResource(Res.string.import_conflicts)) },
                 modifier = Modifier.testTag("importConflicts"))
         }

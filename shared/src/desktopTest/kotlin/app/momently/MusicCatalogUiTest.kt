@@ -45,6 +45,7 @@ class MusicCatalogUiTest {
                 val person = runBlocking { library.music.artists.first().single() }
                 await("artist-" + person.id)
                 click("musicAlbums")
+                click("musicDirectorySearchSort")
                 click("newAlbum")
                 input("catalogAlbumName", "Tides")
                 input("catalogEdition", "CD")
@@ -58,9 +59,11 @@ class MusicCatalogUiTest {
                 click("logAlbum")
                 input("albumListenNote", "Front to back")
                 save()
+                click("albumProfileTab")
                 await("albumHistory")
                 click("removeAlbum")
                 save()
+                click("musicDirectorySearchSort")
                 click("albumTrash")
                 click("restoreAlbum-" + album.id)
                 save()
@@ -96,6 +99,11 @@ class MusicCatalogUiTest {
                 var target by mutableStateOf<OpenEntry?>(null)
                 target = OpenEntry("album:$album") { target = null }
                 setContent { WithMetadata(library.enrichment, NoDocuments) { MusicShelf(library.music, target) } }
+                await("albumBoard").assertIsDisplayed()
+                await("albumTracksTab").assertIsSelected()
+                await("albumCreditsTab").performClick()
+                await("albumCredits").assertIsDisplayed()
+                await("albumTracksTab").performClick()
                 await("albumAddTrack").performScrollTo().performClick()
                 await("addManual").performClick()
                 await("musicTitle").performScrollTo().performTextInput("Track")

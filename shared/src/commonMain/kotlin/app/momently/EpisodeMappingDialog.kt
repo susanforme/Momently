@@ -145,14 +145,14 @@ internal fun EpisodeMappingDialog(
                                 item {
                                     BoardCard(Modifier.fillMaxWidth()) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (order != EpisodeOrder.SPECIAL) OutlinedTextField(season,
+                                            if (order != EpisodeOrder.SPECIAL) StitchTextField(season,
                                                 { season = it.take(9).filter(Char::isDigit) }, Modifier.weight(1f).testTag("mapSeason"),
                                                 singleLine = true, label = { Text(stringResource(Res.string.emap_season)) })
-                                            OutlinedTextField(number, { number = it.take(9).filter(Char::isDigit) },
+                                            StitchTextField(number, { number = it.take(9).filter(Char::isDigit) },
                                                 Modifier.weight(1f).testTag("mapEpisode"), singleLine = true,
                                                 label = { Text(stringResource(Res.string.emap_episode)) })
                                         }
-                                        OutlinedTextField(episodeInfo.value.title, { episodeInfo.value = episodeInfo.value.copy(title = it.take(512)) },
+                                        StitchTextField(episodeInfo.value.title, { episodeInfo.value = episodeInfo.value.copy(title = it.take(512)) },
                                             Modifier.fillMaxWidth().testTag("mapTitle"), singleLine = true,
                                             label = { Text(stringResource(Res.string.emap_name)) })
                                         TextButton({ showInfo = !showInfo }, Modifier.testTag("mapInfo")) {
@@ -162,7 +162,7 @@ internal fun EpisodeMappingDialog(
                                             FactsFields(episodeInfo)
                                             HorizontalDivider(Modifier.padding(vertical = 8.dp))
                                             Text(stringResource(Res.string.season_details))
-                                            OutlinedTextField(seasonInfo.value.title,
+                                            StitchTextField(seasonInfo.value.title,
                                                 { seasonInfo.value = seasonInfo.value.copy(title = it.take(512)) },
                                                 Modifier.fillMaxWidth(), singleLine = true,
                                                 label = { Text(stringResource(Res.string.emap_name)) })
@@ -348,13 +348,13 @@ private class FactsDraft(initial: EpisodeFacts) {
 
 @Composable
 private fun FactsFields(draft: FactsDraft) {
-    OutlinedTextField(draft.value.original, { draft.value = draft.value.copy(original = it.take(512)) },
+    StitchTextField(draft.value.original, { draft.value = draft.value.copy(original = it.take(512)) },
         Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(Res.string.movie_original_title)) })
-    OutlinedTextField(draft.air, { draft.air = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true,
+    StitchTextField(draft.air, { draft.air = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(stringResource(Res.string.episode_air)) }, isError = !draft.valid)
     if (!draft.valid) Text(stringResource(Res.string.episode_bad_air), color = MaterialTheme.colorScheme.error)
-    OutlinedTextField(draft.value.synopsis, { draft.value = draft.value.copy(synopsis = it.take(8192)) },
+    StitchTextField(draft.value.synopsis, { draft.value = draft.value.copy(synopsis = it.take(8192)) },
         Modifier.fillMaxWidth(), maxLines = 4, label = { Text(stringResource(Res.string.movie_synopsis)) })
-    OutlinedTextField(draft.value.credits, { draft.value = draft.value.copy(credits = it.take(2048)) },
+    StitchTextField(draft.value.credits, { draft.value = draft.value.copy(credits = it.take(2048)) },
         Modifier.fillMaxWidth(), maxLines = 3, label = { Text(stringResource(Res.string.metadata_tmdb_credits)) })
 }

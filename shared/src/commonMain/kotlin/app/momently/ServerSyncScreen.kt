@@ -16,10 +16,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
@@ -334,8 +332,14 @@ internal fun ServerSyncScreen(
                 verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Spacer(Modifier.height(inset - Gap))
                 (flow.progress ?: flow.error ?: flow.notice)?.let { message ->
-                    Text(stringResource(message), Modifier.testTag("syncNotice").semantics { liveRegion = LiveRegionMode.Polite },
-                        color = if (flow.error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    val tone = when {
+                        flow.error != null -> FeedbackTone.Error
+                        flow.progress != null -> FeedbackTone.Info
+                        else -> FeedbackTone.Success
+                    }
+                    StitchAlert(stringResource(message), tone, Modifier.testTag("syncNotice"),
+                        dismiss = if (flow.idle) ({ flow.error = null; flow.notice = null }) else null,
+                        closeTag = "syncNoticeClose")
                 }
                 if (!flow.idle) BusyBar(Modifier.fillMaxWidth())
                 if (review == null) {
@@ -363,11 +367,11 @@ internal fun ServerSyncScreen(
                         }
                         if (!online) item { Text(stringResource(Res.string.sync_offline)) }
                         if (rows != null && (count > 0 || conflictsOnly)) item {
-                            FilterChip(
+                            StitchChoice(
                                 selected = conflictsOnly,
                                 onClick = { conflictsOnly = !conflictsOnly },
                                 label = { Text(stringResource(Res.string.sync_conflicts_filter, count)) },
-                                modifier = Modifier.testTag("syncConflictsOnly"),
+                                modifier = Modifier.testTag("syncConflictsOnly"), removable = true,
                             )
                         }
                         if (rows != null && conflictsOnly && count == 0) item {
@@ -377,8 +381,8 @@ internal fun ServerSyncScreen(
                         }
                         if (!rows.isNullOrEmpty() && (!conflictsOnly || count > 0)) {
                             item {
-                                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("syncQuery"),
-                                    singleLine = true, label = { Text(stringResource(Res.string.sync_query)) })
+                                StitchSearch(query, { query = it }, stringResource(Res.string.sync_query),
+                                    Modifier.fillMaxWidth().testTag("syncQuery"))
                             }
                             if (filtered.isNotEmpty()) item {
                                 BatchActions(profile, filtered, online && flow.idle) { field ->
@@ -515,54 +519,44 @@ internal fun ServerSyncScreen(
             change.direction == SyncDirection.PUSH && profile.kind == ServerKind.EMBY
         val experimental = change is Change.Played && change.experimental || embyPosition
         var accepted by remember(change) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = ::cancel,
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    ProfileLabel(profile)
-                    BindingTitle(change.binding)
-                    val message = when (change) {
-                        is Change.Unlink -> stringResource(Res.string.sync_unlink_prompt)
-                        is Change.Played -> stringResource(change.prompt())
-                        is Change.Field -> {
-                            Text(stringResource(change.heading()), style = MaterialTheme.typography.titleMedium)
-                            val action = if (change.direction == SyncDirection.PULL) Res.string.comparison_local else Res.string.comparison_remote
-                            stringResource(action, change.display(change.previous), change.display(change.value))
-                        }
-                        is Change.Favorite -> {
-                            val local = favorite(change.binding.localFavorite)
-                            val remote = favorite(change.review.remoteFavorite)
-                            when {
-                                change.review.remoteFavorite == change.binding.localFavorite -> stringResource(Res.string.sync_match_prompt, local)
-                                change.direction == SyncDirection.PULL -> stringResource(Res.string.sync_pull_prompt, local, remote)
-                                else -> stringResource(Res.string.sync_push_prompt, remote, local)
-                            }
-                        }
-                    }
-                    Text(message)
-                    if (change is Change.Field) FieldWarning(change)
-                    if (embyPosition) Text(stringResource(Res.string.emby_position_warning),
-                        color = MaterialTheme.colorScheme.error)
-                    if (experimental) {
-                        Row(Modifier.testTag("syncEmbyConsent").toggleable(accepted, role = Role.Checkbox) { accepted = it },
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(accepted, onCheckedChange = null)
-                            Text(stringResource(Res.string.comparison_emby_consent))
-                        }
-                    }
-                    if (change is Change.Favorite && change.direction == SyncDirection.PUSH && profile.kind == ServerKind.EMBY) {
-                        Text(stringResource(Res.string.sync_emby_warning), color = MaterialTheme.colorScheme.error)
+        StitchConfirmation(
+            FeedbackAction(stringResource(change.label), "syncConfirm") { flow.confirm(change) },
+            ::cancel, enabled = (online || change is Change.Unlink) && (!experimental || accepted),
+        ) {
+            ProfileLabel(profile)
+            BindingTitle(change.binding)
+            val message = when (change) {
+                is Change.Unlink -> stringResource(Res.string.sync_unlink_prompt)
+                is Change.Played -> stringResource(change.prompt())
+                is Change.Field -> {
+                    Text(stringResource(change.heading()), style = MaterialTheme.typography.titleMedium)
+                    val action = if (change.direction == SyncDirection.PULL) Res.string.comparison_local else Res.string.comparison_remote
+                    stringResource(action, change.display(change.previous), change.display(change.value))
+                }
+                is Change.Favorite -> {
+                    val local = favorite(change.binding.localFavorite)
+                    val remote = favorite(change.review.remoteFavorite)
+                    when {
+                        change.review.remoteFavorite == change.binding.localFavorite -> stringResource(Res.string.sync_match_prompt, local)
+                        change.direction == SyncDirection.PULL -> stringResource(Res.string.sync_pull_prompt, local, remote)
+                        else -> stringResource(Res.string.sync_push_prompt, remote, local)
                     }
                 }
-            },
-            confirmButton = {
-                Button({ flow.confirm(change) }, Modifier.testTag("syncConfirm"),
-                    enabled = (online || change is Change.Unlink) && (!experimental || accepted)) {
-                    Text(stringResource(change.label))
+            }
+            Text(message)
+            if (change is Change.Field) FieldWarning(change)
+            if (embyPosition) StitchAlert(stringResource(Res.string.emby_position_warning), FeedbackTone.Warning)
+            if (experimental) {
+                Row(Modifier.testTag("syncEmbyConsent").toggleable(accepted, role = Role.Checkbox) { accepted = it },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(accepted, onCheckedChange = null)
+                    Text(stringResource(Res.string.comparison_emby_consent))
                 }
-            },
-            dismissButton = { TextButton(::cancel) { Text(stringResource(Res.string.cancel_label)) } },
-        )
+            }
+            if (change is Change.Favorite && change.direction == SyncDirection.PUSH && profile.kind == ServerKind.EMBY) {
+                StitchAlert(stringResource(Res.string.sync_emby_warning), FeedbackTone.Warning)
+            }
+        }
     }
 }
 
@@ -700,5 +694,5 @@ private fun FieldWarning(change: Change.Field) {
         next < (change.previous ?: 0L) -> Res.string.comparison_rewind
         else -> return
     }
-    Text(stringResource(warning), Modifier.testTag("syncFieldWarning"), color = MaterialTheme.colorScheme.error)
+    StitchAlert(stringResource(warning), FeedbackTone.Warning, Modifier.testTag("syncFieldWarning"))
 }

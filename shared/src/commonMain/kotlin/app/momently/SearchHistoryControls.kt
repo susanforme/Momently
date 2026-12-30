@@ -10,10 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.momently.media.SEARCH_HISTORY_LIMIT
 import app.momently.media.SearchHistory
@@ -115,10 +112,12 @@ internal fun SearchHistoryButtons(actions: SearchHistoryActions, query: String, 
 
 @Composable
 internal fun SearchHistoryNotice(message: StringResource) {
-    Text(stringResource(message), Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("searchHistoryNotice"),
-        style = MaterialTheme.typography.bodySmall,
-        color = if (message == Res.string.search_history_error) MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.onSurfaceVariant)
+    val tone = when (message) {
+        Res.string.search_history_error -> FeedbackTone.Error
+        Res.string.search_history_saved -> FeedbackTone.Success
+        else -> FeedbackTone.Info
+    }
+    StitchAlert(stringResource(message), tone, Modifier.testTag("searchHistoryNotice"))
 }
 
 private enum class Purge { DISABLE, CLEAR }

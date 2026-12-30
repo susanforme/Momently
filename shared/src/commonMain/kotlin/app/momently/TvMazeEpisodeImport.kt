@@ -190,7 +190,7 @@ private fun EpisodeSelection(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(seasons.keys.toList(), key = { it }) { number ->
                 val count = seasons.getValue(number).count { it.externalId in comparison.differences }
-                FilterChip(number == season, { season = number }, modifier = Modifier.testTag("mazeSeason-$number"),
+                StitchChoice(number == season, { season = number }, modifier = Modifier.testTag("mazeSeason-$number"),
                     label = {
                         val title = stringResource(Res.string.shelves_season, number)
                         Text(if (count == 0) title else title + " · " + stringResource(Res.string.maze_season_differences, count))

@@ -165,8 +165,8 @@ private fun ArtistReleaseCard(
                 OutlinedButton({ menu = true }, Modifier.testTag("editionMenu-" + album.id), shape = BoardShape) {
                     Text(stringResource(Res.string.board_switch_edition, rows.size))
                 }
-                DropdownMenu(menu, { menu = false }) {
-                    for (version in rows) DropdownMenuItem({
+                StitchMenu(menu, { menu = false }) {
+                    for (version in rows) StitchMenuItem({
                         Text(listOfNotNull(version.album?.edition?.takeIf(String::isNotBlank), "#" + version.id.take(8))
                             .joinToString(" · "))
                     }, { selected = version.id; menu = false }, Modifier.testTag("pickEdition-" + version.id))

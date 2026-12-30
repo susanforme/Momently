@@ -90,7 +90,7 @@ internal fun DataSettings() {
                 Text(kind.label(), style = MaterialTheme.typography.titleSmall)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (option in listOf(null) + kind.searchProviders()) {
-                        FilterChip(data[kind] == option, { data.choose(kind, option) },
+                        StitchChoice(data[kind] == option, { data.choose(kind, option) },
                             { Text(option?.label ?: stringResource(Res.string.data_local)) },
                             Modifier.testTag("data-${kind.name}-${option?.name ?: "off"}"),
                             enabled = option != ProviderId.TMDB || data.tmdbConnected)

@@ -56,6 +56,7 @@ class MusicListeningTest {
                             onAllNodes(hasTestTag(tag) and hasText(count.toString())).fetchSemanticsNodes().isNotEmpty()
                         }
                     }
+                    click("albumProfileTab")
                     count("albumHistory", 0)
                     click("logAlbum")
                     await("albumListenDay").assertTextContains(today.toString())

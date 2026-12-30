@@ -19,6 +19,10 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
     private val documents = db.searchQueries.searchDocuments()
     private val links = db.searchQueries.searchLinks()
     private val playTime = db.searchQueries.searchPlayTime()
+    private val albumCovers = db.searchQueries.searchAlbumCovers()
+    private val coverGeneration = MutableStateFlow(0L)
+    private val coverListener = Query.Listener { coverGeneration.update { it + 1L } }
+    private var coverCache: Pair<Long, Map<String, MediaRef>>? = null
     private val relations = db.gameRelationsQueries.visibleGameRelations { from, to, type ->
         GameRelation(from, to, GameRelationType.valueOf(type))
     }
@@ -32,6 +36,7 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
         documents.addListener(listener)
         links.addListener(listener)
         playTime.addListener(listener)
+        albumCovers.addListener(coverListener)
         relations.addListener(listener)
     }
 
@@ -39,13 +44,35 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
         documents.removeListener(listener)
         links.removeListener(listener)
         playTime.removeListener(listener)
+        albumCovers.removeListener(coverListener)
         relations.removeListener(listener)
         cached.value = null
     }
 
     fun invalidate() {
+        coverGeneration.update { it + 1L }
         generation.update { it + 1L }
         cached.value = null
+    }
+
+    // Reuse one ordered, ID-only projection across keystrokes. A changed cover must
+    // refresh visible album hits without rebuilding the full-text posting index.
+    private fun withAlbumCovers(page: SearchPage): Flow<SearchPage> {
+        if (page.hits.none { it.kind == MediaKind.MUSIC && it.id.startsWith("album:") }) return flowOf(page)
+        return coverGeneration.map { version ->
+            val owners = lock.withLock {
+                coverCache?.takeIf { it.first == version }?.second ?: buildMap<String, MediaRef> {
+                    for (row in albumCovers.executeAsList()) {
+                        val key = "album:" + row.album_id
+                        if (key !in this) put(key, MediaRef(MediaKind.MUSIC, row.song_id))
+                    }
+                }.also { coverCache = version to it }
+            }
+            page.copy(hits = page.hits.map { hit ->
+                val owner = if (hit.kind == MediaKind.MUSIC) owners[hit.id] else null
+                if (owner != null) hit.copy(artworkRef = owner) else hit
+            })
+        }.distinctUntilChanged()
     }
 
     private fun gameSummaries(): Map<String, GameSearchSummary> {
@@ -139,6 +166,6 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
                 delay((snapshot.deadline - artworkNow()).coerceAtLeast(0))
                 generation.compareAndSet(version, version + 1L)
             }
-        }.buffer(0).flowOn(Dispatchers.IO)
+        }.flatMapLatest(::withAlbumCovers).buffer(0).flowOn(Dispatchers.IO)
     }
 }

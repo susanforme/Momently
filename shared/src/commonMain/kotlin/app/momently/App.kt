@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.*
@@ -170,8 +171,8 @@ fun App(
                                             if (page == ShellPage.Library && pendingId == null) firstTab.requestFocus()
                                         }
                                     }
-                                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                                        Box(Modifier.fillMaxSize()) {
                                             when (page) {
                                                 ShellPage.Settings -> when (utility) {
                                                     Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
@@ -196,7 +197,8 @@ fun App(
                                                 }
                                             }
                                         }
-                                        AddNotice(library, receipt, Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally)) { select(it.kind, it.id) }
+                                        val anchor = if (compact) Alignment.BottomCenter else Alignment.BottomEnd
+                                        AddNotice(library, receipt, Modifier.align(anchor)) { select(it.kind, it.id) }
                                     }
                                 }
                                 if (compact && overlay.close == null) {

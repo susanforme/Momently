@@ -171,21 +171,16 @@ internal fun ActivityTimeline(
         }
         HorizontalDivider()
         if (busy) BusyBar(Modifier.fillMaxWidth())
-        if (failed && confirm == null) Text(stringResource(Res.string.manage_failed),
-            Modifier.padding(gutter).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
+        if (failed && confirm == null) StitchAlert(stringResource(Res.string.manage_failed), FeedbackTone.Error,
+            Modifier.padding(horizontal = gutter, vertical = 8.dp), dismiss = { failed = false })
         val last = undo
         if (last != null || restored) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (last == null) Res.string.manage_event_restored else Res.string.manage_event_removed),
-                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.labelLarge)
-                if (last != null) TextButton({ change(last.ref, last.id) },
-                    Modifier.testTag("undoActivity"), enabled = !busy) { Text(stringResource(Res.string.manage_undo)) }
-                ShellButton(Glyph.Close, stringResource(Res.string.shell_clear), "dismissActivityNotice") {
-                    restored = false
-                    undo = null
-                }
-            }
+            StitchAlert(stringResource(if (last == null) Res.string.manage_event_restored else Res.string.manage_event_removed),
+                FeedbackTone.Success, Modifier.padding(horizontal = gutter, vertical = 8.dp),
+                action = last?.let { item ->
+                    FeedbackAction(stringResource(Res.string.manage_undo), "undoActivity") { change(item.ref, item.id) }
+                },
+                dismiss = { restored = false; undo = null }, closeTag = "dismissActivityNotice", enabled = !busy)
         }
         if (removed) {
             RecordFeed(remember(manager) { manager.trashedEvents }) { entries ->
@@ -279,30 +274,17 @@ internal fun ActivityTimeline(
 private fun ConfirmActivityRemoval(
     event: ActivityEntry, duration: Long?, busy: Boolean, failed: Boolean, dismiss: () -> Unit, remove: () -> Unit,
 ) {
-    fun cancel() { if (!busy) dismiss() }
-    AlertDialog(
-        onDismissRequest = ::cancel,
-        title = { Text(stringResource(Res.string.manage_event_remove)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(event.hit.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                Text(listOf(event.ref.resultLabel(), event.date?.toString() ?: stringResource(Res.string.unknown_date),
-                    event.hit.subtitle, duration?.let { mediaDuration(it, DurationStyle.Exact) }.orEmpty(), event.note)
-                    .filter { it.isNotBlank() }.joinToString(" · "), maxLines = 4)
-                Text(stringResource(Res.string.manage_event_notice))
-                if (failed) Text(stringResource(Res.string.manage_failed), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = {
-            Button(remove, Modifier.testTag("confirmActivityRemoval"),
-                enabled = !busy, shape = PanelShape) { Text(stringResource(Res.string.manage_move)) }
-        },
-        dismissButton = {
-            TextButton(::cancel, Modifier.testTag("cancelActivityRemoval"), enabled = !busy) {
-                Text(stringResource(Res.string.cancel_label))
-            }
-        },
-    )
+    StitchConfirmation(
+        FeedbackAction(stringResource(Res.string.manage_move), "confirmActivityRemoval", remove),
+        dismiss, stringResource(Res.string.manage_event_remove), busy = busy, cancelTag = "cancelActivityRemoval",
+    ) {
+        Text(event.hit.title, style = MaterialTheme.typography.titleMedium)
+        Text(listOf(event.ref.resultLabel(), event.date?.toString() ?: stringResource(Res.string.unknown_date),
+            event.hit.subtitle, duration?.let { mediaDuration(it, DurationStyle.Exact) }.orEmpty(), event.note)
+            .filter { it.isNotBlank() }.joinToString(" · "))
+        StitchAlert(stringResource(Res.string.manage_event_notice), FeedbackTone.Info)
+        if (failed) StitchAlert(stringResource(Res.string.manage_failed), FeedbackTone.Error)
+    }
 }
 
 @Composable

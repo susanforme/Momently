@@ -48,8 +48,8 @@ internal fun DesktopMoviePage(
                 IconButton({ more = true }, Modifier.size(32.dp).testTag("movieMore").semantics { contentDescription = label }) {
                     StitchIcon(Glyph.More)
                 }
-                DropdownMenu(more, { more = false }) {
-                    DropdownMenuItem({ Text(stringResource(if (movie.favorite) Res.string.favorite_remove else Res.string.favorite_add)) },
+                StitchMenu(more, { more = false }) {
+                    StitchMenuItem({ Text(stringResource(if (movie.favorite) Res.string.favorite_remove else Res.string.favorite_add)) },
                         onClick = { more = false; toggleFavorite() }, enabled = !saving, modifier = Modifier.testTag("favorite"),
                         leadingIcon = { StitchIcon(Glyph.Heart) })
                 }

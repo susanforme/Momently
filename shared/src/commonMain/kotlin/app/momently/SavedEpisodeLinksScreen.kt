@@ -102,8 +102,8 @@ internal fun SavedEpisodeLinksScreen(
                         Text(stringResource(Res.string.saved_episodes_empty), Modifier.testTag("savedEpisodesEmpty"))
                     } else {
                         item {
-                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("savedEpisodesQuery"),
-                                singleLine = true, label = { Text(stringResource(Res.string.saved_episodes_find)) })
+                            StitchSearch(query, { query = it }, stringResource(Res.string.saved_episodes_find),
+                                Modifier.fillMaxWidth().testTag("savedEpisodesQuery"))
                         }
                         val term = query.trim()
                         val filtered = current.rows.filter { row ->

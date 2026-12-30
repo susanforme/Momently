@@ -123,16 +123,16 @@ internal fun MovieDetails(
                             .semantics { contentDescription = moreLabel }) { StitchIcon(Glyph.More, tint = colors.onSurfaceVariant) }
                         val search = LocalLibrarySearch.current
                         val showSearch = compact && LocalDesktopWindow.current == null && !LocalSearchPreview.current
-                        DropdownMenu(more, { more = false }) {
-                            if (showSearch && search != null) DropdownMenuItem(
+                        StitchMenu(more, { more = false }) {
+                            if (showSearch && search != null) StitchMenuItem(
                                 text = { Text(stringResource(Res.string.library_search)) },
                                 onClick = { more = false; search.show() },
                                 leadingIcon = { StitchIcon(Glyph.Search) }, modifier = Modifier.testTag("detailSearch"),
                             )
-                            DropdownMenuItem(text = { Text(stringResource(Res.string.edit_movie)) },
+                            StitchMenuItem(text = { Text(stringResource(Res.string.edit_movie)) },
                                 onClick = { more = false; onEdit(Editor.Metadata, null) },
                                 leadingIcon = { StitchIcon(Glyph.Edit) }, modifier = Modifier.testTag("editMovie"))
-                            DropdownMenuItem(
+                            StitchMenuItem(
                                 text = { Text(stringResource(if (movie.favorite) Res.string.favorite_remove else Res.string.favorite_add)) },
                                 leadingIcon = { StitchIcon(Glyph.Heart) }, enabled = !saving,
                                 modifier = Modifier.testTag("favorite"),
@@ -215,7 +215,7 @@ internal fun MovieDetails(
                 library.editMovie(movie.id, movie.title, movie.year, movie.details.copy(review = draft.trim()))
                 editReview = false
             }, saveTag = "saveShortReview") {
-            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth().testTag("shortReview"),
+            StitchTextField(draft, { draft = it }, Modifier.fillMaxWidth().testTag("shortReview"),
                 minLines = 3, label = { Text(stringResource(Res.string.drawer_review)) })
             if (changed) Text(stringResource(Res.string.drawer_changed), color = colors.error,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })

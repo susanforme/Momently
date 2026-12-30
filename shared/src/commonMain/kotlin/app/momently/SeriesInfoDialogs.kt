@@ -37,11 +37,11 @@ internal fun SeasonInfoDialog(
         },
     ) {
         Text(entry.details.title, style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(season, { season = it }, Modifier.fillMaxWidth().testTag("seasonNumber"),
+        StitchTextField(season, { season = it }, Modifier.fillMaxWidth().testTag("seasonNumber"),
             enabled = !dirty, singleLine = true, isError = number == null,
             label = { Text(stringResource(Res.string.series_season)) },
             supportingText = { Text(stringResource(Res.string.series_special)) })
-        OutlinedTextField(total, { total = it }, Modifier.fillMaxWidth().testTag("seasonExpected"),
+        StitchTextField(total, { total = it }, Modifier.fillMaxWidth().testTag("seasonExpected"),
             enabled = number != null, singleLine = true, isError = !valid,
             label = { Text(stringResource(Res.string.season_expected)) },
             supportingText = { Text(stringResource(if (valid) Res.string.season_total_help else Res.string.season_bad_total)) })
@@ -79,10 +79,10 @@ internal fun EpisodeInfoDialog(
         Text(entry.details.title, style = MaterialTheme.typography.titleMedium)
         if (creating) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(season, { season = it }, Modifier.weight(1f).testTag("episodeSeason"),
+                StitchTextField(season, { season = it }, Modifier.weight(1f).testTag("episodeSeason"),
                     singleLine = true, isError = section == null,
                     label = { Text(stringResource(Res.string.series_season)) })
-                OutlinedTextField(episode, { episode = it }, Modifier.weight(1f).testTag("episodeNumber"),
+                StitchTextField(episode, { episode = it }, Modifier.weight(1f).testTag("episodeNumber"),
                     singleLine = true, isError = number == null || existing != null,
                     label = { Text(stringResource(Res.string.series_number)) })
             }
@@ -95,9 +95,9 @@ internal fun EpisodeInfoDialog(
             Text(if (initialSeason == 0) stringResource(Res.string.series_special_label, initialEpisode)
                 else stringResource(Res.string.series_label, initialSeason, initialEpisode))
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth().testTag("episodeTitle"),
+        StitchTextField(title, { title = it }, Modifier.fillMaxWidth().testTag("episodeTitle"),
             singleLine = true, label = { Text(stringResource(Res.string.episode_title)) })
-        OutlinedTextField(date, { date = it }, Modifier.fillMaxWidth().testTag("episodeAiredOn"),
+        StitchTextField(date, { date = it }, Modifier.fillMaxWidth().testTag("episodeAiredOn"),
             singleLine = true, isError = !validDate, label = { Text(stringResource(Res.string.episode_air)) })
         if (!validDate) Text(stringResource(Res.string.episode_bad_air), color = MaterialTheme.colorScheme.error)
     }

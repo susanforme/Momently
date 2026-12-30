@@ -368,7 +368,7 @@ internal fun ServerScreen(
                                 MediaKind.MOVIE -> Res.string.server_movie
                                 else -> Res.string.server_series
                             })
-                            FilterChip(event.id in step.selected, {
+                            StitchChoice(event.id in step.selected, {
                                 if (step.selected.remove(event.id) == null) step.selected[event.id] = true
                             }, { Text("$kind · ${event.date} · ${event.title} · ${event.id}") },
                                 Modifier.heightIn(min = 48.dp), enabled = flow.idle && !step.expired)
@@ -521,17 +521,17 @@ private fun ServerAccount(flow: ServerFlow, profile: ServerProfile, active: Bool
                 val label = stringResource(Res.string.stitch_settings_source_more) + " · " + profile.name + " · " + profile.username
                 IconButton({ expanded = true }, Modifier.testTag("serverMore-" + profile.id)
                     .semantics { contentDescription = label }, enabled = flow.idle) { StitchIcon(Glyph.More) }
-                DropdownMenu(expanded, { expanded = false }) {
-                    DropdownMenuItem({ Text(accessLabel) },
+                StitchMenu(expanded, { expanded = false }) {
+                    StitchMenuItem({ Text(accessLabel) },
                         { expanded = false; access() }, Modifier.testTag(accessTag))
-                    DropdownMenuItem({ Text(stringResource(Res.string.server_sync)) },
+                    StitchMenuItem({ Text(stringResource(Res.string.server_sync)) },
                         { expanded = false; sync() }, Modifier.testTag("serverSync-" + profile.id))
-                    DropdownMenuItem({ Text(stringResource(Res.string.settings_action)) },
+                    StitchMenuItem({ Text(stringResource(Res.string.settings_action)) },
                         { expanded = false; settings() }, Modifier.testTag("serverSettings-" + profile.id))
                     HorizontalDivider()
-                    DropdownMenuItem({ Text(stringResource(signOutAction)) },
+                    StitchMenuItem({ Text(stringResource(signOutAction)) },
                         { expanded = false; logout() }, Modifier.testTag("serverSignOut-" + profile.id))
-                    DropdownMenuItem({ Text(stringResource(Res.string.server_remove), color = MaterialTheme.colorScheme.error) },
+                    StitchMenuItem({ Text(stringResource(Res.string.server_remove), color = MaterialTheme.colorScheme.error) },
                         { expanded = false; remove() }, Modifier.testTag("serverRemove-" + profile.id))
                 }
             }
@@ -688,18 +688,18 @@ private fun MatchCard(row: ImportMatch, review: Step.Review, enabled: Boolean, f
                     val suffix = candidate.id.takeLast(8).takeIf { row.candidates.size > 1 }
                     val label = listOfNotNull(candidate.title, candidate.year, suffix).joinToString(" · ")
                     val target = if (row.match == MatchKind.LINKED) Res.string.server_refresh_target else Res.string.server_target
-                    FilterChip(selected?.localId == candidate.id,
+                    StitchChoice(selected?.localId == candidate.id,
                         { review.choices[item] = ImportChoice(item, candidate.id, row) },
                         { Text(stringResource(target, label)) },
                         Modifier.testTag("serverMatch-" + item.id + "-" + candidate.id), enabled = enabled)
                 }
                 if (row.match != MatchKind.LINKED) {
-                    FilterChip(selected != null && selected.localId == null,
+                    StitchChoice(selected != null && selected.localId == null,
                         { review.choices[item] = ImportChoice(item, null, row) },
                         { Text(stringResource(Res.string.server_new)) },
                         Modifier.testTag("serverCreate-" + item.id), enabled = enabled)
                 }
-                FilterChip(selected == null, { review.choices.remove(item) },
+                StitchChoice(selected == null, { review.choices.remove(item) },
                     { Text(stringResource(Res.string.server_skip)) },
                     Modifier.testTag("serverSkip-" + item.id), enabled = enabled)
                 if (row.match != MatchKind.LINKED) {
@@ -728,8 +728,8 @@ private fun LocalMatchDialog(
             Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Text(item.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("serverLocalQuery").focusRequester(focus),
-                    label = { Text(stringResource(Res.string.server_find)) }, singleLine = true)
+                StitchSearch(query, { query = it }, stringResource(Res.string.server_find),
+                    Modifier.fillMaxWidth().testTag("serverLocalQuery").focusRequester(focus))
                 LaunchedEffect(focus) { focus.requestFocus() }
                 val term = query.trim()
                 if (term.isEmpty()) {

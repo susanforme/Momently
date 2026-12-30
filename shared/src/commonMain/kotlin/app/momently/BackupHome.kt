@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -10,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -241,20 +239,8 @@ private fun BackupPill(
     label: StringResource, tag: String, enabled: Boolean, action: () -> Unit, modifier: Modifier = Modifier,
     primary: Boolean = false, small: Boolean = false, icon: BackupGlyph? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val border = if (primary) Modifier else Modifier.border(1.dp, colors.outlineVariant, PanelShape)
-    val ink = if (primary) colors.onPrimary else colors.onSurface
-    Row(modifier.testTag(tag).clip(PanelShape).then(border)
-        .background(if (primary) colors.primary else colors.surfaceContainerLowest)
-        .clickable(enabled = enabled, role = Role.Button, onClick = action)
-        .heightIn(min = if (small) 32.dp else 40.dp)
-        .padding(horizontal = if (small) 12.dp else 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) BackupIcon(icon, Modifier.size(16.dp), ink)
-        Text(stringResource(label), color = ink, style = if (primary) MaterialTheme.typography.labelLarge
-            else MaterialTheme.typography.labelMedium)
-    }
+    SettingsButton(stringResource(label), tag, action, modifier, enabled = enabled, filled = primary, small = small,
+        leading = if (icon == null) null else ({ BackupIcon(icon, Modifier.size(16.dp), LocalContentColor.current) }))
 }
 
 @Composable
@@ -289,7 +275,7 @@ private fun MobileBackup(
             }
         }
         HorizontalDivider()
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
             ProtectionLine(actions.protect, encrypted, idle, compact = true)
         }
         HorizontalDivider()
@@ -311,9 +297,7 @@ private fun MobileBackup(
 
 @Composable
 private fun BackupCard(content: @Composable ColumnScope.() -> Unit) {
-    val shape = PanelShape
-    Column(Modifier.fillMaxWidth().clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-        .padding(1.dp), content = content)
+    SettingsPanel(Modifier.fillMaxWidth()) { Column(Modifier.padding(1.dp), content = content) }
 }
 
 @Composable
@@ -334,8 +318,8 @@ private fun BackupRow(
     cloud: Boolean = false, export: Boolean = false, download: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().testTag(tag).clickable(enabled, role = Role.Button, onClick = onClick)
-        .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+    Row(modifier.fillMaxWidth().testTag(tag).settingsRowAction(enabled, onClick)
+        .padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (cloud) BackupIcon(BackupGlyph.CloudSync, Modifier.size(18.dp), colors.onSurfaceVariant)
         Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
@@ -366,18 +350,9 @@ private fun ProtectionLine(change: ((Boolean) -> Unit)?, encrypted: Boolean, ena
             .background(if (compact) colors.surfaceContainerLow else colors.surfaceContainer, PanelShape)
             .padding(2.dp)) {
             for (protect in listOf(true, false)) {
-                val active = encrypted == protect
-                val shape = MaterialTheme.shapes.small
-                val highlight = if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest)
-                    else Modifier
-                Box(Modifier.testTag(if (protect) "backupModePassword" else "backupModePlain")
-                    .then(highlight).clip(shape)
-                    .selectable(active, enabled, role = Role.RadioButton) { change(protect) }
-                    .heightIn(min = 22.dp)
-                    .padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(if (protect) Res.string.backup_encrypted else Res.string.backup_once),
-                        style = type.labelSmall, color = if (active) colors.onSurface else colors.onSurfaceVariant)
-                }
+                SettingsSegment(if (protect) "backupModePassword" else "backupModePlain",
+                    stringResource(if (protect) Res.string.backup_encrypted else Res.string.backup_once),
+                    encrypted == protect, enabled, small = true) { change(protect) }
             }
         }
     }

@@ -101,17 +101,19 @@ internal fun MusicAlbumShelf(
                     bottom = if (compact && groups.isNotEmpty()) 4.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CollectionBar(MediaKind.MUSIC.label(), compact, groups.isEmpty(), grid, { grid = it }, null,
-                    label, "addEntry", add, gridLabel = stringResource(Res.string.stitch_album_wall))
-                if (compact) ShellCategories()
-                tabs()
+                    label, "addEntry", add, gridLabel = stringResource(Res.string.stitch_album_wall),
+                    titleContent = if (compact) null else tabs)
+                if (compact) {
+                    ShellCategories()
+                    tabs()
+                }
                 if (groups.isNotEmpty()) {
                     CollectionSearch(
                         compact, browsing.field, focus,
                         stringResource(Res.string.stitch_album_search), "musicDirectorySearch",
                         filters,
                         (0..filters.size).map { "albumFilter$it" }, chosen, { browsing.toggle(it, filters) },
-                        listOf(Res.string.shelves_title, Res.string.catalog_latest, Res.string.shelf_listen_count)
-                            .map { stringResource(it) }, order, { browsing.order = it }, directFilters = true,
+                        emptyList(), order, { browsing.order = it }, directFilters = compact,
                     )
                 }
             }

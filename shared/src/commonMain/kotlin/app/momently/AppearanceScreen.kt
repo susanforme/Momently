@@ -8,9 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
@@ -44,7 +41,7 @@ internal fun AppearanceScreen(
         servers()
     }
     Column(Modifier.fillMaxSize().testTag("appearance").background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (compact) 12.dp else 16.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = if (compact) 4.dp else 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val back = stringResource(Res.string.server_up)
             Text(stringResource(Res.string.appearance_title), Modifier.weight(1f).testTag("appearanceBack")
@@ -113,9 +110,8 @@ internal fun AppearanceScreen(
 private fun BackupManagementRow(compact: Boolean, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val label = stringResource(Res.string.appearance_files)
-    val action = Modifier.testTag("appearanceBackup").pointerHoverIcon(PointerIcon.Hand)
-        .clickable(role = Role.Button, onClick = open)
-    Row(Modifier.fillMaxWidth().then(if (compact) action else Modifier)
+    val action = if (compact) Modifier.testTag("appearanceBackup").settingsRowAction(click = open) else Modifier
+    Row(Modifier.fillMaxWidth().then(action)
         .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 12.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -126,13 +122,9 @@ private fun BackupManagementRow(compact: Boolean, open: () -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (compact) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
-        else Row(Modifier.clip(PanelShape).border(1.dp, colors.outlineVariant, PanelShape)
-            .then(action).semantics { contentDescription = label }.heightIn(min = 32.dp)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(Res.string.appearance_files_manage), style = MaterialTheme.typography.labelMedium)
-            StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp), colors.onSurfaceVariant)
-        }
+        else SettingsButton(stringResource(Res.string.appearance_files_manage), "appearanceBackup", open,
+            Modifier.semantics { contentDescription = label }, small = true,
+            trailing = { StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp), colors.onSurfaceVariant) })
     }
 }
 
@@ -189,7 +181,7 @@ private fun DisplayPreferences(state: AppearanceState) {
 @Composable
 private fun ProviderLink(compact: Boolean, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val row = if (compact) Modifier.testTag("appearanceProviders").clickable(role = Role.Button, onClick = open)
+    val row = if (compact) Modifier.testTag("appearanceProviders").settingsRowAction(click = open)
         else Modifier
     Row(Modifier.fillMaxWidth().then(row).padding(horizontal = if (compact) 14.dp else 16.dp,
         vertical = if (compact) 12.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),

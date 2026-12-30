@@ -455,11 +455,11 @@ internal fun SeriesEditor(
         },
     ) {
         if (entry == null && add?.source == null) DraftSource(MediaKind.SERIES, name, source) { name = it }
-        if (EditCandidateDetails() || name.isBlank()) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("seriesTitle"),
+        if (EditCandidateDetails() || name.isBlank()) StitchTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("seriesTitle"),
             label = { Text(stringResource(Res.string.series_name)) }, singleLine = true)
         RatingField(rating) { rating = it }
         FavoriteField(favorite) { favorite = it }
-        OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(),
+        StitchTextField(note, { note = it }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(Res.string.series_note)) }, maxLines = 5)
     }
 }
@@ -514,15 +514,15 @@ internal fun EpisodeEditor(
             )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                OutlinedTextField(season, { season = it }, Modifier.weight(1f).testTag("seriesSeason"),
+                StitchTextField(season, { season = it }, Modifier.weight(1f).testTag("seriesSeason"),
                     label = { Text(stringResource(Res.string.series_season)) }, singleLine = true)
-                OutlinedTextField(episode, { episode = it }, Modifier.weight(1f).testTag("seriesEpisode"),
+                StitchTextField(episode, { episode = it }, Modifier.weight(1f).testTag("seriesEpisode"),
                     label = { Text(stringResource(Res.string.series_number)) }, singleLine = true)
             }
             Text(stringResource(if (validEpisode) Res.string.series_special else Res.string.series_bad_number))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                FilterChip(complete, { complete = true }, { Text(stringResource(Res.string.series_complete)) })
-                FilterChip(!complete, { complete = false }, { Text(stringResource(Res.string.series_progress)) },
+                StitchChoice(complete, { complete = true }, { Text(stringResource(Res.string.series_complete)) })
+                StitchChoice(!complete, { complete = false }, { Text(stringResource(Res.string.series_progress)) },
                     Modifier.testTag("seriesProgress"))
             }
         }
@@ -533,15 +533,15 @@ internal fun EpisodeEditor(
                     mediaDuration(current.progressMinutes.toLong(), DurationStyle.Exact)))
             }
             if (!unknown) {
-                OutlinedTextField(dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("seriesDate"),
+                StitchTextField(dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("seriesDate"),
                     label = { Text(stringResource(Res.string.watched_on)) }, singleLine = true, isError = !validDate)
                 if (!validDate) Text(stringResource(Res.string.date_error), color = MaterialTheme.colorScheme.error)
             }
-            FilterChip(unknown, { unknown = !unknown }, { Text(stringResource(Res.string.unknown_date)) })
-            OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().testTag("episodeWatchNote"),
+            StitchChoice(unknown, { unknown = !unknown }, { Text(stringResource(Res.string.unknown_date)) })
+            StitchTextField(note, { note = it }, Modifier.fillMaxWidth().testTag("episodeWatchNote"),
                 label = { Text(stringResource(Res.string.record_note)) }, maxLines = 5)
         } else {
-            OutlinedTextField(minutes, { minutes = it }, Modifier.fillMaxWidth().testTag("seriesPosition"),
+            StitchTextField(minutes, { minutes = it }, Modifier.fillMaxWidth().testTag("seriesPosition"),
                 label = { Text(stringResource(Res.string.series_position)) }, singleLine = true)
             if (position < 0) Text(stringResource(Res.string.series_bad_minutes))
         }

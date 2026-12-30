@@ -373,7 +373,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                             }
                             val selection = editor
                             if (vault is VaultRetention && history.isNotEmpty()) {
-                                FilterChip(selection != null, {
+                                StitchChoice(selection != null, {
                                     audit = null
                                     if (selection != null) editor = null
                                     else launchVault {
@@ -389,14 +389,14 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                     Text(stringResource(Res.string.retention_hint), style = MaterialTheme.typography.bodySmall)
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                                         for (count in (listOf(5, 10, 30) + selection.keepRecent).distinct().sorted()) {
-                                            FilterChip(keep == count, { keep = count; audit = null },
+                                            StitchChoice(keep == count, { keep = count; audit = null },
                                                 modifier = Modifier.testTag("vaultKeep-$count"), enabled = idle, label = {
                                                     Text(stringResource(Res.string.retention_recent, count))
                                                 })
                                         }
                                         // Keep older pins editable even after they leave the history page.
                                         for (id in selection.pinned - history.map { it.id }.toSet()) {
-                                            FilterChip(id in pins, { togglePin(id) }, enabled = idle, label = {
+                                            StitchChoice(id in pins, { togglePin(id) }, enabled = idle, label = {
                                                 Text(stringResource(Res.string.retention_older, id.take(12)))
                                             })
                                         }
@@ -442,7 +442,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                 HorizontalDivider()
                                 VersionLabel(version)
                                 if (selection != null) {
-                                    FilterChip(version.id in pins, { togglePin(version.id) },
+                                    StitchChoice(version.id in pins, { togglePin(version.id) },
                                         modifier = Modifier.testTag("vaultPin-" + version.id), enabled = idle, label = {
                                             Text(stringResource(Res.string.retention_pin, vaultDate(version.millis)))
                                         })

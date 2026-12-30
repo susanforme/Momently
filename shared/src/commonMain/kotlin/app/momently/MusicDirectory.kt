@@ -23,7 +23,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
@@ -66,16 +66,23 @@ internal fun MusicRelease.trackLabel(): String {
 internal fun MusicTabs(active: MusicView, switch: (MusicView) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
-    Row(Modifier.widthIn(max = 360.dp).fillMaxWidth().clip(PanelShape).background(colors.surfaceContainerLow)
-        .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        MusicView.entries.forEach { view ->
-            val selected = view == active
-            Box(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
-                .background(if (selected) colors.surfaceContainerLowest else colors.surfaceContainerLow)
-                .testTag("music" + view.name).selectable(selected, role = Role.Tab) { switch(view) }
-                .heightIn(min = if (compact) 44.dp else 28.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(view.label), color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!compact) Text(MediaKind.MUSIC.label(), Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        val width = if (compact) Modifier.fillMaxWidth() else Modifier
+        Row(width.clip(PanelShape).background(colors.surfaceContainerLow)
+            .padding(if (compact) 4.dp else 2.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            MusicView.entries.forEach { view ->
+                val selected = view == active
+                val cell = if (compact) Modifier.weight(1f) else Modifier
+                Box(cell.clip(MaterialTheme.shapes.small)
+                    .background(if (selected) colors.surfaceContainerLowest else colors.surfaceContainerLow)
+                    .testTag("music" + view.name).selectable(selected, role = Role.Tab) { switch(view) }
+                    .heightIn(min = if (compact) 44.dp else 28.dp)
+                    .padding(horizontal = if (compact) 2.dp else 8.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(view.label), color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }
@@ -182,8 +189,12 @@ private fun DirectoryContent(
         }
     }
     val groupTabs = @Composable {
-        tabs()
-        MusicCatalogActions(library, view, people, releases, entries) { createdAlbum = it }
+        val compact = LocalShellCompact.current
+        Row(if (compact) Modifier.fillMaxWidth() else Modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(if (compact) Modifier.weight(1f) else Modifier) { tabs() }
+            MusicCatalogActions(library, view, people, releases, entries, browsing) { createdAlbum = it }
+        }
     }
     Column(Modifier.fillMaxSize()) {
         val index = remember(entries, people, releases) { MusicIndex(entries, releases, people) }
@@ -256,11 +267,6 @@ private fun DirectoryContent(
                         index.albums.filter { it.id in appearances || it.album?.artistId == group.id }
                     }
                 }
-                val label = stringResource(when {
-                    choosingTrack -> Res.string.stitch_album_log_choose
-                    group.artist == null -> Res.string.music_artists
-                    else -> Res.string.stitch_album_details
-                })
                 if (group.person != null) states.SaveableStateProvider(group.key) {
                     returning.Fallback(searchFocus, false) { key ->
                         albums.any { it.key == key } || group.songs.any { "directorySong-" + it.id == key }
@@ -271,31 +277,20 @@ private fun DirectoryContent(
                         songAlbum = null
                         songId = it
                     }
-                } else ShelfDrawer(group.title, label, ::back, "musicDirectoryBack", choosingTrack || artistId != null) {
-                    states.SaveableStateProvider(group.key) {
-                        returning.Fallback(searchFocus, false) { key ->
-                            albums.any { it.key == key } || group.songs.any { "directorySong-" + it.id == key }
-                        }
-                        Box(Modifier.weight(1f).padding(horizontal = margin)) {
-                            GroupDetails(library, people, entries, group, albums, returning, choosingTrack, { addingTo = group.id }, { albumId = it }) {
-                                if (choosingTrack) {
-                                    logging = it
-                                } else {
-                                    originSong = it
-                                    songAlbum = albumId
-                                    songId = it
-                                }
-                            }
-                        }
-                        if (group.artist != null && group.songs.isNotEmpty()) {
-                            HorizontalDivider()
-                            OutlinedButton({
-                                if (!choosingTrack && group.songs.size == 1) logging = group.songs.single().id
-                                else choosingTrack = !choosingTrack
-                            }, Modifier.fillMaxWidth().padding(horizontal = margin, vertical = 12.dp)
-                                .heightIn(min = 48.dp).testTag("albumLog"), shape = PanelShape) {
-                                Text(stringResource(if (choosingTrack) Res.string.cancel_label else Res.string.catalog_log_track))
-                            }
+                } else states.SaveableStateProvider(group.key) {
+                    val editions = remember(index, group) {
+                        index.albums.filter { it.title == group.title && it.album?.artistId == group.album?.artistId }
+                    }
+                    returning.Fallback(searchFocus, false) { key -> group.songs.any { "directorySong-" + it.id == key } }
+                    MusicAlbumBoard(library, group, editions, people, entries, returning, choosingTrack, ::back,
+                        { addingTo = group.id }, { albumId = it }, {
+                            if (!choosingTrack && group.songs.size == 1) logging = group.songs.single().id
+                            else choosingTrack = !choosingTrack
+                        }) {
+                        if (choosingTrack) logging = it else {
+                            originSong = it
+                            songAlbum = albumId
+                            songId = it
                         }
                     }
                 }
@@ -330,12 +325,12 @@ private fun ArtistDirectory(
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = if (compact) 16.dp else 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(MediaKind.MUSIC.label(), Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() },
-                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+        if (compact) {
+            Text(MediaKind.MUSIC.label(), Modifier.padding(vertical = 12.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium)
+            Box(Modifier.padding(bottom = 12.dp)) { ShellCategories() }
         }
-        if (compact) Box(Modifier.padding(bottom = 12.dp)) { ShellCategories() }
-        tabs()
+        Box(Modifier.padding(top = if (compact) 0.dp else 16.dp)) { tabs() }
         OutlinedTextField(
             query, { field.setTextAndPlaceCursorAtEnd(it) }, Modifier.fillMaxWidth().padding(vertical = 12.dp)
                 .focusRequester(focus).testTag("musicDirectorySearch"),
@@ -377,81 +372,4 @@ private fun GroupRow(row: MusicGroup, returning: ShelfReturnFocus, open: () -> U
         StitchIcon(Glyph.ChevronRight, tint = colors.onSurfaceVariant)
     }
     HorizontalDivider()
-}
-
-@Composable
-private fun GroupDetails(
-    library: MusicLibrary, people: List<MusicArtist>, entries: List<Song>,
-    group: MusicGroup, albums: List<MusicGroup>, returning: ShelfReturnFocus, choosingTrack: Boolean,
-    addTrack: () -> Unit, openAlbum: (String) -> Unit, openSong: (String) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (group.artist != null) {
-                    val status = stringResource(if (group.album?.listens.isNullOrEmpty()) Res.string.album_not_logged
-                        else Res.string.album_logged)
-                    ShelfIdentity(group.coverRef, group.title, group.albumCaption(status))
-                } else {
-                    Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-                }
-                if (group.artist == null) Text(stringResource(Res.string.music_collection_counts, group.songs.size, group.listens),
-                    Modifier.testTag("musicTotals"), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        if (!choosingTrack) item {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MusicProfile(library, people, entries, group)
-            }
-        }
-        if (albums.isNotEmpty()) {
-            item { Text(stringResource(Res.string.music_albums), style = MaterialTheme.typography.titleMedium) }
-            items(albums, key = { it.key }) { album -> GroupRow(album, returning) { openAlbum(album.id) } }
-        }
-        item {
-            if (group.artist != null) Text(stringResource(Res.string.music_collection_counts, group.songs.size, group.listens),
-                Modifier.testTag("musicTotals"), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(if (group.artist == null) Res.string.music_songs else Res.string.shelves_tracks),
-                    Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
-                if (group.artist != null && !choosingTrack) {
-                    TextButton(addTrack, Modifier.testTag("albumAddTrack")) {
-                        StitchIcon(Glyph.Plus, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(Res.string.stitch_album_track))
-                    }
-                }
-            }
-            HorizontalDivider()
-        }
-        items(group.songs, key = { it.id }) { song ->
-            val tag = "directorySong-" + song.id
-            Row(returning.item(tag).fillMaxWidth().testTag(tag)
-                .clickable(role = Role.Button) { openSong(song.id) }.padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (group.artist != null) {
-                    Text(checkNotNull(song.onAlbum(group.id)).trackLabel(),
-                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelLarge)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(song.details.title, style = MaterialTheme.typography.titleMedium)
-                    if (song.details.collaborators.isNotEmpty() || group.artist != null && group.artist != song.details.artist) {
-                        Text((listOf(song.details.artist) + song.details.collaborators).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    }
-                    if (group.artist == null) Text(song.details.album.ifBlank { stringResource(Res.string.music_single) },
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
-                if (song.details.favorite) {
-                    val favorite = stringResource(Res.string.favorite_label)
-                    StitchIcon(Glyph.Heart, Modifier.size(16.dp).semantics { contentDescription = favorite }, colors.tertiary)
-                }
-                Text(stringResource(Res.string.music_listens_count, song.listens.size),
-                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                StitchIcon(if (choosingTrack) Glyph.Plus else Glyph.ChevronRight, Modifier.size(16.dp), colors.onSurfaceVariant)
-            }
-            HorizontalDivider()
-        }
-    }
 }

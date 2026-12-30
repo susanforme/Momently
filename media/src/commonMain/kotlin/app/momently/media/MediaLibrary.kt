@@ -14,6 +14,8 @@ data class MediaHit(
     val watchedEpisodes: Long? = null,
     val releaseYear: Int? = null,
     val play: GameSearchSummary? = null,
+    /** Optional artwork owner; navigation, filters and pagination always use the hit's own identity. */
+    val artworkRef: MediaRef? = null,
 )
 
 /** Matches SQLite ORDER BY title COLLATE NOCASE, kind, id, including non-BMP titles. */

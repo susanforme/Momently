@@ -264,14 +264,14 @@ private fun PlatformMenu(
     Box {
         IconButton({ open = true }, Modifier.testTag("gamePlatformMenu-" + game.id)
             .semantics { contentDescription = label }) { StitchIcon(Glyph.More) }
-        DropdownMenu(open, { open = false }) {
-            DropdownMenuItem(
+        StitchMenu(open, { open = false }) {
+            StitchMenuItem(
                 text = { Text(stringResource(Res.string.record_play)) },
                 onClick = { open = false; log(game) }, modifier = Modifier.testTag("gamePlatformLog-" + game.id),
             )
-            DropdownMenuItem(text = { Text(stringResource(Res.string.game_edit)) },
+            StitchMenuItem(text = { Text(stringResource(Res.string.game_edit)) },
                 onClick = { open = false; edit(game) }, modifier = Modifier.testTag("gamePlatformEdit-" + game.id))
-            DropdownMenuItem(text = { Text(stringResource(Res.string.archive_platform_manage)) },
+            StitchMenuItem(text = { Text(stringResource(Res.string.archive_platform_manage)) },
                 onClick = { open = false; manage(game) }, modifier = Modifier.testTag("gamePlatformManage"))
         }
     }
@@ -311,8 +311,8 @@ private fun PlatformSessions(
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(Res.string.archive_platform_new_session))
             }
-            DropdownMenu(choosing, { choosing = false }) {
-                for (game in games) DropdownMenuItem(
+            StitchMenu(choosing, { choosing = false }) {
+                for (game in games) StitchMenuItem(
                     text = { Text(game.details.edition.ifBlank { game.details.title }) },
                     onClick = { choosing = false; log(game) }, modifier = Modifier.testTag("gameSessionAdd-" + game.id),
                 )

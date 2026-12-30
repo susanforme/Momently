@@ -305,7 +305,7 @@ internal fun SearchResults(
 internal fun MediaRef.resultLabel(): String = when {
     kind != MediaKind.MUSIC -> kind.label()
     id.startsWith("artist:") -> stringResource(Res.string.music_artist)
-    id.startsWith("album:") -> stringResource(Res.string.duplicate_album)
+    id.startsWith("album:") -> stringResource(Res.string.index_music_album)
     else -> stringResource(Res.string.server_track)
 }
 
@@ -326,10 +326,14 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, h
             .padding(horizontal = if (card) 8.dp else 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 8.dp),
     ) {
-        val width = if (compact) 44.dp else 36.dp
+        val width = when {
+            hit.kind == MediaKind.MUSIC -> if (compact) 48.dp else 40.dp
+            compact -> 44.dp
+            else -> 36.dp
+        }
         val artworkHeight = if (hit.kind == MediaKind.MUSIC) width else if (compact) 64.dp else 48.dp
         MediaArtwork(
-            ref, hit.title,
+            hit.artworkRef ?: ref, hit.title,
             Modifier.size(width, artworkHeight).clip(MaterialTheme.shapes.small),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

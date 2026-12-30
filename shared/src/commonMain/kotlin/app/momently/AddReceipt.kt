@@ -1,11 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
@@ -47,31 +44,28 @@ internal fun AddNotice(library: MediaLibrary, receipt: AddReceipt, modifier: Mod
     var undoing by remember(ref) { mutableStateOf(false) }
     var failed by remember(ref) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(ref, undoing) {
-        if (!undoing) { delay(6000); receipt.clear(ref) }
+    val timeout = feedbackTimeout(6000)
+    LaunchedEffect(ref, undoing, timeout) {
+        if (!undoing) { delay(timeout); receipt.clear(ref) }
     }
-    Snackbar(modifier.padding(12.dp).widthIn(max = 520.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        action = {
-            Row {
-                TextButton({ receipt.clear(ref); view(ref) }, enabled = !undoing) {
-                    Text(stringResource(Res.string.add_view), color = MaterialTheme.colorScheme.inversePrimary)
-                }
-                TextButton({
-                    if (!undoing) {
-                        undoing = true
-                        scope.launch {
-                            try {
-                                if (library.item(ref).first() == item) library.management.trash(setOf(ref))
-                                receipt.clear(ref)
-                            } catch (c: CancellationException) { throw c }
-                            catch (_: Exception) { failed = true; undoing = false }
-                        }
+    StitchToast(
+        if (failed) stringResource(Res.string.save_error) else stringResource(Res.string.add_saved, item.title),
+        if (failed) FeedbackTone.Error else FeedbackTone.Success,
+        "addToast", { receipt.clear(ref) }, modifier.padding(12.dp), enabled = !undoing,
+        actions = listOf(
+            FeedbackAction(stringResource(Res.string.add_view), "viewAdd") { receipt.clear(ref); view(ref) },
+            FeedbackAction(stringResource(Res.string.manage_undo), "undoAdd") {
+                if (!undoing) {
+                    undoing = true
+                    scope.launch {
+                        try {
+                            if (library.item(ref).first() == item) library.management.trash(setOf(ref))
+                            receipt.clear(ref)
+                        } catch (c: CancellationException) { throw c }
+                        catch (_: Exception) { failed = true; undoing = false }
                     }
-                }, Modifier.testTag("undoAdd"), enabled = !undoing) {
-                    Text(stringResource(Res.string.manage_undo), color = MaterialTheme.colorScheme.inversePrimary)
                 }
-            }
-        }) {
-        Text(if (failed) stringResource(Res.string.save_error) else stringResource(Res.string.add_saved, item.title))
-    }
+            },
+        ),
+    )
 }

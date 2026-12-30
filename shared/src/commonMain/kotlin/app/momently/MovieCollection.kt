@@ -7,6 +7,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,9 +44,9 @@ import org.jetbrains.compose.resources.stringResource
 internal val MovieCorner = RoundedCornerShape(12.dp)
 
 @Composable
-internal fun MovieArt(movie: Movie, modifier: Modifier, shadow: Dp = 2.dp) {
+internal fun MovieArt(movie: Movie, modifier: Modifier, shadow: Dp = 2.dp, shape: RoundedCornerShape = MovieCorner) {
     MediaArtwork(MediaRef(MediaKind.MOVIE, movie.id), movie.title,
-        modifier.aspectRatio(2f / 3f).shadow(shadow, MovieCorner).clip(MovieCorner))
+        modifier.aspectRatio(2f / 3f).shadow(shadow, shape).clip(shape))
 }
 
 @Composable
@@ -92,13 +95,14 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
     val revealTitle = (hovered || focused) && !compact
     val still = !allowTitleMarquee
     val favorite = if (movie.favorite) stringResource(Res.string.favorite_label) else null
-    Column(modifier.fillMaxWidth().testTag("movieCard").semantics {
+    Column(modifier.fillMaxWidth().testTag("movieCard").pointerHoverIcon(PointerIcon.Hand).semantics {
         if (favorite != null) stateDescription = favorite
     }.clickable(
         interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick,
     )) {
         Box {
-            MovieArt(movie, Modifier.fillMaxWidth(), if (hovered || focused) 6.dp else 2.dp)
+            MovieArt(movie, Modifier.fillMaxWidth().then(if (focused) Modifier.border(2.dp, colors.primary, MovieCorner) else Modifier),
+                if (hovered || focused) 6.dp else 2.dp)
             if (movie.favorite && (hovered || focused)) {
                 Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
                     color = colors.surfaceContainerLowest.copy(alpha = .94f)) {
@@ -119,20 +123,29 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
             return@Column
         }
         Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp),
+            verticalAlignment = if (compact) Alignment.Top else Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val lines = if (compact) 2 else 1
             Text(movie.title, Modifier.weight(1f).then(if (revealTitle && !still) Modifier.basicMarquee() else Modifier),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = if (revealTitle && still) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
-            movie.year?.let { NumberLabel(it.toString(), Modifier.padding(top = 3.dp)) }
+            movie.year?.let { NumberLabel(it.toString(), if (compact) Modifier.padding(top = 2.dp) else Modifier) }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            StitchIcon(Glyph.Clock, Modifier.size(14.dp), colors.onSurfaceVariant)
-            Text(movieDate(movie), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            movie.rating?.let { CollectionScore(it) }
-        }
+        PosterMeta(movieDate(movie), movie.rating, Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+internal fun PosterMeta(date: String?, rating: Int?, modifier: Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (date != null) {
+            StitchIcon(Glyph.Clock, Modifier.size(14.dp), muted)
+            Text(date, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else Spacer(Modifier.weight(1f))
+        rating?.let { CollectionScore(it) }
     }
 }
 
@@ -232,14 +245,15 @@ internal fun MovieListRow(
     val score = movie.rating?.let { personalRatingScale.label(it, decimal = true) }
     val stackScore = compact && layoutFontScale > 1.25f
     Column {
-        Row(modifier.fillMaxWidth().testTag("movieCard").clip(MovieCorner)
+        Row(modifier.fillMaxWidth().testTag("movieCard").pointerHoverIcon(PointerIcon.Hand).clip(MovieCorner)
+            .then(if (focused) Modifier.border(2.dp, colors.primary, MovieCorner) else Modifier)
             .background(if (hovered || focused || actionFocused || actionHovered) colors.surfaceContainerLow else colors.surfaceContainerLowest)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                MovieArt(movie, Modifier.width(40.dp))
+                MovieArt(movie, Modifier.width(40.dp), shape = RoundedCornerShape(8.dp))
                 Column(Modifier.weight(1f)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -270,12 +284,18 @@ internal fun MovieListRow(
                 if (!compact) {
                     val label = stringResource(Res.string.record_watch)
                     val showAction = hasDifference || hovered || focused || actionHovered || actionFocused
+                    val highlight = actionFocused || actionHovered
                     OutlinedButton(onWatch, Modifier.widthIn(max = 106.dp)
                         .then(if (layoutFontScale > 1f) Modifier.heightIn(min = 28.dp) else Modifier.height(28.dp))
                         .alpha(if (showAction) 1f else 0f).testTag("movieListWatch-" + movie.id)
                         .semantics { contentDescription = label + " · " + movie.title },
                         interactionSource = actionInteraction,
-                        border = BorderStroke(1.dp, colors.outlineVariant), shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (highlight) colors.primary else colors.surfaceContainerLowest,
+                            contentColor = if (highlight) colors.onPrimary else colors.onSurface,
+                        ),
+                        border = BorderStroke(1.dp, if (highlight) colors.primary else colors.outlineVariant),
+                        shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                         Text(label, style = MaterialTheme.typography.labelSmall)
                     }

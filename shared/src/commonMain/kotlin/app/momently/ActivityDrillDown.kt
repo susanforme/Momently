@@ -74,8 +74,8 @@ internal fun ActivityDrillDown(
                 summary.works.filter { (_, hit) -> hit.title.contains(query.trim(), true) || hit.subtitle.contains(query.trim(), true) }
             }
             Column {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("statsWorkQuery"),
-                    label = { Text(stringResource(Res.string.stats_find_work)) }, singleLine = true)
+                StitchSearch(query, { query = it }, stringResource(Res.string.stats_find_work),
+                    Modifier.fillMaxWidth().testTag("statsWorkQuery"))
                 if (matches.isEmpty()) Text(stringResource(Res.string.stats_none))
                 LazyColumn(Modifier.heightIn(max = 400.dp)) {
                     items(matches, key = { it.first.kind.name + it.first.id }) { (ref, hit) ->

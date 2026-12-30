@@ -48,13 +48,13 @@ internal fun BatchActions(
                     Text(stringResource(Res.string.batch_movie_fields))
                     StitchIcon(Glyph.More, Modifier.padding(start = 4.dp))
                 }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    if (movies > 0) DropdownMenuItem(
+                StitchMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    if (movies > 0) StitchMenuItem(
                         text = { Text(stringResource(Res.string.batch_positions, movies)) },
                         onClick = { expanded = false; open(ReviewField.Position) },
                         modifier = Modifier.testTag("batchPositions"),
                     )
-                    if (ratings > 0) DropdownMenuItem(
+                    if (ratings > 0) StitchMenuItem(
                         text = { Text(stringResource(Res.string.batch_ratings, ratings)) },
                         onClick = { expanded = false; open(ReviewField.Rating) },
                         modifier = Modifier.testTag("batchRatings"),

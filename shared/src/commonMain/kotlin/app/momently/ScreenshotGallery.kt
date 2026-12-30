@@ -567,7 +567,7 @@ private fun ScreenshotDetail(library: ScreenshotLibrary, files: BackupFiles, sho
             .padding(16.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
             Text(listOfNotNull(shot.draft.platform, shot.draft.edition, shot.draft.capturedAt,
                 "${shot.width} × ${shot.height}").joinToString(" · "))
-            OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth().testTag("shotDescription"),
+            StitchTextField(description, { description = it }, Modifier.fillMaxWidth().testTag("shotDescription"),
                 label = { Text(stringResource(Res.string.shot_description)) }, enabled = enabled, maxLines = 3)
             Text(stringResource(Res.string.shot_warning), style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {

@@ -261,11 +261,13 @@ internal fun MovieEditor(
                 OutlinedTextField(
                     titleField, Modifier.fillMaxWidth().testTag("movieTitle"),
                     enabled = !saving, label = { Text(stringResource(Res.string.movie_title)) },
+                    shape = PanelShape, textStyle = MaterialTheme.typography.bodyMedium, colors = stitchFieldColors(),
                     lineLimits = TextFieldLineLimits.SingleLine, isError = validated && badTitle,
                 )
                 OutlinedTextField(
                     yearField, Modifier.fillMaxWidth().testTag("movieYear"), enabled = !saving,
                     label = { Text(stringResource(Res.string.release_year)) },
+                    shape = PanelShape, textStyle = MaterialTheme.typography.bodyMedium, colors = stitchFieldColors(),
                     lineLimits = TextFieldLineLimits.SingleLine, isError = (validated && badYear) || yearConflict,
                 )
             }
@@ -298,7 +300,7 @@ internal fun MovieEditor(
                 if (showDetails) {
                     MovieTextField(originalTitle, { originalTitle = it }, "movieOriginalTitle",
                         stringResource(Res.string.movie_original_title), !saving)
-                    OutlinedTextField(
+                    StitchTextField(
                         premiere, { premiere = it }, Modifier.fillMaxWidth().testTag("moviePremiere"),
                         enabled = !saving, singleLine = true, isError = badPremiere || yearConflict,
                         label = { Text(stringResource(Res.string.movie_premiere)) },
@@ -325,13 +327,14 @@ internal fun MovieEditor(
                     ratingField, Modifier.fillMaxWidth().testTag("movieRating"),
                     enabled = !saving, label = { Text(stringResource(Res.string.rating_range)) },
                     leadingIcon = { StitchIcon(Glyph.Star, tint = MaterialTheme.colorScheme.secondary) },
+                    shape = PanelShape, textStyle = MaterialTheme.typography.bodyMedium, colors = stitchFieldColors(),
                     lineLimits = TextFieldLineLimits.SingleLine, isError = validated && badRating,
                 )
                 if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
             }
             if (showWatch) {
                 if (!unknown) {
-                    OutlinedTextField(
+                    StitchTextField(
                         dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("watchDate"),
                         enabled = !saving, label = { Text(stringResource(Res.string.watched_on)) },
                         placeholder = { Text(stringResource(Res.string.date_hint)) },
@@ -340,13 +343,13 @@ internal fun MovieEditor(
                     )
                     if (validated && badDate) ErrorLabel(stringResource(Res.string.date_error))
                 }
-                FilterChip(unknown, { unknown = !unknown }, {
+                StitchChoice(unknown, { unknown = !unknown }, {
                     Text(stringResource(Res.string.unknown_date))
                 }, enabled = !saving, modifier = Modifier.testTag("watchUnknownDate"))
                 if (movie != null && movie.editions.isNotEmpty()) {
                     EditionChoice(movie, edition, !saving) { edition = it }
                 }
-                OutlinedTextField(
+                StitchTextField(
                     note, { note = it }, Modifier.fillMaxWidth().testTag("watchNote"),
                     enabled = !saving, label = { Text(stringResource(Res.string.record_note)) },
                     minLines = 2, maxLines = 5,
@@ -362,7 +365,7 @@ internal fun MovieEditor(
 private fun MovieTextField(
     value: String, change: (String) -> Unit, tag: String, label: String, enabled: Boolean, lines: Int = 1,
 ) {
-    OutlinedTextField(
+    StitchTextField(
         value, change, Modifier.fillMaxWidth().testTag(tag), enabled = enabled,
         label = { Text(label) }, singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 6,
     )

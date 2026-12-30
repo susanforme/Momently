@@ -189,7 +189,7 @@ private fun PersonalFieldEditor(
         } else {
             if (dateField) Text(stringResource(Res.string.game_date_format), style = MaterialTheme.typography.bodySmall)
             val focus = remember { FocusRequester() }
-            OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth().testTag("gamePersonalInput").focusRequester(focus),
+            StitchTextField(value, { value = it }, Modifier.fillMaxWidth().testTag("gamePersonalInput").focusRequester(focus),
                 singleLine = field != PersonalField.Notes, minLines = if (field == PersonalField.Notes) 4 else 1,
                 label = { Text(if (field == PersonalField.Rating) stringResource(Res.string.rating_range) else title) },
                 isError = error != null)

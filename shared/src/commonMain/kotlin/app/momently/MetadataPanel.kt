@@ -120,7 +120,7 @@ private fun PanelBody(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 for (item in roles) {
-                    FilterChip(item == role, { role = item }, { Text(stringResource(item.labelResource)) },
+                    StitchChoice(item == role, { role = item }, { Text(stringResource(item.labelResource)) },
                         Modifier.testTag("artRole-$item"), enabled = !actions.busy)
                 }
             }
@@ -493,11 +493,11 @@ private fun SearchSources(
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         providers.forEach {
-            FilterChip(!tmdb && provider == it, { provider = it }, { Text(it.label) },
+            StitchChoice(!tmdb && provider == it, { provider = it }, { Text(it.label) },
                 Modifier.testTag("metadataProvider-" + it.name), enabled = idle)
         }
         if (allowTmdb && screenKind) {
-            FilterChip(tmdb, { provider = ProviderId.TMDB }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
+            StitchChoice(tmdb, { provider = ProviderId.TMDB }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
         }
     }
     val page = GamePage.forProvider(provider)
@@ -505,7 +505,7 @@ private fun SearchSources(
         var input by remember(page) { mutableStateOf("") }
         val candidate = remember(page, input) { page.resolve(input) }
         Text(stringResource(Res.string.game_page_hint), style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(
+        StitchTextField(
             input, { input = it }, Modifier.fillMaxWidth().testTag("gamePageReference"),
             label = { Text(stringResource(if (page == GamePage.Igdb) Res.string.game_page_slug else Res.string.game_page_id)) },
             singleLine = true, enabled = idle, isError = input.isNotBlank() && candidate == null,
@@ -520,14 +520,14 @@ private fun SearchSources(
         if (!tmdb) Text(stringResource(Res.string.metadata_unfiltered), style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.Center) {
             Text(stringResource(Res.string.metadata_language), Modifier.align(Alignment.CenterVertically))
-            FilterChip(language == "en", { language = "en" }, { Text(stringResource(Res.string.metadata_english)) },
+            StitchChoice(language == "en", { language = "en" }, { Text(stringResource(Res.string.metadata_english)) },
                 Modifier.testTag("metadataLanguage-en"), enabled = idle)
-            FilterChip(language == "zh", { language = "zh" }, { Text(stringResource(Res.string.metadata_chinese)) },
+            StitchChoice(language == "zh", { language = "zh" }, { Text(stringResource(Res.string.metadata_chinese)) },
                 Modifier.testTag("metadataLanguage-zh"), enabled = idle)
         }
     }
-    OutlinedTextField(query, { query = it.take(256) }, Modifier.fillMaxWidth().testTag("metadataQuery"),
-        singleLine = true, enabled = idle, label = { Text(stringResource(Res.string.metadata_query)) })
+    StitchSearch(query, { query = it.take(256) }, stringResource(Res.string.metadata_query),
+        Modifier.fillMaxWidth().testTag("metadataQuery"), enabled = idle)
     val connected by produceState<Boolean?>(null, tmdb, service) {
         if (tmdb) value = try { service.hasTmdbToken() }
         catch (c: CancellationException) { throw c } catch (_: Exception) { false }
@@ -777,7 +777,7 @@ private fun Covers(
         }
         else -> Unit
     }
-    OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth().testTag("artworkURL"),
+    StitchTextField(url, { url = it }, Modifier.fillMaxWidth().testTag("artworkURL"),
         singleLine = true, enabled = idle, label = { Text(stringResource(Res.string.metadata_manual)) })
     Text(stringResource(Res.string.metadata_hint), style = MaterialTheme.typography.bodySmall)
     val address = url.trim()

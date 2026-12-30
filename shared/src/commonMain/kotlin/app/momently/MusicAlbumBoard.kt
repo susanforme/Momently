@@ -1,0 +1,278 @@
+package app.momently
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.momently.media.*
+import app.momently.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun MusicAlbumBoard(
+    library: MusicLibrary, group: MusicGroup, editions: List<MusicGroup>, people: List<MusicArtist>,
+    entries: List<Song>, returning: ShelfReturnFocus, choosing: Boolean, close: () -> Unit,
+    addTrack: () -> Unit, openEdition: (String) -> Unit, logTrack: () -> Unit, openSong: (String) -> Unit,
+) {
+    ShelfDetail(close, blocksRail = choosing)
+    val album = requireNotNull(group.album)
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    val gap = if (compact) 16.dp else 24.dp
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var logging by rememberSaveable { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize().testTag("albumBoard").semantics { paneTitle = album.title },
+        color = colors.surfaceContainerLowest) {
+        Column {
+            BoardHeader(if (choosing) stringResource(Res.string.stitch_album_log_choose) else album.title,
+                "musicDirectoryBack", close) {
+                if (choosing) SettingsAction(stringResource(Res.string.cancel_label), "albumLog", click = logTrack)
+                else {
+                    if (!compact) SettingsAction(stringResource(Res.string.album_board_edit), "editAlbum", Glyph.Edit) {
+                        editing = true
+                    }
+                    SettingsAction(stringResource(Res.string.album_board_log), "logAlbum", Glyph.Plus,
+                        filled = true, condensed = true) { logging = true }
+                }
+            }
+            LazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxSize().testTag("albumScroll"),
+                contentPadding = PaddingValues(start = gap, end = gap, top = gap, bottom = 88.dp)) {
+                if (!choosing) item("identity") {
+                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                        AlbumIdentity(group, editions.size, compact)
+                        AlbumTabs(page, compact) { page = it }
+                    }
+                    Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
+                }
+                when {
+                    choosing || page == 0 -> {
+                        item("releases") {
+                            if (!choosing) {
+                                if (!compact) BoardHeading(stringResource(Res.string.album_board_media))
+                                AlbumEditions(group, editions, openEdition)
+                            }
+                            FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically) {
+                                if (!compact) BoardHeading(stringResource(Res.string.album_board_list))
+                                Text(stringResource(Res.string.music_collection_counts, group.songs.size, group.listens),
+                                    Modifier.testTag("musicTotals"), style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant)
+                                if (!choosing) {
+                                    TextButton(addTrack, Modifier.testTag("albumAddTrack")) {
+                                        StitchIcon(Glyph.Plus, Modifier.size(16.dp))
+                                        Text(stringResource(Res.string.stitch_album_track))
+                                    }
+                                    if (group.songs.isNotEmpty()) TextButton(logTrack, Modifier.testTag("albumLog")) {
+                                        Text(stringResource(Res.string.catalog_log_track))
+                                    }
+                                }
+                            }
+                            if (group.songs.isEmpty()) Text(stringResource(Res.string.catalog_empty),
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            else HorizontalDivider()
+                        }
+                        items(group.songs, key = { it.id }) { song ->
+                            val tag = "directorySong-" + song.id
+                            Row(returning.item(tag).fillMaxWidth().testTag(tag)
+                                .clickable(role = Role.Button) { openSong(song.id) }
+                                .heightIn(min = if (compact) 48.dp else 44.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(requireNotNull(song.onAlbum(group.id)).trackLabel(),
+                                    fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelMedium)
+                                Column(Modifier.weight(1f)) {
+                                    Text(song.details.title, style = MaterialTheme.typography.bodyMedium)
+                                    if (song.details.collaborators.isNotEmpty() || album.artist != song.details.artist) {
+                                        Text((listOf(song.details.artist) + song.details.collaborators).joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                    }
+                                }
+                                if (song.details.favorite) {
+                                    val favorite = stringResource(Res.string.favorite_label)
+                                    StitchIcon(Glyph.Heart, Modifier.size(16.dp).semantics { contentDescription = favorite }, colors.tertiary)
+                                }
+                                Text(stringResource(Res.string.music_listens_count, song.listens.size),
+                                    style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                StitchIcon(if (choosing) Glyph.Plus else Glyph.ChevronRight, Modifier.size(16.dp), colors.onSurfaceVariant)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                    page == 1 -> item("credits") {
+                        BoardCard(Modifier.fillMaxWidth().testTag("albumCredits")) {
+                            BoardHeading(stringResource(Res.string.album_board_artist))
+                            Text(album.artist)
+                            val others = remember(group) {
+                                group.songs.flatMap { listOf(it.details.artist) + it.details.collaborators }
+                                    .distinct().filter { it != album.artist }
+                            }
+                            if (others.isNotEmpty()) {
+                                HorizontalDivider()
+                                BoardHeading(stringResource(Res.string.album_board_guests))
+                                Text(others.joinToString(" × "))
+                            }
+                            val genres = group.songs.map { it.details.genre }.filter(String::isNotBlank).distinct()
+                            if (genres.isNotEmpty()) {
+                                HorizontalDivider()
+                                BoardHeading(stringResource(Res.string.music_genre))
+                                Text(genres.joinToString(" / "))
+                            }
+                        }
+                    }
+                    else -> item("profile") {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MusicProfile(library, people, entries, group)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (editing) AlbumForm(library, album, people, entries) { editing = false }
+    if (logging) AlbumListenForm(library, album, null) { logging = false }
+}
+
+@Composable
+private fun AlbumIdentity(group: MusicGroup, count: Int, compact: Boolean) {
+    val album = requireNotNull(group.album)
+    val colors = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp)) {
+        val artwork = Modifier.size(if (compact) 96.dp else 160.dp).shadow(1.dp, PanelShape).clip(PanelShape)
+        if (group.representative?.albumId == album.id) MediaArtwork(group.coverRef, group.title, artwork)
+        else ArtworkFallback(MediaKind.MUSIC, group.title, artwork)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(group.title, style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(album.edition, album.artist).filter(String::isNotBlank).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(if (album.listens.isEmpty()) Res.string.album_not_logged else Res.string.album_logged),
+                    Modifier.background(colors.surfaceContainer, CircleShape).border(1.dp, colors.outlineVariant, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                album.rating?.let { score ->
+                    Row(Modifier.background(colors.surfaceContainerLow, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        StitchIcon(Glyph.Star, Modifier.size(14.dp), colors.secondary)
+                        Text(personalRatingScale.label(score), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                if (album.favorite) StitchIcon(Glyph.Heart, Modifier.size(16.dp), colors.tertiary)
+            }
+            if (!compact) AlbumMetrics(album, count, false)
+        }
+    }
+    if (compact) AlbumMetrics(album, count, true)
+}
+
+@Composable
+private fun AlbumMetrics(album: MusicAlbum, count: Int, compact: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val metrics = listOf(
+        Triple(Glyph.Music, Res.string.album_board_listens, stringResource(Res.string.album_board_plays, album.listens.size)),
+        // The local catalog has no authoritative duration. Never estimate it from listen counts.
+        Triple(Glyph.Clock, Res.string.album_board_duration, "—"),
+        Triple(Glyph.Calendar, Res.string.album_board_recent, album.listens.maxOfOrNull { it.date }?.toString() ?: "—"),
+        Triple(Glyph.Library, Res.string.album_board_versions, stringResource(Res.string.album_board_count, count)),
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (compact || maxWidth < 530.dp * layoutFontScale) 2 else 4
+        val gap = if (compact) 8.dp else 12.dp
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            metrics.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { (icon, label, value) ->
+                        Column(Modifier.weight(1f).fillMaxHeight().background(colors.surfaceContainerLow, PanelShape)
+                            .border(1.dp, colors.outlineVariant, PanelShape).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (!compact) StitchIcon(icon, Modifier.size(16.dp), colors.onSurfaceVariant)
+                                Text(stringResource(label), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text(value, style = if (icon == Glyph.Calendar) MaterialTheme.typography.labelMedium
+                                else if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
+                                fontFamily = if (icon == Glyph.Calendar) FontFamily.Monospace else null)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumTabs(page: Int, compact: Boolean, select: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tabs = listOf(Triple("albumTracksTab", Glyph.List, Res.string.album_board_tracks),
+        Triple("albumCreditsTab", Glyph.Info, Res.string.album_board_credits),
+        Triple("albumProfileTab", Glyph.Library, Res.string.album_board_profile))
+    Column {
+        Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            tabs.forEachIndexed { index, (tag, icon, label) ->
+                val selected = index == page
+                Column(Modifier.testTag(tag).selectable(selected, role = Role.Tab) { select(index) }.drawBehind {
+                    if (selected) {
+                        val stroke = 2.dp.toPx()
+                        drawRect(colors.primary, androidx.compose.ui.geometry.Offset(0f, size.height - stroke),
+                            androidx.compose.ui.geometry.Size(size.width, stroke))
+                    }
+                }) {
+                    Row(Modifier.heightIn(min = if (compact) 44.dp else 40.dp)
+                        .padding(horizontal = if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!compact) StitchIcon(icon, Modifier.size(16.dp), colors.onSurfaceVariant)
+                        Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) colors.onSurface else colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+    }
+}
+
+@Composable
+private fun AlbumEditions(group: MusicGroup, editions: List<MusicGroup>, open: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().border(1.dp, colors.outlineVariant, PanelShape).clip(PanelShape)) {
+        editions.forEachIndexed { index, row ->
+            if (index != 0) HorizontalDivider()
+            val album = requireNotNull(row.album)
+            val selected = row.id == group.id
+            Row(Modifier.fillMaxWidth().testTag("albumEdition-" + row.id)
+                .selectable(selected, role = Role.RadioButton) { if (!selected) open(row.id) }
+                .padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StitchIcon(Glyph.Music, Modifier.size(20.dp), colors.onSurfaceVariant)
+                Column(Modifier.weight(1f)) {
+                    Text(album.edition.ifBlank { stringResource(Res.string.album_board_edition, "#" + album.id.take(8)) },
+                        style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(Res.string.music_collection_counts, row.songs.size, row.listens),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                if (selected) BoardLabel(stringResource(Res.string.album_board_current))
+                else StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp))
+            }
+        }
+    }
+}

@@ -57,7 +57,7 @@ class MusicDirectoryTest {
                 await("album-" + first.albumId).performClick()
                 await("musicTotals").assertTextContains("3", substring = true).assertTextContains("2", substring = true)
                 onNodeWithTag("directorySong-" + other.id).assertDoesNotExist()
-                await("directorySong-" + second.id).performClick()
+                await("directorySong-" + second.id).performScrollTo().performClick()
                 await("musicListen").assertExists()
                 await("track-" + second.id).assertIsSelected()
                 await("musicDirectoryBack").performClick()

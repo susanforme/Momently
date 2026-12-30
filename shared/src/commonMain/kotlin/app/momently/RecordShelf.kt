@@ -458,12 +458,12 @@ internal fun EntryDialog(
 @Composable
 internal fun RatingField(value: String, onChange: (String) -> Unit) {
     val invalid = value.isNotBlank() && parseRating(value.trim()) == null
-    OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, isError = invalid,
+    StitchTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, isError = invalid,
         label = { Text(stringResource(Res.string.rating_range)) })
     if (invalid) Text(stringResource(Res.string.rating_error), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
 internal fun FavoriteField(value: Boolean, onChange: (Boolean) -> Unit) {
-    FilterChip(value, { onChange(!value) }, { Text(stringResource(Res.string.filter_favorites)) })
+    StitchChoice(value, { onChange(!value) }, { Text(stringResource(Res.string.filter_favorites)) })
 }

@@ -169,13 +169,11 @@ internal fun ServerAccess(
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!compact) OutlinedButton(dismiss, Modifier.testTag("serverFormCancel"), enabled = enabled, shape = PanelShape) {
-                Text(stringResource(Res.string.cancel_label))
-            }
-            Button(submit, Modifier.testTag("serverSubmit").then(if (compact) Modifier.fillMaxWidth() else Modifier),
-                enabled = enabled && valid, shape = PanelShape) {
-                Text(stringResource(if (profile == null) Res.string.stitch_settings_source_submit else Res.string.server_signin))
-            }
+            if (!compact) SettingsButton(stringResource(Res.string.cancel_label), "serverFormCancel", dismiss,
+                enabled = enabled)
+            SettingsButton(stringResource(if (profile == null) Res.string.stitch_settings_source_submit else Res.string.server_signin),
+                "serverSubmit", submit, if (compact) Modifier.fillMaxWidth() else Modifier,
+                enabled = enabled && valid, filled = true)
         }
     }
 }

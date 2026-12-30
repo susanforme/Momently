@@ -16,10 +16,10 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun EditionChoice(movie: Movie, selected: String?, enabled: Boolean, choose: (String?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected == null, { choose(null) }, { Text(stringResource(Res.string.edition_none)) },
+        StitchChoice(selected == null, { choose(null) }, { Text(stringResource(Res.string.edition_none)) },
             enabled = enabled, modifier = Modifier.testTag("chooseEdition-none"))
         for (edition in movie.editions) {
-            FilterChip(selected == edition.id, { choose(edition.id) }, { Text(edition.details.name) },
+            StitchChoice(selected == edition.id, { choose(edition.id) }, { Text(edition.details.name) },
                 enabled = enabled, modifier = Modifier.testTag("chooseEdition-" + edition.id))
         }
     }
@@ -63,16 +63,16 @@ internal fun EditionDialog(movie: Movie, library: MovieLibrary, expected: MovieE
         dirty, valid && dirty, dismiss, { library.saveEdition(movie.id, expected, checkNotNull(draft)) },
         saveTag = "saveEdition") {
         Text(movie.title, style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("editionName"),
+        StitchTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("editionName"),
             singleLine = true, label = { Text(stringResource(Res.string.edition_name)) })
-        OutlinedTextField(length, { length = it }, Modifier.fillMaxWidth().testTag("editionLength"),
+        StitchTextField(length, { length = it }, Modifier.fillMaxWidth().testTag("editionLength"),
             singleLine = true, label = { Text(stringResource(Res.string.edition_length)) })
         if (tmdb != null && tmdb != minutes) {
             SuggestionChip({ length = tmdb.toString() }, {
                 Text("TMDB · " + mediaDuration(tmdb.toLong(), DurationStyle.Exact))
             }, Modifier.testTag("tmdbEditionLength"))
         }
-        OutlinedTextField(file, { file = it }, Modifier.fillMaxWidth().testTag("editionFile"),
+        StitchTextField(file, { file = it }, Modifier.fillMaxWidth().testTag("editionFile"),
             singleLine = true, label = { Text(stringResource(Res.string.edition_file)) })
         EditionServers(movie, expected, server) { server = it }
         if (dirty && !valid) Text(stringResource(Res.string.edition_invalid), color = MaterialTheme.colorScheme.error)
@@ -100,9 +100,9 @@ private fun EditionServers(movie: Movie, expected: MovieEdition?, selected: Edit
     if (failed || selected != null && choices.none { it.first == selected }) Text(stringResource(Res.string.sources_failed))
     if (choices.isEmpty() && selected == null) return
     Text(stringResource(Res.string.edition_server))
-    FilterChip(selected == null, { set(null) }, { Text(stringResource(Res.string.edition_unbind)) })
+    StitchChoice(selected == null, { set(null) }, { Text(stringResource(Res.string.edition_unbind)) })
     for ((binding, label) in choices) {
-        FilterChip(selected == binding, { set(binding) }, { Text(label) },
+        StitchChoice(selected == binding, { set(binding) }, { Text(label) },
             enabled = movie.editions.none { it.id != expected?.id && it.details.binding == binding })
     }
 }

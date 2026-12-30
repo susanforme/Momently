@@ -1,6 +1,9 @@
 package app.momently.data
 
 import app.momently.media.*
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
@@ -86,6 +89,36 @@ class SearchIndexTest {
         music.saveArtist(artist, ArtistDraft("Echo", aliases = listOf("晴天")))
         assertTrue(ids("冬季").isEmpty())
         assertEquals(setOf("artist:$artist", "album:$album", song), ids("晴天"))
+    }
+
+    @Test
+    fun albumCoverFollowsActivePrimaryTracksWithoutBorrowingAcrossEditions() = withLibrary {
+        val artist = music.saveArtist(null, ArtistDraft("Echo"))
+        val album = music.saveAlbum(null, AlbumDraft("Rain", artist, "Studio"))
+        val deluxe = music.saveAlbum(null, AlbumDraft("Rain", artist, "Deluxe"))
+        val selection = RecordingSelection(artist, album)
+        fun owner(id: String) = MediaRef(MediaKind.MUSIC, id)
+        val first = owner(music.saveRecording(null, SongDraft("A", "Echo", "Rain", track = 1), selection))
+        val second = owner(music.saveRecording(null, SongDraft("B", "Echo", "Rain", track = 2), selection))
+        music.attachRelease(first.id, "Echo", "Rain", 1, 1, RecordingSelection(artist, deluxe))
+        val image = inspectArtwork(ByteArrayOutputStream().apply {
+            ImageIO.write(BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB), "png", this)
+        }.toByteArray())
+        enrichment.setArtwork(first, image, ArtworkRole.BACKDROP)
+        enrichment.setArtwork(second, image)
+        val changes = withTimeout(5000) {
+            search("Rain").map { hits ->
+                assertNull(hits.single { it.id == "album:$deluxe" }.artworkRef)
+                hits.single { it.id == "album:$album" }.artworkRef
+            }.distinctUntilChanged().onEach { if (it == second) enrichment.setArtwork(first, image) }.take(2).toList()
+        }
+        assertEquals(listOf(second, first), changes)
+        management.trash(setOf(first))
+        assertEquals(second, search(album).first().single().artworkRef)
+        enrichment.removeArtwork(second)
+        val empty = search(album).first().single()
+        assertEquals("album:$album", empty.id)
+        assertNull(empty.artworkRef)
     }
 
     @Test

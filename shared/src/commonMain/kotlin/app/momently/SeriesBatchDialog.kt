@@ -60,15 +60,15 @@ internal fun SeriesBatchDialog(
     ) {
         Text(entry.details.title, style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(mark, { mark = true }, label = { Text(stringResource(Res.string.series_mark_many)) },
+            StitchChoice(mark, { mark = true }, label = { Text(stringResource(Res.string.series_mark_many)) },
                 modifier = Modifier.testTag("seriesMark"))
-            FilterChip(!mark, { mark = false }, label = { Text(stringResource(Res.string.series_unmark_many)) },
+            StitchChoice(!mark, { mark = false }, label = { Text(stringResource(Res.string.series_unmark_many)) },
                 modifier = Modifier.testTag("seriesUnmark"))
         }
-        OutlinedTextField(season, { season = it; through = "" }, Modifier.fillMaxWidth().testTag("seriesBatchSeason"),
+        StitchTextField(season, { season = it; through = "" }, Modifier.fillMaxWidth().testTag("seriesBatchSeason"),
             singleLine = true, isError = number == null, label = { Text(stringResource(Res.string.series_season)) },
             supportingText = { Text(stringResource(Res.string.series_special)) })
-        if (mark) OutlinedTextField(through, { through = it }, Modifier.fillMaxWidth().testTag("seriesThrough"),
+        if (mark) StitchTextField(through, { through = it }, Modifier.fillMaxWidth().testTag("seriesThrough"),
             singleLine = true, isError = through.isNotEmpty() && end == null,
             label = { Text(stringResource(Res.string.series_until)) },
             supportingText = { Text(stringResource(Res.string.series_limit)) })

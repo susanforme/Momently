@@ -178,17 +178,17 @@ internal fun GameEditor(
     ) {
         if (game == null && add?.source == null) DraftSource(MediaKind.GAME, title, source) { title = it }
         val edit = EditCandidateDetails()
-        if (edit || title.isBlank()) OutlinedTextField(
+        if (edit || title.isBlank()) StitchTextField(
             title, { title = it }, Modifier.fillMaxWidth().testTag("gameTitle"), singleLine = true,
             label = { Text(stringResource(Res.string.game_title)) },
             isError = dirty && title.isBlank(),
         )
         if (dirty && title.isBlank()) Text(stringResource(Res.string.game_required), color = MaterialTheme.colorScheme.error)
-        OutlinedTextField(
+        StitchTextField(
             platform, { platform = it }, Modifier.fillMaxWidth().testTag("gamePlatform"), singleLine = true,
             label = { Text(stringResource(Res.string.game_platform)) },
         )
-        OutlinedTextField(
+        StitchTextField(
             edition, { edition = it }, Modifier.fillMaxWidth().testTag("gameEdition"), singleLine = true,
             label = { Text(stringResource(Res.string.game_edition)) },
         )
@@ -213,18 +213,18 @@ internal fun GameEditor(
             StitchIcon(if (expanded) Glyph.Close else Glyph.ChevronRight)
         }
         if (expanded) {
-            OutlinedTextField(developer, { developer = it }, Modifier.fillMaxWidth().testTag("gameDeveloper"),
+            StitchTextField(developer, { developer = it }, Modifier.fillMaxWidth().testTag("gameDeveloper"),
                 label = { Text(stringResource(Res.string.game_developer)) }, singleLine = true)
-            OutlinedTextField(publisher, { publisher = it }, Modifier.fillMaxWidth().testTag("gamePublisher"),
+            StitchTextField(publisher, { publisher = it }, Modifier.fillMaxWidth().testTag("gamePublisher"),
                 label = { Text(stringResource(Res.string.game_publisher)) }, singleLine = true)
-            OutlinedTextField(genre, { genre = it }, Modifier.fillMaxWidth().testTag("gameGenre"),
+            StitchTextField(genre, { genre = it }, Modifier.fillMaxWidth().testTag("gameGenre"),
                 label = { Text(stringResource(Res.string.game_genre)) }, singleLine = true)
             Text(stringResource(Res.string.game_date_format), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(release, { release = it }, Modifier.fillMaxWidth().testTag("gameRelease"),
+            StitchTextField(release, { release = it }, Modifier.fillMaxWidth().testTag("gameRelease"),
                 label = { Text(stringResource(Res.string.game_release)) }, singleLine = true, isError = badRelease)
-            OutlinedTextField(started, { started = it }, Modifier.fillMaxWidth().testTag("gameStarted"),
+            StitchTextField(started, { started = it }, Modifier.fillMaxWidth().testTag("gameStarted"),
                 label = { Text(stringResource(Res.string.game_started)) }, singleLine = true, isError = badStart)
-            OutlinedTextField(finished, { finished = it }, Modifier.fillMaxWidth().testTag("gameCompleted"),
+            StitchTextField(finished, { finished = it }, Modifier.fillMaxWidth().testTag("gameCompleted"),
                 label = { Text(stringResource(Res.string.game_finished)) }, singleLine = true, isError = badFinish || outOfOrder)
         }
         if (!datesValid) Text(stringResource(when {
@@ -235,10 +235,10 @@ internal fun GameEditor(
         Text(stringResource(Res.string.game_status))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             GameStatus.entries.forEach { option ->
-                FilterChip(status == option.name, { status = option.name }, label = { Text(option.label()) })
+                StitchChoice(status == option.name, { status = option.name }, label = { Text(option.label()) })
             }
         }
-        OutlinedTextField(
+        StitchTextField(
             prior, { prior = it }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(Res.string.game_prior)) },
             isError = minutes == null,
@@ -248,7 +248,7 @@ internal fun GameEditor(
         )
         RatingField(rating) { rating = it }
         FavoriteField(favorite) { favorite = it }
-        OutlinedTextField(
+        StitchTextField(
             notes, { notes = it }, Modifier.fillMaxWidth(), minLines = 2,
             label = { Text(stringResource(Res.string.game_notes)) },
         )

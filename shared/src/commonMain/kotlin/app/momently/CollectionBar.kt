@@ -160,18 +160,18 @@ private fun GameShelfActions(search: () -> Unit, add: (() -> Unit)?, organize: (
     Box {
         IconButton({ expanded = true }, Modifier.size(48.dp).testTag("gameShelfActions")
             .semantics { contentDescription = more }) { StitchIcon(Glyph.More, Modifier.size(20.dp)) }
-        DropdownMenu(expanded, { expanded = false }) {
-            DropdownMenuItem(
+        StitchMenu(expanded, { expanded = false }) {
+            StitchMenuItem(
                 text = { Text(stringResource(Res.string.shelves_game_search)) },
                 leadingIcon = { StitchIcon(Glyph.Search) },
                 modifier = Modifier.testTag("gameShelfFind"), onClick = { expanded = false; search() },
             )
-            if (add != null) DropdownMenuItem(
+            if (add != null) StitchMenuItem(
                 text = { Text(stringResource(Res.string.game_add)) },
                 leadingIcon = { StitchIcon(Glyph.Plus) },
                 modifier = Modifier.testTag("addEntry"), onClick = { expanded = false; add() },
             )
-            if (organize != null) DropdownMenuItem(
+            if (organize != null) StitchMenuItem(
                 text = { Text(stringResource(Res.string.manage_select)) },
                 leadingIcon = { StitchIcon(Glyph.Check) },
                 modifier = Modifier.testTag("libraryManage"), onClick = { expanded = false; organize(false) },

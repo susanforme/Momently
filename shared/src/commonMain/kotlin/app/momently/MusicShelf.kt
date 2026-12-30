@@ -277,16 +277,16 @@ internal fun MusicEditor(
         }
         if (song == null && add?.source == null) DraftSource(MediaKind.MUSIC, title, source) { title = it }
         val edit = EditCandidateDetails()
-        OutlinedTextField(
+        StitchTextField(
             album, { album = it }, Modifier.fillMaxWidth().testTag("musicAlbum"), singleLine = true,
             readOnly = release != null,
             label = { Text(stringResource(if (requireAlbum) Res.string.stitch_album_name else Res.string.music_album)) },
         )
-        if (edit || title.isBlank()) OutlinedTextField(
+        if (edit || title.isBlank()) StitchTextField(
             title, { title = it }, Modifier.fillMaxWidth().testTag("musicTitle"),
             singleLine = true, label = { Text(stringResource(Res.string.music_title)) },
         )
-        OutlinedTextField(
+        StitchTextField(
             artist, { artist = it }, Modifier.fillMaxWidth().testTag("musicArtist"),
             singleLine = true, readOnly = release != null, label = { Text(stringResource(Res.string.music_main_artist)) },
         )
@@ -296,7 +296,7 @@ internal fun MusicEditor(
             ambiguousGuests.forEach { (name, options) ->
                 ArtistChoices(options, selections[name]) { guestSelections[name] = it }
             }
-            OutlinedTextField(
+            StitchTextField(
                 credits, { credits = it }, Modifier.fillMaxWidth().testTag("musicGuests"), minLines = 2, maxLines = 6,
                 isError = badGuests, label = { Text(stringResource(Res.string.music_guests)) },
                 supportingText = {
@@ -304,17 +304,17 @@ internal fun MusicEditor(
                         else stringResource(Res.string.music_guests_hint))
                 },
             )
-            OutlinedTextField(
+            StitchTextField(
                 genre, { genre = it }, Modifier.fillMaxWidth().testTag("musicGenre"), singleLine = true,
                 label = { Text(stringResource(Res.string.music_genre)) }, isError = badGenre,
             )
             if (badGenre) Text(stringResource(Res.string.music_genre_invalid, MAX_MUSIC_LABEL), color = MaterialTheme.colorScheme.error)
-            OutlinedTextField(
+            StitchTextField(
                 disc, { disc = it }, Modifier.fillMaxWidth().testTag("musicDisc"), singleLine = true, isError = badDisc,
                 label = { Text(stringResource(Res.string.music_disc)) },
             )
             if (badDisc) Text(stringResource(Res.string.music_disc_error), color = MaterialTheme.colorScheme.error)
-            OutlinedTextField(
+            StitchTextField(
                 track, { track = it }, Modifier.fillMaxWidth().testTag("musicTrack"), singleLine = true, isError = badTrack,
                 label = { Text(stringResource(Res.string.music_track)) },
             )
@@ -322,7 +322,7 @@ internal fun MusicEditor(
         }
         RatingField(rating) { rating = it }
         FavoriteField(favorite) { favorite = it }
-        OutlinedTextField(
+        StitchTextField(
             note, { note = it }, Modifier.fillMaxWidth().testTag("musicReview"), minLines = 2,
             label = { Text(stringResource(Res.string.music_note)) },
         )
@@ -368,7 +368,7 @@ internal fun ListenForm(
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(
+        StitchTextField(
             dateText, { dateText = it }, Modifier.fillMaxWidth().testTag(if (album) "albumListenDay" else "listenDay"),
             singleLine = true, isError = !valid, label = { Text(stringResource(Res.string.music_date)) },
         )
@@ -376,7 +376,7 @@ internal fun ListenForm(
         if (original == null && valid && listens.any { it.date == date }) {
             Text(stringResource(Res.string.music_repeat), Modifier.testTag("repeatListen"), color = MaterialTheme.colorScheme.primary)
         }
-        OutlinedTextField(
+        StitchTextField(
             note, { note = it }, Modifier.fillMaxWidth().testTag(if (album) "albumListenNote" else "listenNote"), minLines = 2,
             label = { Text(stringResource(Res.string.record_note)) },
         )

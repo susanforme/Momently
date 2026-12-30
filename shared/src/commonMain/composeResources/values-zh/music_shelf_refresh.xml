@@ -1,0 +1,21 @@
+<resources>
+    <string name="music_album_actions">专辑操作 · 按%1$s排序</string>
+    <string name="album_board_tracks">曲目与版本</string>
+    <string name="album_board_credits">制作信息</string>
+    <string name="album_board_profile">个人档案</string>
+    <string name="album_board_listens">整张收听</string>
+    <string name="album_board_duration">专辑时长</string>
+    <string name="album_board_recent">最近收听</string>
+    <string name="album_board_versions">发行版本</string>
+    <string name="album_board_edit">编辑资料</string>
+    <string name="album_board_log">记录收听</string>
+    <string name="album_board_media">发行版本与媒体来源</string>
+    <string name="album_board_list">曲目清单</string>
+    <string name="album_board_artist">专辑艺人</string>
+    <string name="album_board_guests">参与艺人</string>
+    <string name="album_board_first">首次收听日期 · %1$s</string>
+    <string name="album_board_edition">版本 %1$s</string>
+    <string name="album_board_plays">%1$d 次</string>
+    <string name="album_board_count">%1$d 个版本</string>
+    <string name="album_board_current">当前版本</string>
+</resources>

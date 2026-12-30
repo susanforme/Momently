@@ -171,19 +171,19 @@ private fun ReleaseEditor(library: MusicLibrary, song: Song, dismiss: () -> Unit
                 track = place.track.toString()
             }
         }
-        OutlinedTextField(artist, { artist = it }, Modifier.fillMaxWidth().testTag("releaseArtist"),
+        StitchTextField(artist, { artist = it }, Modifier.fillMaxWidth().testTag("releaseArtist"),
             singleLine = true, label = { Text(stringResource(Res.string.release_artist)) }, isError = badArtist)
-        OutlinedTextField(album, { album = it }, Modifier.fillMaxWidth().testTag("releaseAlbum"),
+        StitchTextField(album, { album = it }, Modifier.fillMaxWidth().testTag("releaseAlbum"),
             singleLine = true, label = { Text(stringResource(Res.string.release_album)) }, isError = badAlbum || duplicate)
         if (people.size > 1) ArtistChoices(people, person) { chosenArtist = it }
         if (editions.size > 1) AlbumChoices(editions, edition) { chosenAlbum = it }
         if (badArtist || badAlbum) Text(stringResource(Res.string.release_invalid, MAX_MUSIC_LABEL),
             color = MaterialTheme.colorScheme.error)
         if (duplicate) Text(stringResource(Res.string.release_conflict), color = MaterialTheme.colorScheme.error)
-        OutlinedTextField(disc, { disc = it }, Modifier.fillMaxWidth().testTag("releaseDisc"),
+        StitchTextField(disc, { disc = it }, Modifier.fillMaxWidth().testTag("releaseDisc"),
             singleLine = true, label = { Text(stringResource(Res.string.music_disc)) }, isError = badDisc)
         if (badDisc) Text(stringResource(Res.string.music_disc_error), color = MaterialTheme.colorScheme.error)
-        OutlinedTextField(track, { track = it }, Modifier.fillMaxWidth().testTag("releaseTrack"),
+        StitchTextField(track, { track = it }, Modifier.fillMaxWidth().testTag("releaseTrack"),
             singleLine = true, label = { Text(stringResource(Res.string.music_track)) }, isError = badTrack)
         if (badTrack) Text(stringResource(Res.string.music_track_error), color = MaterialTheme.colorScheme.error)
     }

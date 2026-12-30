@@ -116,13 +116,13 @@ internal fun LinkGameDialog(
         Text(stringResource(Res.string.game_link_explainer, game.linkTitle))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LinkChoice.entries.forEach { item ->
-                FilterChip(choice == item, { choiceName = item.name }, { Text(stringResource(item.label)) },
+                StitchChoice(choice == item, { choiceName = item.name }, { Text(stringResource(item.label)) },
                     Modifier.testTag("gameLinkType-" + item.name))
             }
         }
-        OutlinedTextField(query, { query = it; selected = null },
-            Modifier.fillMaxWidth().testTag("gameLinkSearch"), singleLine = true,
-            label = { Text(stringResource(Res.string.game_link_query)) })
+        StitchSearch(query, { query = it; selected = null },
+            stringResource(Res.string.game_link_query),
+            Modifier.fillMaxWidth().testTag("gameLinkSearch"))
         if (results.isEmpty()) Text(stringResource(Res.string.game_link_no_match))
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 216.dp)) {
             items(results, key = { it.id }) { candidate ->

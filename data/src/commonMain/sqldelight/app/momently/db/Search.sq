@@ -132,3 +132,14 @@ SELECT g.id, g.platform, g.prior_minutes,
        COALESCE((SELECT group_concat(DISTINCT h.store) FROM game_holding h WHERE h.game_id = g.id), '') AS stores
 FROM game_entry g
 WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'GAME' AND t.media_id = g.id);
+
+-- The song's cover belongs to its primary album. A compilation that also lists
+-- the recording in music_release must never inherit another edition's cover.
+searchAlbumCovers:
+SELECT t.album_id, t.song_id
+FROM artwork a
+JOIN music_track t ON t.song_id = a.media_id
+LEFT JOIN music_details d ON d.song_id = t.song_id
+WHERE a.media_kind = 'MUSIC' AND a.role = 'COVER' AND a.file_key IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM media_trash x WHERE x.media_kind = 'MUSIC' AND x.media_id = t.song_id)
+ORDER BY t.album_id, COALESCE(d.disc, 1), t.position IS NULL, t.position, t.song_id;

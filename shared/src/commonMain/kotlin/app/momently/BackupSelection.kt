@@ -3,7 +3,6 @@ package app.momently
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -88,7 +87,7 @@ internal fun BackupSelection(
                 ExportGroup.Trash -> Res.string.manage_trash
                 ExportGroup.Selected -> Res.string.selection_review
             }
-            FilterChip(group == tab, {
+            StitchChoice(group == tab, {
                 group = tab
                 kind = null
                 query = ""
@@ -96,12 +95,11 @@ internal fun BackupSelection(
                 modifier = Modifier.testTag("backupGroup-$tab"))
         }
     }
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("backupSelectionQuery"),
-        singleLine = true, enabled = enabled, shape = PanelShape,
-        label = { Text(stringResource(Res.string.manage_query)) }, leadingIcon = { StitchIcon(Glyph.Search) })
+    StitchSearch(query, { query = it }, stringResource(Res.string.manage_query),
+        Modifier.fillMaxWidth().testTag("backupSelectionQuery"), enabled = enabled)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (category in listOf(null) + MediaKind.entries) {
-            FilterChip(kind == category, { kind = category }, enabled = enabled,
+            StitchChoice(kind == category, { kind = category }, enabled = enabled,
                 modifier = Modifier.testTag("backupKind-" + (category?.name ?: "all")),
                 label = { Text(category?.label() ?: stringResource(Res.string.manage_all_kinds)) })
         }
@@ -125,21 +123,22 @@ internal fun BackupSelection(
                 val checked = ref in selected
                 Row(
                     Modifier.fillMaxWidth().testTag("backupPick-" + ref.kind.name + "-" + ref.id)
-                        .toggleable(checked, enabled = enabled, role = Role.Checkbox) {
+                        .settingsRowCheck(checked, enabled) {
                             select(if (it) selected + ref else selected - ref)
-                        }.heightIn(min = 48.dp).padding(vertical = 6.dp),
+                        }.padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked, null, enabled = enabled)
                     Column(Modifier.weight(1f)) {
-                        Text(item.title, style = MaterialTheme.typography.titleSmall)
+                        Text(item.title, style = MaterialTheme.typography.titleMedium)
                         val label = listOfNotNull(
                             ref.kind.label(), item.detail.takeIf { it.isNotBlank() },
                             if (item.trashed) stringResource(Res.string.manage_trash) else null,
                             if (duplicateNames[ref.kind to item.title] != 1) ref.id.takeLast(8) else null,
                         ).joinToString(" · ")
-                        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(label, style = MaterialTheme.typography.bodySmall, color = if (checked) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 HorizontalDivider()
@@ -154,8 +153,6 @@ internal fun BackupSelection(
     Text(stringResource(Res.string.selection_scope), style = MaterialTheme.typography.bodySmall)
     if (chosen.size != selected.size) Text(stringResource(Res.string.selection_stale),
         color = MaterialTheme.colorScheme.error)
-    Button(export, Modifier.heightIn(min = 48.dp).testTag("backupExportSelection"),
-        enabled = enabled && chosen.isNotEmpty() && chosen.size == selected.size) {
-        Text(stringResource(Res.string.selection_export, chosen.size))
-    }
+    SettingsButton(stringResource(Res.string.selection_export, chosen.size), "backupExportSelection", export,
+        enabled = enabled && chosen.isNotEmpty() && chosen.size == selected.size, filled = true)
 }

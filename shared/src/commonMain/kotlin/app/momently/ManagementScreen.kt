@@ -142,8 +142,8 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(false, true).forEach { bin ->
                             val label = stringResource(if (bin) Res.string.manage_trash else Res.string.manage_library)
-                            FilterChip(trash == bin, { trash = bin },
-                                label = { Text(label) }, shape = MaterialTheme.shapes.large,
+                            StitchChoice(trash == bin, { trash = bin },
+                                label = { Text(label) },
                                 modifier = Modifier.testTag(if (bin) "manageTrash" else "manageLibrary"))
                         }
                         val kinds = listOf(null) + MediaKind.entries
@@ -152,10 +152,9 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                             SelectOption(option?.label() ?: all, "manageKind-" + (option?.name ?: "all"), option == kind)
                         }, icon = Glyph.Filter, compact = compact) { kind = kinds[it] }
                     }
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(searchFocus)
-                        .onFocusChanged { editingQuery = it.isFocused }.testTag("manageQuery"),
-                        singleLine = true, shape = PanelShape,
-                        leadingIcon = { StitchIcon(Glyph.Search) }, label = { Text(stringResource(Res.string.manage_query)) })
+                    StitchSearch(query, { query = it }, stringResource(Res.string.manage_query),
+                        Modifier.fillMaxWidth().focusRequester(searchFocus)
+                        .onFocusChanged { editingQuery = it.isFocused }.testTag("manageQuery"))
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = margin), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.manage_count, chosen.size, rows.size), Modifier.weight(1f),
@@ -268,7 +267,7 @@ private fun ManagedRow(
             shiftClick = false
         }
         targets?.let { items ->
-            DropdownMenu(true, { targets = null }, offset = offset) {
+            StitchMenu(true, { targets = null }, offset = offset) {
                 Text(if (items.size == 1) stringResource(Res.string.manage_single_target, items.single().title)
                     else stringResource(Res.string.manage_context_count, items.size),
                     Modifier.widthIn(max = 256.dp).padding(horizontal = 16.dp, vertical = 8.dp)
@@ -278,7 +277,7 @@ private fun ManagedRow(
                 val actions = if (row.trashed) listOf(ManagementChange.Restore)
                     else libraryActions(items) + ManagementChange.Trash
                 for (action in actions) {
-                    DropdownMenuItem(text = {
+                    StitchMenuItem(text = {
                         Text(stringResource(action.label),
                             color = if (action == ManagementChange.Trash) MaterialTheme.colorScheme.error
                                 else MaterialTheme.colorScheme.onSurface)
@@ -331,9 +330,9 @@ private fun BatchActions(chosen: List<ManagedEntry>, trash: Boolean, choose: (Ma
             OutlinedButton({ menu = true }, Modifier.testTag("manageActions"), shape = PanelShape) {
                 Text(stringResource(Res.string.manage_actions))
             }
-            DropdownMenu(menu, { menu = false }) {
+            StitchMenu(menu, { menu = false }) {
                 for (action in libraryActions(chosen)) {
-                    DropdownMenuItem(text = { Text(stringResource(action.label)) },
+                    StitchMenuItem(text = { Text(stringResource(action.label)) },
                         onClick = { menu = false; choose(action) }, modifier = Modifier.testTag("manage" + action.name))
                 }
             }
@@ -413,12 +412,12 @@ private fun BatchConfirmation(
                     if (chosen.size > 4) Text(stringResource(Res.string.manage_more, chosen.size - 4))
                 }
                 if (change == ManagementChange.Tag || change == ManagementChange.Untag) {
-                    OutlinedTextField(tag, { tag = it }, Modifier.fillMaxWidth().testTag("manageTagName"),
+                    StitchTextField(tag, { tag = it }, Modifier.fillMaxWidth().testTag("manageTagName"),
                         enabled = !busy, singleLine = true, label = { Text(stringResource(Res.string.manage_tag)) },
                         supportingText = { Text(stringResource(Res.string.manage_tag_hint, MAX_TAG_LENGTH)) })
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         names.filter { it.contains(name, ignoreCase = true) }.take(12).forEach { candidate ->
-                            FilterChip(candidate == name, { tag = candidate }, enabled = !busy, label = { Text(candidate) })
+                            StitchChoice(candidate == name, { tag = candidate }, enabled = !busy, label = { Text(candidate) })
                         }
                     }
                 }

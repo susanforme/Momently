@@ -1,6 +1,5 @@
 package app.momently
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -8,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +43,7 @@ internal fun SourceSummary(
         stringResource(Res.string.stitch_settings_check_status, date.date.toString() + " " + date.time.toString().take(5))
     }
     Row(Modifier.fillMaxWidth().testTag("source-" + profile.id)
-        .clickable(enabled, role = Role.Button, onClick = onClick)
+        .settingsRowAction(enabled, onClick)
         .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 12.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
         SourceBadge(profile.kind.mark, compact)

@@ -1,0 +1,21 @@
+<resources>
+    <string name="music_album_actions">Album actions · Sorted by %1$s</string>
+    <string name="album_board_tracks">Tracks and editions</string>
+    <string name="album_board_credits">Credits</string>
+    <string name="album_board_profile">Personal log</string>
+    <string name="album_board_listens">Album listens</string>
+    <string name="album_board_duration">Duration</string>
+    <string name="album_board_recent">Last listened</string>
+    <string name="album_board_versions">Editions</string>
+    <string name="album_board_edit">Edit details</string>
+    <string name="album_board_log">Log listen</string>
+    <string name="album_board_media">Releases</string>
+    <string name="album_board_list">Track list</string>
+    <string name="album_board_artist">Album artist</string>
+    <string name="album_board_guests">Contributors</string>
+    <string name="album_board_first">First listen · %1$s</string>
+    <string name="album_board_edition">Edition %1$s</string>
+    <string name="album_board_plays">%1$d plays</string>
+    <string name="album_board_count">%1$d editions</string>
+    <string name="album_board_current">Current edition</string>
+</resources>

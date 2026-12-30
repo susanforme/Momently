@@ -6,6 +6,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
@@ -30,7 +32,7 @@ internal fun ArtistPortrait(person: MusicArtist, modifier: Modifier) {
 
 @Composable
 private fun CatalogText(value: String, label: StringResource, tag: String, multi: Boolean = false, change: (String) -> Unit) {
-    OutlinedTextField(value, change, Modifier.fillMaxWidth().testTag(tag), singleLine = !multi, maxLines = if (multi) 5 else 1,
+    StitchTextField(value, change, Modifier.fillMaxWidth().testTag(tag), singleLine = !multi, maxLines = if (multi) 5 else 1,
         label = { Text(stringResource(label)) })
 }
 
@@ -40,7 +42,7 @@ internal fun ArtistChoices(options: List<MusicArtist>, selected: String?, choose
     var limit by rememberSaveable { mutableIntStateOf(10) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.take(limit).forEach { artist ->
-            FilterChip(selected == artist.id, { choose(artist.id) }, {
+            StitchChoice(selected == artist.id, { choose(artist.id) }, {
                 Text(artist.name + " · " + artist.disambiguation())
             }, Modifier.testTag("chooseArtist-" + artist.id))
         }
@@ -53,7 +55,7 @@ internal fun AlbumChoices(options: List<MusicAlbum>, selected: String?, choose: 
     Text(stringResource(Res.string.catalog_pick_album), style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { album ->
-            FilterChip(selected == album.id, { choose(album.id) }, {
+            StitchChoice(selected == album.id, { choose(album.id) }, {
                 Text(listOf(album.title, album.edition, album.id.take(8)).filter(String::isNotBlank).joinToString(" · "))
             }, Modifier.testTag("chooseAlbum-" + album.id))
         }
@@ -63,19 +65,36 @@ internal fun AlbumChoices(options: List<MusicAlbum>, selected: String?, choose: 
 @Composable
 internal fun MusicCatalogActions(
     library: MusicLibrary, view: MusicView, people: List<MusicArtist>, releases: List<MusicAlbum>, entries: List<Song>,
-    openAlbum: (String) -> Unit,
+    browsing: ShelfBrowsing, openAlbum: (String) -> Unit,
 ) {
     var add by rememberSaveable { mutableStateOf(false) }
     var removed by rememberSaveable { mutableStateOf(false) }
     val artist = view == MusicView.Artists
-    val trash = releases.filter { it.trashed }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({ add = true }, Modifier.testTag(if (artist) "newArtist" else "newAlbum")) {
-            StitchIcon(Glyph.Plus, Modifier.size(16.dp))
-            Text(stringResource(if (artist) Res.string.catalog_add_artist else Res.string.catalog_add_album))
-        }
-        if (!artist && trash.isNotEmpty()) TextButton({ removed = true }, Modifier.testTag("albumTrash")) {
-            Text(stringResource(Res.string.catalog_removed) + " · " + trash.size)
+    val trash = remember(releases) { releases.filter { it.trashed } }
+    if (artist) {
+        val label = stringResource(Res.string.catalog_add_artist)
+        if (LocalShellCompact.current) {
+            IconButton({ add = true }, Modifier.testTag("newArtist").semantics { contentDescription = label }) {
+                StitchIcon(Glyph.Plus, Modifier.size(20.dp))
+            }
+        } else CollectionAdd(label, "newArtist", { add = true })
+    } else {
+        val order = listOf(Res.string.shelves_title, Res.string.catalog_latest, Res.string.shelf_listen_count)
+            .map { stringResource(it) }
+        val options = order.mapIndexed { index, label ->
+            SelectOption(stringResource(Res.string.shelves_sort, label), "musicDirectorySearchOrder$index",
+                browsing.order == index)
+        } + SelectOption(stringResource(Res.string.catalog_add_album), "newAlbum", false, dividerBefore = true) +
+            if (trash.isEmpty()) emptyList() else listOf(
+                SelectOption(stringResource(Res.string.catalog_removed) + " · " + trash.size, "albumTrash", false)
+            )
+        StitchSelect(stringResource(Res.string.music_album_actions, order[browsing.order]),
+            "musicDirectorySearchSort", options, icon = Glyph.More, iconOnly = true) { index ->
+            when {
+                index < order.size -> browsing.order = index
+                index == order.size -> add = true
+                else -> removed = true
+            }
         }
     }
     if (add) {
@@ -88,7 +107,7 @@ internal fun MusicCatalogActions(
             { removed = false }, { library.setAlbumTrashed(requireNotNull(choice), false) }) {
             Text(stringResource(Res.string.catalog_restore))
             trash.forEach { album ->
-                FilterChip(choice == album.id, { choice = album.id }, {
+                StitchChoice(choice == album.id, { choice = album.id }, {
                     Text(listOf(album.artist, album.title, album.edition, album.id.take(8)).filter(String::isNotBlank).joinToString(" · "))
                 }, Modifier.testTag("restoreAlbum-" + album.id))
             }
@@ -124,7 +143,7 @@ internal fun ArtistForm(
         if (picker) {
             CatalogText(filter, Res.string.music_title, "portraitFilter") { filter = it }
             entries.filter { it.matches(filter) }.take(10).forEach { song ->
-                FilterChip(avatar == song.id, { avatar = song.id }, { Text(song.details.title + " · " + song.details.artist) })
+                StitchChoice(avatar == song.id, { avatar = song.id }, { Text(song.details.title + " · " + song.details.artist) })
             }
         }
         if (avatar != null) {
@@ -192,7 +211,9 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
         if (edit) ArtistForm(library, person, entries, { edit = false })
     }
     if (album != null) {
-        ExperienceCard(MediaKind.MUSIC, album.listens.size, album.listens.firstOrNull()?.date, "logAlbum") { logging = "" }
+        BoardHeading(stringResource(Res.string.album_board_profile))
+        Text(stringResource(Res.string.album_board_first, album.listens.minOfOrNull { it.date }?.toString() ?: "—"),
+            style = MaterialTheme.typography.bodySmall)
         ExperienceHistory(MediaKind.MUSIC, album.listens.size, "albumHistory", history) { history = !history }
         if (album.listens.isEmpty()) Text(stringResource(Res.string.music_empty),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -204,7 +225,7 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
             if (removed) AlbumEvents(library, album.removedListens, removed = true) {}
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton({ edit = true }, Modifier.testTag("editAlbum")) { Text(stringResource(Res.string.catalog_album_edit)) }
+            TextButton({ edit = true }, Modifier.testTag("editAlbumProfile")) { Text(stringResource(Res.string.catalog_album_edit)) }
             TextButton({ trash = true }, Modifier.testTag("removeAlbum")) { Text(stringResource(Res.string.catalog_trash)) }
         }
         if (album.review.isNotBlank()) Text(album.review, Modifier.testTag("albumReview"))

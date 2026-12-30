@@ -2,10 +2,12 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,19 +43,9 @@ internal fun SettingsAction(
     caption: String, tag: String, icon: Glyph? = null, filled: Boolean = false, enabled: Boolean = true,
     condensed: Boolean = false, click: () -> Unit,
 ) {
-    val compact = LocalShellCompact.current
-    val colors = MaterialTheme.colorScheme
-    val active = if (filled) colors.onPrimary else colors.onSurface
-    val ink = if (enabled) active else active.copy(alpha = .48f)
-    val button = Modifier.testTag(tag).pointerHoverIcon(PointerIcon.Hand).clip(PanelShape)
-        .then(if (filled) Modifier.background(colors.primary) else Modifier.border(1.dp, colors.outlineVariant, PanelShape))
-    Row(button.clickable(enabled = enabled, role = Role.Button, onClick = click)
-        .heightIn(min = if (!compact) 32.dp else if (condensed) 30.dp else 44.dp)
-        .padding(horizontal = if (compact && condensed) 9.dp else 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) StitchIcon(icon, Modifier.size(16.dp), ink)
-        Text(caption, color = ink, style = MaterialTheme.typography.labelMedium)
-    }
+    SettingsButton(caption, tag, click, enabled = enabled, filled = filled,
+        small = condensed || !LocalShellCompact.current,
+        leading = if (icon == null) null else ({ StitchIcon(icon, Modifier.size(16.dp)) }))
 }
 
 @Composable
@@ -62,8 +54,7 @@ internal fun SettingsEntry(
 ) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
-    Row(Modifier.fillMaxWidth().testTag(tag).pointerHoverIcon(PointerIcon.Hand)
-        .clickable(enabled = enabled, role = Role.Button, onClick = click).heightIn(min = 48.dp)
+    Row(Modifier.fillMaxWidth().testTag(tag).settingsRowAction(enabled, click)
         .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 12.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (glyph != null && !compact) StitchIcon(glyph, Modifier.size(20.dp), colors.onSurfaceVariant)
@@ -83,25 +74,14 @@ internal fun SettingsSegments(
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = if (compact) 14.dp else 16.dp,
-        vertical = if (compact) 12.dp else 14.dp)) {
+        vertical = if (compact) 4.dp else 14.dp)) {
         val stack = maxWidth < (if (compact) 302.dp else 480.dp) * layoutFontScale
         val label = @Composable { Text(title, style = MaterialTheme.typography.labelLarge) }
         val controls = @Composable {
             FlowRow(Modifier.selectableGroup().semantics { contentDescription = title }
                 .background(colors.surfaceContainerLow, PanelShape).padding(2.dp)) {
                 options.forEach { (id, caption) ->
-                    val active = selected == id
-                    val shape = MaterialTheme.shapes.small
-                    val button = if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest)
-                        else Modifier
-                    Box(Modifier.testTag(id).clip(shape).pointerHoverIcon(PointerIcon.Hand)
-                        .selectable(active, enabled = enabled, role = Role.RadioButton) { select(id) }
-                        .heightIn(min = if (compact) 24.dp else 28.dp).then(button)
-                        .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text(caption, style = MaterialTheme.typography.labelMedium,
-                            color = if (active) colors.onSurface else colors.onSurfaceVariant)
-                    }
+                    SettingsSegment(id, caption, selected == id, enabled) { select(id) }
                 }
             }
         }
@@ -115,5 +95,37 @@ internal fun SettingsSegments(
             }
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
+    }
+}
+
+
+@Composable
+internal fun SettingsSegment(
+    tag: String, caption: String, active: Boolean, enabled: Boolean, small: Boolean = false, onClick: () -> Unit,
+) {
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val background = when {
+        pressed -> colors.surfaceVariant
+        active -> colors.surfaceContainerLowest
+        enabled && hovered -> colors.surfaceContainerHigh
+        else -> androidx.compose.ui.graphics.Color.Transparent
+    }
+    Box(Modifier.testTag(tag).pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+        .selectable(active, interaction, indication = null, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+        .alpha(if (enabled) 1f else .4f)
+        .heightIn(min = if (compact) 44.dp else if (small) 24.dp else 28.dp)
+        .then(if (active) Modifier.shadow(1.dp, shape) else Modifier)
+        .clip(shape).background(background)
+        .then(if (focused) Modifier.border(2.dp, colors.primary, shape) else Modifier)
+        .padding(horizontal = if (compact || small) 10.dp else 12.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center) {
+        Text(caption, style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+            color = if (active) colors.onSurface else colors.onSurfaceVariant)
     }
 }

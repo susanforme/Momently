@@ -1,6 +1,12 @@
 package app.momently
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -48,11 +54,16 @@ private val MediaRef.ratio get() = if (kind == MediaKind.MUSIC) 1f else 2f / 3f
 private val TileCorner = RoundedCornerShape(12.dp)
 
 @Composable
-private fun CaptionMeta(caption: ShelfCaption) {
+private fun CaptionMeta(caption: ShelfCaption, grid: Boolean, music: Boolean) {
     if (caption.date == null && caption.rating == null && caption.playTime == null) return
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val spacing = if (music) Modifier.padding(top = 2.dp) else Modifier
+    if (grid && layoutFontScale <= 1.25f && (caption.date != null || caption.rating != null)) {
+        PosterMeta(caption.date?.let { CollectionDate(it) }, caption.rating, spacing)
+        return
+    }
     FlowRow(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = spacing.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -66,7 +77,7 @@ private fun CaptionMeta(caption: ShelfCaption) {
             Text(stringResource(Res.string.shelf_unrated), color = muted, style = MaterialTheme.typography.bodySmall)
         }
         caption.rating?.let { rating ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 CollectionScore(rating)
             }
         }
@@ -94,8 +105,8 @@ internal fun ShelfProgress(fraction: Float) {
 }
 
 @Composable
-private fun ShelfYear(year: Int) {
-    Text(year.toString(), style = MaterialTheme.typography.labelMedium,
+private fun ShelfYear(year: Int, modifier: Modifier = Modifier) {
+    Text(year.toString(), modifier, style = MaterialTheme.typography.labelMedium,
         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -112,11 +123,10 @@ private fun ShelfTitle(
                 .then(if (marquee) Modifier.basicMarquee() else Modifier),
             style = if (detail) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            minLines = if (grid) lines else 1,
             maxLines = if (detail || reveal && !marquee) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
         )
-        if (year != null && !stackYear) ShelfYear(year)
+        if (year != null && !stackYear) ShelfYear(year, if (grid && lines == 2) Modifier.padding(top = 2.dp) else Modifier)
         if (favorite) {
             val favoriteLabel = stringResource(Res.string.favorite_label)
             StitchIcon(Glyph.Heart, Modifier.size(16.dp).semantics { contentDescription = favoriteLabel },
@@ -169,7 +179,7 @@ private fun ShelfText(
                     maxLines = if (detail) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
             }
             if (!detail && !grid) caption.progress?.let { ShelfProgress(it) }
-            CaptionMeta(caption)
+            CaptionMeta(caption, grid, music)
         }
     }
 }
@@ -208,28 +218,30 @@ internal fun ShelfTile(
     val raised = hovered || focused
     val compact = LocalShellCompact.current
     val favorite = if (caption.favorite) stringResource(Res.string.favorite_label) else null
-    Surface(
-        onClick = open, modifier = modifier.fillMaxWidth().testTag(tag).semantics {
+    val colors = MaterialTheme.colorScheme
+    val row = if (grid) Modifier else Modifier.clip(TileCorner)
+        .background(if (raised) colors.surfaceContainerLow else colors.surfaceContainerLowest)
+        .then(if (focused) Modifier.border(2.dp, colors.primary, TileCorner) else Modifier)
+    Box(
+        modifier.fillMaxWidth().testTag(tag).then(row).pointerHoverIcon(PointerIcon.Hand).semantics {
             if (grid) {
                 val metadata = listOfNotNull(caption.subtitle.takeUnless { ref.kind == MediaKind.MUSIC },
                     favorite, caption.playTime.takeUnless { compact || raised })
                 if (metadata.isNotEmpty()) stateDescription = metadata.joinToString(" · ")
             }
-        },
-        interactionSource = interaction,
-        shape = if (grid) RoundedCornerShape(0.dp) else TileCorner,
-        color = if (raised && !grid) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
+        }.clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = open),
     ) {
         if (grid) {
-            Column(verticalArrangement = Arrangement.spacedBy(if (!LocalShellCompact.current && ref.kind == MediaKind.GAME) 8.dp else 6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (!compact && ref.kind == MediaKind.GAME) 8.dp else 6.dp)) {
                 Box {
                     ShelfArtwork(ref, title, caption, Modifier.fillMaxWidth().aspectRatio(ref.ratio)
-                        .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner))
+                        .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner)
+                        .then(if (focused) Modifier.border(2.dp, colors.primary, TileCorner) else Modifier))
                     if (compact || raised) caption.playTime?.let { duration ->
                         Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {
                             Text(duration, Modifier.padding(horizontal = 6.dp, vertical = 2.dp).testTag("tileTime-" + ref.id),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                         }
                     }
@@ -240,17 +252,18 @@ internal fun ShelfTile(
                         }
                     }
                 }
-                ShelfText(title, caption, false, Modifier.fillMaxWidth(), gridKind = ref.kind, reveal = raised && !LocalShellCompact.current)
+                ShelfText(title, caption, false, Modifier.fillMaxWidth(), gridKind = ref.kind, reveal = raised && !compact)
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ShelfArtwork(ref, title, caption, Modifier.height(68.dp).aspectRatio(ref.ratio).clip(RoundedCornerShape(6.dp)))
+                val shape = RoundedCornerShape(8.dp)
+                ShelfArtwork(ref, title, caption, Modifier.height(60.dp).aspectRatio(ref.ratio).shadow(2.dp, shape).clip(shape))
                 ShelfText(title, caption, false, Modifier.weight(1f))
                 caption.playTime?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
-                StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
