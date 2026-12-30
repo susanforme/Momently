@@ -96,7 +96,9 @@ class ProviderTest {
               {"id":"bogus","title":"Invalid ID"}
             ]}"""
         }
-        val hit = provider.search(MediaKind.MUSIC, """A" OR artist:B\C""", "en").single()
+        val result = provider.suggestions(MediaKind.MUSIC, """A" OR artist:B\C""", "en").single()
+        assertEquals("Artist A", result.artist)
+        val hit = result.candidate
         assertEquals(ProviderId.MUSICBRAINZ, hit.provider)
         assertEquals("https://musicbrainz.org/recording/$mbid", hit.sourceUrl)
         assertEquals("Artist A & Artist B · 2024 · Live", hit.description)

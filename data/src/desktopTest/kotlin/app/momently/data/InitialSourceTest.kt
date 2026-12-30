@@ -8,6 +8,36 @@ import kotlinx.coroutines.runBlocking
 
 class InitialSourceTest {
     @Test
+    fun recheckIdentityInTransactionIncludingRenamesTrashAndGameEditions() = runBlocking {
+        val folder = Files.createTempDirectory("identity")
+        val library = openMediaLibrary(folder.resolve("source.db"))
+        try {
+            with(library) {
+                val wiki = MetadataCandidate(ProviderId.WIKIDATA, "Q42", "Snow", "", "en",
+                    "https://www.wikidata.org/wiki/Q42")
+                val movie = movies.addMovie("Custom", 2020, null, null, wiki)
+                val ref = MediaRef(MediaKind.MOVIE, movie)
+                val owners = enrichment.owners(ref.kind, wiki.provider, listOf("Q42", "Q43"))
+                assertEquals(CandidateOwner(movie, "Q42", false), owners.first().single())
+                assertFailsWith<AlreadyLinked> {
+                    movies.addMovie("Different", null, 15, WatchDraft(null, "unsaved"), wiki.copy(language = "zh"))
+                }
+                assertEquals("Custom", movies.entries.first().single().title)
+                management.trash(setOf(ref))
+                assertTrue(owners.first().single().trashed)
+                assertFailsWith<AlreadyLinked> { movies.addMovie("Again", null, null, null, wiki) }
+                games.saveGame(null, GameDraft("Game", "PC"), wiki)
+                games.saveGame(null, GameDraft("Game", "PC", "Deluxe"), wiki)
+                assertFailsWith<AlreadyLinked> { games.saveGame(null, GameDraft("Game", "pc"), wiki) }
+                assertEquals(2, games.games.first().size)
+            }
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun providerChoicesCommitWithTheEntryAndRejectMismatchedIdentities() = runBlocking {
         val folder = Files.createTempDirectory("initial-source")
         val library = openMediaLibrary(folder.resolve("source.db"))

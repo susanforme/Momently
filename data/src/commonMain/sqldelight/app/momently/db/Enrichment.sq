@@ -178,3 +178,12 @@ SELECT * FROM metadata_link ORDER BY media_kind, media_id, provider, language;
 
 removeBoundCover:
 DELETE FROM artwork WHERE server_profile_id = ? AND media_kind = ? AND server_remote_id = ? AND media_id = ?;
+
+candidateOwners:
+SELECT DISTINCT l.media_id, l.external_id, t.trashed_at
+FROM metadata_link l LEFT JOIN media_trash t ON t.media_kind = l.media_kind AND t.media_id = l.media_id
+WHERE l.media_kind = ? AND l.provider = ? AND l.external_id IN ?;
+
+sameGameEdition:
+SELECT a.id FROM game_entry a JOIN game_entry b ON a.platform = b.platform COLLATE NOCASE
+    AND a.edition = b.edition COLLATE NOCASE WHERE a.id = ? AND b.id = ?;

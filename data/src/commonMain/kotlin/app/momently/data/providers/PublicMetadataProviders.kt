@@ -1,5 +1,8 @@
 package app.momently.data.providers
 
+import app.momently.media.EntrySuggestion
+import app.momently.media.WikiFacts
+import kotlinx.datetime.LocalDate
 import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.MetadataProvider
@@ -136,7 +139,10 @@ private val mbidPattern = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 internal class MusicBrainzProvider(private val http: MetadataHttp) : MetadataProvider {
     override val id = ProviderId.MUSICBRAINZ
 
-    override suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate> {
+    override suspend fun search(kind: MediaKind, query: String, language: String) =
+        suggestions(kind, query, language).map { it.candidate }
+
+    override suspend fun suggestions(kind: MediaKind, query: String, language: String): List<EntrySuggestion> {
         val term = query.trim()
         if (kind != MediaKind.MUSIC || term.isEmpty()) return emptyList()
         // Quoting a Lucene phrase prevents a title from introducing other field selectors.
@@ -152,8 +158,12 @@ internal class MusicBrainzProvider(private val http: MetadataHttp) : MetadataPro
             val credit = row.artistCredit()
             val summary = listOf(credit, row.field("first-release-date"), row.field("disambiguation"))
                 .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
-            MetadataCandidate(id, key, title, summary, "und", "https://musicbrainz.org/recording/$key")
-        }.limited()
+            val primary = ((row["artist-credit"] as? JsonArray)?.firstOrNull() as? JsonObject)?.let {
+                it.textField("name").ifBlank { (it["artist"] as? JsonObject)?.textField("name").orEmpty() }
+            }.orEmpty().plain()
+            EntrySuggestion(MetadataCandidate(id, key, title, summary, "und", "https://musicbrainz.org/recording/$key"),
+                artist = primary)
+        }.distinctBy { it.candidate.externalId }.take(RESULT_LIMIT).toList()
     }
 }
 
@@ -163,7 +173,10 @@ private val gameLink = Regex("https://www[.]freetogame[.]com/[a-zA-Z0-9_-]+")
 internal class FreeToGameProvider(private val http: MetadataHttp) : MetadataProvider {
     override val id = ProviderId.FREETOGAME
 
-    override suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate> {
+    override suspend fun search(kind: MediaKind, query: String, language: String) =
+        suggestions(kind, query, language).map { it.candidate }
+
+    override suspend fun suggestions(kind: MediaKind, query: String, language: String): List<EntrySuggestion> {
         val term = query.trim()
         if (kind != MediaKind.GAME || term.isEmpty()) return emptyList()
         // The public API supplies a bounded catalog rather than a title search. Never send the local title.
@@ -176,8 +189,13 @@ internal class FreeToGameProvider(private val http: MetadataHttp) : MetadataProv
             val summary = listOf("release_date", "platform", "genre", "developer", "publisher", "short_description")
                 .map { game.field(it).plain() }.filter(String::isNotBlank).distinct().joinToString(" · ")
             val cover = game.field("thumbnail").takeIf { it == "https://www.freetogame.com/g/$key/thumbnail.jpg" }
-            MetadataCandidate(id, key, title, summary, "en", source, cover)
-        }.sortedByDescending { it.title.equals(term, true) }.limited()
+            fun field(name: String) = listOfNotNull(game.field(name).plain().takeIf(String::isNotBlank))
+            EntrySuggestion(MetadataCandidate(id, key, title, summary, "en", source, cover), facts = WikiFacts(
+                developers = field("developer"), publishers = field("publisher"), genres = field("genre"),
+                platforms = field("platform"),
+                dates = listOfNotNull(runCatching { LocalDate.parse(game.field("release_date")) }.getOrNull()),
+            ))
+        }.sortedByDescending { it.candidate.title.equals(term, true) }.distinctBy { it.candidate.externalId }.take(RESULT_LIMIT).toList()
     }
 }
 

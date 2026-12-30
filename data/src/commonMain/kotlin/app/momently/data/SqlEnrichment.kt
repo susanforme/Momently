@@ -96,6 +96,11 @@ internal class SqlEnrichment(
     private fun linked(ref: MediaRef, provider: ProviderId) =
         snapshots(ref).executeAsList().find { it.provider == provider }
 
+    override fun owners(kind: MediaKind, provider: ProviderId, ids: List<String>) =
+        queries.candidateOwners(kind.name, provider.name, ids) { id, external, trashed ->
+            CandidateOwner(id, external, trashed != null)
+        }.asFlow().mapToList(Dispatchers.IO)
+
     override fun links(ref: MediaRef) = snapshots(ref).asFlow().mapToList(Dispatchers.IO)
 
     private fun selected(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER) =

@@ -143,6 +143,12 @@ class OnlineMetadata : MetadataService {
         providers.getValue(provider).search(kind, query, language)
     }
 
+    override suspend fun suggestions(provider: ProviderId, kind: MediaKind, query: String, language: String) =
+        withContext(Dispatchers.Default) {
+            require(query.trim().length in 1..256)
+            providers.getValue(provider).suggestions(kind, query, language)
+        }
+
     override suspend fun wikiGames(page: MetadataCandidate, language: String) = withContext(Dispatchers.Default) {
         loadWikiGames(transport, page, language)
     }

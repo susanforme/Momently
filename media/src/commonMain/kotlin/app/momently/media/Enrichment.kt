@@ -18,7 +18,17 @@ data class MetadataCandidate(
     val imageUrl: String? = null,
 )
 
+/** Typed search hints stay separate from persistent public snapshots. */
+data class EntrySuggestion(
+    val candidate: MetadataCandidate,
+    val artist: String = "",
+    val facts: WikiFacts = WikiFacts(),
+)
+
 interface MetadataProvider {
+    suspend fun suggestions(kind: MediaKind, query: String, language: String) =
+        search(kind, query, language).map { EntrySuggestion(it) }
+
     val id: ProviderId
     suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate>
 }
@@ -55,6 +65,9 @@ class ProviderAccessException : Exception()
 data class ScreenPreview(val title: String, val date: String, val overview: String, val sourceUrl: String)
 
 interface MetadataService {
+    suspend fun suggestions(provider: ProviderId, kind: MediaKind, query: String, language: String) =
+        search(provider, kind, query, language).map { EntrySuggestion(it) }
+
     suspend fun search(provider: ProviderId, kind: MediaKind, query: String, language: String): List<MetadataCandidate>
     suspend fun wikiGames(page: MetadataCandidate, language: String): List<MetadataCandidate> = throw ProviderAccessException()
     suspend fun wikiFacts(kind: MediaKind, itemId: String, language: String): WikiFacts = throw ProviderAccessException()
@@ -83,7 +96,13 @@ data class ArtworkUsage(
 )
 
 /** Provider snapshots and the selected cover have a lifecycle independent of personal records. */
+data class CandidateOwner(val id: String, val externalId: String, val trashed: Boolean)
+class AlreadyLinked : Exception()
+
 interface EnrichmentStore {
+    fun owners(kind: MediaKind, provider: ProviderId, ids: List<String>): Flow<List<CandidateOwner>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+
     fun customFields(ref: MediaRef): Flow<List<CustomField>>
     suspend fun saveCustomField(ref: MediaRef, field: CustomField, previous: CustomField? = null)
     suspend fun deleteCustomField(ref: MediaRef, expected: CustomField)
