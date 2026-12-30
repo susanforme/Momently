@@ -1,0 +1,151 @@
+package app.momently
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.momently.media.MediaKind
+import app.momently.resources.*
+import kotlinx.datetime.*
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
+
+@Composable
+internal fun StatsDistribution(data: DashboardData, modifier: Modifier, select: (MediaKind) -> Unit) {
+    val time = data.total > 0 || data.count == 0
+    val total = if (time) data.total else data.count.toLong()
+    val values = listOf(MediaKind.GAME, MediaKind.SERIES, MediaKind.MOVIE, MediaKind.MUSIC)
+    fun amount(kind: MediaKind): Long = if (time) data.durations[kind] ?: 0L else data.summary.counts[kind]?.toLong() ?: 0L
+    val ratios = values.map { amount(it).toFloat() / total.coerceAtLeast(1) }
+    val colors = MaterialTheme.colorScheme
+    val paints = listOf(colors.primary, colors.onSurfaceVariant, colors.secondary, colors.surfaceContainerHighest)
+    StatsPanel(stringResource(if (time) Res.string.overview_breakdown else Res.string.overview_count_breakdown),
+        modifier.testTag("overviewDistribution")) {
+        val compact = LocalShellCompact.current
+        val huge = layoutFontScale > 1.25f
+        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (huge) 1 else 2,
+            horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(if (compact) 116.dp else 144.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize().padding(10.dp)) {
+                    val style = Stroke(size.minDimension * .15f)
+                    drawCircle(colors.surfaceContainerLow, style = style)
+                    var start = -90f
+                    for ((index, fraction) in ratios.withIndex()) {
+                        val sweep = fraction * 360f
+                        if (sweep > 0f) drawArc(paints[index], start, sweep, useCenter = false, style = style)
+                        start += sweep
+                    }
+                }
+                if (!huge) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (time) displayDuration(total, true) else total.toString(),
+                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(if (time) Res.string.overview_total else Res.string.overview_entries),
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                for ((index, kind) in values.withIndex()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 36.dp)
+                        .testTag("overviewShare-" + kind.name).clickable(role = Role.Button) { select(kind) },
+                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(9.dp).background(paints[index], RoundedCornerShape(2.dp)))
+                        Text(kind.label(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        val percent = (ratios[index] * 100).roundToInt()
+                        Text(if (total == 0L || time && amount(kind) == 0L && kind in data.summary.counts) "—" else "$percent%", style = MaterialTheme.typography.labelMedium)
+                        Text(if (time) displayDuration(amount(kind), true) else amount(kind).toString(),
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StatsTrend(data: DashboardData, modifier: Modifier, select: (ActivityPeriod) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val time = data.months.any { it.minutes > 0L }
+    fun value(point: StatsBucket) = if (time) point.minutes else point.count.toLong()
+    val peak = data.months.maxOf(::value).coerceAtLeast(1)
+    val compact = LocalShellCompact.current
+    val trendLabel = stringResource(Res.string.overview_trend_hint, data.months.last().period.overviewLabel())
+    StatsPanel(stringResource(if (time) Res.string.overview_trend else Res.string.overview_count_trend),
+        modifier.testTag("overviewTrend")) {
+        Row(Modifier.fillMaxWidth().semantics { contentDescription = trendLabel }
+            .height(if (compact) 148.dp else 166.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((index, point) in data.months.withIndex()) {
+                val last = index == data.months.lastIndex
+                val number = value(point)
+                val label = if (time) displayDuration(number, true) else number.toString()
+                val name = point.period.overviewLabel() + " · " + label
+                Column(Modifier.weight(1f).fillMaxHeight().testTag("overviewBar-$index")
+                    .semantics { contentDescription = name }.clickable(role = Role.Button) { select(point.period) },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (last) Text(label, Modifier.background(colors.primary, RoundedCornerShape(4.dp)).padding(3.dp),
+                        color = colors.onPrimary, style = MaterialTheme.typography.labelSmall)
+                    else Spacer(Modifier.height(22.dp))
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 3.dp), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)
+                            .fillMaxHeight(number.toFloat() / peak)
+                            .background(if (last && number > 0L) colors.primary else colors.surfaceContainerHighest,
+                                RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                    }
+                    Text(stringResource(Res.string.overview_short_month, checkNotNull(point.period.month)),
+                        style = MaterialTheme.typography.labelMedium, color = if (last) colors.primary else colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StatsCalendar(data: DashboardData, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val lastMonday = data.anchor.isoWeek().monday
+    val weeks = 26
+    val first = lastMonday.minus(weeks - 1, DateTimeUnit.WEEK)
+    val days = (0 until weeks * 7).map { first.plus(it, DateTimeUnit.DAY) }
+    val counts = days.map { data.activity[it] ?: 0 }
+    val peak = counts.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val description = stringResource(Res.string.overview_days, counts.count { it > 0 })
+    StatsPanel(stringResource(Res.string.overview_active), modifier.testTag("overviewCalendar")) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val labels = stringResource(Res.string.overview_weekdays)
+            Column(Modifier.height(108.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                for (day in labels) Text(day.toString(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Row(Modifier.fillMaxWidth().height(108.dp).semantics { contentDescription = description },
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(weeks) { week ->
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            repeat(7) { offset ->
+                                val index = week * 7 + offset
+                                val count = counts[index]
+                                val color = when {
+                                    days[index] > data.anchor -> colors.surfaceContainerLowest
+                                    count == 0 -> colors.surfaceContainerLow
+                                    else -> colors.primary.copy(alpha = .18f + .82f * count / peak)
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth().background(color, RoundedCornerShape(2.dp)))
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (point in data.months) Text(stringResource(Res.string.overview_short_month, checkNotNull(point.period.month)),
+                        style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

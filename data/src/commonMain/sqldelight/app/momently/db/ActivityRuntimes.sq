@@ -1,0 +1,7 @@
+-- One local lookup for the dashboard, independent of the number of logged viewings.
+screenRuntimes:
+SELECT media_kind, media_id, screen_info, screen_expires FROM metadata_link AS l
+WHERE provider = 'TMDB' AND media_kind IN ('MOVIE', 'SERIES')
+  AND screen_info IS NOT NULL AND screen_expires IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = l.media_kind AND d.media_id = l.media_id)
+ORDER BY screen_expires DESC, language;

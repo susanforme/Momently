@@ -56,6 +56,7 @@ internal val MediaKind.icon: Glyph
 private val ShellPage.icon: Glyph
     get() = when (this) {
         ShellPage.Library -> Glyph.Grid
+        ShellPage.Stats -> Glyph.Stats
         ShellPage.Records -> Glyph.Clock
         ShellPage.Settings -> Glyph.Settings
     }
@@ -63,6 +64,7 @@ private val ShellPage.icon: Glyph
 private val ShellPage.tag: String
     get() = when (this) {
         ShellPage.Library -> "libraryModules"
+        ShellPage.Stats -> "libraryStats"
         ShellPage.Records -> "libraryRecords"
         ShellPage.Settings -> "librarySettings"
     }
@@ -71,6 +73,7 @@ private val ShellPage.tag: String
 private fun ShellPage.label() = stringResource(
     when (this) {
         ShellPage.Library -> Res.string.shell_modules
+        ShellPage.Stats -> Res.string.nav_stats
         ShellPage.Records -> Res.string.shell_records
         ShellPage.Settings -> Res.string.shell_settings
     },
@@ -113,7 +116,10 @@ internal fun ShellRail(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     for (item in listOf(ShellPage.Records, ShellPage.Settings)) {
-                        RailItem(item.icon, item.label(), item == page, Modifier.testTag(item.tag)) { visit(item) }
+                        val records = item == ShellPage.Records
+                        val label = if (records) stringResource(Res.string.nav_records_stats) else item.label()
+                        RailItem(item.icon, label, item == page || records && page == ShellPage.Stats,
+                            Modifier.testTag(item.tag)) { visit(item) }
                     }
                 }
             }
@@ -206,18 +212,6 @@ internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
         for (page in ShellPage.entries) {
             val active = current == page
             val ink = if (active) colors.onSurface else colors.onSurfaceVariant
-            if (page == ShellPage.Settings) {
-                val search = LocalLibrarySearch.current
-                TextButton({ search?.show() }, Modifier.weight(1f).heightIn(min = 64.dp)
-                    .testTag(if (LocalDesktopWindow.current == null) "librarySearch" else "bottomSearch"),
-                    enabled = search != null && LocalDetailNavigation.current?.enabled != false,
-                    contentPadding = PaddingValues(0.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        StitchIcon(Glyph.Search, Modifier.size(22.dp), colors.onSurfaceVariant)
-                        Text(stringResource(Res.string.search_action), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
             val tag = page.tag
             Column(
                 Modifier.weight(1f).testTag(tag).selectable(active, enabled = LocalDetailNavigation.current?.enabled != false,

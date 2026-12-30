@@ -43,6 +43,7 @@ internal fun AppearanceScreen(
             Text(stringResource(Res.string.appearance_title), Modifier.weight(1f).testTag("appearanceBack")
                 .semantics { heading() }.clickable(onClickLabel = back, onClick = onBack),
                 style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+            CompactDetailSearch()
             SettingsAction(stringResource(if (compact) Res.string.stitch_settings_backup else Res.string.stitch_settings_backup_now),
                 "appearanceQuickBackup", Glyph.Backup) { openBackup(BackupShortcut.Export) }
         }

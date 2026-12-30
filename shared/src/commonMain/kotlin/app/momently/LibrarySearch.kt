@@ -109,7 +109,7 @@ internal fun LibrarySearch(library: MediaLibrary, session: LibrarySearchSession)
     val scope = term to filter
     if (session.displayed != scope) {
         session.displayed = scope
-        session.selected = -1
+        session.selected = if (compact) -1 else 0
         session.list = androidx.compose.foundation.lazy.LazyListState()
         session.limit = SEARCH_BATCH
         session.matches = emptyList()
@@ -220,7 +220,6 @@ internal fun SearchResults(
         }
     }
 
-    val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     Column(Modifier.widthIn(max = 896.dp).fillMaxWidth()) {
         if (failed) {
@@ -235,6 +234,7 @@ internal fun SearchResults(
             if (kinds.isEmpty() || criteria.kinds.isNotEmpty()) current.hits else current.hits.filter { it.kind in kinds }
         }
         SideEffect {
+            if (session != null && session.selected > visible.lastIndex) session.selected = visible.lastIndex
             session?.matches = visible
             session?.limit = limit
             onCount(visible.size, current.hasMore, latency)
@@ -254,10 +254,8 @@ internal fun SearchResults(
                 state = scroll,
             ) {
                 items(visible, key = { "${it.kind}-${it.id}" }) { hit ->
-                    val highlighted = !picker && (!compact || selected >= 0) && visible.getOrNull(selected.coerceAtLeast(0)) == hit
-                    Box(if (highlighted) Modifier.background(colors.surfaceContainerLow).semantics { this.selected = true } else Modifier) {
-                        MediaResult(hit, (if (picker) "logTitle-" else "hit-") + hit.id, open, highlighted)
-                    }
+                    val highlighted = !picker && visible.getOrNull(selected) == hit
+                    MediaResult(hit, (if (picker) "logTitle-" else "hit-") + hit.id, open, highlighted)
                 }
                 if (current.hasMore) item(key = "searchLoadMore") {
                     TextButton(
@@ -286,7 +284,10 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, h
     val ref = MediaRef(hit.kind, hit.id)
     val category = ref.resultLabel()
     Row(
-        Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Button) { open(hit) }
+        Modifier.fillMaxWidth().testTag(tag)
+            .then(if (highlighted) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .semantics { selected = true } else Modifier)
+            .clickable(role = Role.Button) { open(hit) }
             .padding(horizontal = 16.dp, vertical = if (compact) 12.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

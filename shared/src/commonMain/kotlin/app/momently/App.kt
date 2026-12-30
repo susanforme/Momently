@@ -22,7 +22,7 @@ import app.momently.data.servers.openServers
 import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
 
-internal enum class ShellPage { Library, Records, Settings }
+internal enum class ShellPage { Library, Records, Stats, Settings }
 private enum class Utility { Backup, Servers, Manage, ManageAll }
 private object ShellBack : NavigationEventInfo()
 
@@ -57,6 +57,8 @@ fun App(
     val search = remember(library) { LibrarySearchSession(history) }
     var logKind by remember(library) { mutableStateOf<MediaKind?>(null) }
     var period by remember(library) { mutableStateOf(ActivityPeriod()) }
+    var statsBack by remember(library) { mutableStateOf<(() -> Unit)?>(null) }
+    var statsPeriod by remember(library) { mutableStateOf(currentStatsMonth()) }
     val shelves = remember(library) { ShelfSession() }
     val firstTab = remember { FocusRequester() }
     val openServers = { utility = Utility.Servers }
@@ -79,7 +81,8 @@ fun App(
         page = ShellPage.Library
     }
     fun back() {
-        page = ShellPage.Library
+        if (page == ShellPage.Stats) statsBack?.let { it(); return }
+        page = if (page == ShellPage.Stats) ShellPage.Records else ShellPage.Library
     }
 
     WithMetadata(library.enrichment, files, vault) {
@@ -121,7 +124,16 @@ fun App(
                             search.show()
                             return@onPreviewKeyEvent true
                         }
-                        if (search.visible) return@onPreviewKeyEvent search.handle(it)
+                        if (search.visible) {
+                            if (page == ShellPage.Library && shortcut && it.key == Key.F && search.query.composition == null) {
+                                shelves.focus?.let {
+                                    search.close()
+                                    search.returnTarget = it
+                                    return@onPreviewKeyEvent true
+                                }
+                            }
+                            return@onPreviewKeyEvent search.handle(it)
+                        }
                         if (search.hit != null || overlay.close != null || utility != null) return@onPreviewKeyEvent false
                         when {
                             page == ShellPage.Library && it.key == Key.F && (it.isCtrlPressed || it.isMetaPressed) -> {
@@ -167,7 +179,12 @@ fun App(
                                                 }
                                                 ShellPage.Records -> ActivityTimeline(
                                                     library, period, { period = it }, ::back, logKind, { logKind = it },
+                                                    showStats = { visit(ShellPage.Stats) },
                                                 ) { select(it.kind, it.id) }
+                                                ShellPage.Stats -> ActivityStats(
+                                                    library, statsPeriod, { statsPeriod = it }, ::back,
+                                                    registerBack = { statsBack = it },
+                                                ) { search.preview(it) }
                                                 ShellPage.Library -> pages.SaveableStateProvider(category.name) {
                                                     val request = pendingId?.let { OpenEntry(it) { pendingId = null } }
                                                     when (category) {

@@ -33,6 +33,7 @@ import org.jetbrains.compose.resources.stringResource
 
 internal data class ActivityEntry(val id: String, val date: LocalDate?, val hit: MediaHit, val minutes: Int? = null, val note: String = "",
     val work: MediaRef = MediaRef(hit.kind, hit.id),
+    val edition: String? = null, val runtime: Int? = null,
     val platform: String? = null, val episodeId: String? = null, val album: Boolean = false, val external: Boolean = false,
 ) {
     val ref get() = MediaRef(hit.kind, hit.id)
@@ -53,28 +54,29 @@ internal fun MediaLibrary.eventDays() = combine(
     val entries = buildList {
         addAll(gameData.entries)
         for (film in films) {
-            val cuts = film.editions.associate { it.id to it.details.name }
+            val cuts = film.editions.associate { it.id to it.details }
             for (watch in film.watches) {
-                val detail = listOfNotNull(film.year?.toString(), watch.editionId?.let(cuts::get)).joinToString(" · ")
-                val hit = MediaHit(MediaKind.MOVIE, film.id, film.title, detail, film.rating)
-                add(ActivityEntry(watch.id, watch.date, hit, note = watch.note))
+                val edition = watch.editionId?.let(cuts::get)
+                val detail = listOfNotNull(film.year?.toString(), edition?.name).joinToString(" · ")
+                val hit = MediaHit(MediaKind.MOVIE, film.id, film.title, detail, film.rating, film.favorite)
+                add(ActivityEntry(watch.id, watch.date, hit, note = watch.note, edition = edition?.name, runtime = edition?.runtimeMinutes))
             }
         }
         for (show in shows) for (season in show.seasons) for (episode in season.episodes) {
             for (watch in episode.watches) {
                 val detail = "S${season.number}E${episode.number}"
-                val hit = MediaHit(MediaKind.SERIES, show.id, show.details.title, detail, show.details.rating)
+                val hit = MediaHit(MediaKind.SERIES, show.id, show.details.title, detail, show.details.rating, show.details.favorite)
                 add(ActivityEntry(watch.id, watch.date, hit, note = watch.note, episodeId = episode.id))
             }
         }
         for (song in songs) for (listen in song.listens) {
             val detail = listOf(song.details.artist, song.details.album).filter { it.isNotBlank() }.joinToString(" · ")
-            val hit = MediaHit(MediaKind.MUSIC, song.id, song.details.title, detail, song.details.rating)
+            val hit = MediaHit(MediaKind.MUSIC, song.id, song.details.title, detail, song.details.rating, song.details.favorite)
             add(ActivityEntry(listen.id, listen.date, hit, note = listen.note))
         }
         for (album in albums) if (!album.trashed) for (listen in album.listens) {
             val caption = listOf(album.artist, album.edition).filter(String::isNotBlank).joinToString(" · ")
-            val hit = MediaHit(MediaKind.MUSIC, "album:" + album.id, album.title, caption, album.rating)
+            val hit = MediaHit(MediaKind.MUSIC, "album:" + album.id, album.title, caption, album.rating, album.favorite)
             add(ActivityEntry(listen.id, listen.date, hit, note = listen.note, album = true))
         }
     }.groupBy { it.date }.entries.sortedByDescending { it.key }
@@ -89,14 +91,16 @@ internal fun ActivityTimeline(
     back: () -> Unit,
     kind: MediaKind? = null,
     selectKind: (MediaKind?) -> Unit = {},
+    initialFilter: ActivityFilter = ActivityFilter(),
+    showStats: (() -> Unit)? = null,
     open: (MediaHit) -> Unit,
 ) {
     val days = remember(library) { library.eventDays() }
     val compact = LocalShellCompact.current
-    var filter by remember(library, kind) { mutableStateOf(ActivityFilter()) }
+    var filter by remember(library, kind, initialFilter) { mutableStateOf(initialFilter) }
     var picking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LogTarget?>(null) }
-    var stats by rememberSaveable { mutableStateOf(period != ActivityPeriod()) }
+    var stats by rememberSaveable { mutableStateOf(period != ActivityPeriod() || initialFilter != ActivityFilter()) }
     val gutter = if (LocalShellCompact.current) 16.dp else 24.dp
     val manager = library.management
     val scope = rememberCoroutineScope()
@@ -130,7 +134,15 @@ internal fun ActivityTimeline(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(end = gutter, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(stringResource(Res.string.shell_records), back, Modifier.weight(1f))
+            CompactDetailSearch()
             if (!removed) {
+                if (!compact && showStats != null) {
+                    OutlinedButton(showStats, Modifier.testTag("activityDashboard"), shape = PanelShape) {
+                        StitchIcon(Glyph.Stats, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(Res.string.overview_dashboard))
+                    }
+                }
                 ShellButton(Glyph.Calendar, stringResource(Res.string.log_summary), "logStats") {
                     stats = !stats
                     if (!stats) { filter = ActivityFilter(); onPeriodChange(ActivityPeriod()) }

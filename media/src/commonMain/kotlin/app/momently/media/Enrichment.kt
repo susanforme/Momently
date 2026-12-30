@@ -110,6 +110,9 @@ data class CandidateOwner(val id: String, val externalId: String, val trashed: B
 class AlreadyLinked : Exception()
 
 interface EnrichmentStore {
+    /** Unexpired local running times in minutes. A series value is an episode estimate. */
+    val screenRuntimes: Flow<Map<MediaRef, Int>> get() = kotlinx.coroutines.flow.flowOf(emptyMap())
+
     suspend fun clearTmdb(): Unit = throw ProviderAccessException()
     fun owners(kind: MediaKind, provider: ProviderId, ids: List<String>): Flow<List<CandidateOwner>> =
         kotlinx.coroutines.flow.flowOf(emptyList())

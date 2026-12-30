@@ -72,6 +72,7 @@ internal fun CollectionBar(
             Modifier.align(Alignment.CenterVertically).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (compact) CompactDetailSearch()
             if (onHistory != null) {
                 val label = stringResource(Res.string.shelf_history)
                 IconButton(onHistory, Modifier.size(controlSize).testTag("timeline").semantics { contentDescription = label }) {

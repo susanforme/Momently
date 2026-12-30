@@ -105,6 +105,33 @@ internal class SqlEnrichment(
             CandidateOwner(id, external, trashed != null)
         }.asFlow().mapToList(Dispatchers.IO)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val screenRuntimes = database.activityRuntimesQueries.screenRuntimes().asFlow()
+        .mapToList(Dispatchers.IO).transformLatest { rows ->
+            val candidates = rows.mapNotNull { row ->
+                val expires = row.screen_expires
+                if (expires <= artworkNow()) return@mapNotNull null
+                val json = row.screen_info
+                val minutes = runCatching { ScreenInfo.decode(json).minutes }.getOrNull()
+                    ?.takeIf { it > 0 } ?: return@mapNotNull null
+                Triple(MediaRef(MediaKind.valueOf(row.media_kind), row.media_id), minutes, expires)
+            }
+            // Stop counting expired facts even if the app remains open without further writes.
+            while (true) {
+                val now = artworkNow()
+                val runtimes = mutableMapOf<MediaRef, Int>()
+                var next = Long.MAX_VALUE
+                for ((ref, minutes, expires) in candidates) {
+                    if (expires <= now || ref in runtimes) continue
+                    runtimes[ref] = minutes
+                    next = minOf(next, expires)
+                }
+                emit(runtimes.toMap())
+                if (next == Long.MAX_VALUE) break
+                delay(next - now)
+            }
+        }.flowOn(Dispatchers.Default)
+
     override fun links(ref: MediaRef) = snapshots(ref).asFlow().mapToList(Dispatchers.IO)
 
     private fun selected(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER) =

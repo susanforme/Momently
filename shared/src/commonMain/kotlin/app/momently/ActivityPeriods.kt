@@ -87,7 +87,7 @@ internal fun gameLedger(games: List<Game>, links: List<GameRelation>, sources: L
             val details = game.details
             fun hit(platform: String): MediaHit {
                 val detail = listOf(platform, details.edition).filter(String::isNotBlank).joinToString(" · ")
-                return MediaHit(MediaKind.GAME, game.id, details.title, detail, details.rating)
+                return MediaHit(MediaKind.GAME, game.id, details.title, detail, details.rating, details.favorite)
             }
             if (details.priorMinutes > 0) baselines.add(PlatformBaseline(work, details.platform, details.priorMinutes.toLong()))
             for (session in game.sessions) {
