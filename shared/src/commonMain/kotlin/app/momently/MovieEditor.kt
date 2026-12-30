@@ -169,27 +169,25 @@ internal fun MovieEditor(
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
         ) {
             val scroll = rememberScrollState()
-            Column(
-                Modifier.verticalScroll(scroll).padding(Gutter),
-                verticalArrangement = Arrangement.spacedBy(Gap),
-            ) {
-                if (discard || duplicate) {
-                    Text(stringResource(when {
+            if (discard || duplicate) {
+                DraftDecision(
+                    stringResource(when {
                         discard -> Res.string.confirm_discard
                         isNew -> Res.string.confirm_duplicate
                         mode == Editor.Metadata -> Res.string.same_title
                         else -> Res.string.repeat_watch
-                    }))
-                    Button(if (discard) onDismiss else ::save, Modifier.fillMaxWidth()) {
-                        Text(stringResource(when {
-                            discard -> Res.string.discard
-                            mode == Editor.Metadata -> Res.string.save_local
-                            else -> Res.string.save_anyway
-                        }))
-                    }
-                    TextButton(::dismiss, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.continue_edit)) }
-                    return@Column
-                }
+                    }),
+                    stringResource(when {
+                        discard -> Res.string.discard
+                        mode == Editor.Metadata -> Res.string.save_local
+                        else -> Res.string.save_anyway
+                    }),
+                    edit = ::dismiss, confirm = if (discard) onDismiss else ::save,
+                )
+            } else Column(
+                Modifier.verticalScroll(scroll).padding(Gutter),
+                verticalArrangement = Arrangement.spacedBy(Gap),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (movie != null && !isNew) MovieArt(movie, Modifier.width(48.dp))
                     Column(Modifier.weight(1f)) {
@@ -324,7 +322,7 @@ internal fun MovieEditor(
                     enabled = !saving && !badPremiere && !yearConflict) {
                     Text(stringResource(Res.string.save_local))
                 }
-                TextButton(::dismiss, Modifier.fillMaxWidth(), enabled = !saving) { Text(stringResource(Res.string.cancel_label)) }
+                TextButton(::dismiss, Modifier.fillMaxWidth().testTag("cancelEntry"), enabled = !saving) { Text(stringResource(Res.string.cancel_label)) }
             }
         }
     }

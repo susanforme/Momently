@@ -78,7 +78,7 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
         },
         addLabel = stringResource(Res.string.game_add),
         onAdd = { adding = true },
-        addDialog = { entries -> if (adding) GameEditor(library, null, entries) { adding = false } },
+        addDialog = { entries, created -> if (adding) GameEditor(library, null, entries, created) { adding = false } },
         details = { game, games, open -> GameDetails(library, game, games, open) },
     )
 }
@@ -147,7 +147,8 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
 
 @Composable
 private fun GameEditor(
-    library: GameLibrary, game: Game?, known: List<Game> = emptyList(), dismiss: () -> Unit,
+    library: GameLibrary, game: Game?, known: List<Game> = emptyList(),
+    created: (String) -> Unit = {}, dismiss: () -> Unit,
 ) {
     val source = rememberDraftSource()
     val initial = game?.details
@@ -198,7 +199,7 @@ private fun GameEditor(
         onDismiss = dismiss,
         findDuplicate = { duplicateGame(known, title, platform, edition) },
         onSave = {
-            library.saveGame(
+            val savedId = library.saveGame(
                 game?.id,
                 GameDraft(
                     title, platform, edition, GameStatus.valueOf(status), checkNotNull(minutes), score, favorite, notes,
@@ -207,6 +208,7 @@ private fun GameEditor(
                 ),
                 source = if (game == null) source.value else null,
             )
+            if (game == null) created(savedId)
         },
     ) {
         if (game == null) DraftSource(MediaKind.GAME, title, source) { title = it }

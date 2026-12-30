@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -193,7 +194,7 @@ internal fun MovieDetails(
             }
             item {
                 EntryMetadata(MediaKind.MOVIE, movie.id, movie.title)
-                MovieResume(movie.positionTicks, !saving) { ticks -> update { onPosition(ticks) } }
+                MovieResume(movie.positionTicks, !saving, onPosition)
             }
             val details = movie.details
             if (details.copy(review = "") != MovieInfo()) item {
@@ -237,42 +238,36 @@ internal fun MovieDetailRow(
 }
 
 @Composable
-private fun MovieResume(ticks: Long, enabled: Boolean, save: (Long) -> Unit) {
+private fun MovieResume(ticks: Long, enabled: Boolean, save: suspend (Long) -> Unit) {
     val seconds = ticks / 10_000_000L
     val display = (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
-    var editing by remember(ticks) { mutableStateOf(false) }
+    var editing by rememberSaveable(ticks) { mutableStateOf(false) }
     MovieDetailRow(stringResource(Res.string.movie_resume), display, "movieResume", enabled = enabled) { editing = true }
     if (!editing) return
-    var minutes by remember { mutableStateOf((seconds / 60).toString()) }
-    var remainder by remember { mutableStateOf((seconds % 60).toString()) }
+    var minutes by rememberSaveable { mutableStateOf((seconds / 60).toString()) }
+    var remainder by rememberSaveable { mutableStateOf((seconds % 60).toString()) }
     val minute = minutes.toLongOrNull()
     val second = remainder.toLongOrNull()
     val target = if (minute != null && second != null && second in 0..59) minute * 60 + second else null
-    AlertDialog(
-        onDismissRequest = { editing = false },
-        title = { Text(stringResource(Res.string.movie_resume)) },
-        text = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                OutlinedTextField(
-                    minutes, { if (it.length <= 8 && it.all(Char::isDigit)) minutes = it },
-                    Modifier.weight(1f).testTag("resumeMinutes"), singleLine = true,
-                    label = { Text(stringResource(Res.string.resume_minutes)) },
-                )
-                OutlinedTextField(
-                    remainder, { if (it.length <= 2 && it.all(Char::isDigit)) remainder = it },
-                    Modifier.weight(1f).testTag("resumeSeconds"), singleLine = true, isError = (second ?: 0) > 59,
-                    label = { Text(stringResource(Res.string.resume_seconds)) },
-                )
-            }
-        },
-        confirmButton = {
-            TextButton({
-                editing = false
-                if (target != null) save(target * 10_000_000L)
-            }, enabled = enabled && target != null && target != seconds, modifier = Modifier.testTag("saveResume")) {
-                Text(stringResource(Res.string.save_local))
-            }
-        },
-        dismissButton = { TextButton({ editing = false }) { Text(stringResource(Res.string.cancel_label)) } },
-    )
+    EntryDialog(
+        title = stringResource(Res.string.movie_resume),
+        dirty = minutes != (seconds / 60).toString() || remainder != (seconds % 60).toString(),
+        valid = enabled && target != null && target != seconds,
+        onDismiss = { editing = false },
+        onSave = { save(checkNotNull(target) * 10_000_000L) },
+        saveTag = "saveResume",
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            OutlinedTextField(
+                minutes, { if (it.length <= 8 && it.all(Char::isDigit)) minutes = it },
+                Modifier.weight(1f).testTag("resumeMinutes"), singleLine = true,
+                label = { Text(stringResource(Res.string.resume_minutes)) },
+            )
+            OutlinedTextField(
+                remainder, { if (it.length <= 2 && it.all(Char::isDigit)) remainder = it },
+                Modifier.weight(1f).testTag("resumeSeconds"), singleLine = true, isError = (second ?: 0) > 59,
+                label = { Text(stringResource(Res.string.resume_seconds)) },
+            )
+        }
+    }
 }

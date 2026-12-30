@@ -83,7 +83,7 @@ internal fun <T : Any> RecordShelf(
     matches: (T, String) -> Boolean,
     addLabel: String,
     onAdd: () -> Unit,
-    addDialog: @Composable (List<T>) -> Unit,
+    addDialog: @Composable (List<T>, (String) -> Unit) -> Unit,
     details: @Composable (T, List<T>, (T) -> Unit) -> Unit,
 ) {
     val browsing = rememberShelfBrowsing(kind.name)
@@ -105,7 +105,9 @@ internal fun <T : Any> RecordShelf(
     }
     RecordFeed(records) { entries ->
         // Creation checks the whole active collection, including items hidden by a filter.
-        addDialog(entries)
+        // Only a successful local creation may open a new detail. Sync, restore and trash
+        // can also change the first row while the shelf is mounted or off screen.
+        addDialog(entries) { created -> selectedId = created }
         val sorted = remember(entries, order) {
             when (order) {
                 1 -> entries.sortedBy { title(it).lowercase() }
@@ -120,17 +122,11 @@ internal fun <T : Any> RecordShelf(
             val predicates = filter.map { filters[it - 1].accepts }
             sorted.filter { item -> predicates.all { it(item) } && (term.isEmpty() || matches(item, term)) }
         }
-        val newest = entries.firstOrNull()?.let(id)
-        var previous by rememberSaveable { mutableStateOf(newest) }
-        LaunchedEffect(newest, request?.id) {
+        LaunchedEffect(request?.id) {
             if (request != null) {
                 reset()
                 selectedId = request.id
-                previous = newest
                 request.consumed()
-            } else if (newest != previous && newest != null) {
-                selectedId = newest
-                previous = newest
             }
         }
         val selected = selectedId?.let { key -> entries.firstOrNull { id(it) == key } }
@@ -281,6 +277,7 @@ internal fun EntryDialog(
     onDismiss: () -> Unit,
     onSave: suspend () -> Unit,
     findDuplicate: () -> DuplicateEntry? = { null },
+    saveTag: String = "saveEntry",
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var discard by rememberSaveable { mutableStateOf(false) }
@@ -327,23 +324,25 @@ internal fun EntryDialog(
             // Keep one dialog and one focus owner. The editor holds the draft while the prompt is visible.
             if (match != null) {
                 DuplicateConfirmation(match, { duplicate = null }, { save(match) })
-            } else Column(Modifier.verticalScroll(formScroll).padding(Gutter),
-                verticalArrangement = Arrangement.spacedBy(Gap)) {
-                if (discard) {
-                    Text(stringResource(Res.string.confirm_discard), style = MaterialTheme.typography.titleLarge)
-                    Button({ discard = false }) { Text(stringResource(Res.string.continue_edit)) }
-                    TextButton(onDismiss) { Text(stringResource(Res.string.discard)) }
-                } else {
+            } else if (discard) {
+                DraftDecision(
+                    stringResource(Res.string.confirm_discard), stringResource(Res.string.discard),
+                    edit = { discard = false }, confirm = onDismiss,
+                )
+            } else {
+                Column(Modifier.verticalScroll(formScroll).padding(Gutter),
+                    verticalArrangement = Arrangement.spacedBy(Gap)) {
                     Text(title, style = MaterialTheme.typography.titleLarge)
                     content()
-                    if (failed) Text(stringResource(Res.string.save_error), color = MaterialTheme.colorScheme.error)
+                    if (failed) Text(stringResource(Res.string.save_error),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
                     if (saving) BusyBar(Modifier.fillMaxWidth())
                     Button(
                         onClick = { save() },
                         enabled = valid && !saving,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("saveEntry"),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(saveTag),
                     ) { Text(stringResource(Res.string.save_local)) }
-                    TextButton(::close, Modifier.fillMaxWidth(), enabled = !saving) {
+                    TextButton(::close, Modifier.fillMaxWidth().testTag("cancelEntry"), enabled = !saving) {
                         Text(stringResource(Res.string.cancel_label))
                     }
                 }

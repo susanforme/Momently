@@ -73,7 +73,7 @@ private fun SongShelf(library: MusicLibrary, request: OpenEntry?) {
         matches = { song, term -> song.matches(term) },
         addLabel = stringResource(Res.string.music_add),
         onAdd = { adding = true },
-        addDialog = { entries -> if (adding) MusicEditor(library, null, entries) { adding = false } },
+        addDialog = { entries, created -> if (adding) MusicEditor(library, null, entries, created) { adding = false } },
     ) { song, entries, select ->
         MusicDetails(library, song, entries, select = select)
     }
@@ -168,7 +168,8 @@ private fun AlbumTracks(current: Song, entries: List<Song>, albumId: String, sel
 
 @Composable
 private fun MusicEditor(
-    library: MusicLibrary, song: Song?, known: List<Song> = emptyList(), onDismiss: () -> Unit,
+    library: MusicLibrary, song: Song?, known: List<Song> = emptyList(),
+    created: (String) -> Unit = {}, onDismiss: () -> Unit,
 ) {
     val source = rememberDraftSource()
     val original = song?.details ?: SongDraft("", "")
@@ -201,7 +202,8 @@ private fun MusicEditor(
         onDismiss = onDismiss,
         findDuplicate = { duplicateSong(known, draft) },
         onSave = {
-            if (song == null) library.addSong(draft, source.value) else library.editSong(song.id, draft)
+            if (song == null) created(library.addSong(draft, source.value))
+            else library.editSong(song.id, draft)
         },
     ) {
         if (song == null) DraftSource(MediaKind.MUSIC, title, source) { title = it }
