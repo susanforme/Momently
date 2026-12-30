@@ -39,8 +39,14 @@ class VaultReview(
     val remoteChanges: Int,
     val conflicts: List<VaultConflict>,
     val changes: List<VaultChange> = emptyList(),
+    /** Read-only check bound to this exact destination. Null result means the version is unchanged. */
+    val refresh: (suspend () -> VaultReview?)? = null,
     val confirm: suspend (remoteKeys: Set<String>) -> Unit,
 )
+
+interface OriginalExchange {
+    suspend fun reviewOriginals(settings: VaultSettings): VaultReview
+}
 
 interface BackupVault {
     val absoluteDirectories: Boolean

@@ -61,6 +61,7 @@ internal fun VaultFormContent(
     form: VaultForm, absolute: Boolean, idle: Boolean, schedule: VaultSchedule?, statusFailed: Boolean,
     retry: () -> Unit, changeTarget: (VaultTarget) -> Unit, history: () -> Unit, sync: () -> Unit,
     approve: (VaultAction, String, Int) -> Unit,
+    originals: (() -> Unit)? = null,
 ) {
     val target = form.target
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -140,6 +141,12 @@ internal fun VaultFormContent(
     Text(stringResource(Res.string.vault_devices), style = MaterialTheme.typography.bodySmall, color = muted)
     OutlinedButton(sync, Modifier.testTag("vaultSync"), enabled = canWrite) {
         Text(stringResource(Res.string.vault_compare))
+    }
+    if (originals != null) {
+        Text(stringResource(Res.string.originals_explain), style = MaterialTheme.typography.bodySmall, color = muted)
+        OutlinedButton(originals, Modifier.testTag("vaultImages"), enabled = canWrite && form.encrypted) {
+            Text(stringResource(Res.string.originals_compare))
+        }
     }
     VaultSection(stringResource(Res.string.vault_schedule))
     Text(stringResource(Res.string.vault_schedule_info))

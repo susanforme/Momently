@@ -1,0 +1,5 @@
+<resources>
+    <string name="vault_watch">预览在前台时，每 30 秒检查一次变更。刷新会清除之前的选择。</string>
+    <string name="vault_watch_retry">暂时无法检查变更，稍后将自动重试。关闭并重新开启检查可立即重试。</string>
+    <string name="vault_preview_updated">共享版本已变化，请核对更新后的差异并重新选择。</string>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="vault_artist_aliases">艺人别名</string>
+    <string name="vault_artist_avatar">艺人图片关联</string>
+    <string name="vault_artist_bio">艺人简介</string>
+    <string name="vault_artist_source">艺人来源</string>
+    <string name="vault_album_listens">专辑收听记录</string>
+</resources>

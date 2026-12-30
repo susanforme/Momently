@@ -1,0 +1,7 @@
+<resources>
+    <string name="vault_artist_aliases">Artist aliases</string>
+    <string name="vault_artist_avatar">Artist image reference</string>
+    <string name="vault_artist_bio">Biography</string>
+    <string name="vault_artist_source">Artist source</string>
+    <string name="vault_album_listens">Album listening history</string>
+</resources>

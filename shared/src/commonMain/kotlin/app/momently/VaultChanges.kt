@@ -99,22 +99,25 @@ private fun ChangeList(changes: List<VaultChange>, incoming: Boolean) {
 
 @Composable
 internal fun vaultFieldValue(field: String, value: String?): String = when {
+    field == "trash" || field == "trashedAt" -> value?.toLongOrNull()?.let {
+        stringResource(Res.string.vault_trashed_at, vaultDate(it))
+    } ?: stringResource(Res.string.vault_not_trashed)
     value == null -> stringResource(Res.string.vault_removed)
     value.isEmpty() -> stringResource(Res.string.vault_empty_value)
     (field == "favorite" || field == "seenWithoutHistory") && value in listOf("1", "0") ->
         stringResource(if (value == "1") Res.string.vault_yes else Res.string.vault_no)
-    field == "progressMinutes" -> stringResource(Res.string.vault_minutes_unit, value)
+    field == "progressMinutes" || field == "runtimeMinutes" -> stringResource(Res.string.vault_minutes_unit, value)
     field == "positionTicks" -> value.toLongOrNull()?.let {
         val seconds = it / 10_000_000
         (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
     } ?: value
-    field == "trashedAt" -> value.toLongOrNull()?.let { vaultDate(it) } ?: value
     else -> value
 }
 
 @Composable
 internal fun vaultFieldLabel(name: String): String {
     val label = when (name) {
+        "originalImage" -> Res.string.originals_label
         "rating" -> Res.string.film_score
         "title" -> Res.string.film_title
         "favorite" -> Res.string.favorite_label
@@ -132,8 +135,13 @@ internal fun vaultFieldLabel(name: String): String {
         "episodeDetails", "episodeSources" -> Res.string.vault_series_info
         "seasonDetails", "expectedEpisodes" -> Res.string.season_expected
         "airedOn" -> Res.string.vault_air_date
-        "artists", "artistId" -> Res.string.music_artists
-        "albums", "albumId" -> Res.string.music_albums
+        "artists", "artistId", "artistProfiles", "name" -> Res.string.music_artists
+        "aliases" -> Res.string.vault_artist_aliases
+        "avatar" -> Res.string.vault_artist_avatar
+        "bio" -> Res.string.vault_artist_bio
+        "source" -> Res.string.vault_artist_source
+        "albums", "albumId", "albumProfiles" -> Res.string.music_albums
+        "albumListens" -> Res.string.vault_album_listens
         "songs" -> Res.string.music_songs
         "tracks", "position" -> Res.string.vault_track
         "disc" -> Res.string.vault_disc
@@ -141,7 +149,11 @@ internal fun vaultFieldLabel(name: String): String {
         "musicDetails" -> Res.string.vault_song_info
         "credits" -> Res.string.music_guests
         "listens" -> Res.string.music_history
-        "customFields" -> Res.string.custom_title
+        "gameAliases" -> Res.string.vault_game_alias
+        "steamApps" -> Res.string.vault_steam_app
+        "holdings" -> Res.string.vault_store_totals
+        "movieEditions", "editionId" -> Res.string.vault_movie_cut
+        "runtimeMinutes" -> Res.string.vault_movie_runtime
         "tags" -> Res.string.manage_tag
         "year" -> Res.string.film_year
         "originalTitle" -> Res.string.movie_original_title

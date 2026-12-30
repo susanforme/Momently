@@ -1,0 +1,9 @@
+<resources>
+    <string name="vault_steam_app">Steam AppID</string>
+    <string name="vault_game_alias">Merge game IDs</string>
+    <string name="vault_not_trashed">Keep in library</string>
+    <string name="vault_trashed_at">Move to trash · %1$s</string>
+    <string name="vault_store_totals">Store playtime by account (minutes)</string>
+    <string name="vault_movie_cut">Movie edition</string>
+    <string name="vault_movie_runtime">Running time</string>
+</resources>

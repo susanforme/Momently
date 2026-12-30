@@ -8,12 +8,15 @@ private fun JsonObject.text(field: String) = get(field)?.jsonPrimitive?.contentO
 
 private val persistent = setOf(
     "movies", "games", "series", "songs", "seasons", "episodes", "albums", "artists",
-    "movieWatches", "episodeWatches", "sessions", "listens", "episodeSources",
+    "movieWatches", "episodeWatches", "sessions", "listens", "episodeSources", "gameAliases",
+    "artistProfiles", "albumProfiles", "albumListens", "movieEditions",
 )
 
 private fun key(table: String, row: JsonObject): List<String> {
     fun fields(vararg names: String) = names.map { checkNotNull(row.text(it)) }
     return when (table) {
+        "artistProfiles" -> fields("artistId")
+        "albumProfiles" -> fields("albumId")
         "movieDetails" -> fields("movieId")
         "seasonDetails" -> fields("seasonId")
         "episodeSources", "episodeDetails" -> fields("episodeId")
@@ -22,7 +25,8 @@ private fun key(table: String, row: JsonObject): List<String> {
         "releases" -> fields("songId", "albumId")
         "tags" -> fields("kind", "mediaId", "tag")
         "trash" -> fields("kind", "mediaId")
-        "customFields" -> fields("kind", "mediaId", "name")
+        "gameAliases" -> fields("alias")
+        "steamApps" -> fields("gameId")
         else -> fields("id")
     }
 }
@@ -180,15 +184,16 @@ private fun dateChoices(local: JsonObject, remote: JsonObject, base: JsonObject?
 }
 
 internal class JournalMerge(local: String, remote: String?, base: String?) {
-    private fun parse(text: String) = Json.parseToJsonElement(text).jsonObject
+    private fun parse(text: String) = JsonObject(Json.parseToJsonElement(text).jsonObject - "customFields")
     private val theirs = remote?.let(::parse) ?: JsonObject(emptyMap())
     private val identities = JournalIdentities(parse(local), theirs, base?.let(::parse))
-    private val ours = identities.normalizedLocal
+    private val ours = distinguishCuts(identities.normalizedLocal, theirs)
     private val before = identities.normalizedBase
+    private val trash = JournalTrash(ours, theirs, before)
     private val tables = (ours.keys + theirs.keys + before?.keys.orEmpty()) - setOf("format", "version")
     private val titles = buildMap<String, String> {
         for (doc in listOf(theirs, ours)) {
-            for (table in listOf("movies", "games", "series", "songs", "albums", "artists", "seasons", "episodes")) {
+            for (table in listOf("movies", "games", "series", "songs", "albums", "artists", "seasons", "episodes", "movieEditions")) {
                 doc[table]?.jsonArray?.forEach { element ->
                     val row = element.jsonObject
                     val parent = row.text("seriesId") ?: row.text("seasonId")
@@ -206,14 +211,18 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
     // Show the relationship itself, not its serialized SQL keys.
     private fun preview(value: JsonElement?, field: String): String? = when {
         value == null || value == JsonNull -> null
-        field == "artistId" -> titles[value.jsonPrimitive.content]
+        field == "artistId" || field == "avatar" || field == "editionId" -> titles[value.jsonPrimitive.content]
+        field == "holdings" && value is JsonObject -> value.holdingLabel()
+        field == "artistProfiles" && value is JsonObject -> titles[value.text("artistId")]
+        field == "albumProfiles" && value is JsonObject -> albumNames[value.text("albumId")]
         field == "credits" -> value.jsonArray.joinToString(", ") { titles[it.jsonObject.text("artistId")].orEmpty() }
         (field == "tracks" || field == "releases") && value is JsonObject -> buildString {
             append(albumNames[value.text("albumId")])
             value.text("disc")?.let { append(" ◉ ").append(it) }
             value.text("position")?.let { append(" #").append(it) }
         }
-        field == "customFields" && value is JsonObject -> value.text("value")
+        field == "steamApps" && value is JsonObject -> value.text("appId")
+        field == "gameAliases" && value is JsonObject -> value.text("alias")
         field == "relations" && value is JsonObject -> listOfNotNull(
             titles[value.text("sourceId")], value.text("type"), titles[value.text("targetId")],
         ).joinToString(" → ")
@@ -255,15 +264,21 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                 val b = base[id] ?: blank
                 if (table in persistent && b != null) require(l != null && r != null)
                 val row = (l ?: r ?: b) as? JsonObject
-                val owner = listOf("movieId", "songId", "episodeId", "gameId", "mediaId", "seasonId", "sourceId")
-                    .firstNotNullOfOrNull { row?.text(it) } ?: id[0]
-                val title = titles[owner] ?: row?.text("title") ?: table
+                val owner = when (table) {
+                    "albumProfiles", "albumListens" -> row?.text("albumId")
+                    "artistProfiles" -> row?.text("artistId")
+                    else -> listOf("movieId", "songId", "episodeId", "gameId", "mediaId", "seasonId", "sourceId")
+                        .firstNotNullOfOrNull { row?.text(it) }
+                } ?: id[0]
+                val title = if (table == "movieEditions" && l != null && r != null) {
+                    listOfNotNull(titles[owner], row?.text("name")).joinToString(" · ")
+                } else titles[owner] ?: row?.text("title") ?: table
                 fun choose(field: String, a: JsonElement?, c: JsonElement?, prior: JsonElement?): JsonElement? {
                     if (a == c) return a
                     if (decisions.isNotEmpty()) {
                         decisions[Field(table, id, field)]?.let { return if (it) c else a }
                     }
-                    val label = if (table == "customFields") title + " · " + id.last() else title
+                    val label = if (field == "name" && table == "movieEditions") "edition" else field
                     val default = when (field) {
                         "seenWithoutHistory", "positionTicks" -> JsonPrimitive(0)
                         "developer", "publisher", "genre", "note" -> JsonPrimitive("")
@@ -271,17 +286,29 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                     }
                     // Concurrent creation of the same numbered episode has a zero-progress
                     // baseline. A watch and an independently saved resume point can coexist.
-                    val origin = if (table == "episodes" && field == "progressMinutes" && b == null) {
-                        JsonPrimitive(0)
-                    } else prior
+                    val origin = when {
+                        table == "episodes" && field == "progressMinutes" && b == null -> JsonPrimitive(0)
+                        // Unfilled fields can accept the other device's initial value.
+                        // Two different explicit scores or notes still conflict.
+                        table in setOf("games", "albumProfiles", "artistProfiles") && b == null -> when (field) {
+                            "rating", "avatar" -> JsonNull
+                            "favorite", "priorMinutes" -> JsonPrimitive(0)
+                            "notes", "edition", "review", "aliases", "bio", "source" -> JsonPrimitive("")
+                            "status" -> JsonPrimitive("BACKLOG")
+                            else -> prior
+                        }
+                        else -> prior
+                    }
                     val incoming = a == origin
-                    if (incoming || c == origin) {
-                        if (remoteKeys == null) changes += VaultChange(label, field, preview(a ?: default, field),
+                    if ((incoming || c == origin) && !trash.conflicts(
+                        table, id, field, l as? JsonObject, r as? JsonObject, b as? JsonObject,
+                    )) {
+                        if (remoteKeys == null) changes += VaultChange(title, label, preview(a ?: default, field),
                             preview(c ?: default, field), incoming)
                         return if (incoming) c else a
                     }
                     val token = (sequence++).toString()
-                    if (remoteKeys == null) conflicts += VaultConflict(token, label, field, preview(a ?: default, field),
+                    if (remoteKeys == null) conflicts += VaultConflict(token, title, label, preview(a ?: default, field),
                         preview(c ?: default, field))
                     return if (remoteKeys?.contains(token) == true) c else a
                 }
@@ -289,11 +316,15 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                 val chosen = when {
                     l == r -> l
                     // Treat relationships as a unit to prevent synthetic pairs or invalid credit order.
-                    l is JsonObject && r is JsonObject && table !in setOf("relations", "tracks", "releases", "episodeSources") -> {
+                    l is JsonObject && r is JsonObject && table !in setOf("relations", "tracks", "releases", "episodeSources", "steamApps") -> {
                         val origin = b as? JsonObject
                         buildJsonObject {
                             for (field in l.keys + r.keys + origin?.keys.orEmpty()) {
-                                val value = choose(field, l[field], r[field], origin?.get(field))
+                                val value = if (table == "games" && field == "holdings") {
+                                    mergeHoldings(l[field], r[field], origin?.get(field)) { here, there, previous ->
+                                        choose(field, here, there, previous)
+                                    }
+                                } else choose(field, l[field], r[field], origin?.get(field))
                                 if (value != null) put(field, value)
                             }
                         }

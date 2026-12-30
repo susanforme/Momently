@@ -31,7 +31,7 @@ internal class JournalVault(
     private val library: SqlLibraryBackup,
     private val home: VaultHome,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-) : BackupVault {
+) : BackupVault, OriginalExchange {
     override val absoluteDirectories get() = home.lock != null
 
     private suspend fun <T> exclusive(block: suspend () -> T) =
@@ -60,6 +60,14 @@ internal class JournalVault(
 
     override suspend fun sync(settings: VaultSettings): VaultReview = exclusive { preview(settings) }
 
+    override suspend fun reviewOriginals(settings: VaultSettings): VaultReview = exclusive {
+        require(settings.encrypted)
+        val review = prepareOriginals(library, open(settings, "images"))
+        VaultReview(review.localChanges, review.remoteChanges, emptyList(), review.changes) { keys ->
+            exclusive { review.confirm(keys) }
+        }
+    }
+
     private suspend fun unlock(schedule: Schedule): Plan {
         val text = BackupCipher.decrypt(schedule.sealed, home.keys.getOrCreate(keyId))
         val saved = Json.decodeFromString(Plan.serializer(), text)
@@ -87,14 +95,24 @@ internal class JournalVault(
         val anchor = "anchors/" + versions.namespace
         val mark = home.state.read(anchor)
         val local = library.exportVersion(false)
-        val remote = versions.current?.let { versions.read(it).also(library::validateJournal) }
+        val remote = versions.current?.let { versions.read(it).let(library::cleanJournal) }
         if (remote == null && mark != null) throw VaultChanged()
         val base = mark?.decodeToString()?.let {
-            if (it == versions.current) remote else versions.read(it).also(library::validateJournal)
+            if (it == versions.current) remote else versions.read(it).let(library::cleanJournal)
         }
         val merge = JournalMerge(local, remote, base)
         val incoming = merge.changes.count { it.incoming }
-        return VaultReview(merge.changes.size - incoming, incoming, merge.conflicts.toList(), merge.changes.toList()) { keys ->
+        return VaultReview(
+            merge.changes.size - incoming, incoming, merge.conflicts.toList(), merge.changes.toList(),
+            refresh = {
+                exclusive {
+                    if (sealed != null && currentSchedule().sealed != sealed) throw VaultChanged()
+                    if (versions.versionChanged() || !mark.contentEquals(home.state.read(anchor))) {
+                        preview(settings, sealed)
+                    } else null
+                }
+            },
+        ) { keys ->
             val selected = keys.toSet()
             exclusive {
                 suspend fun checkLocal() {
@@ -104,14 +122,14 @@ internal class JournalVault(
                 }
                 checkLocal()
                 val (shared, target) = merge.result(selected)
-                library.validateJournal(shared)
-                library.validateJournal(target)
+                val clean = library.cleanJournal(shared)
+                library.cleanJournal(target)
                 val onlyPull = remote != null && incoming == merge.changes.size && selected.size == merge.conflicts.size
                 val id = if (onlyPull) {
                     versions.verify()
                     checkNotNull(versions.current)
                 } else {
-                    versions.publish(shared, false) { checkLocal() }.id
+                    versions.publish(clean, false) { checkLocal() }.id
                 }
                 // The CAS winner published the union. A racing local edit still aborts the local
                 // transaction. Never advance the shared ancestor until both operations succeeded.

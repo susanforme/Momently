@@ -259,15 +259,34 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                 }
                             }
                         }
-                        comparison != null -> key(comparison) {
+                        comparison != null -> key(comparison.destination) {
                             val destination = comparison.destination.description()
                             Text(destination, Modifier.testTag("vaultSyncLocation"), style = MaterialTheme.typography.titleSmall)
-                            VaultChanges(comparison.review, idle, ::up) { description, remote ->
-                                prompt = VaultPrompt(VaultAction.Merge, "$destination\n$description") {
-                                    review = null
-                                    launchVault {
-                                        comparison.review.confirm(remote)
-                                        notice = Res.string.vault_synced
+                            fun replacePreview(next: VaultReview?) {
+                                if (review !== comparison || busy) return
+                                prompt = null
+                                review = next?.let { SyncPreview(it, comparison.destination) }
+                                if (next == null) failure = Res.string.vault_changed
+                                else notice = Res.string.vault_preview_updated
+                            }
+                            val check = comparison.review.refresh
+                            if (check != null) VaultWatch(comparison.review, check, idle, ::replacePreview)
+                            key(comparison) {
+                                VaultChanges(comparison.review, idle, ::up) { description, remote ->
+                                    if (review !== comparison) return@VaultChanges
+                                    prompt = VaultPrompt(VaultAction.Merge, "$destination\n$description") {
+                                        if (review !== comparison) return@VaultPrompt
+                                        review = null
+                                        launchVault {
+                                            try {
+                                                comparison.review.confirm(remote)
+                                                notice = Res.string.vault_synced
+                                            } catch (changed: VaultChanged) {
+                                                val next = check?.invoke() ?: throw changed
+                                                review = SyncPreview(next, comparison.destination)
+                                                notice = Res.string.vault_preview_updated
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -305,6 +324,15 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                     val settings = form.settings()
                                     val destination = VaultDestination(settings.target, settings.location, settings.encrypted)
                                     review = SyncPreview(vault.sync(settings), destination)
+                                }
+                            },
+                            originals = (vault as? OriginalExchange)?.let { exchange ->
+                                {
+                                    launchVault {
+                                        val settings = form.settings()
+                                        val destination = VaultDestination(settings.target, settings.location, settings.encrypted)
+                                        review = SyncPreview(exchange.reviewOriginals(settings), destination)
+                                    }
                                 }
                             },
                             approve = { action, label, hours ->
