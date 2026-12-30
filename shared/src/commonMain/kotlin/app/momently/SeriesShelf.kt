@@ -96,6 +96,9 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
                     }
                 }) { saved, close -> SeriesEditor(library, null, entries, saved, dismiss = close) }
         },
+        fullDetails = if (LocalShellCompact.current) null else { entry, _, close, _ ->
+            DesktopSeriesDetail(entry, library, close)
+        },
         detailFooter = { entry -> NextEpisode(entry, library) },
         details = { entry, _, _ -> SeriesDetails(entry, library) },
     )
@@ -124,7 +127,7 @@ private fun NextEpisode(entry: SeriesEntry, library: SeriesLibrary) {
     if (episode != 0) EpisodeEditor(library, entry, season, episode) { episode = 0 }
 }
 
-private fun SeriesEntry.displaySeason(selected: Int?): SeriesSeason? {
+internal fun SeriesEntry.displaySeason(selected: Int?): SeriesSeason? {
     seasons.firstOrNull { it.number == selected }?.let { return it }
     return seasons.firstOrNull { season -> season.number > 0 && season.episodes.any { it.progressMinutes > 0 } }
         ?: seasons.firstOrNull { it.number > 0 && it.nextUnwatched != null }
@@ -184,7 +187,8 @@ private fun EpisodeHistory(
 }
 
 @Composable
-private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
+internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection: MutableState<Int?>? = null) {
+    val desktop = selection != null
     var editing by rememberSaveable { mutableStateOf(false) }
     var correctingId by rememberSaveable { mutableStateOf<String?>(null) }
     var recording by rememberSaveable { mutableStateOf(false) }
@@ -193,7 +197,7 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
     var creatingEpisode by rememberSaveable { mutableStateOf(false) }
     var season by rememberSaveable { mutableIntStateOf(1) }
     var episode by rememberSaveable { mutableIntStateOf(1) }
-    var openSeason by rememberSaveable { mutableStateOf<Int?>(null) }
+    var openSeason by (selection ?: rememberSaveable { mutableStateOf<Int?>(null) })
     var managing by remember { mutableStateOf(false) }
     var marksSaved by remember { mutableStateOf(false) }
     val group = entry.displaySeason(openSeason)
@@ -207,7 +211,8 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
         links.flatMap { link -> link.localEpisodeIds.map { it to link.candidate } }
             .groupBy({ it.first }, { it.second })
     }
-    val viewings = remember(entry.seasons) {
+    val viewings = remember(entry.seasons, desktop) {
+        if (desktop) return@remember emptyList()
         entry.seasons.flatMap { section ->
             section.episodes.flatMap { item -> item.watches.map { EpisodeViewing(section.number, item.number, it) } }
         }.sortedByDescending { it.watch.date }
@@ -219,40 +224,47 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
             Modifier.testTag("seriesCurrentProgress"), style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    ExperienceCard(MediaKind.SERIES, viewings.size, viewings.firstOrNull()?.watch?.date, "seriesLog") {
+    val log = {
         val target = suggestedEpisode(entry, openSeason)
         season = target.first
         episode = target.second
         recording = true
     }
-    EpisodeHistory(viewings) { correctingId = it }
+    if (!desktop) {
+        ExperienceCard(MediaKind.SERIES, viewings.size, viewings.firstOrNull()?.watch?.date, "seriesLog", log)
+        EpisodeHistory(viewings) { correctingId = it }
+    }
     correctingId?.let { id ->
         viewings.firstOrNull { it.watch.id == id }?.let { (section, number, watch) ->
             key(id) { EpisodeEditor(library, entry, section, number, watch) { correctingId = null } }
         }
     }
     if (mappingError) Text(stringResource(Res.string.emap_error), color = MaterialTheme.colorScheme.error)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton({ editing = true }, Modifier.testTag("seriesEdit")) { Text(stringResource(Res.string.series_edit)) }
-        TextButton({ managing = true; marksSaved = false }, Modifier.testTag("seriesBatch")) {
-            Text(stringResource(Res.string.series_batch))
-        }
-        TextButton({
-            season = group?.number ?: 1
-            seasonDetails = true
-        }, Modifier.testTag("seasonDetails")) { Text(stringResource(Res.string.season_details)) }
-        TextButton({
-            season = group?.number ?: 1
-            val existing = group?.episodes.orEmpty()
-            episode = (existing.indices.firstOrNull { existing[it].number != it + 1 } ?: existing.size) + 1
-            creatingEpisode = true
-            episodeDetails = true
-        }, Modifier.testTag("episodeNew")) { Text(stringResource(Res.string.episode_new)) }
-        TvMazeEpisodeAction(entry, library) { openSeason = it }
-        if (mappingStore != null && !mappingError && entry.seasons.any { it.episodes.isNotEmpty() }) {
-            MappingButton(entry, mappingStore, group?.number ?: 1, links)
+    val tools: @Composable () -> Unit = {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (desktop) TextButton(log, Modifier.testTag("seriesLog")) { Text(stringResource(Res.string.series_log)) }
+            else TextButton({ editing = true }, Modifier.testTag("seriesEdit")) { Text(stringResource(Res.string.series_edit)) }
+            TextButton({ managing = true; marksSaved = false }, Modifier.testTag("seriesBatch")) {
+                Text(stringResource(Res.string.series_batch))
+            }
+            TextButton({
+                season = group?.number ?: 1
+                seasonDetails = true
+            }, Modifier.testTag("seasonDetails")) { Text(stringResource(Res.string.season_details)) }
+            TextButton({
+                season = group?.number ?: 1
+                val existing = group?.episodes.orEmpty()
+                episode = (existing.indices.firstOrNull { existing[it].number != it + 1 } ?: existing.size) + 1
+                creatingEpisode = true
+                episodeDetails = true
+            }, Modifier.testTag("episodeNew")) { Text(stringResource(Res.string.episode_new)) }
+            TvMazeEpisodeAction(entry, library) { openSeason = it }
+            if (mappingStore != null && !mappingError && entry.seasons.any { it.episodes.isNotEmpty() }) {
+                MappingButton(entry, mappingStore, group?.number ?: 1, links)
+            }
         }
     }
+    if (!desktop) tools()
     if (seasonDetails) SeasonInfoDialog(library, entry, season, { seasonDetails = false }) { openSeason = it }
     if (episodeDetails) EpisodeInfoDialog(library, entry, season, episode, creatingEpisode,
         { episodeDetails = false }) { openSeason = it }
@@ -301,8 +313,13 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
                         }
                     }
                 }
-                if (fraction != null) Text((fraction * 100).toInt().toString() + "%", style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (fraction != null) {
+                    val percent = (fraction * 100).toInt().toString() + "%"
+                    val progress = if (desktop && group.number > 0)
+                        stringResource(Res.string.series_detail_progress, group.number, percent) else percent
+                    Text(progress, style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             if (fraction != null) ShelfProgress(fraction)
             if (mappingStore != null) {
@@ -325,39 +342,52 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
                 if (index > 0) HorizontalDivider()
                 val label = if (group.number == 0) stringResource(Res.string.series_special_label, item.number)
                 else stringResource(Res.string.series_label, group.number, item.number)
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({
+                if (desktop) {
+                    DesktopSeriesEpisode(group.number, item, record = {
                         season = group.number
                         episode = item.number
                         recording = true
-                    }, Modifier.weight(1f).heightIn(min = 48.dp).testTag("seriesRecord-${group.number}-${item.number}")) {
-                        StitchIcon(if (item.watched) Glyph.Check else Glyph.Play, Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(label, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-                            if (item.title.isNotEmpty()) Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                            if (item.watched) Text(stringResource(Res.string.rewatch), style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    if (!item.watched && item.progressMinutes == 0) {
-                        Text(stringResource(Res.string.series_unplayed), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    val edit = stringResource(Res.string.episode_edit_label, label)
-                    IconButton({
+                    }, edit = {
                         season = group.number
                         episode = item.number
                         creatingEpisode = false
                         episodeDetails = true
-                    }, Modifier.testTag("episodeDetails-${group.number}-${item.number}").semantics { contentDescription = edit }) {
-                        StitchIcon(Glyph.Edit, Modifier.size(16.dp))
+                    })
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({
+                            season = group.number
+                            episode = item.number
+                            recording = true
+                        }, Modifier.weight(1f).heightIn(min = 48.dp).testTag("seriesRecord-${group.number}-${item.number}")) {
+                            StitchIcon(if (item.watched) Glyph.Check else Glyph.Play, Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+                                if (item.title.isNotEmpty()) Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                                if (item.watched) Text(stringResource(Res.string.rewatch), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        if (!item.watched && item.progressMinutes == 0) {
+                            Text(stringResource(Res.string.series_unplayed), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val edit = stringResource(Res.string.episode_edit_label, label)
+                        IconButton({
+                            season = group.number
+                            episode = item.number
+                            creatingEpisode = false
+                            episodeDetails = true
+                        }, Modifier.testTag("episodeDetails-${group.number}-${item.number}").semantics { contentDescription = edit }) {
+                            StitchIcon(Glyph.Edit, Modifier.size(16.dp))
+                        }
                     }
+                    item.airedOn?.let { Text(stringResource(Res.string.episode_aired, it.toString()),
+                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                item.airedOn?.let { Text(stringResource(Res.string.episode_aired, it.toString()),
-                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item.origin?.let { TvMazeEpisodeCredit(it) }
                 if (mappingStore != null) byEpisode[item.id].orEmpty().forEach { MappingFacts(mappingStore, it) }
-                if (item.progressMinutes > 0) Text(episodeProgressLabel(item.progressMinutes),
+                if (!desktop && item.progressMinutes > 0) Text(episodeProgressLabel(item.progressMinutes),
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 if (item.seenWithoutHistory && item.watches.isEmpty()) {
                     key(item.id) { ImportedMark(label) { library.clearSeenFlag(item.id) } }
@@ -368,8 +398,9 @@ private fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary) {
             TextButton({ limit += 20 }, Modifier.testTag("moreEpisodes")) { Text(stringResource(Res.string.series_more)) }
         }
     }
+    if (desktop) tools()
     if (editing) SeriesEditor(library, entry) { editing = false }
-    if (details.note.isNotBlank()) {
+    if (!desktop && details.note.isNotBlank()) {
         Text(stringResource(Res.string.series_note), style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(details.note, style = MaterialTheme.typography.bodyMedium)
@@ -399,7 +430,7 @@ private fun ImportedMark(label: String, clear: suspend () -> Unit) {
 }
 
 @Composable
-private fun SeriesEditor(
+internal fun SeriesEditor(
     library: SeriesLibrary, entry: SeriesEntry?, known: List<SeriesEntry> = emptyList(),
     created: (String) -> Unit = {}, dismiss: () -> Unit,
 ) {

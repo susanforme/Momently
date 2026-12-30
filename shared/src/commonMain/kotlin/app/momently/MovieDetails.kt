@@ -62,8 +62,14 @@ internal fun MovieDetails(
             finally { saving = false }
         }
     }
-    Column(Modifier.fillMaxWidth()) {
-        if (compact) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp)
+    if (!compact) {
+        DesktopMoviePage(movie, library, watches, onBack, onEdit,
+            filteredOut, clearFilters, saving, failed,
+            changeSeen = { seen -> if (seen != movie.watched) update { onSeen(seen) } },
+            toggleFavorite = { update { onFavorite(!movie.favorite) } },
+            review = { editReview = true })
+    } else Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp)
             .size(40.dp, 4.dp).background(colors.outlineVariant, CircleShape))
         LazyColumn(Modifier.weight(1f, fill = !compact).fillMaxWidth().testTag("movieDetails"),
             contentPadding = PaddingValues(start = space, end = space, top = if (compact) 4.dp else space, bottom = if (compact) 96.dp else 24.dp)) {

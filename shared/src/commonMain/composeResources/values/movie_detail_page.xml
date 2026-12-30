@@ -1,0 +1,31 @@
+<resources>
+    <string name="movie_page_watch">Log viewing</string>
+    <string name="movie_page_region">Country of production</string>
+    <string name="movie_page_count">Viewings</string>
+    <string name="movie_page_runtime">Running time</string>
+    <string name="movie_page_latest">Last watched</string>
+    <string name="movie_page_local">Local versions</string>
+    <string name="movie_page_records">Viewings and versions</string>
+    <string name="movie_page_credits">Cast and details</string>
+    <string name="movie_page_profile">Personal profile</string>
+    <string name="movie_page_versions">Local media versions</string>
+    <string name="movie_page_shared">All versions share the same film and viewing history</string>
+    <string name="movie_page_compare">Compare versions</string>
+    <string name="movie_page_history">Viewing history</string>
+    <string name="movie_page_add">Add viewing</string>
+    <string name="movie_page_total">Viewings · %1$s · %2$s min total</string>
+    <string name="movie_page_people">Cast and crew</string>
+    <string name="movie_page_people_hint">Listed for reference only</string>
+    <string name="movie_page_no_people">No credits yet. Edit the movie or link a metadata source.</string>
+    <string name="movie_page_release">Release information</string>
+    <string name="movie_page_tmdb">TMDB ID</string>
+    <string name="movie_page_language">Original language</string>
+    <string name="movie_page_personal">My viewing profile</string>
+    <string name="movie_page_first">First watched</string>
+    <string name="movie_page_notes">Review and notes</string>
+    <string name="movie_page_edit_notes">Edit notes</string>
+    <string name="movie_page_pictures">Stills and custom images</string>
+    <string name="movie_page_picture_count">Images · %1$d</string>
+    <string name="movie_page_upload">Upload image</string>
+    <string name="movie_page_today">Set to today</string>
+</resources>

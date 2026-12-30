@@ -52,7 +52,8 @@ internal fun MovieEditor(
     onDismiss: () -> Unit,
     onSaved: (String) -> Unit,
 ) {
-    val original = if (mode == Editor.Edit) movie?.watches?.firstOrNull { it.id == watchId } else null
+    val editingWatch = mode == Editor.Edit || mode == Editor.EditToday
+    val original = if (editingWatch) movie?.watches?.firstOrNull { it.id == watchId } else null
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val isNew = mode == Editor.New
     val showMetadata = isNew || mode == Editor.Metadata
@@ -75,7 +76,7 @@ internal fun MovieEditor(
     }
     val showRating = isNew || mode == Editor.Rating
     val initialRating = if (isNew) "" else movie?.rating?.let(::ratingText).orEmpty()
-    val initialDate = if (mode == Editor.Edit) original?.date else today
+    val initialDate = if (editingWatch) original?.date else today
     var linked by remember { mutableStateOf(false) }
     var lookup by remember { mutableStateOf(false) }
     var source by rememberDraftSource(add?.source)
@@ -94,8 +95,8 @@ internal fun MovieEditor(
     val ratingField = rememberTextFieldState(initialRating)
     val rating = ratingField.text.toString()
     var watched by rememberSaveable { mutableStateOf(false) }
-    var dateText by rememberSaveable { mutableStateOf((initialDate ?: today).toString()) }
-    var unknown by rememberSaveable { mutableStateOf(initialDate == null) }
+    var dateText by rememberSaveable { mutableStateOf((if (mode == Editor.EditToday) today else initialDate ?: today).toString()) }
+    var unknown by rememberSaveable { mutableStateOf(mode != Editor.EditToday && initialDate == null) }
     var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
     var discard by rememberSaveable { mutableStateOf(false) }
     var duplicate by remember { mutableStateOf(false) }
@@ -104,7 +105,7 @@ internal fun MovieEditor(
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val showWatch = mode == Editor.Watch || mode == Editor.Edit
+    val showWatch = mode == Editor.Watch || editingWatch
     val date = if (!showWatch || unknown) null else runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
     val score = parseRating(rating.trim())
     val badTitle = showMetadata && title.isBlank()
@@ -173,7 +174,7 @@ internal fun MovieEditor(
                         val cut = edition
                         if (cut == null) library.addWatch(id, draft) else library.addEditionWatch(id, cut, draft)
                     }
-                    Editor.Edit -> requireNotNull(movie).id.also {
+                    Editor.Edit, Editor.EditToday -> requireNotNull(movie).id.also {
                         library.editWatch(requireNotNull(original).id, WatchDraft(date, note.trim()), edition)
                     }
                     Editor.Rating -> requireNotNull(movie).id.also { library.setRating(it, score) }
@@ -211,12 +212,12 @@ internal fun MovieEditor(
                     discard -> Res.string.confirm_discard
                     isNew -> Res.string.confirm_duplicate
                     mode == Editor.Metadata -> Res.string.same_title
-                    mode == Editor.Edit -> Res.string.movie_repeat_edit
+                    editingWatch -> Res.string.movie_repeat_edit
                     else -> Res.string.repeat_watch
                 }),
                 stringResource(when {
                     discard -> Res.string.discard
-                    mode == Editor.Metadata || mode == Editor.Edit -> Res.string.save_local
+                    mode == Editor.Metadata || editingWatch -> Res.string.save_local
                     else -> Res.string.save_anyway
                 }),
                 edit = ::dismiss, confirm = if (discard) onDismiss else ::save,
@@ -230,7 +231,7 @@ internal fun MovieEditor(
                             Editor.New -> Res.string.add_movie
                             Editor.Metadata -> Res.string.edit_movie
                             Editor.Watch -> Res.string.record_watch
-                            Editor.Edit -> Res.string.edit_watch
+                            Editor.Edit, Editor.EditToday -> Res.string.edit_watch
                             Editor.Rating -> Res.string.edit_rating
                         }),
                         Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,

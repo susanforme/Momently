@@ -64,7 +64,11 @@ class MediaFlowTest {
                     onNodeWithTag("seriesDate").performTextReplacement(day.toString())
                     save()
 
-                    click("episodeWatchEdit")
+                    if (onAllNodesWithTag("seriesTabHistory").fetchSemanticsNodes().isNotEmpty()) {
+                        onNodeWithTag("seriesTabHistory").performScrollTo().performClick()
+                    }
+                    awaitTag("episodeWatchEdit")
+                    onNodeWithTag("episodeWatchEdit").performScrollTo().performClick()
                     onNodeWithTag("episodeWatchNote").performTextInput("Finale")
                     save()
 

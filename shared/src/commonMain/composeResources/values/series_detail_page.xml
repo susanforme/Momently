@@ -1,0 +1,19 @@
+<resources>
+    <string name="series_detail_next">Mark next episode</string>
+    <string name="series_detail_total">Overall progress</string>
+    <string name="series_detail_count">%1$d / %2$s episodes</string>
+    <string name="series_detail_current">Current season</string>
+    <string name="series_detail_latest">Last watched</string>
+    <string name="series_detail_runtime">Per episode</string>
+    <string name="series_detail_episodes">Seasons and episodes</string>
+    <string name="series_detail_history">Viewing history</string>
+    <string name="series_detail_progress">Season %1$d · %2$s</string>
+    <string name="series_detail_sources">Media sources and episode numbering</string>
+    <string name="series_detail_profile">Personal series profile</string>
+    <string name="series_detail_status">Viewing status</string>
+    <string name="series_detail_rating">Personal rating</string>
+    <string name="series_detail_first">First recorded viewing</string>
+    <string name="series_detail_last">Last viewing when caught up</string>
+    <string name="series_detail_notes">Review and notes</string>
+    <string name="series_detail_media">Stills and custom artwork</string>
+</resources>

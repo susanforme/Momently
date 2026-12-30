@@ -1,0 +1,19 @@
+<resources>
+    <string name="series_detail_next">标记下一集</string>
+    <string name="series_detail_total">总进度</string>
+    <string name="series_detail_count">%1$d / %2$s 集</string>
+    <string name="series_detail_current">当前季</string>
+    <string name="series_detail_latest">最近观看</string>
+    <string name="series_detail_runtime">单集平均</string>
+    <string name="series_detail_episodes">季集进度</string>
+    <string name="series_detail_history">观看记录</string>
+    <string name="series_detail_progress">第 %1$d 季进度 · %2$s</string>
+    <string name="series_detail_sources">媒体数据源与编号映射</string>
+    <string name="series_detail_profile">个人追剧档案</string>
+    <string name="series_detail_status">追剧状态</string>
+    <string name="series_detail_rating">个人评分</string>
+    <string name="series_detail_first">首次观看日期</string>
+    <string name="series_detail_last">追平时最近观看日期</string>
+    <string name="series_detail_notes">个人短评与笔记</string>
+    <string name="series_detail_media">剧照与自定义图片</string>
+</resources>
