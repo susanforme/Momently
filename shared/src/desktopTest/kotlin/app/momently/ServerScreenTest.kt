@@ -190,6 +190,8 @@ class ServerScreenTest {
         val localEpisodes = mutableListOf(LocalEpisode(1, 1, false, 7))
         var firstEpisode = RemoteEpisode("first", 1, 1, "First", true, null)
         var episodeConflicts = emptySet<String>()
+        var firstLinked = true
+        val linkChanges = mutableListOf<Boolean>()
         var episodeReads = 0
         val episodeChanges = mutableListOf<Pair<PlaybackField, SyncDirection>>()
         override suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview {
@@ -204,7 +206,22 @@ class ServerScreenTest {
                 4 -> EpisodePage(listOf(RemoteEpisode("third", 1, 3, "Third", false, null)), null, total = 5)
                 else -> error("Unexpected offset")
             }
-            return EpisodeReview(expected, offset, page, localEpisodes.toList(), episodeConflicts)
+            val identities = localEpisodes.map { local ->
+                val row = page.items.singleOrNull { it.season == local.season && it.number == local.number }
+                val linked = row?.takeUnless { it.id == "first" && !firstLinked }
+                val remoteId = if (linked != null && linked.id in episodeConflicts) "old" else linked?.id
+                EpisodeIdentity("local-${local.season}-${local.number}", local, "My episode", true, remoteId, linked?.title)
+            }
+            return EpisodeReview(expected, offset, page, identities)
+        }
+
+        override suspend fun setEpisodeLink(
+            profile: ServerProfile, review: EpisodeReview, remoteId: String, link: Boolean,
+        ) {
+            assertEquals("first", remoteId)
+            assertEquals(!firstLinked, link)
+            linkChanges += link
+            firstLinked = link
         }
 
         override suspend fun syncEpisode(
@@ -814,6 +831,44 @@ class ServerScreenTest {
     }
 
     @Test
+    fun matchingNumbersRequireSeparateLinkConsentAndUnlinkDisablesPlaybackActions() = runComposeUiTest {
+        val manager = TestServer()
+        val profile = ServerProfile("p", ServerKind.JELLYFIN, "Home", "https://example.org", "server", "user", "reader")
+        val binding = manager.saved!!.copy(remoteId = "show", ref = MediaRef(MediaKind.SERIES, "series"))
+        manager.saved = binding
+        manager.connected.value = setOf(profile.id)
+        manager.firstLinked = false
+        manager.firstEpisode = manager.firstEpisode.copy(positionTicks = 0)
+        setContent { MomentlyTheme { EpisodeImportScreen(manager, profile, binding) {} } }
+        fun scroll(tag: String): SemanticsNodeInteraction {
+            onNodeWithTag("episodesList").performScrollToNode(hasTestTag(tag))
+            return onNodeWithTag(tag).performScrollTo()
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episodesApply").fetchSemanticsNodes().isNotEmpty() }
+        scroll("episodeNumberOnly-first").assertExists()
+        onNodeWithTag("episode-POSITION-PULL-first").assertDoesNotExist()
+        scroll("episodeLink-first").performClick()
+        onNodeWithTag("episodeLinkLocal").assertTextContains("My episode", substring = true)
+        onNodeWithTag("episodeLinkRemote").assertTextContains("First", substring = true)
+        onNodeWithTag("episodeLinkCancel").performClick()
+        assertTrue(manager.linkChanges.isEmpty())
+        scroll("episodeLink-first").performClick()
+        onNodeWithTag("episodeLinkConfirm").performClick()
+        waitUntil(timeoutMillis = 10_000) { manager.episodeReads == 2 }
+        scroll("episode-POSITION-PULL-first").assertIsEnabled()
+        scroll("episodeUnlink-first").performClick()
+        onNodeWithTag("episodeLinkConfirm").performClick()
+        waitUntil(timeoutMillis = 10_000) { manager.episodeReads == 3 }
+        scroll("episodeNumberOnly-first").assertExists()
+        onNodeWithTag("episode-POSITION-PULL-first").assertDoesNotExist()
+        runOnIdle {
+            assertEquals(listOf(true, false), manager.linkChanges)
+            assertTrue(manager.episodeChanges.isEmpty())
+            assertTrue(manager.episodeSelections.isEmpty())
+        }
+    }
+
+    @Test
     fun episodePositionReviewSkipsConflictsAndRequiresIndividualConfirmation() = runComposeUiTest {
         val manager = TestServer()
         val profile = ServerProfile("p", ServerKind.EMBY, "Home", "https://example.org", "server", "user", "reader")
@@ -822,6 +877,7 @@ class ServerScreenTest {
         manager.connected.value = setOf(profile.id)
         manager.firstEpisode = manager.firstEpisode.copy(positionTicks = 0)
         manager.episodeConflicts = setOf("regular")
+        manager.localEpisodes += LocalEpisode(1, 2, false, 3)
         manager.localEpisodes += LocalEpisode(0, 1, false, 12)
         setContent { MomentlyTheme { EpisodeImportScreen(manager, profile, binding) {} } }
         fun scroll(tag: String): SemanticsNodeInteraction {

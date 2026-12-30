@@ -1,0 +1,13 @@
+<resources>
+    <string name="episode_link_number">目前仅按季号和集号匹配。请核对标题与集序后再关联。</string>
+    <string name="episode_link_review">核对分集关联</string>
+    <string name="episode_link_confirm">关联此集</string>
+    <string name="episode_unlink_review">解除此集关联</string>
+    <string name="episode_link_untitled">未填写标题</string>
+    <string name="episode_link_tvmaze">%1$s · TVmaze</string>
+    <string name="episode_unlink_old">即将解除原关联「%1$s · %2$s」，当前服务器列出的集已变化。</string>
+    <string name="episode_link_effect">仅建立此账户的分集关联。之后可另行核对续播进度和已看状态。本次不改标题、历史或服务器数据。</string>
+    <string name="episode_unlink_effect">只移除此账户的分集关联。保留本地分集、来源、进度、观看历史和所有服务器数据。</string>
+    <string name="episode_link_done">已关联分集，播放数据未变。</string>
+    <string name="episode_unlink_done">已解除分集关联，两端数据均已保留。</string>
+</resources>

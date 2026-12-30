@@ -558,19 +558,20 @@ class ManagedServers internal constructor(
             episodes = null
             if (remoteId in review.identityConflicts) stale()
             val row = review.page.items.singleOrNull { it.id == remoteId } ?: stale()
-            val local = review.existing.singleOrNull { it.season == row.season && it.number == row.number } ?: stale()
+            val identity = review.identityFor(row)?.takeIf { it.matches(row) } ?: stale()
+            val local = identity.local
             suspend fun current(): RemoteEpisode? {
                 val page = episodePage(review.binding, review.offset)
-                if (remoteId in episodeConflicts(review.binding, page)) stale()
+                store.verifyEpisode(review.binding, identity)
                 return page.items.singleOrNull { it.id == remoteId }
             }
-            if (current() != row || local !in store.episodeStates(review.binding)) stale()
+            if (current() != row) stale()
             val pull = direction == SyncDirection.PULL
             when (field) {
                 PlaybackField.RATING -> unsupported()
                 PlaybackField.PLAYED -> {
                     if (watchedDirection(local.watched, row.played, row.positionTicks) != direction) unsupported()
-                    if (pull) store.commitEpisode(review.binding, local, field, 0L)
+                    if (pull) store.commitEpisode(review.binding, identity, field, 0L)
                     else {
                         api.markPlayed(session, remoteId)
                         if (current() != row.copy(played = true)) stale()
@@ -579,7 +580,7 @@ class ManagedServers internal constructor(
                 PlaybackField.POSITION -> {
                     val ticks = row.positionTicks ?: unsupported()
                     if (ticks / 600_000_000L == local.progressMinutes.toLong()) unsupported()
-                    if (pull) store.commitEpisode(review.binding, local, field, ticks)
+                    if (pull) store.commitEpisode(review.binding, identity, field, ticks)
                     else {
                         if (profile.kind != ServerKind.JELLYFIN) unsupported()
                         val target = local.progressMinutes * 600_000_000L
@@ -601,27 +602,27 @@ class ManagedServers internal constructor(
         return page.copy(items = unique, skipped = page.skipped + page.items.size - unique.size)
     }
 
-    // A remote episode can move to another page, or its number can be reused by a replacement.
-    // Keep manual number matching for local-only episodes, but never override an imported link.
-    private suspend fun episodeConflicts(binding: ServerBinding, page: EpisodePage): Set<String> {
-        val byId = page.items.associateBy { it.id }
-        val byNumber = page.items.associateBy { it.season to it.number }
-        val conflicts = mutableSetOf<String>()
-        for (link in store.watchedLinks(binding)) {
-            val local = link.local
-            val sameNumber = byNumber[local.season to local.number]
-            if (sameNumber != null && sameNumber.id != link.remoteId) conflicts += sameNumber.id
-            val sameId = byId[link.remoteId] ?: continue
-            if (sameId != sameNumber || sameId.title != link.title) conflicts += sameId.id
-        }
-        return conflicts
-    }
-
     override suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int) = online(profile) {
         episodes = null
         val page = episodePage(expected, offset)
-        EpisodeReview(expected, offset, page, store.episodeStates(expected), episodeConflicts(expected, page))
-            .also { episodes = it }
+        EpisodeReview(expected, offset, page, store.episodeIdentities(expected)).also { episodes = it }
+    }
+
+    override suspend fun setEpisodeLink(
+        profile: ServerProfile, review: EpisodeReview, remoteId: String, link: Boolean,
+    ) {
+        online(profile) {
+            if (episodes !== review) stale()
+            episodes = null
+            val row = review.page.items.singleOrNull { it.id == remoteId } ?: stale()
+            val target = review.identityFor(row) ?: stale()
+            if (link && (target.remoteId != null || !target.sameNumber(row))) stale()
+            if (!link && target.remoteId == null) stale()
+            val page = episodePage(review.binding, review.offset)
+            if (page.items.singleOrNull { it.id == remoteId } != row) stale()
+            store.setEpisodeLink(review.binding, target, row, link)
+            watchedToken = null
+        }
     }
 
     override suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>) =
@@ -633,9 +634,9 @@ class ManagedServers internal constructor(
             if (chosen.size != selectedIds.size || chosen.any { (it.season to it.number) in existing }) stale()
             val current = episodePage(review.binding, review.offset)
             if (selectedIds.any { it in review.identityConflicts } ||
-                current.items.filter { it.id in selectedIds } != chosen ||
-                episodeConflicts(review.binding, current).any { it in selectedIds }
+                current.items.filter { it.id in selectedIds } != chosen
             ) stale()
+            // The transaction checks that the ID and numbered slot are still unclaimed.
             store.addEpisodes(review.binding, chosen)
         }
 

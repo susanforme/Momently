@@ -35,11 +35,13 @@ private class EpisodeSelection(val review: EpisodeReview) {
     val existing = review.existing.associateBy { it.season to it.number }
     private val safe = review.page.items.filterNot { it.id in review.identityConflicts }
     val missing = safe.filter { it.season >= 0 && it.number > 0 && (it.season to it.number) !in existing }
-    val differences = safe.mapNotNull { episode ->
+    private val linked = safe.filter { review.identityFor(it)?.matches(it) == true }
+    val differences = linked.mapNotNull { episode ->
         val local = existing[episode.season to episode.number] ?: return@mapNotNull null
         if (episode.differsFrom(local)) episode to local else null
     }
-    val unknown = safe.count { it.positionTicks == null && (it.season to it.number) in existing }
+    val unknown = linked.count { it.positionTicks == null }
+    val hasLinked = linked.isNotEmpty()
     val regular = missing.filter { it.season > 0 }.map { it.id }
     var selected by mutableStateOf(emptySet<String>())
     var submitted by mutableStateOf<Int?>(null)
@@ -65,6 +67,7 @@ internal fun EpisodeImportScreen(
     var failure by remember { mutableStateOf<StringResource?>(null) }
     var discard by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pending by remember { mutableStateOf<EpisodeChange?>(null) }
+    var relation by remember { mutableStateOf<RemoteEpisode?>(null) }
     var success by remember { mutableStateOf<StringResource?>(null) }
     val current = selection
     val saving = busy == Res.string.server_saving || busy == Res.string.sync_pushing
@@ -124,6 +127,7 @@ internal fun EpisodeImportScreen(
 
     fun back() {
         when {
+            relation != null -> relation = null
             pending != null -> pending = null
             discard != null -> discard = null
             else -> leave(onBack)
@@ -204,7 +208,7 @@ internal fun EpisodeImportScreen(
                         }
                     } else {
                         items(page.items) { episode ->
-                            EpisodeRow(episode, current, editable, profile.kind) { pending = it }
+                            EpisodeRow(episode, current, editable, profile.kind, onLink = { relation = episode }) { pending = it }
                         }
                     }
                 }
@@ -232,6 +236,23 @@ internal fun EpisodeImportScreen(
                 }, Modifier.fillMaxWidth().padding(vertical = Gap).heightIn(min = 48.dp).testTag("episodesApply"),
                     enabled = editable && current.selected.isNotEmpty()) {
                     Text(stringResource(Res.string.episodes_apply, current.selected.size))
+                }
+            }
+        }
+    }
+    relation?.let { episode ->
+        val target = current?.review?.identityFor(episode)
+        if (current != null && target != null) {
+            EpisodeLinkDialog(profile, binding, episode, target, onDismiss = { relation = null }) {
+                if (relation == episode && busy == null && !current.stale && current.selected.isEmpty()) {
+                    relation = null
+                    run(Res.string.server_saving) {
+                        current.stale = true
+                        val link = target.remoteId == null
+                        manager.setEpisodeLink(profile, current.review, episode.id, link)
+                        success = if (link) Res.string.episode_link_done else Res.string.episode_unlink_done
+                        readPage(current.review.offset)
+                    }
                 }
             }
         }
@@ -293,7 +314,7 @@ private fun EpisodeHeader(selection: EpisodeSelection, editable: Boolean, positi
         if (selection.selected.isNotEmpty() && selection.submitted == null && selection.existing.isNotEmpty()) {
             Text(stringResource(Res.string.episodes_pending), style = MaterialTheme.typography.bodySmall)
         }
-        if (selection.submitted == null && page.items.any { (it.season to it.number) in selection.existing }) {
+        if (selection.submitted == null && selection.hasLinked) {
             WatchedControls(selection.expanded) {
                 selection.expanded = !selection.expanded
             }
@@ -324,9 +345,11 @@ private fun EpisodeRow(
     selection: EpisodeSelection,
     editable: Boolean,
     kind: ServerKind,
+    onLink: () -> Unit,
     onChange: (EpisodeChange) -> Unit,
 ) {
-    val local = selection.existing[episode.season to episode.number]
+    val identity = selection.review.identityFor(episode)
+    val local = identity?.takeIf { it.sameNumber(episode) }?.local
     val selected = episode.id in selection.selected
     val heading = if (episode.season == 0) stringResource(Res.string.series_special_label, episode.number)
         else stringResource(Res.string.series_label, episode.season, episode.number)
@@ -355,7 +378,11 @@ private fun EpisodeRow(
             if (episode.id in selection.review.identityConflicts) {
                 Text(stringResource(Res.string.episode_review_blocked), Modifier.padding(Gap).testTag("episodeConflict-" + episode.id),
                     color = MaterialTheme.colorScheme.error)
-            } else if (local != null && selection.submitted == null) {
+            }
+            if (identity != null && selection.submitted == null) {
+                EpisodeLinkRow(episode, identity, editable && selection.selected.isEmpty(), onLink)
+            }
+            if (identity?.matches(episode) == true && local != null && selection.submitted == null) {
                 EpisodeActions(episode, local, kind, editable && selection.selected.isEmpty(),
                     selection.expanded, onChange)
             }

@@ -50,14 +50,36 @@ data class EpisodePage(
 
 data class LocalEpisode(val season: Int, val number: Int, val watched: Boolean, val progressMinutes: Int)
 
+data class EpisodeIdentity(
+    val localId: String,
+    val local: LocalEpisode,
+    val title: String,
+    val fromTvmaze: Boolean,
+    val remoteId: String?,
+    val remoteTitle: String?,
+) {
+    fun sameNumber(episode: RemoteEpisode) = local.season == episode.season && local.number == episode.number
+    fun matches(episode: RemoteEpisode) = remoteId == episode.id && remoteTitle == episode.title && sameNumber(episode)
+}
+
 data class EpisodeReview(
     val binding: ServerBinding,
     val offset: Int,
     val page: EpisodePage,
-    val existing: List<LocalEpisode>,
-    /** A previously imported identity no longer matches this page. Never selectable for import or sync. */
-    val identityConflicts: Set<String> = emptySet(),
-)
+    val identities: List<EpisodeIdentity>,
+) {
+    val existing = identities.map { it.local }
+    private val byNumber = identities.associateBy { it.local.season to it.local.number }
+    private val byId = identities.filter { it.remoteId != null }.associateBy { it.remoteId }
+
+    // Prefer the previously linked identity over a reused season/number slot.
+    fun identityFor(episode: RemoteEpisode) = byId[episode.id] ?: byNumber[episode.season to episode.number]
+
+    val identityConflicts: Set<String> = page.items.mapNotNullTo(mutableSetOf()) { episode ->
+        val identity = identityFor(episode)
+        episode.id.takeIf { identity?.remoteId != null && !identity.matches(episode) }
+    }
+}
 
 enum class ServerError { VAULT, BUSY, ADDRESS, AUTH, FORBIDDEN, OFFLINE, RESPONSE, ACCOUNT, STALE, DUPLICATE, UNSUPPORTED, ITEM_UNAVAILABLE }
 /** A short-lived review of a missing item, valid only on the connection that issued it. */
@@ -99,7 +121,7 @@ data class ServerBinding(
 interface ServerSyncStore {
     suspend fun commitPosition(expected: ServerBinding, ticks: Long, pull: Boolean)
     suspend fun commitRating(expected: ServerBinding, rating: Int)
-    suspend fun commitEpisode(expected: ServerBinding, original: LocalEpisode, field: PlaybackField, ticks: Long)
+    suspend fun commitEpisode(expected: ServerBinding, original: EpisodeIdentity, field: PlaybackField, ticks: Long)
     suspend fun verifyBinding(expected: ServerBinding, fresh: RemoteItem)
     suspend fun bindings(profileId: String): List<ServerBinding>
     suspend fun commitPlayed(expected: ServerBinding, pull: Boolean)
@@ -117,6 +139,9 @@ interface ServerStore : ServerSyncStore, SyncStore {
     suspend fun adoptWatched(lease: SyncLease, expected: ServerBinding, link: WatchedLink?, now: Long)
     suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodeStates(expected: ServerBinding): List<LocalEpisode>
+    suspend fun episodeIdentities(expected: ServerBinding): List<EpisodeIdentity>
+    suspend fun verifyEpisode(expected: ServerBinding, identity: EpisodeIdentity)
+    suspend fun setEpisodeLink(expected: ServerBinding, identity: EpisodeIdentity, remote: RemoteEpisode, link: Boolean)
     suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>): Int
     val profiles: Flow<List<ServerProfile>>
     suspend fun save(profile: ServerProfile)
@@ -154,6 +179,7 @@ interface ServerManager : SyncControls, PlaybackControls {
     suspend fun findLocal(kind: MediaKind, query: String): List<LocalMatch>
     suspend fun episodes(profile: ServerProfile, expected: ServerBinding, offset: Int): EpisodeReview
     suspend fun importEpisodes(profile: ServerProfile, review: EpisodeReview, selectedIds: Set<String>): Int
+    suspend fun setEpisodeLink(profile: ServerProfile, review: EpisodeReview, remoteId: String, link: Boolean)
     suspend fun bindings(profile: ServerProfile): List<ServerBinding>
     suspend fun unlink(profile: ServerProfile, expected: ServerBinding)
     fun discardUnavailable(profile: ServerProfile, preview: UnavailableLink) {}

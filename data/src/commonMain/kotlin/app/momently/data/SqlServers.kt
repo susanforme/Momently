@@ -391,6 +391,55 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
         }
     }
 
+    private fun identities(expected: ServerBinding, localId: String = "") =
+        database.episodeLinksQueries.episodeIdentities(expected.profileId, expected.remoteId, expected.ref.id, localId) {
+            id, season, number, progress, watched, title, source, remoteId, remoteTitle ->
+            EpisodeIdentity(id, LocalEpisode(season.toInt(), number.toInt(), watched == 1L, progress.toInt()),
+                title.orEmpty(), source != null, remoteId, remoteTitle)
+        }
+
+    override suspend fun episodeIdentities(expected: ServerBinding) = withContext(Dispatchers.IO) {
+        database.transactionWithResult {
+            requireSeries(expected)
+            identities(expected).executeAsList()
+        }
+    }
+
+    private fun requireIdentity(expected: ServerBinding, identity: EpisodeIdentity) {
+        requireSeries(expected)
+        requireCurrent(identity.localId.isNotEmpty() && identities(expected, identity.localId).executeAsOneOrNull() == identity)
+    }
+
+    override suspend fun verifyEpisode(expected: ServerBinding, identity: EpisodeIdentity) = withContext(Dispatchers.IO) {
+        database.transaction {
+            requireIdentity(expected, identity)
+            requireCurrent(identity.remoteId != null)
+        }
+    }
+
+    override suspend fun setEpisodeLink(
+        expected: ServerBinding, identity: EpisodeIdentity, remote: RemoteEpisode, link: Boolean,
+    ) = write {
+        requireIdentity(expected, identity)
+        val old = identity.remoteId
+        if (link) {
+            // Both the remote ID and the local slot must still be free. Never replace another link.
+            requireCurrent(old == null && identity.sameNumber(remote))
+            if (!serverKey.matches(remote.id) || remote.title.trim().length !in 1..512 ||
+                remote.title.any { it.isISOControl() } || credentialInTitle.containsMatchIn(remote.title)
+            ) throw ServerFailure(ServerError.RESPONSE)
+            val added = sync.bindEpisode(expected.profileId, expected.remoteId, remote.id, remote.title, identity.localId)
+            requireCurrent(added.value == 1L)
+        } else {
+            val linkedId = old ?: throw ServerFailure(ServerError.STALE)
+            requireCurrent(remote.id == linkedId || identity.sameNumber(remote))
+            val removed = database.episodeLinksQueries.unlinkEpisode(
+                expected.profileId, expected.remoteId, linkedId, identity.localId,
+            )
+            requireCurrent(removed.value == 1L)
+        }
+    }
+
     override suspend fun addEpisodes(expected: ServerBinding, episodes: List<RemoteEpisode>) = write {
         requireSeries(expected)
         val seriesId = expected.ref.id
@@ -530,23 +579,21 @@ internal class SqlServers(private val database: MomentlyDatabase, private val fi
 
     override suspend fun commitEpisode(
         expected: ServerBinding,
-        original: LocalEpisode,
+        original: EpisodeIdentity,
         field: PlaybackField,
         ticks: Long,
     ) = write {
-        requireSeries(expected)
+        requireIdentity(expected, original)
+        requireCurrent(original.remoteId != null)
         val series = database.seriesQueries
-        val row = series.episodeForReview(expected.ref.id, original.season.toLong(), original.number.toLong())
-            .executeAsOneOrNull() ?: throw ServerFailure(ServerError.STALE)
-        requireCurrent(row.progress_minutes == original.progressMinutes.toLong() && row.watched == original.watched.flag())
         val updated = when (field) {
             PlaybackField.POSITION -> {
                 requireCurrent(ticks >= 0 && ticks / TICKS_PER_MINUTE <= Int.MAX_VALUE)
-                series.setEpisodePosition(ticks / TICKS_PER_MINUTE, row.id)
+                series.setEpisodePosition(ticks / TICKS_PER_MINUTE, original.localId)
             }
             PlaybackField.PLAYED -> {
-                requireCurrent(!original.watched)
-                series.markEpisodeSeen(row.id)
+                requireCurrent(!original.local.watched)
+                series.markEpisodeSeen(original.localId)
             }
             PlaybackField.RATING -> throw ServerFailure(ServerError.UNSUPPORTED)
         }

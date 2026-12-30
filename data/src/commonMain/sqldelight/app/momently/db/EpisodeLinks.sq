@@ -1,0 +1,16 @@
+episodeIdentities:
+SELECT e.id AS local_id, s.season_number, e.episode_number, e.progress_minutes,
+       CASE WHEN e.seen_without_history = 1 OR EXISTS (SELECT 1 FROM tv_viewing AS v WHERE v.episode_id = e.id AND v.trashed_at IS NULL)
+            THEN 1 ELSE 0 END AS watched,
+       d.title AS local_title, src.external_id AS source_id, l.remote_episode_id, l.title AS remote_title
+FROM tv_season AS s
+JOIN tv_episode AS e ON e.season_id = s.id
+LEFT JOIN tv_episode_details AS d ON d.episode_id = e.id
+LEFT JOIN tv_episode_source AS src ON src.episode_id = e.id
+LEFT JOIN server_episode AS l ON l.profile_id = :profile AND l.remote_series_id = :remoteSeries AND l.episode_id = e.id
+WHERE s.series_id = :localSeries AND (:localEpisode = '' OR e.id = :localEpisode)
+ORDER BY s.season_number, e.episode_number;
+
+unlinkEpisode:
+DELETE FROM server_episode
+WHERE profile_id = ? AND remote_series_id = ? AND remote_episode_id = ? AND episode_id = ?;

@@ -729,10 +729,13 @@ class ServerStoreTest {
     fun episodePlaybackRequiresExactExistingStateAndNeverInventsOrReplacesHistory() = withDatabase { path ->
         path.useLibrary {
             val show = boundShow()
-            val original = LocalEpisode(0, 1, false, 13)
-            assertFailsWith<ServerFailure> { servers.commitEpisode(show, original, PlaybackField.PLAYED, 0) }
             assertTrue(servers.episodeStates(show).isEmpty())
             series.saveProgress(show.ref.id, 0, 1, 13)
+            val unlinked = servers.episodeIdentities(show).single()
+            assertFailsWith<ServerFailure> { servers.commitEpisode(show, unlinked, PlaybackField.PLAYED, 0) }
+            assertFailsWith<ServerFailure> { servers.setEpisodeLink(show, unlinked, firstEpisode, true) }
+            servers.setEpisodeLink(show, unlinked, firstEpisode.copy(season = 0), true)
+            val original = servers.episodeIdentities(show).single()
             for (ticks in listOf(-1L, Long.MAX_VALUE)) {
                 assertFailsWith<ServerFailure> { servers.commitEpisode(show, original, PlaybackField.POSITION, ticks) }
             }
@@ -740,15 +743,15 @@ class ServerStoreTest {
                 servers.commitEpisode(show, original, PlaybackField.RATING, 0)
             }.reason)
             servers.commitEpisode(show, original, PlaybackField.POSITION, 1_799_999_999L)
-            val resumed = original.copy(progressMinutes = 2)
-            assertEquals(resumed, servers.episodeStates(show).single())
+            val resumed = original.copy(local = original.local.copy(progressMinutes = 2))
+            assertEquals(resumed.local, servers.episodeStates(show).single())
             assertFailsWith<ServerFailure> { servers.commitEpisode(show, original, PlaybackField.PLAYED, 0) }
             servers.commitEpisode(show, resumed, PlaybackField.PLAYED, 0)
-            assertEquals(resumed.copy(watched = true), servers.episodeStates(show).single())
+            assertEquals(resumed.local.copy(watched = true), servers.episodeStates(show).single())
             assertFailsWith<ServerFailure> { servers.commitEpisode(show, resumed, PlaybackField.POSITION, 0) }
             assertTrue(series.entries.first().single().seasons.single().episodes.single().watches.isEmpty())
             series.recordEpisode(show.ref.id, 0, 1, WatchDraft(null, "Keep"))
-            val watched = servers.episodeStates(show).single()
+            val watched = servers.episodeIdentities(show).single()
             servers.commitEpisode(show, watched, PlaybackField.POSITION, 600_000_000)
             val episode = series.entries.first().single().seasons.single().episodes.single()
             assertEquals(1, episode.progressMinutes)

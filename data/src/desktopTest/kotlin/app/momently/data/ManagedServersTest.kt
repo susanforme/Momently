@@ -724,6 +724,73 @@ class ManagedServersTest {
     }
 
     @Test
+    fun explicitTvmazeLinkSurvivesRestartAndUnlinkRetainsAllPersonalData() = withLibrary {
+        jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
+        jelly.episodePage = EpisodePage(listOf(pilot), null)
+        val profile = link()
+        val show = binding(profile)
+        library.enrichment.link(show.ref, MetadataCandidate(ProviderId.TVMAZE, "42", "Example", "", "und",
+            "https://www.tvmaze.com/shows/42"))
+        val episode = CatalogEpisode("17", 1, 1, "Local title", null)
+        library.series.appendEpisodes(show.ref.id, EpisodeCatalog(ProviderId.TVMAZE, "42", listOf(episode), 0), setOf("17"))
+        library.series.saveProgress(show.ref.id, 1, 1, 7)
+        val before = library.series.entries.first()
+        suspend fun fresh() = manager.episodes(profile, show, 0)
+        val review = fresh()
+        assertTrue(review.identities.single().fromTvmaze)
+        assertNull(review.identityFor(pilot)?.remoteId)
+        assertTrue(manager.previewWatched(profile).items.isEmpty())
+        rejected(ServerError.STALE) { manager.syncEpisode(profile, review, pilot.id, PlaybackField.POSITION, PULL) }
+        val approved = fresh()
+        rejected(ServerError.STALE) { manager.setEpisodeLink(profile, approved.copy(), pilot.id, true) }
+        manager.setEpisodeLink(profile, approved, pilot.id, true)
+        rejected(ServerError.STALE) { manager.setEpisodeLink(profile, approved, pilot.id, false) }
+        restart()
+        manager.reconnect(profile, "synthetic")
+        assertTrue(fresh().identityFor(pilot)!!.matches(pilot))
+        val watched = manager.previewWatched(profile)
+        assertEquals(1, watched.items.size)
+        val moved = pilot.copy(number = 2)
+        jelly.episodePage = EpisodePage(listOf(moved), null)
+        rejected(ServerError.STALE) { manager.setEpisodeLink(profile, fresh(), moved.id, true) }
+        manager.setEpisodeLink(profile, fresh(), moved.id, false)
+        rejected(ServerError.STALE) { manager.confirmWatched(profile, watched, setOf(watched.items.single().id)) }
+        assertTrue(library.servers.watchedLinks(show).isEmpty())
+        jelly.episodePage = EpisodePage(listOf(pilot), null)
+        rejected(ServerError.STALE) { manager.syncEpisode(profile, fresh(), pilot.id, PlaybackField.POSITION, PULL) }
+        assertEquals(before, library.series.entries.first())
+        assertTrue(jelly.fieldWrites.isEmpty())
+        assertTrue(jelly.playedWrites.isEmpty())
+    }
+
+    @Test
+    fun manualLinkRequiresFreshRemoteAndLocalDetailsAndCannotReplaceAnotherBinding() = withLibrary {
+        emby.remote = emby.remote.copy(kind = MediaKind.SERIES)
+        emby.episodePage = EpisodePage(listOf(pilot), null)
+        val profile = link(emby)
+        val show = binding(profile)
+        library.series.recordEpisode(show.ref.id, 1, 1, WatchDraft(null, "Private"))
+        suspend fun fresh() = manager.episodes(profile, show, 0)
+        val edited = fresh()
+        library.series.saveEpisodeDetails(show.ref.id, 1, 1, "Personal title", null)
+        rejected(ServerError.STALE) { manager.setEpisodeLink(profile, edited, pilot.id, true) }
+        val before = library.series.entries.first()
+        val changed = fresh()
+        emby.episodePage = EpisodePage(listOf(pilot.copy(positionTicks = 0)), null)
+        rejected(ServerError.STALE) { manager.setEpisodeLink(profile, changed, pilot.id, true) }
+        assertTrue(library.servers.watchedLinks(show).isEmpty())
+        manager.setEpisodeLink(profile, fresh(), pilot.id, true)
+        val replacement = pilot.copy(id = "another")
+        emby.episodePage = EpisodePage(listOf(replacement), null)
+        rejected(ServerError.STALE) { manager.setEpisodeLink(profile, fresh(), replacement.id, true) }
+        assertEquals(pilot.id, library.servers.watchedLinks(show).single().remoteId)
+        manager.setEpisodeLink(profile, fresh(), replacement.id, false)
+        assertTrue(library.servers.watchedLinks(show).isEmpty())
+        assertEquals(before, library.series.entries.first())
+        assertTrue(emby.playedWrites.isEmpty())
+    }
+
+    @Test
     fun episodePositionChecksBothSidesAndPreservesLocalViewingHistory() = withLibrary {
         jelly.remote = jelly.remote.copy(kind = MediaKind.SERIES)
         jelly.episodePage = EpisodePage(listOf(pilot), null)
@@ -732,6 +799,8 @@ class ManagedServersTest {
         val position = PlaybackField.POSITION
         library.series.recordEpisode(show.ref.id, 1, 1, WatchDraft(null, "Keep"))
         suspend fun fresh() = manager.episodes(profile, show, 0)
+        rejected(ServerError.STALE) { manager.syncEpisode(profile, fresh(), pilot.id, position, PUSH) }
+        manager.setEpisodeLink(profile, fresh(), pilot.id, link = true)
         val pending = fresh()
         library.series.saveProgress(show.ref.id, 1, 1, 5)
         rejected(ServerError.STALE) { manager.syncEpisode(profile, pending, pilot.id, position, PUSH) }

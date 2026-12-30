@@ -1,0 +1,13 @@
+<resources>
+    <string name="episode_link_number">Only the season and episode numbers match. Check the titles and episode order before linking.</string>
+    <string name="episode_link_review">Review episode link</string>
+    <string name="episode_link_confirm">Link this episode</string>
+    <string name="episode_unlink_review">Unlink this episode</string>
+    <string name="episode_link_untitled">No title</string>
+    <string name="episode_link_tvmaze">%1$s · TVmaze</string>
+    <string name="episode_unlink_old">Link to remove: %1$s · %2$s. The current server listing differs.</string>
+    <string name="episode_link_effect">This saves a link for this account only. Progress and watched status can then be compared separately. Titles, history and server data stay unchanged.</string>
+    <string name="episode_unlink_effect">Remove only this account’s link. Keep the local episode, its sources, progress, viewing history and all server data.</string>
+    <string name="episode_link_done">Episode linked. No playback data changed.</string>
+    <string name="episode_unlink_done">Episode unlinked. Both copies were kept.</string>
+</resources>
