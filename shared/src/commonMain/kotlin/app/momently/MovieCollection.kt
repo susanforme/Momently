@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -85,11 +86,14 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val revealTitle = (hovered || focused) && !compact
+    val still = LocalReducedMotion.current
     Column(modifier.fillMaxWidth().testTag("movieCard").clickable(
         interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick,
     )) {
         Box {
-            MovieArt(movie, Modifier.fillMaxWidth(), if (hovered) 6.dp else 2.dp)
+            MovieArt(movie, Modifier.fillMaxWidth(), if (hovered || focused) 6.dp else 2.dp)
             if (movie.favorite) {
                 val favorite = stringResource(Res.string.favorite_label)
                 Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
@@ -113,9 +117,9 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
         Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val lines = if (compact) 2 else 1
-            Text(movie.title, Modifier.weight(1f).then(if (hovered && !compact) Modifier.basicMarquee() else Modifier),
+            Text(movie.title, Modifier.weight(1f).then(if (revealTitle && !still) Modifier.basicMarquee() else Modifier),
                 style = MaterialTheme.typography.titleMedium,
-                minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
+                minLines = lines, maxLines = if (revealTitle && still) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
             movie.year?.let { NumberLabel(it.toString(), Modifier.padding(top = 3.dp)) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -181,15 +185,19 @@ internal fun MovieTableHeader(dateWidth: Dp) {
 }
 
 @Composable
-internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick: () -> Unit, modifier: Modifier, onWatch: () -> Unit) {
+internal fun MovieListRow(
+    movie: Movie, compact: Boolean, dateWidth: Dp, onClick: () -> Unit, modifier: Modifier,
+    hasDifference: Boolean, onWatch: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val score = movie.rating?.let { ratingText(it) + if (it % 2 == 0) ".0" else "" }
     val stackScore = compact && layoutFontScale > 1.25f
     Column {
         Row(modifier.fillMaxWidth().testTag("movieCard").clip(MovieCorner)
-            .background(if (hovered) colors.surfaceContainerLow else colors.surfaceContainerLowest)
+            .background(if (hovered || focused) colors.surfaceContainerLow else colors.surfaceContainerLowest)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 0.dp else 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -197,8 +205,18 @@ internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick
                 verticalAlignment = Alignment.CenterVertically) {
                 MovieArt(movie, Modifier.width(40.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(movie.title, maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(movie.title, maxLines = if (focused) Int.MAX_VALUE else if (compact) 2 else 1,
+                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        if (hasDifference) {
+                            Text(stringResource(Res.string.film_difference), Modifier.align(Alignment.CenterVertically)
+                                .testTag("movieDifference-" + movie.id)
+                                .background(colors.secondaryContainer, RoundedCornerShape(50))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall, color = colors.onSecondaryContainer)
+                        }
+                    }
                     if (compact) {
                         NumberLabel(listOfNotNull(movie.year, movieDate(movie)).joinToString(" · "))
                         if (stackScore && score != null) NumberLabel("$score / 10")
@@ -213,15 +231,18 @@ internal fun MovieListRow(movie: Movie, compact: Boolean, dateWidth: Dp, onClick
                 NumberLabel(movie.year?.toString() ?: "—", Modifier.width(72.dp))
                 Text(movieDate(movie), Modifier.width(dateWidth), style = MaterialTheme.typography.bodyMedium)
             }
-            if (!stackScore) Text(score?.let { "$it / 10" } ?: "—", if (compact) Modifier else Modifier.width(88.dp),
+            if (!stackScore) Text(score?.let { "$it / 10" } ?: stringResource(Res.string.unrated_label), if (compact) Modifier else Modifier.width(88.dp),
                 style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
             Row(if (compact) Modifier else Modifier.width(132.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                if (!compact) OutlinedButton(onWatch, Modifier.widthIn(max = 106.dp),
-                    border = BorderStroke(1.dp, colors.outlineVariant), shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                    Text(stringResource(if (movie.watched) Res.string.rewatch else Res.string.first_viewing),
-                        style = MaterialTheme.typography.labelSmall)
+                if (!compact) {
+                    val label = stringResource(if (movie.watched) Res.string.rewatch else Res.string.first_viewing)
+                    OutlinedButton(onWatch, Modifier.widthIn(max = 106.dp).testTag("movieListWatch-" + movie.id)
+                        .semantics { contentDescription = label + " · " + movie.title },
+                        border = BorderStroke(1.dp, colors.outlineVariant), shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text(label, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
                 StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
             }

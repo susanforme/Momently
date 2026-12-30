@@ -30,6 +30,8 @@ import app.momently.media.Movie
 import app.momently.media.MovieLibrary
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
 
 private object MoviePage : NavigationEventInfo()
 
@@ -58,8 +60,14 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
         ShelfFilter<Movie>(stringResource(Res.string.shelf_unrated), ShelfFacet.Rating) { it.rating == null },
     )
     var grid by rememberSaveable { mutableStateOf(true) }
+    val store = LocalMovieSources.current
+    val differences by remember(store, grid) {
+        if (grid || store == null) flowOf(emptySet<String>())
+        else store.movieDifferences.catch { emit(emptySet()) }
+    }.collectAsState(emptySet())
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
+    var listWatchId by rememberSaveable { mutableStateOf<String?>(null) }
     var watchId by rememberSaveable { mutableStateOf<String?>(null) }
     val sorted = remember(movies, order) {
         when (order) {
@@ -196,8 +204,8 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                                 val open = { selectedId = movie.id }
                                 val focus = returning.item(movie.id)
                                 if (grid) MoviePoster(movie, compact, open, focus)
-                                else MovieListRow(movie, compact, dateWidth, open, focus) {
-                                    selectedId = movie.id
+                                else MovieListRow(movie, compact, dateWidth, open, focus, movie.id in differences) {
+                                    listWatchId = movie.id
                                     editor = Editor.Watch
                                 }
                             }
@@ -213,6 +221,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                 }
             }
             if (selected != null) key(selected.id) {
+                ShelfModal(close)
                 val backLabel = stringResource(Res.string.back_library)
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (compact) .45f else .25f))
                     .clickable(interactionSource = null, indication = null, onClickLabel = backLabel, onClick = close))
@@ -242,10 +251,17 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
         }
     }
     editor?.let { mode ->
+        // The list action records one viewing without opening a detail drawer underneath.
+        val inlineId = listWatchId
+        fun finish(id: String?) {
+            if (inlineId != null) returning.returnTo(inlineId)
+            else if (timeline || id != null) selectedId = id.takeUnless { timeline }
+            listWatchId = null
+            editor = null
+        }
         MovieEditor(
-            library, movies, mode, selected, watchId,
-            onDismiss = { editor = null; if (timeline) selectedId = null },
-            onSaved = { id -> selectedId = id.takeUnless { timeline }; editor = null },
+            library, movies, mode, if (inlineId != null) movies.firstOrNull { it.id == inlineId } else selected, watchId,
+            onDismiss = { finish(null) }, onSaved = { finish(it) },
         )
     }
 }

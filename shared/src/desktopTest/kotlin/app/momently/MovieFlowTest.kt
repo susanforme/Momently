@@ -53,7 +53,9 @@ class MovieFlowTest {
                     onNodeWithTag("watchDate").performTextReplacement("2025-03-14")
                     saveAndClose()
 
+                    onNodeWithTag("movieHistory").performScrollTo().performClick()
                     awaitNode(hasText("2025-03-14", substring = true) and !hasSetTextAction())
+                    onNodeWithTag("movieHistory").performClick()
                     onNodeWithTag("editRating").performClick()
                     awaitNode(hasTestTag("movieRating"))
                     onNodeWithTag("movieRating").performTextInput("8.5")

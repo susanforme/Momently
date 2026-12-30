@@ -64,22 +64,24 @@ internal fun MovieDetails(
         if (compact) Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp)
             .size(40.dp, 4.dp).background(colors.outlineVariant, CircleShape))
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("movieDetails"),
-            contentPadding = PaddingValues(start = space, end = space, top = if (compact) 4.dp else space, bottom = 24.dp)) {
+            contentPadding = PaddingValues(start = space, end = space, top = if (compact) 4.dp else space, bottom = if (compact) 96.dp else 24.dp)) {
             item {
                 val stackTitle = layoutFontScale > 1.25f
                 val titleAndRating = @Composable { modifier: Modifier ->
                     Column(modifier.padding(top = 2.dp, end = 4.dp)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(movie.title, Modifier.alignByBaseline().testTag("movieHeading").semantics { heading() },
+                            Text(movie.title, Modifier.align(Alignment.CenterVertically).testTag("movieHeading").semantics { heading() },
                                 style = MaterialTheme.typography.headlineLarge)
                             movie.year?.let {
-                                Text(it.toString(), Modifier.alignByBaseline(), style = MaterialTheme.typography.labelMedium,
+                                Text(it.toString(), Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.labelMedium,
                                     fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
                             }
                         }
-                        if (latest != null) {
-                            Text(latest.toString(), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant)
+                        val subtitle = movie.details.originalTitle.takeUnless { it.equals(movie.title, true) || it.isBlank() }
+                            ?: movie.details.genres.takeIf { it.isNotBlank() }
+                        if (subtitle != null) {
+                            Text(subtitle, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                         val editRating = stringResource(Res.string.edit_rating)
                         FlowRow(Modifier.testTag("editRating").semantics { contentDescription = editRating }
@@ -199,6 +201,7 @@ internal fun MovieDetails(
             }
             item {
                 EntryMetadata(MediaKind.MOVIE, movie.id, movie.title)
+                MovieSourceReview(movie.id)
                 MovieResume(movie.positionTicks, !saving, onPosition)
             }
             val details = movie.details
