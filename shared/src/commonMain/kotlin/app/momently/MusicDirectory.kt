@@ -33,6 +33,8 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import app.momently.media.MediaKind
 import app.momently.media.MediaRef
 import app.momently.media.MusicLibrary
+import app.momently.media.MusicAlbum
+import app.momently.media.MusicArtist
 import app.momently.media.MusicRelease
 import app.momently.media.Song
 import app.momently.resources.*
@@ -79,37 +81,58 @@ internal fun MusicTabs(active: MusicView, switch: (MusicView) -> Unit) {
     }
 }
 
-internal data class MusicGroup(val id: String, val title: String, val artist: String?, val songs: List<Song>) {
+internal data class MusicGroup(
+    val id: String, val title: String, val artist: String?, val songs: List<Song>,
+    val album: MusicAlbum? = null, val person: MusicArtist? = null,
+) {
     val listens = songs.sumOf { it.listens.size }
-    val latest = songs.asSequence().mapNotNull { it.listens.firstOrNull()?.date }.maxOrNull()
-    val representative = songs.firstOrNull { it.albumId == id } ?: songs.first()
+    val latest = listOfNotNull(
+        album?.listens?.firstOrNull()?.date, songs.mapNotNull { it.listens.firstOrNull()?.date }.maxOrNull(),
+    ).maxOrNull()
+    val representative = songs.firstOrNull { it.albumId == id } ?: songs.firstOrNull()
     val key = (if (artist == null) "artist-" else "album-") + id
+    val coverRef get() = MediaRef(MediaKind.MUSIC, representative?.id ?: key)
 
-    // A recording on a compilation may have artwork for its original album only.
     fun albumCaption() = ShelfCaption(
-        checkNotNull(artist), null, false, latest, useArtwork = representative.albumId == id,
+        listOfNotNull(artist, album?.edition?.takeIf(String::isNotBlank)).joinToString(" · "),
+        album?.rating, album?.favorite == true, latest, useArtwork = representative?.albumId == id,
     )
 }
 
-private class MusicIndex(songs: List<Song>) {
+private class MusicIndex(songs: List<Song>, releases: List<MusicAlbum>, people: List<MusicArtist>) {
     private val order = compareBy<MusicGroup> { it.title.lowercase() }.thenBy { it.artist }.thenBy { it.id }
-    val albums = songs.flatMap { song -> song.allReleases.map { it.albumId to song } }
-        .groupBy({ it.first }, { it.second }).map { (id, tracks) ->
-            val release = checkNotNull(tracks.first().onAlbum(id))
-            val order = if (tracks.all { it.albumId == id }) albumTrackOrder else trackOrder { it.onAlbum(id) }
-            MusicGroup(id, release.album, release.artist, tracks.sortedWith(order))
-        }.sortedWith(order)
-    val artists = songs.flatMap { song ->
-        val guests = song.collaboratorIds.zip(song.details.collaborators)
-        (listOf(song.artistId to song.details.artist) + guests).map { it to song }
-    }.groupBy({ it.first }, { it.second }).map { (artist, tracks) ->
-        MusicGroup(artist.first, artist.second, null,
-            tracks.sortedWith(compareBy<Song> { it.details.title.lowercase() }.thenBy { it.id }))
+    private val byRelease = songs.flatMap { song -> song.allReleases.map { it.albumId to song } }
+        .groupBy({ it.first }, { it.second })
+    val albums = releases.filter { !it.trashed && (it.independent || it.id in byRelease) }.map { album ->
+        val tracks = byRelease[album.id].orEmpty()
+        MusicGroup(album.id, album.title, album.artist, tracks.sortedWith(trackOrder { it.onAlbum(album.id) }), album)
+    }.sortedWith(order)
+    private val byArtist = songs.flatMap { song ->
+        (listOf(song.artistId) + song.collaboratorIds).map { it to song }
+    }.groupBy({ it.first }, { it.second })
+    private val owners = albums.mapNotNull { it.album?.artistId }.toSet()
+    val artists = people.filter { it.independent || it.id in byArtist || it.id in owners }.map { artist ->
+        MusicGroup(artist.id, artist.name, null, byArtist[artist.id].orEmpty()
+            .sortedWith(compareBy<Song> { it.details.title.lowercase() }.thenBy { it.id }), person = artist)
     }.sortedWith(order)
 }
 
 @Composable
-internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Composable () -> Unit) {
+internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Composable () -> Unit, request: OpenEntry?) {
+    RecordFeed(library.songs) { entries ->
+        RecordFeed(remember(library) { library.artists }) { artists ->
+            RecordFeed(remember(library) { library.albums }) { albums ->
+                DirectoryContent(library, view, tabs, request, entries, artists, albums)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectoryContent(
+    library: MusicLibrary, view: MusicView, tabs: @Composable () -> Unit, request: OpenEntry?,
+    entries: List<Song>, people: List<MusicArtist>, releases: List<MusicAlbum>,
+) {
     var artistId by rememberSaveable { mutableStateOf<String?>(null) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -149,8 +172,20 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Compo
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(rememberNavigationEventState(MusicDetailPage), isBackEnabled = nested, onBackCompleted = ::back)
     }
-    RecordFeed(library.songs) { entries ->
-        val index = remember(entries) { MusicIndex(entries) }
+    LaunchedEffect(request?.id) {
+        if (request != null) {
+            songId = null
+            artistId = request.id.removePrefix("artist:").takeIf { view == MusicView.Artists }
+            albumId = request.id.removePrefix("album:").takeIf { view == MusicView.Albums }
+            request.consumed()
+        }
+    }
+    val groupTabs = @Composable {
+        tabs()
+        MusicCatalogActions(library, view, people, releases, entries)
+    }
+    Column(Modifier.fillMaxSize()) {
+        val index = remember(entries, people, releases) { MusicIndex(entries, releases, people) }
         val song = entries.firstOrNull { it.id == songId }
         val group = if (albumId != null) index.albums.firstOrNull { it.id == albumId }
             else index.artists.firstOrNull { it.id == artistId }
@@ -158,7 +193,7 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Compo
         ShelfSearchTarget(searchFocus, searchable)
         val destination = index.albums.firstOrNull { it.id == addingTo }
         if (adding || destination != null) {
-            val release = destination?.let { it.representative.onAlbum(it.id) }
+            val release = destination?.album?.let { MusicRelease(it.id, it.artistId, it.artist, it.title, null, null) }
             UnifiedAdd(MediaKind.MUSIC, if (release == null) Res.string.stitch_album_add else Res.string.stitch_album_track,
                 dismiss = { adding = false; addingTo = null },
                 open = { songId = it }, onCreated = { created = it },
@@ -170,9 +205,10 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Compo
                 MusicEditor(library, null, entries, saved, requireAlbum = true, release = release, onDismiss = close)
             }
         } else if (addingTo != null) LaunchedEffect(addingTo) { addingTo = null }
-        LaunchedEffect(entries, created) {
+        LaunchedEffect(entries, releases, created) {
             val id = created ?: return@LaunchedEffect
             val release = entries.firstOrNull { it.id == id }?.albumId ?: return@LaunchedEffect
+            if (releases.none { it.id == release }) return@LaunchedEffect
             if (albumId != release) browsing.reset()
             albumId = release
             created = null
@@ -189,9 +225,9 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Compo
             val behind = if (nested) Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false } else Modifier
             Box(Modifier.fillMaxSize().then(behind)) {
                 if (view == MusicView.Albums) {
-                    MusicAlbumShelf(index.albums, browsing, searchFocus, returning, tabs, albumId, { albumId = it }, { adding = true })
+                    MusicAlbumShelf(index.albums, browsing, searchFocus, returning, groupTabs, albumId, { albumId = it }, { adding = true })
                 } else {
-                    ArtistDirectory(index.artists, browsing, searchFocus, returning, tabs, nested) { artistId = it }
+                    ArtistDirectory(index.artists, browsing, searchFocus, returning, groupTabs, nested) { artistId = it }
                 }
             }
             if (song != null) key(song.id) {
@@ -214,8 +250,10 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Compo
             } else if (group != null) key(group.key) {
                 val albums = remember(index, group) {
                     if (group.artist != null) emptyList() else {
-                        val ids = group.songs.flatMap { track -> track.allReleases.map { it.albumId } }.toSet()
-                        index.albums.filter { it.id in ids }
+                        // An alternate release may belong to a different artist with the same name.
+                        val appearances = group.songs.filter { group.id in it.collaboratorIds }
+                            .flatMap { track -> track.allReleases.map { it.albumId } }.toSet()
+                        index.albums.filter { it.id in appearances || it.album?.artistId == group.id }
                     }
                 }
                 val label = stringResource(when {
@@ -229,7 +267,7 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Compo
                             albums.any { it.key == key } || group.songs.any { "directorySong-" + it.id == key }
                         }
                         Box(Modifier.weight(1f).padding(horizontal = margin)) {
-                            GroupDetails(group, albums, returning, choosingTrack, { addingTo = group.id }, { albumId = it }) {
+                            GroupDetails(library, people, entries, group, albums, returning, choosingTrack, { addingTo = group.id }, { albumId = it }) {
                                 if (choosingTrack) {
                                     logging = it
                                 } else {
@@ -239,14 +277,14 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView, tabs: @Compo
                                 }
                             }
                         }
-                        if (group.artist != null) {
+                        if (group.artist != null && group.songs.isNotEmpty()) {
                             HorizontalDivider()
                             Button({
                                 if (!choosingTrack && group.songs.size == 1) logging = group.songs.single().id
                                 else choosingTrack = !choosingTrack
                             }, Modifier.fillMaxWidth().padding(horizontal = margin, vertical = 12.dp)
                                 .heightIn(min = 48.dp).testTag("albumLog"), shape = PanelShape) {
-                                Text(stringResource(if (choosingTrack) Res.string.cancel_label else Res.string.stitch_album_log))
+                                Text(stringResource(if (choosingTrack) Res.string.cancel_label else Res.string.catalog_log_track))
                             }
                         }
                     }
@@ -276,7 +314,10 @@ private fun ArtistDirectory(
     val compact = LocalShellCompact.current
     val visible = remember(groups, query) {
         val term = query.trim()
-        groups.filter { group -> group.title.contains(term, true) || group.songs.any { it.matches(term) } }
+        groups.filter { group ->
+            group.title.contains(term, true) || group.person?.aliases?.any { it.contains(term, true) } == true ||
+                group.songs.any { it.matches(term) }
+        }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = if (compact) 16.dp else 24.dp)) {
         Text(MediaKind.MUSIC.label(), Modifier.padding(vertical = 12.dp).semantics { heading() },
@@ -309,12 +350,15 @@ private fun GroupRow(row: MusicGroup, returning: ShelfReturnFocus, open: () -> U
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val representative = row.representative
         val art = Modifier.size(52.dp).clip(MaterialTheme.shapes.medium)
-        if (row.artist == null || representative.albumId == row.id) {
+        if (row.person?.avatar != null) {
+            ArtistPortrait(row.person, art)
+        } else if (representative != null && (row.artist == null || representative.albumId == row.id)) {
             MediaArtwork(MediaRef(MediaKind.MUSIC, representative.id), representative.details.title, art)
         } else ArtworkFallback(MediaKind.MUSIC, row.title, art)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            row.artist?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (row.artist != null) Text(row.albumCaption().subtitle, style = MaterialTheme.typography.bodyMedium)
+            row.person?.let { Text(it.disambiguation(), style = MaterialTheme.typography.labelMedium) }
             Text(stringResource(Res.string.music_collection_counts, row.songs.size, row.listens),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
@@ -325,6 +369,7 @@ private fun GroupRow(row: MusicGroup, returning: ShelfReturnFocus, open: () -> U
 
 @Composable
 private fun GroupDetails(
+    library: MusicLibrary, people: List<MusicArtist>, entries: List<Song>,
     group: MusicGroup, albums: List<MusicGroup>, returning: ShelfReturnFocus, choosingTrack: Boolean,
     addTrack: () -> Unit, openAlbum: (String) -> Unit, openSong: (String) -> Unit,
 ) {
@@ -333,7 +378,7 @@ private fun GroupDetails(
         item {
             Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (group.artist != null) {
-                    ShelfIdentity(MediaRef(MediaKind.MUSIC, group.representative.id), group.title,
+                    ShelfIdentity(group.coverRef, group.title,
                         group.albumCaption())
                 } else {
                     Text(group.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
@@ -341,6 +386,9 @@ private fun GroupDetails(
                 Text(stringResource(Res.string.music_collection_counts, group.songs.size, group.listens),
                     Modifier.testTag("musicTotals"), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
+        }
+        if (!choosingTrack) item {
+            MusicProfile(library, people, entries, group)
         }
         if (albums.isNotEmpty()) {
             item { Text(stringResource(Res.string.music_albums), style = MaterialTheme.typography.titleMedium) }

@@ -1,0 +1,32 @@
+<resources>
+    <string name="catalog_add_album">New standalone album</string>
+    <string name="catalog_add_artist">New artist</string>
+    <string name="catalog_edition">Edition, such as vinyl or deluxe</string>
+    <string name="catalog_review">Album review</string>
+    <string name="catalog_artist_name">Artist name</string>
+    <string name="catalog_aliases">Aliases, one per line</string>
+    <string name="catalog_bio">Artist biography</string>
+    <string name="catalog_source">Source ID, such as a MusicBrainz artist ID</string>
+    <string name="catalog_portrait">Use an artist image from a song</string>
+    <string name="catalog_clear_portrait">No artist image</string>
+    <string name="catalog_pick_artist">Select an artist by identity</string>
+    <string name="catalog_pick_album">Select a release</string>
+    <string name="catalog_trash">Remove album</string>
+    <string name="catalog_trash_hint">The album and its full listens move to Removed albums. Songs and track history remain.</string>
+    <string name="catalog_restore">Restore</string>
+    <string name="catalog_removed">Removed albums</string>
+    <string name="catalog_more">More</string>
+    <string name="catalog_log">Log album listen</string>
+    <string name="catalog_count">Album listens · %1$d</string>
+    <string name="catalog_event_remove">Remove this album listen</string>
+    <string name="catalog_event_restore">Restore this album listen</string>
+    <string name="catalog_album_edit">Edit album</string>
+    <string name="catalog_artist_edit">Edit artist</string>
+    <string name="catalog_change_artist">Changing this artist also corrects the main performer on primary tracks. Guest credits remain.</string>
+    <string name="catalog_empty">No tracks on this album yet.</string>
+    <string name="catalog_invalid">Check the name, aliases and source ID.</string>
+    <string name="catalog_link">Find a local artist or create one</string>
+    <string name="catalog_latest">Last listened</string>
+    <string name="catalog_log_track">Log a track listen</string>
+    <string name="catalog_track_hint">Create the album with its first track. Ratings and favorites here apply to the track. Rate the album separately in its details.</string>
+</resources>

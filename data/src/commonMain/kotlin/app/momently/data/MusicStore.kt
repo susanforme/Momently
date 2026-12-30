@@ -79,6 +79,11 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : SqlMusicCatal
 
     override suspend fun addRelease(
         songId: String, artist: String, album: String, disc: Int?, track: Int?, expectedRecording: String?,
+    ) = attachRelease(songId, artist, album, disc, track, RecordingSelection(), expectedRecording)
+
+    override suspend fun attachRelease(
+        songId: String, artist: String, album: String, disc: Int?, track: Int?,
+        selection: RecordingSelection, expectedRecording: String?,
     ) =
         withContext(Dispatchers.IO) {
             require(validReleaseLabel(artist.trim()) && validReleaseLabel(album.trim()))
@@ -90,7 +95,7 @@ internal class SqlMusicLibrary(private val db: MomentlyDatabase) : SqlMusicCatal
                         .executeAsList().singleOrNull { it.provider == ProviderId.MUSICBRAINZ.name }
                     check(current?.external_id == expectedRecording) { "Recording link changed" }
                 }
-                val albumId = albumId(artistId(artist.trim()), album.trim())
+                val albumId = albumId(artistId(artist.trim(), selection.artistId), album.trim(), selection.albumId)
                 check(!releases.musicAlbumLinked(songId, albumId).executeAsOne()) { "Album already linked" }
                 check(releases.insertMusicRelease(songId, albumId, disc?.toLong(), track?.toLong()).value == 1L)
             }

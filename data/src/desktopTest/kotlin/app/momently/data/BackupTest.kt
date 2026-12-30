@@ -75,8 +75,9 @@ class BackupTest {
             assertTrue(search("渠道").first().isEmpty())
             management.restore(setOf(ref))
             assertEquals(listOf(field), enrichment.customFields(ref).first())
-            assertEquals(ref.id, search("渠道").first().single().id)
-            assertEquals(ref.id, search("%_").first().single().id)
+            assertTrue(search("渠道").first().isEmpty())
+            assertTrue(search("%_").first().isEmpty())
+            assertEquals(ref.id, search("Song").first().single().id)
         }
     }
 
@@ -107,7 +108,8 @@ class BackupTest {
             assertEquals(before, backup.exportJson())
             assertEquals(plan.summary, plan.confirm())
             assertTrue(movies.entries.first().isEmpty())
-            assertEquals("New", search("Arcade").first().single().title)
+            assertTrue(search("Arcade").first().isEmpty())
+            assertEquals("New", search("New").first().single().title)
             assertEquals(1, music.songs.first().map { it.albumId }.distinct().size)
             assertEquals(2, music.songs.first().size)
             val after = backup.exportJson()

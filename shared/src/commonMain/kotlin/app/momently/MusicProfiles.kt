@@ -1,0 +1,253 @@
+package app.momently
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import app.momently.media.*
+import app.momently.resources.*
+import kotlinx.coroutines.flow.catch
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Clock
+
+internal fun MusicArtist.disambiguation() =
+    listOf(aliases.firstOrNull() ?: source.ifEmpty { bio.lineSequence().firstOrNull().orEmpty().take(40) }, id.take(8))
+        .filter(String::isNotBlank).joinToString(" · ")
+
+@Composable
+internal fun ArtistPortrait(person: MusicArtist, modifier: Modifier) {
+    val store = LocalSources.current.store
+    val image by remember(store, person.avatar) {
+        store.artwork(MediaRef(MediaKind.MUSIC, requireNotNull(person.avatar)), ArtworkRole.ARTIST).catch { emit(null) }
+    }.collectAsState(null)
+    val art = image
+    if (art?.bytes != null) CoverImage(art, person.name, modifier)
+    else ArtworkFallback(MediaKind.MUSIC, person.name, modifier)
+}
+
+@Composable
+private fun CatalogText(value: String, label: StringResource, tag: String, multi: Boolean = false, change: (String) -> Unit) {
+    OutlinedTextField(value, change, Modifier.fillMaxWidth().testTag(tag), singleLine = !multi, maxLines = if (multi) 5 else 1,
+        label = { Text(stringResource(label)) })
+}
+
+@Composable
+internal fun ArtistChoices(options: List<MusicArtist>, selected: String?, choose: (String) -> Unit) {
+    Text(stringResource(Res.string.catalog_pick_artist), style = MaterialTheme.typography.labelLarge)
+    var limit by rememberSaveable { mutableIntStateOf(10) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.take(limit).forEach { artist ->
+            FilterChip(selected == artist.id, { choose(artist.id) }, {
+                Text(artist.name + " · " + artist.disambiguation())
+            }, Modifier.testTag("chooseArtist-" + artist.id))
+        }
+        if (options.size > limit) TextButton({ limit += 10 }) { Text(stringResource(Res.string.catalog_more)) }
+    }
+}
+
+@Composable
+internal fun AlbumChoices(options: List<MusicAlbum>, selected: String?, choose: (String) -> Unit) {
+    Text(stringResource(Res.string.catalog_pick_album), style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { album ->
+            FilterChip(selected == album.id, { choose(album.id) }, {
+                Text(listOf(album.title, album.edition, album.id.take(8)).filter(String::isNotBlank).joinToString(" · "))
+            }, Modifier.testTag("chooseAlbum-" + album.id))
+        }
+    }
+}
+
+@Composable
+internal fun MusicCatalogActions(
+    library: MusicLibrary, view: MusicView, people: List<MusicArtist>, releases: List<MusicAlbum>, entries: List<Song>,
+) {
+    var add by rememberSaveable { mutableStateOf(false) }
+    var removed by rememberSaveable { mutableStateOf(false) }
+    val artist = view == MusicView.Artists
+    val trash = releases.filter { it.trashed }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton({ add = true }, Modifier.testTag(if (artist) "newArtist" else "newAlbum")) {
+            StitchIcon(Glyph.Plus, Modifier.size(16.dp))
+            Text(stringResource(if (artist) Res.string.catalog_add_artist else Res.string.catalog_add_album))
+        }
+        if (!artist && trash.isNotEmpty()) TextButton({ removed = true }, Modifier.testTag("albumTrash")) {
+            Text(stringResource(Res.string.catalog_removed) + " · " + trash.size)
+        }
+    }
+    if (add) {
+        if (artist) ArtistForm(library, null, entries, { add = false })
+        else AlbumForm(library, null, people, entries) { add = false }
+    }
+    if (removed) {
+        var choice by rememberSaveable { mutableStateOf<String?>(null) }
+        EntryDialog(stringResource(Res.string.catalog_removed), false, trash.any { it.id == choice },
+            { removed = false }, { library.setAlbumTrashed(requireNotNull(choice), false) }) {
+            Text(stringResource(Res.string.catalog_restore))
+            trash.forEach { album ->
+                FilterChip(choice == album.id, { choice = album.id }, {
+                    Text(listOf(album.artist, album.title, album.edition, album.id.take(8)).filter(String::isNotBlank).joinToString(" · "))
+                }, Modifier.testTag("restoreAlbum-" + album.id))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistForm(
+    library: MusicLibrary, artist: MusicArtist?, entries: List<Song>, dismiss: () -> Unit, saved: (String) -> Unit = {},
+) {
+    val original = artist?.let { ArtistDraft(it.name, it.aliases, it.bio, it.avatar, it.source) } ?: ArtistDraft("")
+    var name by rememberSaveable { mutableStateOf(original.name) }
+    var aliases by rememberSaveable { mutableStateOf(original.aliases.joinToString("\n")) }
+    var bio by rememberSaveable { mutableStateOf(original.bio) }
+    var avatar by rememberSaveable { mutableStateOf(original.avatar) }
+    var source by rememberSaveable { mutableStateOf(original.source) }
+    var picker by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf("") }
+    val names = aliases.lines().map(String::trim).filter(String::isNotBlank)
+    val next = ArtistDraft(name, names, bio, avatar, source)
+    val valid = validReleaseLabel(name.trim()) && names.size <= MAX_MUSIC_CREDITS && names.all(::validReleaseLabel) &&
+        names.distinct().size == names.size && name.trim() !in names &&
+        (source.isBlank() || source.trim().matches(Regex("[A-Za-z0-9_.:-]{1,256}")))
+    EntryDialog(stringResource(if (artist == null) Res.string.catalog_add_artist else Res.string.catalog_artist_edit),
+        original != next, valid, dismiss, { saved(library.saveArtist(artist?.id, next)) }) {
+        CatalogText(name, Res.string.catalog_artist_name, "artistName") { name = it }
+        CatalogText(aliases, Res.string.catalog_aliases, "artistAliases", true) { aliases = it }
+        CatalogText(bio, Res.string.catalog_bio, "artistBio", true) { bio = it }
+        CatalogText(source, Res.string.catalog_source, "artistSource") { source = it }
+        if (!valid && name.isNotBlank()) Text(stringResource(Res.string.catalog_invalid), color = MaterialTheme.colorScheme.error)
+        if (entries.isNotEmpty()) TextButton({ picker = !picker }) { Text(stringResource(Res.string.catalog_portrait)) }
+        if (picker) {
+            CatalogText(filter, Res.string.music_title, "portraitFilter") { filter = it }
+            entries.filter { it.matches(filter) }.take(10).forEach { song ->
+                FilterChip(avatar == song.id, { avatar = song.id }, { Text(song.details.title + " · " + song.details.artist) })
+            }
+        }
+        if (avatar != null) {
+            ArtistPortrait(MusicArtist("", name, avatar = avatar), Modifier.size(72.dp))
+            TextButton({ avatar = null }) { Text(stringResource(Res.string.catalog_clear_portrait)) }
+        }
+    }
+}
+
+@Composable
+private fun AlbumForm(
+    library: MusicLibrary, album: MusicAlbum?, people: List<MusicArtist>, entries: List<Song>, dismiss: () -> Unit,
+) {
+    var title by rememberSaveable { mutableStateOf(album?.title.orEmpty()) }
+    var edition by rememberSaveable { mutableStateOf(album?.edition.orEmpty()) }
+    var artist by rememberSaveable { mutableStateOf(album?.artistId) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var create by rememberSaveable { mutableStateOf(false) }
+    var rating by rememberSaveable { mutableStateOf(album?.rating?.let(::ratingText).orEmpty()) }
+    var favorite by rememberSaveable { mutableStateOf(album?.favorite == true) }
+    var review by rememberSaveable { mutableStateOf(album?.review.orEmpty()) }
+    val original = album?.let { AlbumDraft(it.title, it.artistId, it.edition, it.rating, it.favorite, it.review) } ?: AlbumDraft("", "")
+    val next = AlbumDraft(title, artist.orEmpty(), edition, parseRating(rating.trim()), favorite, review)
+    val selected = people.firstOrNull { it.id == artist }
+    val valid = selected != null && validReleaseLabel(title.trim()) && (edition.isBlank() || validReleaseLabel(edition.trim())) &&
+        (rating.isBlank() || next.rating != null)
+    EntryDialog(stringResource(if (album == null) Res.string.catalog_add_album else Res.string.catalog_album_edit),
+        original != next, valid, dismiss, { library.saveAlbum(album?.id, next) }) {
+        CatalogText(title, Res.string.stitch_album_name, "catalogAlbumName") { title = it }
+        CatalogText(edition, Res.string.catalog_edition, "catalogEdition") { edition = it }
+        if (selected != null) {
+            TextButton({ artist = null }, Modifier.testTag("switchArtist")) {
+                Text(selected.name + " · " + selected.disambiguation() + " · " + stringResource(Res.string.edit_label))
+            }
+        } else {
+            CatalogText(query, Res.string.catalog_link, "catalogArtistQuery") { query = it }
+            val options = people.filter { it.name.contains(query.trim(), true) || it.aliases.any { name -> name.contains(query.trim(), true) } }
+            if (options.isNotEmpty()) ArtistChoices(options, null) { artist = it }
+            TextButton({ create = true }, Modifier.testTag("createAlbumArtist")) { Text(stringResource(Res.string.catalog_add_artist)) }
+        }
+        if (album != null && artist != null && artist != album.artistId) Text(stringResource(Res.string.catalog_change_artist))
+        RatingField(rating) { rating = it }
+        FavoriteField(favorite) { favorite = it }
+        CatalogText(review, Res.string.catalog_review, "catalogAlbumReview", true) { review = it }
+    }
+    if (create) ArtistForm(library, null, entries, { create = false }) { artist = it }
+}
+
+@Composable
+internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entries: List<Song>, group: MusicGroup) {
+    var edit by rememberSaveable { mutableStateOf(false) }
+    var trash by rememberSaveable { mutableStateOf(false) }
+    var history by rememberSaveable { mutableStateOf(false) }
+    var logging by rememberSaveable { mutableStateOf<String?>(null) }
+    val person = group.person
+    val album = group.album
+    if (person != null) {
+        if (person.avatar != null) ArtistPortrait(person, Modifier.size(76.dp))
+        listOf(person.aliases.joinToString(" · "), person.bio, person.source).filter(String::isNotBlank).forEach { Text(it) }
+        TextButton({ edit = true }, Modifier.testTag("editArtist")) { Text(stringResource(Res.string.catalog_artist_edit)) }
+        if (edit) ArtistForm(library, person, entries, { edit = false })
+    }
+    if (album != null) {
+        if (album.review.isNotBlank()) Text(album.review)
+        if (group.songs.isEmpty()) Text(stringResource(Res.string.catalog_empty))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton({ logging = "" }, Modifier.testTag("logAlbum")) { Text(stringResource(Res.string.catalog_log)) }
+            TextButton({ edit = true }, Modifier.testTag("editAlbum")) { Text(stringResource(Res.string.catalog_album_edit)) }
+            TextButton({ trash = true }, Modifier.testTag("removeAlbum")) { Text(stringResource(Res.string.catalog_trash)) }
+        }
+        if (album.listens.isNotEmpty() || album.removedListens.isNotEmpty()) {
+            TextButton({ history = !history }, Modifier.testTag("albumHistory")) {
+                Text(stringResource(Res.string.catalog_count, album.listens.size))
+            }
+        }
+        if (history) {
+            var limit by rememberSaveable { mutableIntStateOf(20) }
+            val events = album.listens + album.removedListens
+            events.take(limit).forEach { event ->
+                key(event.id) { AlbumEvent(library, event, event in album.removedListens) { logging = event.id } }
+            }
+            if (events.size > limit) TextButton({ limit += 20 }) { Text(stringResource(Res.string.catalog_more)) }
+        }
+        if (edit) AlbumForm(library, album, people, entries) { edit = false }
+        if (trash) EntryDialog(stringResource(Res.string.catalog_trash), false, true, { trash = false },
+            { library.setAlbumTrashed(album.id, true) }) { Text(stringResource(Res.string.catalog_trash_hint)) }
+        logging?.let { id ->
+            val event = album.listens.firstOrNull { it.id == id }
+            if (id.isEmpty() || event != null) AlbumListenForm(library, album, event) { logging = null }
+            else LaunchedEffect(id) { logging = null }
+        }
+    }
+}
+
+@Composable
+private fun AlbumEvent(library: MusicLibrary, event: Listen, removed: Boolean, edit: () -> Unit) {
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    val action = stringResource(if (removed) Res.string.catalog_event_restore else Res.string.catalog_event_remove)
+    Text(event.date.toString() + " · " + event.note)
+    FlowRow {
+        if (!removed) TextButton(edit) { Text(stringResource(Res.string.edit_label)) }
+        TextButton({ confirm = true }) { Text(action) }
+    }
+    if (confirm) EntryDialog(action, false, true, { confirm = false },
+        { library.setAlbumListenTrashed(event.id, !removed) }) { Text(event.date.toString() + " · " + event.note) }
+}
+
+@Composable
+private fun AlbumListenForm(library: MusicLibrary, album: MusicAlbum, original: Listen?, dismiss: () -> Unit) {
+    val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+    var date by rememberSaveable { mutableStateOf((original?.date ?: today).toString()) }
+    var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
+    val day = runCatching { LocalDate.parse(date.trim()) }.getOrNull()
+    val valid = day != null && isValidEventDate(day, today)
+    EntryDialog(stringResource(Res.string.catalog_log), date != (original?.date ?: today).toString() ||
+        note != original?.note.orEmpty(), valid, dismiss,
+        { library.saveAlbumListen(album.id, original?.id, requireNotNull(day), note) }) {
+        Text(album.title)
+        CatalogText(date, Res.string.music_date, "albumListenDay") { date = it }
+        if (!valid) Text(stringResource(Res.string.date_error), color = MaterialTheme.colorScheme.error)
+        CatalogText(note, Res.string.music_listen_note, "albumListenNote", true) { note = it }
+    }
+}
