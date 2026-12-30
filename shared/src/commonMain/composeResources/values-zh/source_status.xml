@@ -12,4 +12,6 @@
     <string name="source_add_compact">添加服务器</string>
     <string name="storage_used_total">已用 %1$s</string>
     <string name="storage_change_folder">更改位置</string>
+    <string name="source_default_port">默认 HTTP 端口 8096</string>
+    <string name="source_review_title">同步核对与日志</string>
 </resources>

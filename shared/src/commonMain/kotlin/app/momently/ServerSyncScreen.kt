@@ -321,13 +321,12 @@ internal fun ServerSyncScreen(
     }) {
         Column(Modifier.fillMaxSize()) {
             SettingsDetailHeader(
-                stringResource(if (review == null) Res.string.stitch_settings_sync_log else Res.string.sync_review),
+                stringResource(if (review == null) Res.string.source_review_title else Res.string.sync_review),
                 stringResource(Res.string.server_up), ::back,
                 Modifier.focusRequester(backFocus).testTag("syncBack"), enabled = flow.idle,
                 action = if (review != null) null else ({
-                    TextButton(flow::refresh, Modifier.testTag("syncRefresh"), enabled = flow.idle) {
-                        Text(stringResource(Res.string.server_refresh))
-                    }
+                    SettingsAction(stringResource(Res.string.server_refresh), "syncRefresh", Glyph.Refresh,
+                        enabled = flow.idle, click = flow::refresh)
                 }),
             )
             val inset = if (LocalShellCompact.current) 16.dp else 24.dp

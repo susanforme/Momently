@@ -69,15 +69,17 @@ private fun LanguagePicker(
     val row = if (compact) Modifier.testTag(tag).clickable(role = Role.Button) { show = true } else Modifier
     Row(Modifier.fillMaxWidth().then(row).padding(horizontal = if (compact) 14.dp else 16.dp,
         vertical = if (compact) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         if (compact) {
-            Text(value, Modifier.widthIn(max = 100.dp), style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant)
-            StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(value, Modifier.widthIn(max = 100.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant)
+                StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
+            }
         } else StitchSelect(value, tag, options, Modifier.width(148.dp * layoutFontScale.coerceIn(1f, 1.4f)),
             field = true, description = "$title · $value") { select(LanguageChoice.entries[it]) }
     }

@@ -96,20 +96,35 @@ internal fun ServerAccess(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!compact) Text(stringResource(Res.string.stitch_settings_source_type),
                     style = MaterialTheme.typography.titleMedium)
-                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val group = if (compact) Modifier.background(colors.surfaceContainerLow, PanelShape).padding(2.dp)
+                    else Modifier
+                Row(Modifier.fillMaxWidth().selectableGroup().then(group),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 12.dp)) {
                     for (option in ServerKind.entries) {
                         val active = option == kind
                         Surface(Modifier.weight(1f).testTag("serverKind-" + option.name)
                             .selectable(active, enabled, Role.RadioButton) { kind = option },
-                            shape = PanelShape,
-                            border = BorderStroke(if (active) 2.dp else 1.dp,
+                            shape = if (compact) MaterialTheme.shapes.small else PanelShape,
+                            border = if (compact) null else BorderStroke(if (active) 2.dp else 1.dp,
                                 if (active) colors.primary else colors.outlineVariant),
-                            color = if (active) colors.surfaceContainerLow else colors.surfaceContainerLowest) {
-                            Column(Modifier.heightIn(min = 44.dp).padding(if (compact) 10.dp else 14.dp),
-                                verticalArrangement = Arrangement.Center) {
-                                Text(option.label, style = MaterialTheme.typography.titleSmall)
-                                if (!compact) Text(stringResource(Res.string.stitch_settings_source_default),
-                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            color = if (active == compact) colors.surfaceContainerLowest else colors.surfaceContainerLow,
+                            shadowElevation = if (compact && active) 1.dp else 0.dp) {
+                            if (compact) {
+                                Row(Modifier.heightIn(min = 44.dp).padding(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    SourceIcon(option.mark, 14.dp)
+                                    Text(option.label, style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) colors.onSurface else colors.onSurfaceVariant)
+                                }
+                            } else Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SourceBadge(option.mark, compact = false)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(option.label, style = MaterialTheme.typography.labelLarge)
+                                    Text(stringResource(Res.string.source_default_port),
+                                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
                             }
                         }
                     }

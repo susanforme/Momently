@@ -99,10 +99,10 @@ class StitchThemeTest {
             }
         }
         onNodeWithTag("appearance-system").assertIsSelected()
-        onNodeWithTag("appearance-dark").performClick().assertIsSelected()
+        onNodeWithTag("appearance-dark").performScrollTo().performClick().assertIsSelected()
         assertTrue(state.temporary)
-        onNodeWithTag("appearance-light").performClick().assertIsSelected()
-        onNodeWithTag("appearance-system").performClick().assertIsSelected()
+        onNodeWithTag("appearance-light").performScrollTo().performClick().assertIsSelected()
+        onNodeWithTag("appearance-system").performScrollTo().performClick().assertIsSelected()
         onNodeWithTag("appearanceServers").performScrollTo().assertIsDisplayed()
     }
 

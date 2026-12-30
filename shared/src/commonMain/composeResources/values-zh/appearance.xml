@@ -8,7 +8,9 @@
     <string name="appearance_failed">本次更改仅在当前会话生效。可重新选择模式以尝试保存。</string>
     <string name="appearance_local">本机数据库与备份</string>
     <string name="appearance_files">备份与恢复</string>
-    <string name="appearance_files_detail">管理版本备份、恢复媒体库或导出表格。</string>
+    <string name="appearance_files_detail">自动快照 · 归档导入与恢复 · JSON / XLSX / CSV 导出</string>
+    <string name="appearance_files_mobile">自动快照 · 归档导入恢复 · JSON / XLSX / CSV 导出</string>
+    <string name="appearance_files_manage">管理</string>
     <string name="appearance_sync">数据</string>
     <string name="appearance_servers_detail">管理 Emby 和 Jellyfin，导入媒体或核对同步变更。</string>
     <string name="window_search">搜索…</string>

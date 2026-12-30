@@ -16,4 +16,10 @@
     <string name="home_snapshot">Automatic snapshots</string>
     <string name="home_snapshot_unavailable">Schedule unavailable</string>
     <string name="local_prune_failed">Backup saved, but old files could not be removed. Check folder permissions or close any open archives.</string>
+    <string name="home_more">Library management</string>
+    <string name="snapshot_title">Automatic backups</string>
+    <string name="snapshot_local">Automatic local snapshots</string>
+    <string name="snapshot_help">Create a password-protected snapshot in the default local folder. You can configure other destinations and protection options in Backup vault and sync.</string>
+    <string name="snapshot_current">Current backup schedule</string>
+    <string name="snapshot_stop">The existing schedule may use a remote destination. Turning it off also stops checks that use its saved credentials.</string>
 </resources>

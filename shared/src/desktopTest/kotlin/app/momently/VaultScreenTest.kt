@@ -30,6 +30,9 @@ class VaultScreenTest {
         var applied: Set<String>? = null
         var stale = false
         var interval = 0
+        var keep: Int? = null
+        var scheduled: VaultSettings? = null
+        var failStatus = false
         val callbacks = mutableListOf<Int>()
         var syncCalls = 0
         var savedReads = 0
@@ -77,8 +80,24 @@ class VaultScreenTest {
                 applied = it
             }
         }
-        override suspend fun schedule(settings: VaultSettings, hours: Int) { interval = hours }
-        override suspend fun status() = VaultSchedule(interval)
+        override suspend fun schedule(settings: VaultSettings, hours: Int) {
+            scheduled = settings.takeIf { hours > 0 }
+            interval = hours
+        }
+        override suspend fun scheduleLocal(settings: VaultSettings, hours: Int, keepRecent: Int) {
+            check(interval == 0)
+            schedule(settings, hours)
+            keep = keepRecent
+        }
+        override suspend fun updateLocalSchedule(expected: VaultSchedule, hours: Int, keepRecent: Int) {
+            assertEquals(status(), expected)
+            interval = hours
+            keep = keepRecent
+        }
+        override suspend fun status(): VaultSchedule {
+            check(!failStatus)
+            return VaultSchedule(interval, keepRecent = keep.takeIf { interval > 0 })
+        }
         override suspend fun runIfDue() = Unit
         override suspend fun exportJson(includeArtwork: Boolean): String = error("Unexpected JSON")
         override suspend fun exportCsv(): String = error("Unexpected CSV")
@@ -105,6 +124,79 @@ class VaultScreenTest {
             }
         }
         click("backupVault")
+    }
+
+    @Test
+    fun backupSwitchNeedsAnEncryptedLocalPlanAndExplicitConsentToStop() = runComposeUiTest {
+        val store = Store()
+        setContent {
+            CompositionLocalProvider(LocalVaultSchedule provides { store.callbacks.add(it.hours) }) {
+                MomentlyTheme { Box(Modifier.width(390.dp)) { BackupScreen(store, NoDocuments) {} } }
+            }
+        }
+        await("backupSchedule").assertIsOff()
+        await("snapshotKeep-7").assertIsSelected().assertIsNotEnabled()
+        val toggle = await("backupSchedule").fetchSemanticsNode().boundsInRoot
+        val period = await("snapshotPeriod-24").fetchSemanticsNode().boundsInRoot
+        val copies = await("snapshotKeep-7").fetchSemanticsNode().boundsInRoot
+        assertTrue(toggle.bottom < period.top && period.bottom < copies.top)
+        click("backupSchedule")
+        await("snapshotConfirm").assertIsNotEnabled()
+        input("snapshotPassword", "local-only-test")
+        input("snapshotRepeat", "local-only-test")
+        click("snapshotHours")
+        click("snapshotHours-6")
+        assertEquals(0, store.interval)
+        await("snapshotConfirm").performClick()
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(hasTestTag("backupSchedule") and isOn()).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(6, store.interval)
+        val plan = assertNotNull(store.scheduled)
+        assertEquals(VaultTarget.LOCAL, plan.target)
+        assertTrue(plan.encrypted)
+        assertEquals("local-only-test", plan.password)
+        assertEquals(7, store.keep)
+        click("snapshotKeep-14")
+        await("snapshotCancel").performClick()
+        assertEquals(7, store.keep)
+        click("snapshotKeep-14")
+        await("snapshotConfirm").performClick()
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(hasTestTag("snapshotKeep-14") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(14, store.keep)
+        click("snapshotPeriod-720")
+        assertEquals(6, store.interval)
+        await("snapshotConfirm").performClick()
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(hasTestTag("snapshotPeriod-720") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(720, store.interval)
+        click("backupSchedule")
+        await("snapshotCancel").performClick()
+        assertEquals(720, store.interval)
+        click("backupSchedule")
+        await("snapshotConfirm").performClick()
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(hasTestTag("backupSchedule") and isOff()).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertNull(store.scheduled)
+        assertEquals(listOf(6, 6, 720, 0), store.callbacks)
+        assertEquals(0, store.savedReads)
+    }
+
+    @Test
+    fun unknownScheduleDoesNotShowAFalseOffStateOrReadSavedCredentials() = runComposeUiTest {
+        val store = Store().apply { interval = 24; failStatus = true }
+        setContent { MomentlyTheme { BackupScreen(store, NoDocuments) {} } }
+        await("backupScheduleRetry")
+        onNodeWithTag("backupSchedule").assertDoesNotExist()
+        runOnIdle { store.failStatus = false }
+        click("backupScheduleRetry")
+        await("backupSchedule").assertIsOn()
+        assertEquals(0, store.savedReads)
+        assertEquals(24, store.interval)
     }
 
     @Test

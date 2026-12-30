@@ -132,7 +132,7 @@ def verify_vault():
     # Leave without creating a backup, saving credentials or enabling a schedule.
     adb("shell", "input", "keyevent", "BACK")
     wait_for(*labels("backup", "backup_title"))
-    wait_for(*labels("backup_actions", "backup_method"))
+    wait_for(*labels("backup_actions", "backup_method"), scroll=True)
 
 
 def wait_for_settings():
@@ -143,15 +143,24 @@ def wait_for_settings():
 
 
 def verify_backup():
+    wait_for(*labels("appearance", "appearance_local"), scroll=True)
     files = labels("appearance", "appearance_files")
     tap(wait_for(*files, scroll=True))
     wait_for(*labels("backup", "backup_title"))
-    wait_for(*labels("backup_actions", "backup_method"))
+    wait_for(*labels("home_preferences", "snapshot_title"))
+    wait_for(*labels("home_preferences", "snapshot_local"))
+    wait_for(*labels("snapshot_options", "snapshot_frequency"))
     capture("backup-home")
+    # A new timer must open encrypted setup, never write a plan on the first tap.
+    tap(wait_for(*labels("home_preferences", "snapshot_local")))
+    wait_for(*labels("vault", "vault_password_hint"), scroll=True)
+    tap(wait_for(*labels("movies", "cancel_label")))
+    wait_for(*labels("home_preferences", "snapshot_local"))
     verify_vault()
 
     # Scroll to each section's explanatory text so the preceding rows are in view.
     # Never tap import or export actions on the emulator.
+    wait_for(*labels("backup_actions", "backup_mobile_json"), scroll=True)
     wait_for(*labels("backup_actions", "backup_mobile_restore"), scroll=True)
     wait_for(*labels("backup", "backup_open"))
     capture("backup-files")
@@ -165,7 +174,7 @@ def verify_backup():
     wait_for_settings()
     tap(wait_for(*files, scroll=True))
     # The settings row and backup header have the same title.
-    wait_for(*labels("backup_actions", "backup_method"))
+    wait_for(*labels("backup_actions", "backup_method"), scroll=True)
     tap(wait_for(*labels("shell", "shell_modules")))
     wait_for(*labels("movies", "add_first_movie"))
     tap(wait_for(*labels("shell", "shell_settings")))
@@ -211,7 +220,7 @@ def verify_display():
     wait_for_settings()
     capture("settings")
 
-    # Search opens over the current page. Tap the overlay's own back control
+    # The settings tab bar opens search over the current page. Tap the overlay's own back control
     # because a system Back event can be consumed by the soft keyboard.
     tap(wait_for(*labels("shelf", "library_search")))
     wait_for(*labels("search_filters", "query_start"))
@@ -234,6 +243,9 @@ def verify_display():
 
     wait_for(*labels("record_preferences", "records_relative_time"), scroll=True)
     wait_for(*labels("record_preferences", "records_rating_scale"), scroll=True)
+
+
+def verify_fonts():
     wait_for(*labels("appearance", "appearance_theme"), scroll=True)
     tap(wait_for(*labels("fonts", "font_title"), scroll=True))
     wait_for(*labels("fonts", "font_done"))
@@ -262,6 +274,8 @@ def wait_for_server_index(check_cards=False):
 
 
 def verify_sources():
+    wait_for(*labels("home_preferences", "home_sources_title"), scroll=True)
+    capture("settings-sources")
     # The home entry and the provider subpage no longer use the same label.
     tap(wait_for(*labels("home_preferences", "home_provider_title"), scroll=True))
     wait_for(*labels("servers", "server_up"))
@@ -299,9 +313,11 @@ def verify(optimized):
     if not optimized:
         verify_launcher()
     verify_library()
+    # Traverse the home sections in order. The swipe helper only searches downwards.
     verify_display()
     verify_backup()
     verify_sources()
+    verify_fonts()
 
 
 if __name__ == "__main__":

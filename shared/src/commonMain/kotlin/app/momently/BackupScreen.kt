@@ -246,15 +246,9 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     val home = LocalSettingsHome.current
     LaunchedEffect(home, backup) {
         if (home == null || home.backup !== backup) return@LaunchedEffect
-        val shortcut = home.backupShortcut
-        home.backupShortcut = null
-        when (shortcut) {
-            BackupShortcut.Versions -> vaultOpen = vault != null
-            BackupShortcut.Open -> start(Operation.Open)
-            BackupShortcut.Local -> export(if (files is LocalBackupFiles) Operation.Local else Operation.Export)
-            BackupShortcut.Export -> export(Operation.Export)
-            BackupShortcut.Csv -> start(Operation.Csv)
-            null -> Unit
+        if (home.quickBackup) {
+            home.quickBackup = false
+            export(if (files is LocalBackupFiles) Operation.Local else Operation.Export)
         }
     }
     if (vault != null && vaultOpen) {
@@ -312,6 +306,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             error = null
         }
         val actions = BackupActions(
+            scheduler = vault,
             back = ::back,
             vault = if (vault == null) null else ({
                 resetFeedback()
