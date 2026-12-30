@@ -19,6 +19,13 @@ class CoverOffer internal constructor(
     internal val address: String?,
 ) {
     val requiresPermission get() = provider == ProviderId.FREETOGAME
+
+    // Only the fixed public page for a confirmed Grid ID may leave the app.
+    val gridPage: String? get() {
+        if (ref.kind != MediaKind.GAME || provider != ProviderId.STEAMGRIDDB || issue != CoverIssue.Unsupported) return null
+        val id = externalId ?: return null
+        return GamePage.SteamGridDb.resolve(id)?.takeIf { it.externalId == id }?.sourceUrl
+    }
 }
 
 class CoverChanged : Exception()
