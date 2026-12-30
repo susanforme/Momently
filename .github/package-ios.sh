@@ -20,6 +20,8 @@ xcodegen generate
 xcodebuild -project Momently.xcodeproj -scheme Momently -configuration Release \
     -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$work/DerivedData" \
     -archivePath "$work/Momently.xcarchive" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+    DEAD_CODE_STRIPPING=YES SWIFT_OPTIMIZATION_LEVEL=-Osize \
+    STRIP_INSTALLED_PRODUCT=YES DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
     MARKETING_VERSION="$RELEASE_VERSION" CURRENT_PROJECT_VERSION="$RELEASE_BUILD" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=NO \
     CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= \
@@ -43,7 +45,7 @@ if codesign -d "$binary" 2>/dev/null; then
 fi
 
 # Retain executable permissions and any framework symlinks. Do not ship archive metadata or dSYMs.
-zip -q -r -y -X Momently.ipa Payload
+zip -q -9 -r -y -X Momently.ipa Payload
 python3 - "$RELEASE_VERSION" "$RELEASE_BUILD" <<'PY'
 import plistlib
 import sys
@@ -57,6 +59,8 @@ with ZipFile("Momently.ipa") as archive:
     for name in names:
         if (name != "Payload/" and not name.startswith(prefix)) or ".." in name.split("/"):
             raise SystemExit("Unexpected IPA payload")
+        if any(part.endswith((".dSYM", ".swiftmodule", ".bcsymbolmap")) for part in name.split("/")):
+            raise SystemExit(f"Development files found in IPA: {name}")
         if "_CodeSignature" in name.split("/") or name.endswith(".mobileprovision"):
             raise SystemExit("Unexpected signing metadata in unsigned IPA")
     info = plistlib.loads(archive.read(prefix + "Info.plist"))

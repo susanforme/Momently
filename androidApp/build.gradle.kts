@@ -19,6 +19,14 @@ android {
         versionName = providers.environmentVariable("RELEASE_VERSION").getOrElse("0.1.0")
         testInstrumentationRunner = "app.momently.ServerPlatformProbe"
     }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+
     buildFeatures { compose = true }
 }
 
