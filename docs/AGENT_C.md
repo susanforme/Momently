@@ -1,6 +1,6 @@
 # 截图、备份与合并交付记录
 
-交付分支 `agent-c/vault-gallery` 包含主线 `9f17ca4`、资料库分支 `3cc43ef`、平台分支 `3239883`。新库与升级库目标均为 SQLDelight 40。请先在独立测试目录验证，旧版客户端无法识别新增数据，测试期间请勿共用个人同步目标。
+本轮在主线合并提交 `9924c5e` 基础上继续推进 C7、C9 和 C10。此前的 `agent-c/vault-gallery` 包含主线 `9f17ca4`、资料库分支 `3cc43ef`、平台分支 `3239883`。新库与升级库目标均为 SQLDelight 40。请先在独立测试目录验证，旧版客户端无法识别新增数据，测试期间请勿共用个人同步目标。
 
 ## 接口和验收边界
 
@@ -12,10 +12,10 @@
 | C4 完整备份 | [完整 ZIP 操作和格式限制](COMPLETE_ARCHIVE.md)。`exportComplete`、`reviewComplete` 支持选定作品和整库。见 `CompleteArchiveTest`、`LargeScreenshotArchiveTest`。 | 桌面及 Android 提供入口。iOS 未接 ZIP。只向空库恢复。 |
 | C5 补图 | [批量补图](COVER_REVIEW.md)。扫描、手选保护、确认、暂停及重试见 `BatchCoverReviewTest`。 | SteamGridDB 只提供已关联游戏的公开来源页。未下载受限图片，未用真实密钥测试。 |
 | C6 原图交换 | `OriginalExchange.reviewOriginals` 仅支持明确选择的加密目标。截图同内容封面也从普通含图备份排除。见 `OriginalTransferTest`。 | 仅补空位，已有图片不自动替换。摘要无法辨别截图的裁剪、转码或其他衍生图片。 |
-| C7 发现变更 | [手动与前台检查](DEVICE_MERGE.md)。`VaultWatchTest`、`JournalRefreshTest`、`JournalPointerTest` 覆盖退避、旧预览和模拟服务。 | 前台检查限已开启的预览。系统后台仍仅运行用户已启用的定时备份。未接入全局变更通知。 |
+| C7 发现变更 | [同步预览](DEVICE_MERGE.md)及[已保存位置的定时检查](VAULT.md#检查已保存位置的同步变更)。单独授权后只读配置与同步指针。退避和待处理状态保存在本机。 | 系统允许的后台任务优先处理到期备份。提示位于版本备份与同步页面。未做系统通知。 |
 | C8 冲突 | 双 SQLite 库核对同一 Steam 商品、评分和笔记、独立会话、截图隔离、别名与重放。见 `SteamJournalTest`、`JournalCatalogTest`。 | 跨平台版本和来源不明确的记录分别保留。真实多端网络竞争见 C11。 |
-| C9 工作目录 | 桌面备份设置展示实际打开的数据库和原件占用。只读预检权限、嵌套、目录内容及容量。见 `DesktopWorkingDirectoryTest`、`DesktopDirectorySafetyTest`。 | 未接入停写、复制、自动切换和重开库。新目录应先用完整备份在空库恢复。磁盘满使用注入容量模拟。 |
-| C10 版本保留 | 历史版本页可预览最近 5、10、30 份和临时保护选择。`VaultRetention.previewRetention` 复核指针、清单、块和摘要，保护被引用的祖先。见 `RetentionTest`。 | 仅本次预览。无持久固定、删除、自动清理、试恢复或整库原地回滚。 |
+| C9 工作目录 | [桌面迁移](VAULT.md#下次启动时迁移)。预检、可撤销计划、下次启动独占复制、校验、试开、重建搜索索引和切换失败后保留原库。 | 环境变量指定路径时只预检。磁盘满用注入容量模拟。未在 Windows 与 macOS 实机验证卷权限和文件锁。 |
+| C10 版本保留 | 历史版本页核对最近 5、10、30 份及指定版本。`VaultRetention.openRetention` 读取本机设置，检查完整祖先链后才能保存。 | 本机设置不自动修改目标。未做实际删除、试恢复或整库原地回滚。 |
 | C11 设备验收 | [双设备检查步骤](COMPLETE_ARCHIVE.md#隔离验证)。使用隔离数据库、合成图片和模拟 HTTP。 | 未使用真实 Windows、Android、iOS 设备及专用私有 GitHub、HTTPS WebDAV 目标。 |
 
 ## 升级和恢复
@@ -25,7 +25,7 @@
 3. 个人记录 JSON 仍用版本 1，含图记录用版本 2，新字段提供缺省值。完整 ZIP 使用独立版本 `Momently.Complete.1`。旧数据可读，新格式应在本次集成或更新的客户端使用。新同步不会主动删除历史版本里的旧字段。
 4. 常规同步保留本机游戏 ID，截图按该 ID 继续关联。只在显式完整备份中迁移截图。恢复后核对数量、游戏、会话和图片校验值。目录切换、故障处理与凭据范围见[版本备份说明](VAULT.md)。
 
-## 隔离环境复核
+## 首轮隔离环境复核
 
 第一轮集成代码 `aa97947` 含资料库 `2215d4f` 和平台 `5ef3a3a`。使用 Linux、JDK 21 和合成数据。所有测试计数按运行目标单列。
 
@@ -49,7 +49,7 @@ MOMENTLY_LARGE_ARCHIVE=1 ./gradlew :media:desktopTest :media:testAndroidHostTest
   :androidApp:compileDebugKotlin
 ```
 
-## 最后合入后的定向回归
+## 首轮合入后的定向回归
 
 `2ffb07e` 合入资料库 `3cc43ef` 和平台 `3239883`。桌面 `DesktopBackupFiles` 同时实现 `BackupFiles`、`CompleteFiles`、`StoreFolderPicker` 和 `ScreenshotPicker`。该轮针对新增接口及相邻功能复测，计数与前表有重叠。千张大样本在上一轮执行。
 
@@ -64,4 +64,25 @@ MOMENTLY_LARGE_ARCHIVE=1 ./gradlew :media:desktopTest :media:testAndroidHostTest
   :shared:desktopTest --tests '*InlineSearchTest' --tests '*PlatformImportTest' \
   --tests '*GameCatalogFlowTest' --tests '*ScreenshotGalleryTest' --tests '*ServerScreenTest' \
   :desktopApp:test :androidApp:assembleDebug
+```
+
+## 本轮设备与备份回归
+
+在 `9924c5e` 上依次提交桌面迁移 `9b79207`、版本保留设置 `d11bb0c` 和同步检查 `0ea2891`。Linux 环境定向运行 110 项测试，全部通过，无跳过。
+
+- 媒体模块桌面 9 项、Android JVM 宿主 9 项。另用两个 JVM 验证同一目录的互斥与释放后重新获取，未计入 110 项。
+- 数据层桌面 56 项、共享界面桌面 26 项、桌面应用 10 项。覆盖同步指针消失、保留设置过期、迁移失败回退。
+- 中英文资源 1,649 对通过检查。Android 调试包构建成功，APK v2 签名通过验证。iOS 后台入口已改动，未在 Linux 编译。
+- 磁盘满使用模拟容量。Windows、macOS、Android 和 iOS 实机行为以及专用私有 GitHub 和 HTTPS WebDAV 目标仍待验证。保留设置仅在本机保存，不执行版本删除或整库原地回滚。
+
+```sh
+./gradlew :media:desktopTest :media:testAndroidHostTest :data:desktopTest \
+  --tests '*ClosedLibraryCopy*' --tests '*Desktop*Directory*' --tests '*Retention*' \
+  --tests '*Watch*' --tests '*JournalVault*' --tests '*JournalPointer*' \
+  --tests '*JournalRefresh*' --tests '*OriginalTransfer*' --tests '*CompleteArchive*' \
+  :shared:desktopTest --tests '*Vault*' --tests '*DeviceWatchSettings*' \
+  --tests '*RetentionScreen*' --tests '*DesktopMoveUi*' --tests '*BackupScreen*' \
+  :desktopApp:test :androidApp:assembleDebug
+python3 .github/check-translations.py
+apksigner verify --verbose androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
