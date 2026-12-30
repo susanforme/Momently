@@ -221,9 +221,13 @@ def verify_sources():
     tap(wait_for(*labels("settings_stitch", "stitch_settings_sources"), scroll=True))
     # The index also lists providers, but only this subpage has an Up button.
     wait_for(*labels("servers", "server_up"))
-    wait_for(*labels("settings_stitch", "stitch_settings_source_film"))
-    wait_for(*labels("settings_stitch", "stitch_settings_source_music"))
+    # The combined film label belongs to the account index. This page has per-kind choices.
+    wait_for(*labels("data_add", "data_auto"), scroll=True)
+    wait_for(*labels("tmdb", "tmdb_connect"), scroll=True)
     capture("providers")
+    for category in ("movie", "game", "series", "music"):
+        wait_for(*labels("shelf", f"category_{category}"), scroll=True)
+    capture("provider-categories")
     adb("shell", "input", "keyevent", "BACK")
     wait_for(*empty)
     tap(wait_for(*labels("servers", "server_back")))
