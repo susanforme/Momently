@@ -72,6 +72,7 @@ class ReleasePlan(unittest.TestCase):
     def test_select_native_macos_and_android_variants(self):
         for arch in ("x64", "arm64"):
             matrix = plan(inputs("macos", MACOS_ARCH=arch))["matrix"]
+            self.assertEqual(matrix["include"][0]["runner"], "macos-15-intel" if arch == "x64" else "macos-15")
             self.assertEqual(list(assets(matrix, False)), [(f"macos-{arch}", f"Momently-macos-{arch}.dmg")])
         for signed in (True, False):
             suffix = "" if signed else "-unsigned"

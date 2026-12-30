@@ -285,7 +285,7 @@ jobs:
     concurrency:
       group: verify-${{ github.ref }}-ios-macos26
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: macos-26
+    runs-on: ${{ github.run_attempt > 1 && 'macos-15' || 'macos-26' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7.0.1

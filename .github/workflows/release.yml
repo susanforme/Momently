@@ -91,7 +91,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
+    # A queued job can expire before any steps run. A retry can use a different
+    # ARM64 image even when GitHub reuses the successful plan from attempt one.
+    runs-on: ${{ matrix.target == 'macos-arm64' && github.run_attempt > 1 && 'macos-26' || matrix.runner }}
     timeout-minutes: 90
     env:
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}

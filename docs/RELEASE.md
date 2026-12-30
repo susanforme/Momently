@@ -17,7 +17,7 @@
 gh workflow run release.yml --ref main -f version=0.1.0 -f mode=artifacts -f linux=true -f windows=true
 ```
 
-macOS 默认在两个原生 runner 上生成独立 DMG。只给 Apple Silicon 打包时，勾选 macOS 并设 `macos_arch=arm64`。Intel 选 `x64`，两者都要选 `both`。架构下拉框只过滤已选平台，单改下拉框且未勾选平台仍会打全部五端。
+macOS 默认在两个原生 runner 上生成独立 DMG。Apple Silicon 首次使用 `macos-15`，在 Actions 重新运行失败任务时改用 `macos-26`。即使取消时还没有执行步骤，也可手动重试。两个镜像都使用 ARM64，托管队列容量仍由 GitHub 决定。只给 Apple Silicon 打包时，勾选 macOS 并设 `macos_arch=arm64`。Intel 选 `x64`，两者都要选 `both`。架构下拉框只过滤已选平台，单改下拉框且未勾选平台仍会打全部五端。
 
 ```sh
 gh workflow run release.yml --ref main -f version=0.1.0 -f mode=artifacts -f macos=true -f macos_arch=arm64

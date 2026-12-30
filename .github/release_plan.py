@@ -11,7 +11,7 @@ from pathlib import Path
 TARGETS = {
     "linux": [("linux-x64", "ubuntu-latest")],
     "windows": [("windows-x64", "windows-latest")],
-    "macos": [("macos-x64", "macos-15-intel"), ("macos-arm64", "macos-26")],
+    "macos": [("macos-x64", "macos-15-intel"), ("macos-arm64", "macos-15")],
     "android": [("android", "ubuntu-latest")],
     # The Intel runner has room for the optimized framework link. The archive
     # still targets an arm64 iPhone and is checked with lipo and vtool.
