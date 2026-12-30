@@ -19,6 +19,10 @@ data class ScreenInfo(
     val seasons: Int? = null,
     val episodes: Int? = null,
     val complete: Boolean = false,
+    val aliases: List<String> = emptyList(),
+    val imdb: String = "",
+    val tvdb: String = "",
+    val seasonIndex: List<ScreenSeason> = emptyList(),
 ) {
     fun encode() = Json.encodeToString(this)
     companion object {

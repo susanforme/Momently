@@ -40,7 +40,14 @@ class TmdbFlowTest {
         }
         override suspend fun tmdbDetails(kind: MediaKind, selected: MetadataCandidate) =
             selected.copy(screen = selected.screen!!.copy(complete = true, creators = creator, genres = "Drama",
-                minutes = 169, cast = "Example", countries = "US", language = "en"))
+                minutes = 169, cast = "Example", countries = "US", language = "en", aliases = listOf("Alias"),
+                seasonIndex = if (kind == MediaKind.SERIES) listOf(ScreenSeason("60", 0, "Specials", 1)) else emptyList()))
+        override suspend fun tmdbSeason(selected: MetadataCandidate, season: ScreenSeason) =
+            ScreenSeasonDetails(selected.externalId, season, "", listOf(
+                ScreenEpisode("61", 1, "Prologue", null, "A test", 10, "Director", "Guest", null)), 0)
+        override suspend fun tmdbImages(kind: MediaKind, selected: MetadataCandidate) = listOf(
+            ScreenImage(ArtworkRole.LOGO, "en", 80, 120, "https://image.tmdb.org/t/p/w92/logo.png", selected.sourceUrl))
+        override suspend fun tmdbPreview(image: ScreenImage) = download(ArtworkSource.TMDB, image.url)
         override suspend fun download(source: ArtworkSource, url: String): Artwork {
             check(source == ArtworkSource.TMDB)
             val image = BufferedImage(80, 120, BufferedImage.TYPE_INT_RGB)
@@ -114,6 +121,12 @@ class TmdbFlowTest {
                     }
                     assertEquals("Director", runBlocking { library.enrichment.links(ref).first().single().screen?.creators })
                     if (movie) {
+                        node("tmdbGallery").performScrollTo().performClick()
+                        node("tmdbImage-LOGO").performClick()
+                        node("tmdbImagePreview")
+                        node("tmdbCloseCatalog").performClick()
+                        assertEquals("https://image.tmdb.org/t/p/w342/example.jpg",
+                            runBlocking { library.enrichment.artwork(ref).first()?.url })
                         catalog.creator = "Updated"
                         node("tmdbRefresh").performScrollTo().performClick()
                         node("tmdbApply").performScrollTo()
@@ -123,6 +136,12 @@ class TmdbFlowTest {
                             runBlocking { library.enrichment.links(ref).first().single().screen?.creators == "Updated" }
                         }
                         catalog.creator = "Director"
+                    } else {
+                        node("tmdbSeasons").performScrollTo().performClick()
+                        node("tmdbSeason-0").performClick()
+                        node("tmdbEpisode-61").assertTextContains("Prologue", substring = true)
+                        node("tmdbCloseCatalog").performClick()
+                        assertTrue(runBlocking { library.series.entries.first().single().seasons.isEmpty() })
                     }
                 }
                 val movie = runBlocking { library.movies.entries.first().single() }

@@ -29,7 +29,7 @@ class TmdbTest {
                     "first_air_date":"2020-03-02","overview":"A","poster_path":"/ok.jpg","vote_average":8.67,"vote_count":19},
                     {"adult":true,"id":2,"name":"X","title":"X"}]}"""
             } else {
-                assertEquals("credits", request.url.parameters["append_to_response"])
+                assertEquals("credits,alternative_titles,external_ids", request.url.parameters["append_to_response"])
                 """{"id":42,"genres":[{"name":"Drama"}],"created_by":[{"name":"Writer"}],"runtime":112,"episode_run_time":[43],
                     "number_of_seasons":3,"number_of_episodes":12,"credits":{"cast":[{"name":"Actor"}],
                     "crew":[{"job":"Director","name":"Director"},{"job":"Production","name":"Other"}]}}"""

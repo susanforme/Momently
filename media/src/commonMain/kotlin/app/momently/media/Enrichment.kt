@@ -69,6 +69,11 @@ interface MetadataService {
     suspend fun hasTmdbToken(): Boolean = false
     suspend fun connectTmdb(token: String): Unit = throw ProviderAccessException()
     suspend fun disconnectTmdb(): Unit = throw ProviderAccessException()
+    suspend fun tmdbImages(kind: MediaKind, selected: MetadataCandidate): List<ScreenImage> =
+        throw ProviderAccessException()
+    suspend fun tmdbSeason(selected: MetadataCandidate, season: ScreenSeason): ScreenSeasonDetails =
+        throw ProviderAccessException()
+    suspend fun tmdbPreview(image: ScreenImage): Artwork = throw ProviderAccessException()
     suspend fun tmdbDetails(kind: MediaKind, selected: MetadataCandidate): MetadataCandidate = throw ProviderAccessException()
     suspend fun suggestions(provider: ProviderId, kind: MediaKind, query: String, language: String) =
         search(provider, kind, query, language).map { EntrySuggestion(it) }

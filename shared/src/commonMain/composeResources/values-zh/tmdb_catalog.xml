@@ -1,0 +1,16 @@
+<resources>
+    <string name="tmdb_gallery">TMDB 图库</string>
+    <string name="tmdb_season_list">季与分集</string>
+    <string name="tmdb_also">别名</string>
+    <string name="tmdb_season_name">第 %1$d 季</string>
+    <string name="tmdb_backdrop">背景图</string>
+    <string name="tmdb_logo_name">标志</string>
+    <string name="tmdb_still">分集剧照</string>
+    <string name="tmdb_no_language">无语言标记</string>
+    <string name="tmdb_readonly">仅供预览，保留当前记录、图片与观看进度。</string>
+    <string name="tmdb_no_items">没有符合条件的内容。</string>
+    <string name="tmdb_unmapped">已跳过 %1$d 个信息不全或编号冲突的分集。</string>
+    <string name="tmdb_change_summary">已更新 TMDB 资料 · %1$s</string>
+    <string name="tmdb_unchanged">TMDB 资料已是最新。</string>
+    <string name="tmdb_details_group">作品信息与演职员</string>
+</resources>
