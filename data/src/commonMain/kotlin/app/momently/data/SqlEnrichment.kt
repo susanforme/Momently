@@ -113,6 +113,20 @@ internal class SqlEnrichment(
         }
     }
 
+    override suspend fun linkWikiGame(
+        ref: MediaRef, expectedPage: MetadataCandidate, wiki: MetadataCandidate,
+    ): Unit = withContext(Dispatchers.IO) {
+        require(ref.kind == MediaKind.GAME && wiki.provider == ProviderId.WIKIDATA)
+        require(expectedPage.provider == ProviderId.STEAM || expectedPage.provider == ProviderId.IGDB)
+        require(GamePage.forProvider(expectedPage.provider)?.resolve(expectedPage.externalId) == expectedPage)
+        database.transaction {
+            check(database.managementQueries.ownerState(ref.kind.name, ref.id).executeAsOneOrNull() == false)
+            check(linked(ref, expectedPage.provider) == expectedPage)
+            check(linked(ref, ProviderId.WIKIDATA) == null)
+            database.attachInitialSource(ref.kind, ref.id, wiki)
+        }
+    }
+
     override suspend fun linkGamePage(
         ref: MediaRef, expectedItem: String, previous: MetadataCandidate?, page: MetadataCandidate,
     ): Unit = withContext(Dispatchers.IO) {

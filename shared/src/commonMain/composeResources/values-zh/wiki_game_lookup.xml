@@ -1,0 +1,8 @@
+<resources>
+    <string name="wiki_game_find">通过 %1$s 查找 Wikidata 资料</string>
+    <string name="wiki_game_hint">仅将所选页面标识发送给 Wikidata，最多核对 5 个候选。关联前请确认发行版本或附加内容。</string>
+    <string name="wiki_game_none">%1$s 暂无可核实的匹配项，仍可在下方按标题搜索。</string>
+    <string name="wiki_game_matches">%1$s · 已核实 %2$d 个匹配项</string>
+    <string name="wiki_game_confirm">通过 %4$s 将「%1$s」关联到「%2$s」（%3$s）？仅核对了此页面标识。本机资料、图片和游玩记录保持不变。</string>
+    <string name="wiki_game_failed">暂时无法核对此页面，请稍后重试或在下方按标题搜索。</string>
+</resources>

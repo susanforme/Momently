@@ -143,6 +143,10 @@ class OnlineMetadata : MetadataService {
         providers.getValue(provider).search(kind, query, language)
     }
 
+    override suspend fun wikiGames(page: MetadataCandidate, language: String) = withContext(Dispatchers.Default) {
+        loadWikiGames(transport, page, language)
+    }
+
     override suspend fun wikiFacts(kind: MediaKind, itemId: String, language: String) = withContext(Dispatchers.Default) {
         loadWikiFacts(transport, kind, itemId, language)
     }

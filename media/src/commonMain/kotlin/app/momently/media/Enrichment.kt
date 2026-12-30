@@ -52,6 +52,7 @@ data class ScreenPreview(val title: String, val date: String, val overview: Stri
 
 interface MetadataService {
     suspend fun search(provider: ProviderId, kind: MediaKind, query: String, language: String): List<MetadataCandidate>
+    suspend fun wikiGames(page: MetadataCandidate, language: String): List<MetadataCandidate> = throw ProviderAccessException()
     suspend fun wikiFacts(kind: MediaKind, itemId: String, language: String): WikiFacts = throw ProviderAccessException()
     suspend fun episodes(provider: ProviderId, showId: String): EpisodeCatalog = throw ProviderAccessException()
     suspend fun releaseCovers(recordingId: String): List<ReleaseCover> = emptyList()
@@ -81,6 +82,8 @@ interface EnrichmentStore {
     suspend fun saveCustomField(ref: MediaRef, field: CustomField, previous: CustomField? = null)
     suspend fun deleteCustomField(ref: MediaRef, expected: CustomField)
     fun links(ref: MediaRef): Flow<List<MetadataCandidate>>
+    suspend fun linkWikiGame(ref: MediaRef, expectedPage: MetadataCandidate, wiki: MetadataCandidate): Unit =
+        throw ProviderAccessException()
     suspend fun linkGamePage(
         ref: MediaRef, expectedItem: String, previous: MetadataCandidate?, page: MetadataCandidate,
     )

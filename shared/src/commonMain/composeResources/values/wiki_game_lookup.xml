@@ -1,0 +1,8 @@
+<resources>
+    <string name="wiki_game_find">Find on Wikidata via %1$s</string>
+    <string name="wiki_game_hint">Sends the selected page ID to Wikidata. Review up to five matches for this ID. Check the edition or add-on before linking.</string>
+    <string name="wiki_game_none">No verified match for %1$s. You can still search by title below.</string>
+    <string name="wiki_game_matches">%1$s · %2$d verified matches</string>
+    <string name="wiki_game_confirm">Link “%1$s” to “%2$s” (%3$s) using %4$s? Only this page ID was checked. Your own fields, artwork and play history will stay unchanged.</string>
+    <string name="wiki_game_failed">Could not verify this page. Try again or search by title below.</string>
+</resources>

@@ -40,6 +40,9 @@ private class RequestGate(private val intervalMs: Long) {
 }
 
 private val wikiGate = RequestGate(400)
+internal suspend fun wikiSearch(http: MetadataHttp, parameters: Map<String, String>): JsonElement =
+    wikiGate.get(http, "https://www.wikidata.org/w/api.php", parameters)
+
 private val tvGate = RequestGate(550)
 private val musicGate = RequestGate(1100)
 

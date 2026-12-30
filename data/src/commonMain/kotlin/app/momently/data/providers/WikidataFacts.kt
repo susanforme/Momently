@@ -2,6 +2,9 @@ package app.momently.data.providers
 
 import app.momently.media.GamePage
 import app.momently.media.MediaKind
+import app.momently.media.MetadataCandidate
+import app.momently.media.ProviderBusyException
+import app.momently.media.ProviderId
 import app.momently.media.WikiFacts
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.*
@@ -62,4 +65,60 @@ internal suspend fun loadWikiFacts(http: MetadataHttp, kind: MediaKind, itemId: 
         genres = names("P136"), developers = names("P178"), publishers = names("P123"),
         platforms = names("P400"), dates = dates, directors = names("P57"), cast = names("P161"), gamePages = pages,
     )
+}
+
+// The search index can lag edits. Only return candidates whose current statement is an exact match.
+internal suspend fun loadWikiGames(
+    http: MetadataHttp, page: MetadataCandidate, language: String,
+): List<MetadataCandidate> {
+    val property = when (page.provider) {
+        ProviderId.STEAM -> "P1733"
+        ProviderId.IGDB -> "P5794"
+        else -> throw IllegalArgumentException("Unsupported game page")
+    }
+    require(GamePage.forProvider(page.provider)?.resolve(page.externalId) == page)
+    val result = wikiSearch(http, mapOf(
+        "action" to "query", "list" to "search", "srsearch" to "haswbstatement:$property=" + page.externalId,
+        "srnamespace" to "0", "srprop" to "", "srlimit" to "5", "format" to "json",
+    )).jsonObject
+    val problem = result["error"] as? JsonObject
+    if (problem?.get("code").text() in setOf("maxlag", "ratelimited")) throw ProviderBusyException()
+    check(problem == null)
+    val hits = checkNotNull(result["query"]?.jsonObject?.get("search") as? JsonArray)
+    val ids = hits.mapNotNull { hit ->
+        val row = hit as? JsonObject ?: return@mapNotNull null
+        if (row["ns"]?.toString() != "0") return@mapNotNull null
+        row["title"].text()?.takeIf(wikiKey::matches)
+    }.distinct().take(5)
+    if (ids.isEmpty()) return emptyList()
+
+    // Wikidata uses 'mul' for names common to several languages, including many game titles.
+    val locales = if (language.substringBefore('-') == "zh") listOf("zh-hans", "zh", "en", "mul")
+        else listOf("en", "mul", "zh", "zh-hans")
+    val entities = wikiEntities(http, ids, "claims|labels|descriptions", locales)
+    return ids.mapNotNull { id ->
+        val item = entities[id] as? JsonObject ?: return@mapNotNull null
+        if (item["type"].text() != "item" || item["id"].text() != id) return@mapNotNull null
+        val statements = (item["claims"] as? JsonObject)?.get(property) as? JsonArray ?: return@mapNotNull null
+        val matches = statements.any { statement ->
+            val row = statement as? JsonObject ?: return@any false
+            if (row["rank"].text() !in listOf("preferred", "normal")) return@any false
+            val snak = row["mainsnak"] as? JsonObject ?: return@any false
+            val data = snak["datavalue"] as? JsonObject ?: return@any false
+            snak["property"].text() == property && snak["snaktype"].text() == "value" &&
+                snak["datatype"].text() == "external-id" && data["type"].text() == "string" &&
+                data["value"].text() == page.externalId
+        }
+        if (!matches) return@mapNotNull null
+        fun localized(key: String): Pair<String, String>? {
+            val terms = item[key] as? JsonObject ?: return null
+            return locales.firstNotNullOfOrNull { locale ->
+                val term = terms[locale] as? JsonObject
+                term?.get("value").text()?.cleaned()?.let { locale to it }
+            }
+        }
+        val (locale, title) = localized("labels") ?: return@mapNotNull null
+        MetadataCandidate(ProviderId.WIKIDATA, id, title, localized("descriptions")?.second.orEmpty(),
+            locale, "https://www.wikidata.org/wiki/$id")
+    }
 }

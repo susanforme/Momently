@@ -303,6 +303,13 @@ private fun Sources(
         HorizontalDivider()
     }
     val gameWiki = links.firstOrNull { it.provider == ProviderId.WIKIDATA && ref.kind == MediaKind.GAME }
+    if (ref.kind == MediaKind.GAME && gameWiki == null) {
+        val pages = links.filter { it.provider == ProviderId.STEAM || it.provider == ProviderId.IGDB }
+        if (pages.isNotEmpty()) {
+            WikiGameLookup(ref, title, pages, preferred, service, store, actions)
+            HorizontalDivider()
+        }
+    }
     if (gameWiki != null) {
         var choices by remember(ref, gameWiki.externalId, preferred) { mutableStateOf<List<MetadataCandidate>?>(null) }
         OutlinedButton({
@@ -366,6 +373,49 @@ private fun Sources(
             else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace, link)
         }, Modifier.testTag("metadataLink-" + match.externalId).forCandidate(action, match), enabled = idle && previous != match) {
             Text(action)
+        }
+    }
+}
+
+@Composable
+private fun WikiGameLookup(
+    ref: MediaRef, title: String, pages: List<MetadataCandidate>, language: String,
+    service: MetadataService, store: EnrichmentStore, actions: Actions,
+) {
+    var preview by remember(ref, pages, language) {
+        mutableStateOf<Pair<MetadataCandidate, List<MetadataCandidate>>?>(null)
+    }
+    Text(stringResource(Res.string.wiki_game_hint), style = MaterialTheme.typography.bodySmall)
+    for (page in pages) {
+        OutlinedButton({
+            preview = null
+            actions.run(Res.string.wiki_game_failed) {
+                preview = page to service.wikiGames(page, language)
+            }
+        }, Modifier.testTag("wikiFind-" + page.provider.name), enabled = !actions.busy) {
+            Text(stringResource(Res.string.wiki_game_find, page.title))
+        }
+    }
+    val (page, matches) = preview ?: return
+    val message = if (matches.isEmpty()) stringResource(Res.string.wiki_game_none, page.title)
+        else stringResource(Res.string.wiki_game_matches, page.title, matches.size)
+    Text(message, Modifier.testTag("wikiMatches").semantics { liveRegion = LiveRegionMode.Polite })
+    TextButton({ preview = null }, Modifier.testTag("wikiHideMatches"), enabled = !actions.busy) {
+        Text(stringResource(Res.string.game_page_hide))
+    }
+    for (match in matches) {
+        Candidate(match, actions) {
+            val question = stringResource(Res.string.wiki_game_confirm, title, match.title, match.externalId, page.title)
+            val link = stringResource(Res.string.metadata_link)
+            TextButton({
+                actions.confirmation = Confirmation(question, Res.string.metadata_link) {
+                    store.linkWikiGame(ref, page, match)
+                    preview = null
+                    actions.scroll.scrollTo(0)
+                }
+            }, Modifier.testTag("wikiMatch-" + match.externalId).forCandidate(link, match), enabled = !actions.busy) {
+                Text(link)
+            }
         }
     }
 }
