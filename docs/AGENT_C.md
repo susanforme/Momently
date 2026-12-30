@@ -1,6 +1,6 @@
 # 截图、备份与合并交付记录
 
-本次集成使用主线 `9f17ca4`、资料库分支 `2215d4f`、平台分支 `5ef3a3a`。新库与升级库目标均为 SQLDelight 40。请先在独立测试目录验证，旧版客户端无法识别新增数据，测试期间请勿共用个人同步目标。
+交付分支 `agent-c/vault-gallery` 包含主线 `9f17ca4`、资料库分支 `3cc43ef`、平台分支 `3239883`。新库与升级库目标均为 SQLDelight 40。请先在独立测试目录验证，旧版客户端无法识别新增数据，测试期间请勿共用个人同步目标。
 
 ## 接口和验收边界
 
@@ -27,7 +27,7 @@
 
 ## 隔离环境复核
 
-集成代码 `aa97947`，Linux、JDK 21，合成数据。所有测试计数按运行目标单列。
+第一轮集成代码 `aa97947` 含资料库 `2215d4f` 和平台 `5ef3a3a`。使用 Linux、JDK 21 和合成数据。所有测试计数按运行目标单列。
 
 | 检查 | 结果 |
 | --- | --- |
@@ -47,4 +47,21 @@ MOMENTLY_LARGE_ARCHIVE=1 ./gradlew :media:desktopTest :media:testAndroidHostTest
   --tests '*BatchCover*' --tests '*CoverBatch*' --tests '*MusicCatalog*' \
   --tests '*EpisodeMapping*' --tests '*ActivityEditions*' --tests '*ServerScreen*' \
   :androidApp:compileDebugKotlin
+```
+
+## 最后合入后的定向回归
+
+`2ffb07e` 合入资料库 `3cc43ef` 和平台 `3239883`。桌面 `DesktopBackupFiles` 同时实现 `BackupFiles`、`CompleteFiles`、`StoreFolderPicker` 和 `ScreenshotPicker`。该轮针对新增接口及相邻功能复测，计数与前表有重叠。千张大样本在上一轮执行。
+
+- 数据层 28/28。覆盖商店导入、搜索索引、Emby 进度、图片交换、Steam 合并、完整备份、季集映射及目录预检。
+- 共享界面 34/34。覆盖行内搜索、平台导入、游戏资料、截图画廊及服务器设置。桌面应用测试 3/3。
+- 中英文资源 1,630 对。Android `:androidApp:assembleDebug` 通过，APK v2 调试签名通过校验。检查了包内截图分享提供方的授权范围，未在设备安装或分享文件。
+
+```sh
+./gradlew :data:desktopTest --tests '*StoreLibrariesTest' --tests '*SearchIndexTest' \
+  --tests '*EmbyPositionTest' --tests '*OriginalTransferTest' --tests '*SteamJournalTest' \
+  --tests '*CompleteArchiveTest' --tests '*JournalMappingTest' --tests '*DesktopWorkingDirectoryTest' \
+  :shared:desktopTest --tests '*InlineSearchTest' --tests '*PlatformImportTest' \
+  --tests '*GameCatalogFlowTest' --tests '*ScreenshotGalleryTest' --tests '*ServerScreenTest' \
+  :desktopApp:test :androidApp:assembleDebug
 ```
