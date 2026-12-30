@@ -35,4 +35,7 @@
     <string name="add_collapse">收起资料</string>
     <string name="add_start">输入作品名称，查找本机和在线结果。</string>
     <string name="add_length">在线搜索最多支持 256 个字符。</string>
+    <string name="add_watch_later">加入媒体库后，可在详情页记录每次观看。</string>
+    <string name="add_play_later">加入媒体库后，可在详情页记录每次游玩和时长。</string>
+    <string name="add_listen_later">加入媒体库后，可在详情页记录每次收听。</string>
 </resources>

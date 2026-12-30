@@ -119,6 +119,7 @@ class UnifiedAddTest {
                     }
                     await("addResult-" + match.externalId).performScrollTo().performClick()
                     await("entrySource")
+                    await("addRecordHint")
                     assertTrue(runBlocking { library.management.entries.first().none { it.ref.kind == kind } })
                     await(if (film) "save" else "saveEntry").assertIsEnabled().performClick()
                     waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("unifiedAdd").fetchSemanticsNodes().isEmpty() }
@@ -135,6 +136,9 @@ class UnifiedAddTest {
                 assertEquals(2014, movie.year)
                 assertEquals("Director", movie.details.directors)
                 assertFalse(movie.watched)
+                assertTrue(movie.watches.isEmpty())
+                assertTrue(reopened.games.games.first().single().sessions.isEmpty())
+                assertTrue(reopened.music.songs.first().single().listens.isEmpty())
                 assertNull(movie.rating)
                 assertEquals("PC", reopened.games.games.first().single().details.platform)
                 assertEquals("Solo", reopened.music.songs.first().single().details.artist)

@@ -82,6 +82,18 @@ internal fun EditorSurface(
 }
 
 @Composable
+internal fun AddRecordHint(kind: MediaKind, watched: Boolean = false) {
+    val hint = when (kind) {
+        MediaKind.MOVIE -> if (watched) Res.string.movie_status_only else Res.string.add_watch_later
+        MediaKind.SERIES -> Res.string.add_watch_later
+        MediaKind.GAME -> Res.string.add_play_later
+        MediaKind.MUSIC -> Res.string.add_listen_later
+    }
+    Text(stringResource(hint), Modifier.testTag(if (watched) "movieStatusOnly" else "addRecordHint"),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
 internal fun AddForm(
     draft: AddDraft, valid: Boolean, saving: Boolean, tag: String,
     cancel: () -> Unit, save: () -> Unit, content: @Composable ColumnScope.() -> Unit,
@@ -136,6 +148,7 @@ internal fun AddForm(
                     HorizontalDivider()
                 }
                 content()
+                if (draft.kind != MediaKind.MOVIE) AddRecordHint(draft.kind)
             }
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp),

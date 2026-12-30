@@ -35,4 +35,7 @@
     <string name="add_collapse">Hide details</string>
     <string name="add_start">Enter a title to search this device and the selected source.</string>
     <string name="add_length">Use up to 256 characters for online searches.</string>
+    <string name="add_watch_later">Log each viewing from the details page after adding this title.</string>
+    <string name="add_play_later">Log each session and its duration from the details page after adding this game.</string>
+    <string name="add_listen_later">Log each listen from the details page after adding this track.</string>
 </resources>

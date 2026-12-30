@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.momently.media.MediaKind
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -167,8 +168,7 @@ internal fun MovieAddFields(
             }
         }
     }
-    if (watched) Text(stringResource(Res.string.movie_status_only), Modifier.testTag("movieStatusOnly"),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    AddRecordHint(MediaKind.MOVIE, watched)
     if (!compact && showFields) LaunchedEffect(Unit) {
         withFrameNanos { }
         titleFocus.requestFocus()
