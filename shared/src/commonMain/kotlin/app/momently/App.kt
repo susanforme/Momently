@@ -61,7 +61,10 @@ fun App(
     val openServers = { utility = Utility.Servers }
     val openBackup = { utility = Utility.Backup }
 
+    val navigation = remember(utility) { DetailNavigation() }
     fun visit(destination: ShellPage) {
+        if (!navigation.enabled) return
+        utility = null
         if (destination == ShellPage.Search) {
             if (page == ShellPage.Search) searchFocus.requestFocus()
             else returnFromSearch = page
@@ -69,6 +72,8 @@ fun App(
         page = destination
     }
     fun select(kind: MediaKind, id: String? = null) {
+        if (!navigation.enabled) return
+        utility = null
         category = kind
         pendingId = id
         page = ShellPage.Library
@@ -93,6 +98,7 @@ fun App(
                 }
                 CompositionLocalProvider(
                     LocalVaultSchedule provides onVaultSchedule,
+                    LocalDetailNavigation provides navigation,
                     LocalShelfSession provides shelves,
                     LocalShellCompact provides compact, LocalCategories provides categories,
                     LocalOrganize provides { all -> utility = if (all) Utility.ManageAll else Utility.Manage },
@@ -111,21 +117,13 @@ fun App(
                         true
                     }) {
                         if (showBar) {
-                            DesktopBar(page, search = if (utility == null) ({ visit(ShellPage.Search) }) else null)
+                            DesktopBar(page, search = if (navigation.enabled && utility != Utility.Manage) ({ visit(ShellPage.Search) }) else null)
                             HorizontalDivider()
                         }
-                        // Utilities own their own back stack and may contain an unfinished import or server form.
-                        if (utility != null) {
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                when (utility) {
-                                    Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
-                                    Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
-                                    Utility.Manage, Utility.ManageAll -> ManagementScreen(
-                                        library.management, category.takeIf { utility == Utility.Manage },
-                                    ) { utility = null }
-                                    null -> Unit
-                                }
-                            }
+                        // A selection started inside a shelf remains a full-window task.
+                        // Settings destinations retain the rail or the bottom tab bar.
+                        if (utility == Utility.Manage) {
+                            ManagementScreen(library.management, category) { utility = null }
                             return@Column
                         }
                         Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -137,7 +135,12 @@ fun App(
                             }
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 when (page) {
-                                    ShellPage.Settings -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
+                                    ShellPage.Settings -> when (utility) {
+                                        Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
+                                        Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
+                                        Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
+                                        else -> AppearanceScreen(::back, openServers, openBackup, library.enrichment)
+                                    }
                                     ShellPage.Records -> ActivityTimeline(
                                         library, period, { period = it }, ::back,
                                     ) { select(it.kind, it.id) }

@@ -61,6 +61,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
     val desktop = LocalDesktopWindow.current
     var preview by remember { mutableStateOf<PreviewBatch?>(null) }
     var updated by remember(trash, kind, query) { mutableIntStateOf(0) }
+    SettingsNavigationGuard(selected.isNotEmpty() || preview != null)
     val compact = LocalShellCompact.current
     val margin = if (compact) 16.dp else 24.dp
     val list = rememberLazyListState()
@@ -94,16 +95,22 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
             else -> return@onPreviewKeyEvent false
         }
         true
-    }, contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 900.dp).fillMaxSize()) {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    }, contentAlignment = Alignment.TopStart) {
+        Column(Modifier.fillMaxSize()) {
+            if (initial == null) {
+                SettingsDetailHeader(
+                    stringResource(Res.string.manage_title),
+                    stringResource(if (selected.isEmpty()) Res.string.server_back else Res.string.server_up),
+                    ::back, Modifier.focusRequester(backFocus).testTag("manageBack"),
+                )
+            } else Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val label = stringResource(Res.string.server_up)
                 IconButton(::back, Modifier.focusRequester(backFocus).testTag("manageBack")
                     .semantics { contentDescription = label }) { StitchIcon(Glyph.Back) }
                 Text(stringResource(Res.string.manage_title), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
             }
-            HorizontalDivider()
+            if (initial != null) HorizontalDivider()
             RecordFeed(records) { entries ->
                 val rows = remember(entries, trash, kind, query) {
                     val term = query.trim()

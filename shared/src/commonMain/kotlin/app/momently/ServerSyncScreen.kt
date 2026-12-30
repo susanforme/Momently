@@ -310,132 +310,132 @@ internal fun ServerSyncScreen(
             back()
             true
         } else false
-    }, contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = Gutter),
-            verticalArrangement = Arrangement.spacedBy(Gap)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(::back, Modifier.focusRequester(backFocus).testTag("syncBack"), enabled = flow.idle) {
-                    Text(stringResource(Res.string.server_up))
-                }
-                if (review == null) {
+    }, contentAlignment = Alignment.TopStart) {
+        Column(Modifier.fillMaxSize()) {
+            SettingsDetailHeader(
+                stringResource(if (review == null) Res.string.server_sync else Res.string.sync_review),
+                stringResource(Res.string.server_up), ::back,
+                Modifier.focusRequester(backFocus).testTag("syncBack"), enabled = flow.idle,
+                action = if (review != null) null else ({
                     TextButton(flow::refresh, Modifier.testTag("syncRefresh"), enabled = flow.idle) {
                         Text(stringResource(Res.string.server_refresh))
                     }
+                }),
+            )
+            val inset = if (LocalShellCompact.current) 16.dp else 24.dp
+            Column(Modifier.widthIn(max = 672.dp).fillMaxSize().padding(horizontal = inset),
+                verticalArrangement = Arrangement.spacedBy(Gap)) {
+                Spacer(Modifier.height(inset - Gap))
+                (flow.progress ?: flow.error ?: flow.notice)?.let { message ->
+                    Text(stringResource(message), Modifier.testTag("syncNotice").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (flow.error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 }
-            }
-            (flow.progress ?: flow.error ?: flow.notice)?.let { message ->
-                Text(stringResource(message), Modifier.testTag("syncNotice").semantics { liveRegion = LiveRegionMode.Polite },
-                    color = if (flow.error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-            }
-            if (!flow.idle) BusyBar(Modifier.fillMaxWidth())
-            if (review == null) {
-                val rows = flow.rows
-                val count = remember(rows) { rows.orEmpty().count { it.conflict } }
-                val filtered = remember(rows, query, conflictsOnly) {
-                    val term = query.trim()
-                    rows.orEmpty().filter { row ->
-                        (!conflictsOnly || row.conflict) && (row.title.contains(term, true) || row.remoteTitle.contains(term, true))
+                if (!flow.idle) BusyBar(Modifier.fillMaxWidth())
+                if (review == null) {
+                    val rows = flow.rows
+                    val count = remember(rows) { rows.orEmpty().count { it.conflict } }
+                    val filtered = remember(rows, query, conflictsOnly) {
+                        val term = query.trim()
+                        rows.orEmpty().filter { row ->
+                            (!conflictsOnly || row.conflict) && (row.title.contains(term, true) || row.remoteTitle.contains(term, true))
+                        }
                     }
-                }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("syncBindings"), contentPadding = PaddingValues(bottom = Gutter),
-                    verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    item {
-                        Text(stringResource(Res.string.server_sync), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.headlineMedium)
-                        ProfileLabel(profile)
-                    }
-                    if (!online) item { Text(stringResource(Res.string.sync_offline)) }
-                    if (rows != null && (count > 0 || conflictsOnly)) item {
-                        FilterChip(
-                            selected = conflictsOnly,
-                            onClick = { conflictsOnly = !conflictsOnly },
-                            label = { Text(stringResource(Res.string.sync_conflicts_filter, count)) },
-                            modifier = Modifier.testTag("syncConflictsOnly"),
-                        )
-                    }
-                    if (rows != null && conflictsOnly && count == 0) item {
-                        Text(stringResource(Res.string.sync_conflicts_empty), Modifier.testTag("syncNoConflicts"))
-                    } else if (rows != null && rows.isEmpty()) item {
-                        Text(stringResource(Res.string.sync_empty), Modifier.testTag("syncEmpty"))
-                    }
-                    if (!rows.isNullOrEmpty() && (!conflictsOnly || count > 0)) {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("syncBindings"), contentPadding = PaddingValues(bottom = Gutter),
+                        verticalArrangement = Arrangement.spacedBy(Gap)) {
                         item {
-                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("syncQuery"),
-                                singleLine = true, label = { Text(stringResource(Res.string.sync_query)) })
+                            ProfileLabel(profile)
                         }
-                        if (filtered.isNotEmpty()) item {
-                            BatchActions(profile, filtered, online && flow.idle) { field ->
-                                if (online && flow.idle && favorites == null) {
-                                    favorites = manager.reviewBatch(profile, filtered, field)
+                        if (!online) item { Text(stringResource(Res.string.sync_offline)) }
+                        if (rows != null && (count > 0 || conflictsOnly)) item {
+                            FilterChip(
+                                selected = conflictsOnly,
+                                onClick = { conflictsOnly = !conflictsOnly },
+                                label = { Text(stringResource(Res.string.sync_conflicts_filter, count)) },
+                                modifier = Modifier.testTag("syncConflictsOnly"),
+                            )
+                        }
+                        if (rows != null && conflictsOnly && count == 0) item {
+                            Text(stringResource(Res.string.sync_conflicts_empty), Modifier.testTag("syncNoConflicts"))
+                        } else if (rows != null && rows.isEmpty()) item {
+                            Text(stringResource(Res.string.sync_empty), Modifier.testTag("syncEmpty"))
+                        }
+                        if (!rows.isNullOrEmpty() && (!conflictsOnly || count > 0)) {
+                            item {
+                                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("syncQuery"),
+                                    singleLine = true, label = { Text(stringResource(Res.string.sync_query)) })
+                            }
+                            if (filtered.isNotEmpty()) item {
+                                BatchActions(profile, filtered, online && flow.idle) { field ->
+                                    if (online && flow.idle && favorites == null) {
+                                        favorites = manager.reviewBatch(profile, filtered, field)
+                                    }
                                 }
                             }
-                        }
-                        if (filtered.isEmpty()) item { Text(stringResource(Res.string.sync_no_matches)) }
-                        items(filtered) { row ->
-                            SettingsPanel(Modifier.fillMaxWidth(), attention = row.conflict) {
-                                Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
-                                    if (row.conflict) {
-                                        Text(stringResource(Res.string.sync_conflict), Modifier.testTag("syncConflict-" + row.remoteId),
-                                            style = MaterialTheme.typography.labelLarge)
-                                    }
-                                    BindingTitle(row)
-                                    Text(stringResource(Res.string.sync_local, serverStatus(row.localPlayed, row.localFavorite, null)))
-                                    val saved = serverStatus(row.played.takeUnless { row.localPlayed == true },
-                                        row.remoteFavorite, row.positionTicks)
-                                    if (saved.isNotBlank() || row.localPlayed != true) {
-                                        Text(stringResource(Res.string.sync_snapshot, saved.ifBlank { stringResource(Res.string.sync_unknown) }),
-                                            style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                        OutlinedButton({ flow.compare(row) }, Modifier.testTag("syncCompare-" + row.remoteId),
-                                            enabled = online && flow.idle) { Text(stringResource(Res.string.sync_compare)) }
-                                        if (row.ref.kind == MediaKind.SERIES) {
-                                            OutlinedButton({ episodes = row }, Modifier.testTag("syncEpisodes-" + row.remoteId),
-                                                enabled = online && flow.idle) { Text(stringResource(Res.string.episodes_open)) }
-                                            TextButton({ savedLinks = row }, Modifier.testTag("syncSavedEpisodes-" + row.remoteId),
-                                                enabled = flow.idle) { Text(stringResource(Res.string.saved_episodes_open)) }
+                            if (filtered.isEmpty()) item { Text(stringResource(Res.string.sync_no_matches)) }
+                            items(filtered) { row ->
+                                SettingsPanel(Modifier.fillMaxWidth(), attention = row.conflict) {
+                                    Column(Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                                        if (row.conflict) {
+                                            Text(stringResource(Res.string.sync_conflict), Modifier.testTag("syncConflict-" + row.remoteId),
+                                                style = MaterialTheme.typography.labelLarge)
                                         }
-                                        OutlinedButton({ flow.previewPoster(row) }, Modifier.testTag("syncPoster-" + row.remoteId),
-                                            enabled = online && flow.idle) { Text(stringResource(Res.string.server_poster_preview)) }
-                                        TextButton({ flow.pending = Change.Unlink(row) }, Modifier.testTag("syncUnlink-" + row.remoteId),
-                                            enabled = flow.idle) { Text(stringResource(Res.string.sync_unlink)) }
+                                        BindingTitle(row)
+                                        Text(stringResource(Res.string.sync_local, serverStatus(row.localPlayed, row.localFavorite, null)))
+                                        val saved = serverStatus(row.played.takeUnless { row.localPlayed == true },
+                                            row.remoteFavorite, row.positionTicks)
+                                        if (saved.isNotBlank() || row.localPlayed != true) {
+                                            Text(stringResource(Res.string.sync_snapshot, saved.ifBlank { stringResource(Res.string.sync_unknown) }),
+                                                style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                                            OutlinedButton({ flow.compare(row) }, Modifier.testTag("syncCompare-" + row.remoteId),
+                                                enabled = online && flow.idle) { Text(stringResource(Res.string.sync_compare)) }
+                                            if (row.ref.kind == MediaKind.SERIES) {
+                                                OutlinedButton({ episodes = row }, Modifier.testTag("syncEpisodes-" + row.remoteId),
+                                                    enabled = online && flow.idle) { Text(stringResource(Res.string.episodes_open)) }
+                                                TextButton({ savedLinks = row }, Modifier.testTag("syncSavedEpisodes-" + row.remoteId),
+                                                    enabled = flow.idle) { Text(stringResource(Res.string.saved_episodes_open)) }
+                                            }
+                                            OutlinedButton({ flow.previewPoster(row) }, Modifier.testTag("syncPoster-" + row.remoteId),
+                                                enabled = online && flow.idle) { Text(stringResource(Res.string.server_poster_preview)) }
+                                            TextButton({ flow.pending = Change.Unlink(row) }, Modifier.testTag("syncUnlink-" + row.remoteId),
+                                                enabled = flow.idle) { Text(stringResource(Res.string.sync_unlink)) }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-            } else {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Gutter),
-                    verticalArrangement = Arrangement.spacedBy(Gap)) {
-                    Text(stringResource(Res.string.sync_review), Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium)
-                    ProfileLabel(profile)
-                    BindingTitle(review.binding)
-                    Text(stringResource(Res.string.sync_local, serverStatus(review.binding.localPlayed, review.binding.localFavorite, null)))
-                    val remotePlayed = review.played.takeUnless { review.binding.localPlayed == true }
-                    Text(stringResource(Res.string.server_remote, serverStatus(remotePlayed, review.remoteFavorite, null)))
-                    if (review.remoteFavorite == review.binding.localFavorite) {
-                        Text(stringResource(Res.string.sync_equal))
-                        if (review.binding.conflict) {
-                            OutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
-                                Modifier.testTag("syncConfirmMatch"), enabled = online && flow.idle) {
-                                Text(stringResource(Res.string.sync_confirm_match))
+                } else {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Gutter),
+                        verticalArrangement = Arrangement.spacedBy(Gap)) {
+                        ProfileLabel(profile)
+                        BindingTitle(review.binding)
+                        Text(stringResource(Res.string.sync_local, serverStatus(review.binding.localPlayed, review.binding.localFavorite, null)))
+                        val remotePlayed = review.played.takeUnless { review.binding.localPlayed == true }
+                        Text(stringResource(Res.string.server_remote, serverStatus(remotePlayed, review.remoteFavorite, null)))
+                        if (review.remoteFavorite == review.binding.localFavorite) {
+                            Text(stringResource(Res.string.sync_equal))
+                            if (review.binding.conflict) {
+                                OutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
+                                    Modifier.testTag("syncConfirmMatch"), enabled = online && flow.idle) {
+                                    Text(stringResource(Res.string.sync_confirm_match))
+                                }
                             }
+                        } else {
+                            Text(stringResource(Res.string.sync_scope))
+                            Button({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
+                                Modifier.testTag("syncPull"), enabled = online && flow.idle) { Text(stringResource(Res.string.sync_pull)) }
+                            OutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PUSH) },
+                                Modifier.testTag("syncPush"), enabled = online && flow.idle) { Text(stringResource(Res.string.sync_push)) }
                         }
-                    } else {
-                        Text(stringResource(Res.string.sync_scope))
-                        Button({ flow.pending = Change.Favorite(review, SyncDirection.PULL) },
-                            Modifier.testTag("syncPull"), enabled = online && flow.idle) { Text(stringResource(Res.string.sync_pull)) }
-                        OutlinedButton({ flow.pending = Change.Favorite(review, SyncDirection.PUSH) },
-                            Modifier.testTag("syncPush"), enabled = online && flow.idle) { Text(stringResource(Res.string.sync_push)) }
+                        if (review.binding.ref.kind == MediaKind.MOVIE) {
+                            PlayedActions(profile, review, flow, online)
+                            FieldActions(profile, review, PlaybackField.POSITION, flow, online)
+                        }
+                        if (profile.kind == ServerKind.JELLYFIN) FieldActions(profile, review, PlaybackField.RATING, flow, online)
+                        if (!online) Text(stringResource(Res.string.sync_offline))
                     }
-                    if (review.binding.ref.kind == MediaKind.MOVIE) {
-                        PlayedActions(profile, review, flow, online)
-                        FieldActions(profile, review, PlaybackField.POSITION, flow, online)
-                    }
-                    if (profile.kind == ServerKind.JELLYFIN) FieldActions(profile, review, PlaybackField.RATING, flow, online)
-                    if (!online) Text(stringResource(Res.string.sync_offline))
                 }
             }
         }

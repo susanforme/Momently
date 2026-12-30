@@ -190,6 +190,7 @@ internal fun ServerScreen(
     val discard = stringResource(Res.string.server_discard_prompt)
     val backFocus = remember { FocusRequester() }
     val step = flow.step
+    SettingsNavigationGuard(step != Step.Index || !flow.idle || flow.confirmation != null)
     if (step is Step.Sync) {
         ServerSyncScreen(manager, step.profile, conflictsInitially = step.origin is Step.Settings) {
             flow.navigate(step.origin)
@@ -227,27 +228,24 @@ internal fun ServerScreen(
                 true
             } else false
         },
-        contentAlignment = Alignment.TopCenter,
+        contentAlignment = Alignment.TopStart,
     ) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = Gutter)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(::back, Modifier.focusRequester(backFocus).testTag("serverBack"), enabled = flow.idle) {
-                    Text(stringResource(if (step == Step.Index) Res.string.server_back else Res.string.server_up))
-                }
-                flow.busy?.let {
-                    Text(stringResource(it), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                }
+        Column(Modifier.fillMaxSize()) {
+            SettingsDetailHeader(
+                stringResource(step.title),
+                stringResource(if (step == Step.Index) Res.string.server_back else Res.string.server_up),
+                ::back, Modifier.focusRequester(backFocus).testTag("serverBack"), enabled = flow.idle,
+            )
+            flow.busy?.let {
+                Text(stringResource(it), Modifier.padding(horizontal = Gutter).semantics { liveRegion = LiveRegionMode.Polite })
             }
             if (!flow.idle) BusyBar(Modifier.fillMaxWidth())
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth().testTag("serverList"),
+                Modifier.weight(1f).widthIn(max = 672.dp).fillMaxWidth().testTag("serverList"),
                 state = list,
-                contentPadding = PaddingValues(vertical = Gap),
-                verticalArrangement = Arrangement.spacedBy(Gap),
+                contentPadding = PaddingValues(if (LocalShellCompact.current) 16.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    Text(stringResource(step.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                }
                 (flow.error ?: flow.notice)?.let { message ->
                     item {
                         Text(stringResource(message),

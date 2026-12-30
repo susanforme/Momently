@@ -142,7 +142,8 @@ private fun RailItem(icon: Glyph, label: String, active: Boolean, modifier: Modi
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(fill)
             .pointerHoverIcon(PointerIcon.Hand)
-            .selectable(active, source, indication = null, role = Role.Tab, onClick = click)
+            .selectable(active, source, indication = null,
+                enabled = LocalDetailNavigation.current?.enabled != false, role = Role.Tab, onClick = click)
             .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -210,7 +211,8 @@ internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
             val ink = if (active) colors.onSurface else colors.onSurfaceVariant
             val tag = if (page == ShellPage.Search && LocalDesktopWindow.current != null) "bottomSearch" else page.tag
             Column(
-                Modifier.weight(1f).testTag(tag).selectable(active, role = Role.Tab) { visit(page) }
+                Modifier.weight(1f).testTag(tag).selectable(active, enabled = LocalDetailNavigation.current?.enabled != false,
+                    role = Role.Tab) { visit(page) }
                     .heightIn(min = 64.dp).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),

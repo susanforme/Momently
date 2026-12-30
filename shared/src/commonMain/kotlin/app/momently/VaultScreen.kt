@@ -201,123 +201,131 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             up()
             true
         } else false
-    }, contentAlignment = Alignment.TopCenter) {
+    }, contentAlignment = Alignment.TopStart) {
         val short = fields != null && maxHeight < 430.dp * layoutFontScale.coerceAtLeast(1f)
-        Column(Modifier.widthIn(max = 680.dp).fillMaxSize()
-            .then(if (fields == null) Modifier.verticalScroll(scroll) else Modifier).padding(Gutter),
-            verticalArrangement = Arrangement.spacedBy(Gap)) {
-            TextButton(::up, Modifier.focusRequester(focus).testTag("vaultBack"), enabled = idle) {
-                Text(stringResource(when {
-                    fields != null -> Res.string.vault_recover_back
-                    comparison != null -> Res.string.vault_skip
-                    history != null -> Res.string.vault_return
-                    else -> Res.string.vault_back
-                }))
+        val inset = if (LocalShellCompact.current || maxWidth < 600.dp) 16.dp else 24.dp
+        val label = stringResource(when {
+            fields != null -> Res.string.vault_recover_back
+            comparison != null -> Res.string.vault_skip
+            history != null -> Res.string.vault_return
+            else -> Res.string.vault_back
+        })
+        val backModifier = Modifier.focusRequester(focus).testTag("vaultBack")
+        Column(Modifier.fillMaxSize()) {
+            if (short) {
+                TextButton(::up, backModifier.padding(start = 8.dp), enabled = idle) { Text(label) }
+            } else {
+                SettingsDetailHeader(stringResource(mode), label, ::up, backModifier, idle)
             }
-            if (!short) {
-                Text(stringResource(mode), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            }
-            if (busy) BusyBar(Modifier.fillMaxWidth().testTag("vaultBusy"))
-            (failure ?: notice)?.let {
-                Text(stringResource(it), Modifier.testTag("vaultNotice").semantics { liveRegion = LiveRegionMode.Polite },
-                    color = if (failure == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-            }
-            created?.let { VersionLabel(it) }
-            if (comparison == null && history == null && !statusFailed && (schedule?.hours ?: 0) > 0) {
-                val explanation = stringResource(Res.string.vault_connect_info)
-                OutlinedButton({
-                    launchVault {
-                        val saved = vault.savedDestination()
-                        prompt = VaultPrompt(VaultAction.Connect, explanation, saved) {
-                            launchVault {
-                                review = SyncPreview(vault.syncSaved(saved), saved)
-                            }
-                        }
-                    }
-                }, Modifier.testTag("vaultSyncSaved"), enabled = idle) {
-                    Text(stringResource(Res.string.vault_sync_saved))
+            Column(Modifier.widthIn(max = 672.dp).weight(1f).fillMaxWidth()
+                .then(if (fields == null) Modifier.verticalScroll(scroll) else Modifier)
+                .padding(horizontal = inset, vertical = if (short) 4.dp else inset),
+                verticalArrangement = Arrangement.spacedBy(Gap)) {
+                if (busy) BusyBar(Modifier.fillMaxWidth().testTag("vaultBusy"))
+                (failure ?: notice)?.let {
+                    Text(stringResource(it), Modifier.testTag("vaultNotice").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (failure == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 }
-                HorizontalDivider()
-            }
-            // Keep the form mounted but hidden while browsing. Credentials live only in the screen.
-            key(target) {
-                val form = rememberVaultForm(target)
-                when {
-                    fields != null -> VaultRecoveryFields(fields.version, fields.recovery, idle, short) { message, keys ->
-                        prompt = VaultPrompt(VaultAction.Recover, message) {
-                            recovery = null
-                            launchVault(recovering = true) {
-                                fields.recovery.confirm(keys)
-                                notice = Res.string.vault_recovered
-                            }
-                        }
-                    }
-                    comparison != null -> key(comparison) {
-                        val destination = comparison.destination.description()
-                        Text(destination, Modifier.testTag("vaultSyncLocation"), style = MaterialTheme.typography.titleSmall)
-                        VaultChanges(comparison.review, idle, ::up) { description, remote ->
-                            prompt = VaultPrompt(VaultAction.Merge, "$destination\n$description") {
-                                review = null
+                created?.let { VersionLabel(it) }
+                if (comparison == null && history == null && !statusFailed && (schedule?.hours ?: 0) > 0) {
+                    val explanation = stringResource(Res.string.vault_connect_info)
+                    OutlinedButton({
+                        launchVault {
+                            val saved = vault.savedDestination()
+                            prompt = VaultPrompt(VaultAction.Connect, explanation, saved) {
                                 launchVault {
-                                    comparison.review.confirm(remote)
-                                    notice = Res.string.vault_synced
+                                    review = SyncPreview(vault.syncSaved(saved), saved)
                                 }
                             }
                         }
+                    }, Modifier.testTag("vaultSyncSaved"), enabled = idle) {
+                        Text(stringResource(Res.string.vault_sync_saved))
                     }
-                    history != null -> {
-                        Text(stringResource(Res.string.vault_history_hint))
-                        if (history.isEmpty()) Text(stringResource(Res.string.vault_empty), Modifier.testTag("vaultEmpty"))
-                        for (version in history) {
-                            HorizontalDivider()
-                            VersionLabel(version)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                OutlinedButton({
-                                    launchVault { restore(vault.restore(form.settings(), version)) }
-                                }, Modifier.testTag("vaultVersion-" + version.id), enabled = idle) {
-                                    Text(stringResource(Res.string.vault_preview, vaultDate(version.millis)))
+                    HorizontalDivider()
+                }
+                // Keep the form mounted but hidden while browsing. Credentials live only in the screen.
+                key(target) {
+                    val form = rememberVaultForm(target)
+                    SettingsNavigationGuard(!idle || history != null || comparison != null ||
+                        form.location.text.isNotEmpty() || form.username.text.isNotEmpty() ||
+                        form.password.text.isNotEmpty() || form.repeat.text.isNotEmpty() || form.token.text.isNotEmpty())
+                    when {
+                        fields != null -> VaultRecoveryFields(fields.version, fields.recovery, idle, short) { message, keys ->
+                            prompt = VaultPrompt(VaultAction.Recover, message) {
+                                recovery = null
+                                launchVault(recovering = true) {
+                                    fields.recovery.confirm(keys)
+                                    notice = Res.string.vault_recovered
                                 }
-                                OutlinedButton({
+                            }
+                        }
+                        comparison != null -> key(comparison) {
+                            val destination = comparison.destination.description()
+                            Text(destination, Modifier.testTag("vaultSyncLocation"), style = MaterialTheme.typography.titleSmall)
+                            VaultChanges(comparison.review, idle, ::up) { description, remote ->
+                                prompt = VaultPrompt(VaultAction.Merge, "$destination\n$description") {
+                                    review = null
                                     launchVault {
-                                        recovery = RecoveryPreview(version, vault.recover(form.settings(), version))
+                                        comparison.review.confirm(remote)
+                                        notice = Res.string.vault_synced
                                     }
-                                }, Modifier.testTag("vaultRecover-" + version.id), enabled = idle) {
-                                    Text(stringResource(Res.string.vault_recover_open, vaultDate(version.millis)))
                                 }
                             }
                         }
-                    }
-                    else -> VaultFormContent(
-                        form = form, absolute = vault.absoluteDirectories, idle = idle,
-                        schedule = schedule, statusFailed = statusFailed,
-                        retry = { refresh++ },
-                        changeTarget = { clear(); target = it },
-                        history = { launchVault { versions = vault.history(form.settings()) } },
-                        sync = {
-                            launchVault {
-                                val settings = form.settings()
-                                val destination = VaultDestination(settings.target, settings.location, settings.encrypted)
-                                review = SyncPreview(vault.sync(settings), destination)
-                            }
-                        },
-                        approve = { action, label, hours ->
-                            prompt = VaultPrompt(action, label) {
-                                launchVault {
-                                    if (action == VaultAction.Snapshot) {
-                                        created = vault.backup(form.settings())
-                                        notice = Res.string.vault_saved
-                                    } else {
-                                        vault.schedule(if (hours == 0) VaultSettings() else form.settings(), hours)
-                                        refresh++
-                                        val saved = vault.status()
-                                        schedule = saved
-                                        notify(saved)
-                                        notice = if (hours == 0) Res.string.vault_disabled else Res.string.vault_scheduled
+                        history != null -> {
+                            Text(stringResource(Res.string.vault_history_hint))
+                            if (history.isEmpty()) Text(stringResource(Res.string.vault_empty), Modifier.testTag("vaultEmpty"))
+                            for (version in history) {
+                                HorizontalDivider()
+                                VersionLabel(version)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                                    OutlinedButton({
+                                        launchVault { restore(vault.restore(form.settings(), version)) }
+                                    }, Modifier.testTag("vaultVersion-" + version.id), enabled = idle) {
+                                        Text(stringResource(Res.string.vault_preview, vaultDate(version.millis)))
+                                    }
+                                    OutlinedButton({
+                                        launchVault {
+                                            recovery = RecoveryPreview(version, vault.recover(form.settings(), version))
+                                        }
+                                    }, Modifier.testTag("vaultRecover-" + version.id), enabled = idle) {
+                                        Text(stringResource(Res.string.vault_recover_open, vaultDate(version.millis)))
                                     }
                                 }
                             }
-                        },
-                    )
+                        }
+                        else -> VaultFormContent(
+                            form = form, absolute = vault.absoluteDirectories, idle = idle,
+                            schedule = schedule, statusFailed = statusFailed,
+                            retry = { refresh++ },
+                            changeTarget = { clear(); target = it },
+                            history = { launchVault { versions = vault.history(form.settings()) } },
+                            sync = {
+                                launchVault {
+                                    val settings = form.settings()
+                                    val destination = VaultDestination(settings.target, settings.location, settings.encrypted)
+                                    review = SyncPreview(vault.sync(settings), destination)
+                                }
+                            },
+                            approve = { action, label, hours ->
+                                prompt = VaultPrompt(action, label) {
+                                    launchVault {
+                                        if (action == VaultAction.Snapshot) {
+                                            created = vault.backup(form.settings())
+                                            notice = Res.string.vault_saved
+                                        } else {
+                                            vault.schedule(if (hours == 0) VaultSettings() else form.settings(), hours)
+                                            refresh++
+                                            val saved = vault.status()
+                                            schedule = saved
+                                            notify(saved)
+                                            notice = if (hours == 0) Res.string.vault_disabled else Res.string.vault_scheduled
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

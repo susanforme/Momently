@@ -166,117 +166,119 @@ internal fun SyncSettingsScreen(
             back()
             true
         } else false
-    }, contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = Gutter)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                TextButton(::back, Modifier.testTag("settingsBack").focusRequester(focus), enabled = !localBusy) {
-                    Text(stringResource(Res.string.server_up))
-                }
-                TextButton({ revision++; error = null; notice = null }, Modifier.testTag("settingsRefresh"), enabled = !localBusy) {
-                    Text(stringResource(Res.string.server_refresh))
-                }
-                job?.let { active ->
-                    OutlinedButton({ active.cancel() }, Modifier.testTag("settingsStop")) {
-                        Text(stringResource(Res.string.settings_stop))
-                    }
-                }
-            }
-            val message = when {
-                loadFailed -> Res.string.settings_status_failed
-                saving -> Res.string.settings_saving
-                job != null -> Res.string.settings_running
-                else -> error ?: notice
-            }
-            if (message != null) {
-                Text(stringResource(message), Modifier.testTag("settingsNotice").semantics { liveRegion = LiveRegionMode.Polite },
-                    color = if (loadFailed || error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            }
-            if (progress != null) {
-                Text(stringResource(Res.string.settings_progress, progress.checked, progress.total), Modifier.testTag("settingsProgress"))
-                Text(stringResource(Res.string.settings_remaining, progress.conflicts),
-                    Modifier.testTag("settingsProgressTotals"), style = MaterialTheme.typography.bodySmall)
-                if (progress.total > 0) LinearProgressIndicator(
-                    progress = { (progress.checked.toFloat() / progress.total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) else BusyBar(Modifier.fillMaxWidth())
-            } else if (localBusy || status == null && !loadFailed) BusyBar(Modifier.fillMaxWidth())
-            Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = Gap),
-                verticalArrangement = Arrangement.spacedBy(Gap)) body@{
-                Text(stringResource(Res.string.settings_action), Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium)
-                ProfileLabel(profile)
-                val snapshot = status ?: return@body
-                val options = snapshot.options
-                SettingsHeading(Res.string.settings_session)
-                Text(stringResource(when {
-                    options.remember && !online -> Res.string.settings_disconnected
-                    options.remember -> Res.string.settings_saved
-                    online -> Res.string.settings_session_only
-                    else -> Res.string.settings_signed_out
-                }))
-                if (options.remember) {
-                    OutlinedButton({
-                        consent = SettingsConsent(options, options.copy(remember = false, intervalMinutes = 0),
-                            Res.string.settings_forget_prompt, Res.string.settings_forget)
-                    }, Modifier.testTag("settingsForget"), enabled = editable) { Text(stringResource(Res.string.settings_forget)) }
-                } else {
-                    OutlinedButton({
-                        consent = SettingsConsent(options, options.copy(remember = true),
-                            Res.string.settings_remember_hint, Res.string.settings_remember)
-                    }, Modifier.testTag("settingsRemember"), enabled = editable && online) {
-                        Text(stringResource(Res.string.settings_remember))
-                    }
-                }
-                HorizontalDivider()
-                SettingsHeading(Res.string.settings_watched)
-                Text(stringResource(Res.string.settings_watched_scope))
-                OutlinedButton({
-                    error = null
-                    notice = null
-                    preview = true
-                }, Modifier.testTag("settingsWatchedPreview"), enabled = editable && (online || options.remember)) {
-                    Text(stringResource(Res.string.settings_watched_start))
-                }
-                if (!online && !options.remember) Text(stringResource(Res.string.settings_signed_out), style = MaterialTheme.typography.bodySmall)
-                HorizontalDivider()
-                SettingsHeading(Res.string.settings_checks)
-                Text(stringResource(Res.string.settings_scope))
-                Button(::start, Modifier.testTag("settingsRun"), enabled = editable && (online || options.remember)) {
-                    Text(stringResource(Res.string.settings_run))
-                }
-                val reports = snapshot.history.sortedByDescending { it.at }
-                SettingsHeading(Res.string.settings_last)
-                val latest = reports.firstOrNull()
-                if (latest == null) Text(stringResource(Res.string.settings_empty))
-                else {
-                    ReportCard(latest, "settingsLatest")
-                }
-                if (snapshot.unresolved > 0) {
-                    Text(stringResource(Res.string.settings_conflict_hint))
-                    OutlinedButton(onLinkedMedia, Modifier.testTag("settingsConflicts"), enabled = !localBusy) {
-                        Text(stringResource(Res.string.settings_conflicts) + " (" + snapshot.unresolved + ")")
-                    }
-                }
-                HorizontalDivider()
-                SettingsHeading(Res.string.settings_interval)
-                if (!options.remember) Text(stringResource(Res.string.settings_requires_saved))
+    }, contentAlignment = Alignment.TopStart) {
+        Column(Modifier.fillMaxSize()) {
+            SettingsDetailHeader(
+                stringResource(Res.string.settings_action), stringResource(Res.string.server_up),
+                ::back, Modifier.testTag("settingsBack").focusRequester(focus), enabled = !localBusy,
+            )
+            val inset = if (LocalShellCompact.current) 16.dp else 24.dp
+            Column(Modifier.widthIn(max = 672.dp).fillMaxSize().padding(horizontal = inset)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    intervals.forEach { (minutes, label) ->
-                        FilterChip(options.intervalMinutes == minutes, {
-                            if (options.intervalMinutes != minutes) save(options, options.copy(intervalMinutes = minutes))
-                        }, { Text(stringResource(label)) }, Modifier.testTag("settingsInterval-" + minutes),
-                            enabled = editable && options.remember)
+                    TextButton({ revision++; error = null; notice = null }, Modifier.testTag("settingsRefresh"), enabled = !localBusy) {
+                        Text(stringResource(Res.string.server_refresh))
+                    }
+                    job?.let { active ->
+                        OutlinedButton({ active.cancel() }, Modifier.testTag("settingsStop")) {
+                            Text(stringResource(Res.string.settings_stop))
+                        }
                     }
                 }
-                if (options.intervalMinutes > 0 && snapshot.nextAt > 0L) {
-                    Text(stringResource(Res.string.settings_next, localTime(snapshot.nextAt)))
+                val message = when {
+                    loadFailed -> Res.string.settings_status_failed
+                    saving -> Res.string.settings_saving
+                    job != null -> Res.string.settings_running
+                    else -> error ?: notice
                 }
-                Text(stringResource(Res.string.settings_limits), style = MaterialTheme.typography.bodySmall)
-                if (reports.size > 1) {
+                if (message != null) {
+                    Text(stringResource(message), Modifier.testTag("settingsNotice").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (loadFailed || error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
+                if (progress != null) {
+                    Text(stringResource(Res.string.settings_progress, progress.checked, progress.total), Modifier.testTag("settingsProgress"))
+                    Text(stringResource(Res.string.settings_remaining, progress.conflicts),
+                        Modifier.testTag("settingsProgressTotals"), style = MaterialTheme.typography.bodySmall)
+                    if (progress.total > 0) LinearProgressIndicator(
+                        progress = { (progress.checked.toFloat() / progress.total).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) else BusyBar(Modifier.fillMaxWidth())
+                } else if (localBusy || status == null && !loadFailed) BusyBar(Modifier.fillMaxWidth())
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = Gap),
+                    verticalArrangement = Arrangement.spacedBy(Gap)) body@{
+                    ProfileLabel(profile)
+                    val snapshot = status ?: return@body
+                    val options = snapshot.options
+                    SettingsHeading(Res.string.settings_session)
+                    Text(stringResource(when {
+                        options.remember && !online -> Res.string.settings_disconnected
+                        options.remember -> Res.string.settings_saved
+                        online -> Res.string.settings_session_only
+                        else -> Res.string.settings_signed_out
+                    }))
+                    if (options.remember) {
+                        OutlinedButton({
+                            consent = SettingsConsent(options, options.copy(remember = false, intervalMinutes = 0),
+                                Res.string.settings_forget_prompt, Res.string.settings_forget)
+                        }, Modifier.testTag("settingsForget"), enabled = editable) { Text(stringResource(Res.string.settings_forget)) }
+                    } else {
+                        OutlinedButton({
+                            consent = SettingsConsent(options, options.copy(remember = true),
+                                Res.string.settings_remember_hint, Res.string.settings_remember)
+                        }, Modifier.testTag("settingsRemember"), enabled = editable && online) {
+                            Text(stringResource(Res.string.settings_remember))
+                        }
+                    }
                     HorizontalDivider()
-                    SettingsHeading(Res.string.settings_history)
-                    Text(stringResource(Res.string.settings_privacy), style = MaterialTheme.typography.bodySmall)
-                    reports.drop(1).take(9).forEachIndexed { index, report -> ReportCard(report, "settingsHistory-" + index) }
+                    SettingsHeading(Res.string.settings_watched)
+                    Text(stringResource(Res.string.settings_watched_scope))
+                    OutlinedButton({
+                        error = null
+                        notice = null
+                        preview = true
+                    }, Modifier.testTag("settingsWatchedPreview"), enabled = editable && (online || options.remember)) {
+                        Text(stringResource(Res.string.settings_watched_start))
+                    }
+                    if (!online && !options.remember) Text(stringResource(Res.string.settings_signed_out), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    SettingsHeading(Res.string.settings_checks)
+                    Text(stringResource(Res.string.settings_scope))
+                    Button(::start, Modifier.testTag("settingsRun"), enabled = editable && (online || options.remember)) {
+                        Text(stringResource(Res.string.settings_run))
+                    }
+                    val reports = snapshot.history.sortedByDescending { it.at }
+                    SettingsHeading(Res.string.settings_last)
+                    val latest = reports.firstOrNull()
+                    if (latest == null) Text(stringResource(Res.string.settings_empty))
+                    else {
+                        ReportCard(latest, "settingsLatest")
+                    }
+                    if (snapshot.unresolved > 0) {
+                        Text(stringResource(Res.string.settings_conflict_hint))
+                        OutlinedButton(onLinkedMedia, Modifier.testTag("settingsConflicts"), enabled = !localBusy) {
+                            Text(stringResource(Res.string.settings_conflicts) + " (" + snapshot.unresolved + ")")
+                        }
+                    }
+                    HorizontalDivider()
+                    SettingsHeading(Res.string.settings_interval)
+                    if (!options.remember) Text(stringResource(Res.string.settings_requires_saved))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                        intervals.forEach { (minutes, label) ->
+                            FilterChip(options.intervalMinutes == minutes, {
+                                if (options.intervalMinutes != minutes) save(options, options.copy(intervalMinutes = minutes))
+                            }, { Text(stringResource(label)) }, Modifier.testTag("settingsInterval-" + minutes),
+                                enabled = editable && options.remember)
+                        }
+                    }
+                    if (options.intervalMinutes > 0 && snapshot.nextAt > 0L) {
+                        Text(stringResource(Res.string.settings_next, localTime(snapshot.nextAt)))
+                    }
+                    Text(stringResource(Res.string.settings_limits), style = MaterialTheme.typography.bodySmall)
+                    if (reports.size > 1) {
+                        HorizontalDivider()
+                        SettingsHeading(Res.string.settings_history)
+                        Text(stringResource(Res.string.settings_privacy), style = MaterialTheme.typography.bodySmall)
+                        reports.drop(1).take(9).forEachIndexed { index, report -> ReportCard(report, "settingsHistory-" + index) }
+                    }
                 }
             }
         }
