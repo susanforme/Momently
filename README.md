@@ -4,7 +4,7 @@ A local-first personal media journal for Android, iOS, macOS, Windows and Linux.
 
 ## What works offline
 
-Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. Under **Settings → Language**, choose Chinese, English or the system default. Set a separate metadata language or follow the interface. Individual searches can override that preference. Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. Turn on **Reduce motion** for instant Material transitions and static loading feedback. A zero animation duration scale reported by Compose also enables the reduced setting. Display preferences stay on the device and are independent of library backups.
+Create and edit entries, mark favorites, rate in half-point steps and correct an individual event without adding a duplicate. All four collections use the same local SQLite database. Under **Settings → Language**, choose Chinese, English or the system default. Set a separate metadata language or follow the interface. Individual searches can override that preference. Under **Settings → Appearance**, choose **System**, **Light** or **Dark**. Turn on **Reduce motion** for instant Material transitions and static loading feedback. A zero animation duration scale also enables reduced motion. On desktop, Momently follows the macOS and Windows motion preferences and the Linux desktop animation preference when available. Display preferences stay on the device and are independent of library backups.
 
 | Collection | What you can record |
 | --- | --- |
@@ -14,6 +14,8 @@ Create and edit entries, mark favorites, rate in half-point steps and correct an
 | Music | Song, primary artist, ordered guest artists, genre, primary album and other releases, disc and track numbers, repeat listens and notes. Browse **Artists** and **Albums** for track lists and listen counts, then open a song to edit it. |
 
 In a song, open **Album appearances → Add album** to place the same recording on a compilation or another release. Each appearance can have a different album artist, disc and track number. Unlinking an additional album preserves the recording, ratings and listening history. Record a different performance as a separate song.
+
+If you linked a MusicBrainz recording, open the blank album form and choose **Browse releases on MusicBrainz**. Pick an edition and then the disc and track. Only exact recording matches are offered. Check the credits and save the draft to add the appearance. This keeps your song, primary album and listens intact. Two editions with the same credited artist and album title still share a local album. Use a distinguishing title when needed.
 
 Link games across platforms, editions, remakes or DLC without combining playtime. Both endpoints must be new to append a relationship from a backup.
 
@@ -27,7 +29,7 @@ In a series, **Next** uses gaps in a season with a consistent expected count. Ot
 - Search includes saved translated descriptions, credits, alternate releases, episode titles and TVmaze episode IDs. For cast or directors you can omit Chinese or Japanese middle dots. Type an ISO date to find a premiere, release or broadcast. Activity filters use the dates of personal events.
 - Global search shows 50 matches at a time. Use **Load more results** below the list to expand the selection.
 - Open **Search** with Cmd/Ctrl+K. Type a title, tag, game platform, edition, developer, publisher, genre, artist or album, or apply filters without a keyword. Choose any combination of media types, favorites, a personal rating range, release years, activity dates, statuses and tags. A date filter requires a real, dated event in range. Selected statuses are alternatives. All selected tags must match. A rating range excludes unrated entries. Years apply only to movies and games with known release years. Search terms, filters and the selected activity period stay in memory while switching tabs. They reset when the library closes.
-- Use Cmd/Ctrl+F within a collection list or the media manager. Esc closes the current detail or backs out of the current selection. Wide windows use a sidebar and detail drawer. Narrow windows use bottom navigation and a separate detail view.
+- Use Cmd/Ctrl+F within a collection list or the media manager. Combine shelf filters with search and sort rated entries in either direction. Esc closes the current detail or backs out of the current selection. Wide windows use a sidebar and detail drawer. Narrow windows use bottom navigation and a separate detail view.
 - Choose **Select** in a collection or open **Settings → Media and trash**. Review the selected entries before changing favorites, adding or removing tags, or moving them to the trash. Restore entries with their history, tags and artwork. These actions leave server media untouched. On desktop, Shift selects a range, Cmd/Ctrl+A selects filtered entries and a right-click opens actions for the selection.
 - In entry details, add named custom fields. Search by field name or value. Fields stay local and travel with JSON backups, including entries in the trash.
 - **Activity** shows recorded events, category totals, play minutes, monthly trends and the three most active titles. Filter by year, month or unknown date. Undated events stay out of monthly totals. Game totals include prior minutes, while Activity counts only individual sessions. Resume positions and watched marks alone create no events. Remove a single event here, then undo immediately or restore it from the removed events list.
@@ -40,7 +42,7 @@ From a saved entry, open **Sources**, select a provider and start a search. Chec
 
 | Service | Scope |
 | --- | --- |
-| Steam, IGDB and SteamGridDB | Link a public game page by address, Steam AppID, IGDB slug or SteamGridDB number. Open the generated URL to verify the game. The app does not scrape the page or download artwork. |
+| Steam, IGDB and SteamGridDB | Link a public game page by address, Steam AppID, IGDB slug or SteamGridDB number. Open the generated URL to verify the game. If no Wikidata item is linked, check an existing Steam or IGDB ID against Wikidata and confirm a matching edition. The app does not scrape store pages or download artwork from them. |
 | [Wikidata](https://www.wikidata.org/) | All collections, English or Chinese. Results may include other types of items. |
 | [TMDB](https://www.themoviedb.org/api-terms-of-use) | Movie and series previews in English or Chinese using your own application’s API read token. Personal, noncommercial use only. Switching sources or closing the dialog drops the token and results. No saved link. |
 | [TVmaze](https://www.tvmaze.com/api) | Series descriptions, premiere dates and optional poster previews. Data licensed under [CC BY-SA](https://www.tvmaze.com/api#licensing). |
@@ -71,7 +73,7 @@ For a show linked to TVmaze, open the episode import, choose a season and select
 2. Sign in with a server account. Each account has independent links and import positions. The device saves the server address, name, username and identifiers. Passwords are never saved. **Sync settings → Remember sign-in** opts into secure device storage for the session token.
 3. Choose a library. Regular imports show up to 40 movies and series per page. Check editions and years. For translated titles, find a local entry manually. Ambiguous matches start skipped. Confirm each page to save it. Resume later or restart if the catalog order changed.
 4. To find unlinked items, choose **Check for new items**. This reads up to 20 pages at a time. Open a page to fetch it again with nothing selected. Import only the entries you choose. This path preserves the regular import position.
-5. Open **Linked media** to inspect saved status offline, compare online or remove a link. For a series, choose missing episodes to import. Selecting all regular episodes excludes specials. Importing episodes preserves existing local episodes, notes and history.
+5. Open **Linked media** to inspect saved status offline, compare online or remove a link. For a series, choose missing episodes to import. If a local episode already uses the same number, review its title, season and source before linking. To undo the association, unlink just that episode for this account. Selecting all regular episodes excludes specials. Importing episodes preserves existing local episodes, notes and history.
 6. Preview a single field before pulling or sending changes. Confirm the target account and item. If a write cannot be verified, compare again before retrying.
 
 | Per-item review | Emby | Jellyfin |
@@ -100,7 +102,7 @@ Remembered sessions use Android Keystore with encrypted app-private files, Apple
 - **Sign out**, or **Clear sign-in and posters** when disconnected, also clears this account’s private posters. Records and links remain. If secure storage is locked, unlock it and retry.
 - **Remove account** also removes the profile and its links. Local records and server media remain. Remote logout is best effort. If the server is unreachable, check and revoke the session there when it is available.
 
-In a server review, compare favorites or movie progress for the filtered list. Jellyfin movies also support a rating review. Each batch handles one field. Rows start skipped. Select a direction per row and review the total before confirming. Changes are rechecked one by one. A failed or interrupted batch can leave earlier selections applied. Open a fresh review before retrying.
+In a server review, compare favorites or movie progress for the filtered list. Jellyfin movies and series also support a rating review. Check individual episode progress from the episode list. Each batch handles one field. Rows start skipped. Select a direction per row and review the total before confirming. Changes are rechecked one by one. A failed or interrupted batch can leave earlier selections applied. Open a fresh review before retrying.
 
 If an individual lookup returns 404 or 410, recheck the item or keep the local link. Missing access does not prove deletion. Confirming removal checks the same account and item again. Only the local binding and associated private poster can be removed.
 
@@ -110,7 +112,7 @@ Use a test account first. The Linux client was exercised against local Emby 4.10
 
 1. Open **Settings → Import and export**. Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
    To split a large library, choose **Choose entries for a smaller JSON file**. Search by title or tag and select across collections. Trash is a separate tab. Under **Review selected**, check the count and artwork choice before exporting. Export related games together. Keep each entry and all its originals in one file. If one entry alone exceeds the limit, export without originals and keep its files separately. The selection only applies to JSON.
-2. Open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts.
+2. Open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts. Choose **Review entries and choose what to import** to see individual conflicts or select a subset. Keep related games together, preview your selection, then confirm.
 3. An empty library supports full restore. In an existing library, review additions and skipped entries before confirming. Cancelling leaves the database unchanged.
 4. Append skips a whole entry if its ID or a child ID conflicts, including in the trash. Matching titles with different IDs stay separate. Exact artist names and album titles under that artist are reused. Reopen the file if the selection changes. There is no batch undo.
 
@@ -136,7 +138,7 @@ Use a full JDK 21 and the checked-in Gradle wrapper. First builds require access
 
 For iOS, install XcodeGen and run `cd iosApp && xcodegen generate && open Momently.xcodeproj`. Select the Momently scheme and a simulator. The build phase creates and embeds the shared framework. Signing a physical-device build requires a development team.
 
-Regular runs test the Intel Mac desktop build and use Apple Silicon for iOS. A manual run also exercises the Apple Silicon desktop build. Choose the installer option to retain separate unsigned Mac installers for both architectures. The simulator checks the actual app database and foreign keys before capturing a screenshot.
+Regular runs test the Intel Mac desktop build and use macOS 26 on Apple Silicon for iOS. A manual run also exercises the Apple Silicon desktop build. Choose the installer option to retain separate unsigned Mac installers for both architectures. The simulator checks the actual app database and foreign keys before capturing a screenshot.
 
 The [verification workflow](.github/workflows/verify.yml) defines the cross-platform checks. A green desktop test does not establish Android or iOS behavior. Test reports are in each module's `build/test-results` directory.
 
