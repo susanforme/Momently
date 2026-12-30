@@ -95,6 +95,8 @@ internal fun MovieEditor(
     val ratingField = rememberTextFieldState(initialRating)
     val rating = ratingField.text.toString()
     var watched by rememberSaveable { mutableStateOf(false) }
+    var firstViewing by rememberSaveable { mutableStateOf(FirstViewing.Unknown) }
+    var firstDate by rememberSaveable { mutableStateOf("") }
     var dateText by rememberSaveable { mutableStateOf((if (mode == Editor.EditToday) today else initialDate ?: today).toString()) }
     var unknown by rememberSaveable { mutableStateOf(mode != Editor.EditToday && initialDate == null) }
     var note by rememberSaveable { mutableStateOf(original?.note.orEmpty()) }
@@ -118,6 +120,13 @@ internal fun MovieEditor(
     val info = MovieInfo(originalTitle, premiereDate, genres, synopsis, directors, cast, review)
     val badRating = showRating && rating.isNotBlank() && score == null
     val badDate = showWatch && !unknown && (date == null || !isValidEventDate(date, today))
+    val firstDay = when {
+        !isNew || !watched || firstViewing == FirstViewing.Unknown -> null
+        firstViewing == FirstViewing.Today -> today
+        else -> runCatching { LocalDate.parse(firstDate.trim()) }.getOrNull()
+    }
+    val invalidFirstDay = isNew && watched && firstViewing == FirstViewing.Other &&
+        (firstDay == null || !isValidEventDate(firstDay, today))
     // Keep the catalog fields in their expiring snapshot. Only explicit overrides belong in the journal.
     val journal = if (screen == null) info else MovieInfo(
         originalTitle = originalTitle.takeUnless { it == initialInfo.originalTitle }.orEmpty(),
@@ -145,7 +154,7 @@ internal fun MovieEditor(
     fun save() {
         if (saving) return
         validated = true
-        if (badTitle || badYear || badRating || badDate || badPremiere || yearConflict) return
+        if (badTitle || badYear || badRating || badDate || invalidFirstDay || badPremiere || yearConflict) return
         val sameMovie = showMetadata && (isNew || title.trim() != initialTitle) && movies.any {
             (isNew || it.id != movie?.id) && it.title.equals(title.trim(), ignoreCase = true)
         }
@@ -164,8 +173,9 @@ internal fun MovieEditor(
         scope.launch {
             try {
                 val id = when (mode) {
-                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score, firstWatch = null,
-                        source = source, details = journal, seenWithoutHistory = watched)
+                    Editor.New -> library.addMovie(title.trim(), year.toIntOrNull(), score,
+                        firstWatch = firstDay?.let { WatchDraft(it, "") },
+                        source = source, details = journal, seenWithoutHistory = watched && firstDay == null)
                     Editor.Metadata -> requireNotNull(movie).id.also {
                         library.editMovie(it, title.trim(), year.toIntOrNull(), info)
                     }
@@ -255,7 +265,16 @@ internal fun MovieEditor(
             if (isNew) {
                 MovieAddFields(titleField, yearField, ratingField, validated && badTitle,
                     (validated && badYear) || yearConflict, validated && badRating,
-                    watched, { watched = it }, !saving, identity)
+                    watched, {
+                        watched = it
+                        if (!it) firstViewing = FirstViewing.Unknown
+                    }, !saving, identity)
+                if (watched) {
+                    FirstViewingChoice(firstViewing, !saving, { firstViewing = it }, firstDate, { firstDate = it },
+                        validated && invalidFirstDay)
+                    if (validated && invalidFirstDay) ErrorLabel(stringResource(Res.string.date_error), Modifier.testTag("firstViewingError"))
+                }
+                if (!watched || firstViewing == FirstViewing.Unknown) AddRecordHint(MediaKind.MOVIE, watched)
                 if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
             } else if (showMetadata) {
                 OutlinedTextField(

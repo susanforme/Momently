@@ -22,4 +22,5 @@
     <string name="film_rating_optional">Rating (optional)</string>
     <string name="film_switch_view">Switch to %1$s</string>
     <string name="film_difference">Status differs</string>
+    <string name="movie_other_date">Other date</string>
 </resources>

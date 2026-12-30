@@ -22,4 +22,5 @@
     <string name="film_rating_optional">评分（可选）</string>
     <string name="film_switch_view">切换至%1$s</string>
     <string name="film_difference">状态不同</string>
+    <string name="movie_other_date">其他日期</string>
 </resources>

@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import app.momently.media.MediaKind
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -169,13 +168,39 @@ internal fun MovieAddFields(
             }
         }
     }
-    AddRecordHint(MediaKind.MOVIE, watched)
     if (!compact && showFields) LaunchedEffect(Unit) {
         withFrameNanos { }
         titleFocus.requestFocus()
     }
 }
 
+
+internal enum class FirstViewing { Today, Other, Unknown }
+
+@Composable
+internal fun FirstViewingChoice(
+    choice: FirstViewing, enabled: Boolean, select: (FirstViewing) -> Unit,
+    date: String, change: (String) -> Unit, invalid: Boolean,
+) {
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        if (!LocalShellCompact.current) Text(stringResource(Res.string.watched_on), style = MaterialTheme.typography.labelMedium)
+        FirstViewing.entries.forEach { option ->
+            val label = when (option) {
+                FirstViewing.Today -> Res.string.film_today
+                FirstViewing.Other -> Res.string.movie_other_date
+                FirstViewing.Unknown -> Res.string.unknown_date
+            }
+            StitchChoice(choice == option, { select(option) }, { Text(stringResource(label)) },
+                Modifier.testTag("firstViewing" + option.name), enabled = enabled)
+        }
+    }
+    if (choice == FirstViewing.Other) {
+        StitchTextField(date, change, Modifier.fillMaxWidth().testTag("firstViewingDate"),
+            enabled = enabled, label = { Text(stringResource(Res.string.watched_on)) },
+            placeholder = { Text(stringResource(Res.string.date_hint)) }, singleLine = true, isError = invalid)
+    }
+}
 
 @Composable
 internal fun MovieStatusChoice(watched: Boolean, enabled: Boolean, inDetails: Boolean = false, choose: (Boolean) -> Unit) {

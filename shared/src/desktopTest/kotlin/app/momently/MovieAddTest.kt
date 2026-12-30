@@ -41,6 +41,9 @@ class MovieAddTest {
                 await("movieRating").performTextInput("0")
                 await("movieWatched").performScrollTo().performClick()
                 await("movieStatusOnly").performScrollTo().assertIsDisplayed()
+                await("firstViewingUnknown").assertIsSelected()
+                await("firstViewingToday").performScrollTo().performClick()
+                await("firstViewingToday").assertIsSelected()
                 onNodeWithTag("watchNote").assertDoesNotExist()
                 onNodeWithTag("watchDate").assertDoesNotExist()
                 await("addBack").performClick()
@@ -59,6 +62,35 @@ class MovieAddTest {
             assertEquals(0, movie.rating)
             assertTrue(movie.watches.isEmpty())
             assertEquals(false, movie.watched)
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun explicitFirstViewingRequiresAValidDateAndSavesWithTheMovie() {
+        val folder = Files.createTempDirectory("momently-first-viewing")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            runComposeUiTest {
+                setContent { Box(Modifier.width(390.dp)) { App(library, NoDocuments) } }
+                await("addMovie").performClick()
+                await("addManual").performClick()
+                await("movieTitle").performTextInput("The Shore")
+                await("movieWatched").performScrollTo().performClick()
+                await("firstViewingOther").performScrollTo().performClick()
+                await("firstViewingDate").performScrollTo().performTextInput("2023-02-29")
+                await("save").performScrollTo().performClick()
+                await("firstViewingError").performScrollTo().assertIsDisplayed()
+                assertTrue(runBlocking { library.movies.entries.first().isEmpty() })
+                await("firstViewingDate").performScrollTo().performTextReplacement("2024-02-29")
+                await("save").performScrollTo().performClick()
+                await("movieHeading").assertTextContains("The Shore")
+            }
+            val movie = runBlocking { library.movies.entries.first().single() }
+            assertEquals("2024-02-29", movie.watches.single().date.toString())
+            assertEquals(false, movie.seenWithoutHistory)
         } finally {
             library.close()
             folder.toFile().deleteRecursively()
