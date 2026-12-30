@@ -106,6 +106,10 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
     var artistId by rememberSaveable { mutableStateOf<String?>(null) }
     var albumId by rememberSaveable { mutableStateOf<String?>(null) }
     var songId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Track changes replace the current song, not the group or row that opened the detail.
+    var originSong by rememberSaveable { mutableStateOf<String?>(null) }
+    var songAlbum by rememberSaveable { mutableStateOf<String?>(null) }
+    val returning = remember { ShelfReturnFocus() }
     val field = rememberShelfBrowsing("directory-" + view.name).field
     val query = field.text.toString()
     val states = rememberSaveableStateHolder()
@@ -116,9 +120,20 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
     val margin = if (LocalShellCompact.current) 16.dp else 24.dp
     fun back() {
         when {
-            songId != null -> songId = null
-            albumId != null -> albumId = null
-            else -> artistId = null
+            songId != null -> {
+                returning.returnTo(originSong?.let { "directorySong-$it" })
+                songId = null
+                originSong = null
+                songAlbum = null
+            }
+            albumId != null -> {
+                returning.returnTo("album-$albumId")
+                albumId = null
+            }
+            else -> {
+                returning.returnTo("artist-$artistId")
+                artistId = null
+            }
         }
     }
     if (LocalNavigationEventDispatcherOwner.current != null) {
@@ -166,7 +181,10 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
                         ShelfIdentity(MediaRef(MediaKind.MUSIC, song.id), info.title,
                             ShelfCaption(listOf(info.artist, info.album).filter { it.isNotBlank() }.joinToString(" · "),
                                 info.rating, info.favorite, song.listens.firstOrNull()?.date))
-                        MusicDetails(library, song, entries, albumId) { songId = it.id }
+                        MusicDetails(library, song, entries, songAlbum) { track, release ->
+                            songAlbum = release
+                            songId = track.id
+                        }
                         HorizontalDivider()
                         EntryMetadata(MediaKind.MUSIC, song.id, info.title)
                     }
@@ -178,7 +196,14 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
                             index.albums.filter { it.id in ids }
                         }
                     }
-                    GroupDetails(group, albums, { albumId = it }, { songId = it })
+                    returning.Fallback(backFocus, false) { key ->
+                        albums.any { it.key == key } || group.songs.any { "directorySong-" + it.id == key }
+                    }
+                    GroupDetails(group, albums, returning, { albumId = it }) {
+                        originSong = it
+                        songAlbum = albumId
+                        songId = it
+                    }
                 }
                 nested -> LaunchedEffect(songId, albumId, artistId) { back() }
                 else -> states.SaveableStateProvider("index") {
@@ -196,6 +221,7 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
                                 }
                         }
                     }
+                    returning.Fallback(searchFocus, true) { key -> visible.any { it.key == key } }
                     if (visible.isEmpty()) {
                         Text(stringResource(when {
                             query.isNotBlank() -> Res.string.music_no_matches
@@ -205,7 +231,7 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
                     } else key(query) {
                         LazyColumn(Modifier.fillMaxSize()) {
                             items(visible, key = { it.key }) { row ->
-                                GroupRow(row) {
+                                GroupRow(row, returning) {
                                     if (view == MusicView.Artists) artistId = row.id else albumId = row.id
                                 }
                             }
@@ -218,9 +244,9 @@ internal fun MusicDirectory(library: MusicLibrary, view: MusicView) {
 }
 
 @Composable
-private fun GroupRow(row: MusicGroup, open: () -> Unit) {
+private fun GroupRow(row: MusicGroup, returning: ShelfReturnFocus, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().testTag(row.key).clickable(role = Role.Button, onClick = open)
+    Row(returning.item(row.key).fillMaxWidth().testTag(row.key).clickable(role = Role.Button, onClick = open)
         .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val representative = row.songs.first()
@@ -238,7 +264,10 @@ private fun GroupRow(row: MusicGroup, open: () -> Unit) {
 }
 
 @Composable
-private fun GroupDetails(group: MusicGroup, albums: List<MusicGroup>, openAlbum: (String) -> Unit, openSong: (String) -> Unit) {
+private fun GroupDetails(
+    group: MusicGroup, albums: List<MusicGroup>, returning: ShelfReturnFocus,
+    openAlbum: (String) -> Unit, openSong: (String) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -251,7 +280,7 @@ private fun GroupDetails(group: MusicGroup, albums: List<MusicGroup>, openAlbum:
         }
         if (albums.isNotEmpty()) {
             item { Text(stringResource(Res.string.music_albums), style = MaterialTheme.typography.titleMedium) }
-            items(albums, key = { it.key }) { album -> GroupRow(album) { openAlbum(album.id) } }
+            items(albums, key = { it.key }) { album -> GroupRow(album, returning) { openAlbum(album.id) } }
         }
         item {
             Text(stringResource(if (group.artist == null) Res.string.music_songs else Res.string.shelves_tracks),
@@ -259,7 +288,8 @@ private fun GroupDetails(group: MusicGroup, albums: List<MusicGroup>, openAlbum:
             HorizontalDivider()
         }
         items(group.songs, key = { it.id }) { song ->
-            Row(Modifier.fillMaxWidth().testTag("directorySong-" + song.id)
+            val tag = "directorySong-" + song.id
+            Row(returning.item(tag).fillMaxWidth().testTag(tag)
                 .clickable(role = Role.Button) { openSong(song.id) }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (group.artist != null) {

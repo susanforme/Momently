@@ -26,7 +26,9 @@ internal fun RecordingReleasePicker(
     if (!open) return
     var offsets by remember { mutableStateOf(listOf(0)) }
     val start = offsets.last()
-    var page by remember(start) { mutableStateOf<ReleasePage?>(null) }
+    // Keep the last successful page available even when paging fails or the network drops.
+    var previous by remember { mutableStateOf<Pair<Int, ReleasePage>?>(null) }
+    var page by remember(start) { mutableStateOf(previous?.takeIf { it.first == start }?.second) }
     var release by remember(start) { mutableStateOf<RecordingRelease?>(null) }
     val selected = release
     var tracks by remember(selected) { mutableStateOf<List<TrackLocation>?>(null) }
@@ -49,6 +51,11 @@ internal fun RecordingReleasePicker(
         TextButton({ release = null }, Modifier.testTag("releaseChange")) { Text(stringResource(Res.string.maze_back)) }
         Text(selected.label(), style = MaterialTheme.typography.titleSmall)
     }
+    if (selected == null && offsets.size > 1) {
+        TextButton({ offsets = offsets.dropLast(1) }, Modifier.testTag("releasePrevious")) {
+            Text(stringResource(Res.string.episodes_previous))
+        }
+    }
     when {
         failure != null -> {
             Text(stringResource(if (failure is ProviderBusyException) Res.string.metadata_busy
@@ -67,16 +74,16 @@ internal fun RecordingReleasePicker(
         }
         else -> {
             if (result.entries.isEmpty()) Text(stringResource(Res.string.release_no_results), notice)
-            if (offsets.size > 1) TextButton({ offsets = offsets.dropLast(1) }, Modifier.testTag("releasePrevious")) {
-                Text(stringResource(Res.string.episodes_previous))
-            }
             result.entries.forEach { candidate ->
                 OutlinedButton({ release = candidate }, Modifier.fillMaxWidth().testTag("releaseChoice-" + candidate.id)) {
                     Text(candidate.label())
                 }
             }
             result.nextOffset?.let { next ->
-                TextButton({ offsets = offsets + next }, Modifier.testTag("releaseNext")) {
+                TextButton({
+                    previous = start to result
+                    offsets = offsets + next
+                }, Modifier.testTag("releaseNext")) {
                     Text(stringResource(Res.string.server_next))
                 }
             }

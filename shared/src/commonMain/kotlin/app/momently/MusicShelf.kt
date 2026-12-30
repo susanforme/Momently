@@ -49,6 +49,7 @@ internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
 @Composable
 private fun SongShelf(library: MusicLibrary, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var nextTrack by remember { mutableStateOf<Pair<String, String>?>(null) }
     RecordShelf(
         kind = MediaKind.MUSIC,
         request = request,
@@ -75,13 +76,20 @@ private fun SongShelf(library: MusicLibrary, request: OpenEntry?) {
         onAdd = { adding = true },
         addDialog = { entries, created -> if (adding) MusicEditor(library, null, entries, created) { adding = false } },
     ) { song, entries, select ->
-        MusicDetails(library, song, entries, select = select)
+        // RecordShelf keys details by song. Carry the chosen release across one track jump
+        // without changing which album opens on subsequent independent visits.
+        val album by rememberSaveable(song.id) { mutableStateOf(nextTrack?.takeIf { it.first == song.id }?.second) }
+        SideEffect { nextTrack = null }
+        MusicDetails(library, song, entries, album) { track, release ->
+            nextTrack = track.id to release
+            select(track)
+        }
     }
 }
 
 @Composable
 internal fun MusicDetails(
-    library: MusicLibrary, song: Song, entries: List<Song>, albumContext: String? = null, select: (Song) -> Unit,
+    library: MusicLibrary, song: Song, entries: List<Song>, albumContext: String?, select: (Song, String) -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
@@ -100,7 +108,7 @@ internal fun MusicDetails(
     }
     if (draft.note.isNotBlank()) Text(draft.note)
     MusicReleases(library, song, albumContext) { albumId ->
-        key(albumId) { AlbumTracks(song, entries, albumId, select) }
+        key(albumId) { AlbumTracks(song, entries, albumId) { select(it, albumId) } }
     }
     HorizontalDivider()
     Text(
