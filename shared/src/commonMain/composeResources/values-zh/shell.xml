@@ -6,7 +6,7 @@
     <string name="shell_tv">剧集</string>
     <string name="shell_back">返回</string>
     <string name="shell_clear">清空搜索词</string>
-    <string name="shell_results">共 %1$d 项匹配</string>
+    <string name="shell_results">%1$d 条命中</string>
     <string name="shell_no_events">记录电影、游戏、剧集或音乐的体验后，就能在这里按日期回顾。</string>
     <string name="shell_reset">重置筛选</string>
 </resources>

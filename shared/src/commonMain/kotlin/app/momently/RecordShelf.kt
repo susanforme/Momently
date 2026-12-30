@@ -195,7 +195,8 @@ internal fun <T : Any> RecordShelf(
             Column(Modifier.fillMaxSize().then(behind)) {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
-                        .padding(horizontal = gutter, vertical = if (compact) 12.dp else 16.dp),
+                        .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
+                            bottom = if (compact && !empty) 4.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     CollectionBar(kind.label(), compact, empty, grid, { grid = it }, null, addLabel, "addEntry", onAdd,
@@ -334,7 +335,7 @@ internal fun BoxScope.ShelfDrawer(
 ) {
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
-    ShelfModal(close)
+    ShelfDetail(close)
     val back = stringResource(Res.string.shelf_back)
     val backFocus = remember { FocusRequester() }
     Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .25f))

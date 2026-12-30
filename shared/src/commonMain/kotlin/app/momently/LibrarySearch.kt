@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
@@ -65,8 +67,10 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     val fill = if (desktop && session.visible) colors.surfaceContainerLowest else colors.surfaceContainerLow
-    Row(modifier.heightIn(min = 40.dp).background(fill, shape)
-        .then(if (session.focused) Modifier.border(1.dp, colors.primary, shape) else Modifier)
+    val height = if (desktop) WindowSearchHeight else 40.dp
+    Row(modifier.heightIn(min = height).background(fill, shape)
+        .then(if (session.focused) Modifier.border(1.dp, if (desktop) colors.outlineVariant else colors.primary, shape) else Modifier)
+        .pointerInput(session) { detectTapGestures { session.show() } }
         .padding(start = 12.dp, end = if (session.visible) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StitchIcon(Glyph.Search, Modifier.size(18.dp), colors.onSurfaceVariant)
@@ -77,23 +81,34 @@ internal fun GlobalSearchInput(session: LibrarySearchSession, modifier: Modifier
             lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             onKeyboardAction = { performDefault -> session.history.confirm(text); performDefault() },
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
+            textStyle = (if (desktop) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium).copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary),
             decorator = { field ->
-                Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.heightIn(min = height), contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) Text(stringResource(if (desktop) Res.string.window_search else Res.string.discover_hint),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                     field()
                 }
             })
-        if (desktop && (!session.visible || text.isEmpty())) Text(if (mac) "⌘K" else "Ctrl K",
-            Modifier.background(colors.surfaceContainer, MaterialTheme.shapes.small).padding(horizontal = 6.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
-        if (session.visible && text.isNotEmpty()) ShellButton(Glyph.Close, stringResource(Res.string.shell_clear), "clearQuery") {
-            query.clearText()
-            session.focus.requestFocus()
+        if (desktop && (!session.visible || text.isEmpty())) SearchShortcut(mac)
+        if (session.visible && text.isNotEmpty()) {
+            val clear = stringResource(Res.string.shell_clear)
+            IconButton({
+                query.clearText()
+                session.focus.requestFocus()
+            }, Modifier.size(height).testTag("clearQuery").semantics { contentDescription = clear }) {
+                StitchIcon(Glyph.Close, Modifier.size(16.dp), colors.onSurfaceVariant)
+            }
         }
+    }
+}
+
+@Composable
+internal fun SearchAction(icon: Glyph, label: String, tag: String, onClick: () -> Unit) {
+    IconButton(onClick, Modifier.size(if (LocalShellCompact.current) 48.dp else 32.dp)
+        .testTag(tag).semantics { contentDescription = label }) {
+        StitchIcon(icon, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -117,32 +132,45 @@ internal fun LibrarySearch(library: MediaLibrary, session: LibrarySearchSession)
         session.limit = SEARCH_BATCH
         session.matches = emptyList()
     }
+    var expanded by remember(session, term.isEmpty()) { mutableStateOf(false) }
+    val showFilters = term.isEmpty() || filter.active || expanded
     Column(Modifier.fillMaxWidth().imePadding()) {
-        Column(Modifier.padding(horizontal = gutter)) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (compact) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 ShellButton(Glyph.Back, stringResource(Res.string.shell_back), "shellBack", session::close)
-                if (compact) GlobalSearchInput(session, Modifier.weight(1f), desktop = false)
-                else Box(Modifier.weight(1f)) {
-                    SearchFilterBar(filter, library.searchTags) { session.filter = it }
-                }
-                SearchHistoryButtons(history, input) { query.setTextAndPlaceCursorAtEnd(it) }
+                GlobalSearchInput(session, Modifier.weight(1f), desktop = false)
             }
-            history.feedback?.let { SearchHistoryNotice(it) }
-            if (compact) SearchFilterBar(filter, library.searchTags) { session.filter = it }
         }
-        HorizontalDivider()
-        count?.let { (size, more) ->
-            Row(Modifier.fillMaxWidth().background(if (compact) colors.surfaceContainerLowest else colors.surfaceContainerLow)
-                .padding(horizontal = if (compact) 16.dp else 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(if (compact) Res.string.index_results else Res.string.index_label), Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().background(if (compact) colors.surfaceContainerLowest else colors.surfaceContainerLow)
+            .padding(start = if (compact) 16.dp else 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(if (compact) Res.string.index_results else Res.string.index_label), Modifier.weight(1f),
+                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            count?.let { (size, more) ->
                 val duration = if (compact) null else elapsed?.let { stringResource(Res.string.index_elapsed, it.toInt()) }
-                Text(listOfNotNull(stringResource(if (more) Res.string.search_showing else Res.string.shell_results, size),
+                val countText = when {
+                    more -> Res.string.search_showing
+                    compact -> Res.string.index_count_compact
+                    else -> Res.string.shell_results
+                }
+                Text(listOfNotNull(stringResource(countText, size),
                     duration).joinToString(" · "), Modifier.testTag("searchCount").semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
             }
+            if (term.isNotEmpty() && !filter.active) {
+                SearchAction(Glyph.Filter, stringResource(Res.string.query_filters), "showSearchFilters") {
+                    expanded = !expanded
+                }
+            }
+            SearchHistoryButtons(history, input) { query.setTextAndPlaceCursorAtEnd(it) }
+            if (!compact) SearchAction(Glyph.Close, stringResource(Res.string.shell_back), "shellBack", session::close)
         }
+        Column(Modifier.padding(horizontal = gutter)) {
+            history.feedback?.let { SearchHistoryNotice(it) }
+            if (showFilters) SearchFilterBar(filter, library.searchTags) { session.filter = it }
+        }
+        HorizontalDivider()
         if (term.isEmpty() && !filter.active) {
             Text(stringResource(Res.string.query_start), Modifier.padding(gutter), color = colors.onSurfaceVariant)
         } else {
@@ -345,18 +373,22 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit, h
                     color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (hit.favorite && !card) {
-            val favoriteLabel = stringResource(Res.string.favorite_label)
-            StitchIcon(Glyph.Heart, Modifier.size(16.dp).semantics { contentDescription = favoriteLabel })
-        }
-        if (!card) hit.rating?.let { rating ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                CollectionScore(rating)
+        when {
+            card -> StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), muted)
+            highlighted && !compact -> Text(stringResource(Res.string.index_enter), style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace, color = muted)
+            else -> {
+                if (hit.favorite) {
+                    val favoriteLabel = stringResource(Res.string.favorite_label)
+                    StitchIcon(Glyph.Heart, Modifier.size(16.dp).semantics { contentDescription = favoriteLabel })
+                }
+                hit.rating?.let { rating ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        CollectionScore(rating)
+                    }
+                }
             }
         }
-        if (compact) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), muted)
-        else if (highlighted && hit.rating == null) Text(stringResource(Res.string.index_enter),
-            style = MaterialTheme.typography.labelSmall, color = muted)
     }
     if (!card) HorizontalDivider()
 }

@@ -24,7 +24,7 @@ internal fun MusicArtistBoard(
     people: List<MusicArtist>, entries: List<Song>, returning: ShelfReturnFocus,
     close: () -> Unit, openAlbum: (String) -> Unit, openSong: (String) -> Unit,
 ) {
-    ShelfModal(close)
+    ShelfDetail(close, blocksRail = false)
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     val title = stringResource(Res.string.board_artist, person.name)

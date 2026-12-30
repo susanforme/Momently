@@ -122,7 +122,7 @@ class GameArchiveFlowTest {
                 node("entry-$base").performClick()
                 node("gameTabRecords").assertIsSelected()
                 val header = hasAnyAncestor(hasTestTag("gameArchiveBar"))
-                onNode(hasTestTag("gameLog") and header).assertIsDisplayed()
+                onNode(hasTestTag("gameLog") and header).assertIsDisplayed().assertHasClickAction()
                 onNode(hasTestTag("gameGallery") and header).assertDoesNotExist()
                 onNode(hasTestTag("detailSearch") and header).assertDoesNotExist()
                 if (width < 840) {
@@ -204,6 +204,13 @@ class GameArchiveFlowTest {
                 node("gameSession-" + session.id).assertExists()
                 assertEquals(60L, records().single { it.id == base }.totalMinutes)
                 assertEquals(120L, records().single { it.id == version.id }.totalMinutes)
+                click("gameTabAnalytics")
+                node("gameAnalysisPartial").assertExists()
+                node("gameAnalysisAverage").assertTextContains("—")
+                val days = node("gameAnalysisDays").fetchSemanticsNode().boundsInRoot
+                val average = node("gameAnalysisAverage").fetchSemanticsNode().boundsInRoot
+                assertEquals(days.top, average.top)
+                assertTrue(days.right < average.left)
             }
         } finally {
             library.close()

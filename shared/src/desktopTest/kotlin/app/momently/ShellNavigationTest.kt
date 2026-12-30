@@ -93,6 +93,7 @@ class ShellNavigationTest {
             await("libraryQuery").performTextInput("ocean")
             await("hit-$song")
             await("hit-$game")
+            await("showSearchFilters").performClick()
             await("searchFilter-GAME").performClick().assertIsOn()
             onNodeWithTag("hit-$song").assertDoesNotExist()
             onNodeWithTag("hit-$game").assertIsDisplayed()

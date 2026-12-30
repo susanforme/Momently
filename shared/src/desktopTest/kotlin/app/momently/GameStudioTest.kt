@@ -44,6 +44,11 @@ class GameStudioTest {
                 val expected = listOf("—", "0 min", "1 min", "2.5 h")
                 assertEquals(expected.size, ids.size)
                 for ((id, text) in ids.zip(expected)) {
+                    val card = "entry-$id"
+                    waitUntil(conditionDescription = card, timeoutMillis = 10000) {
+                        onAllNodesWithTag(card).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    onNodeWithTag(card).requestFocus()
                     val tag = "tileTime-$id"
                     waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
                         onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()

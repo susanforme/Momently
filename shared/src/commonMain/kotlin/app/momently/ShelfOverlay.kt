@@ -20,6 +20,11 @@ import org.jetbrains.compose.resources.stringResource
 
 internal class ShelfOverlay {
     var close by mutableStateOf<(() -> Unit)?>(null)
+    var blocksRail by mutableStateOf(true)
+
+    fun leavePage() {
+        if (!blocksRail) close?.invoke()
+    }
 }
 
 internal val LocalShelfOverlay = staticCompositionLocalOf<ShelfOverlay?> { null }
@@ -27,12 +32,17 @@ internal val LocalMovieSources = staticCompositionLocalOf<ServerStore?> { null }
 internal val LocalOpenReview = compositionLocalOf<((ServerProfile, ServerBinding) -> Unit)?> { null }
 
 @Composable
-internal fun ShelfModal(close: () -> Unit) {
+internal fun ShelfDetail(close: () -> Unit, blocksRail: Boolean = true) {
     val overlay = LocalShelfOverlay.current ?: return
     val dismiss by rememberUpdatedState(close)
-    DisposableEffect(overlay) {
+    DisposableEffect(overlay, blocksRail) {
+        // Only drawers cover the rail. Full-page profiles still own mobile back and search dismissal.
+        overlay.blocksRail = blocksRail
         overlay.close = { dismiss() }
-        onDispose { overlay.close = null }
+        onDispose {
+            overlay.close = null
+            overlay.blocksRail = true
+        }
     }
 }
 

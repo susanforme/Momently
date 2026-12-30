@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.momently.media.MediaKind
 import app.momently.resources.*
@@ -66,10 +67,14 @@ internal fun ExperienceHistory(
     val interaction = if (canExpand) {
         Modifier.semantics { stateDescription = state }.clickable(role = Role.Button, onClick = onToggle)
     } else Modifier.semantics(mergeDescendants = true) {}
+    val movie = kind == MediaKind.MOVIE && !removed
+    val countLabel = if (movie) stringResource(Res.string.film_watch_count, count) else count.toString()
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag).then(interaction),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(label), Modifier.weight(1f),
+            style = if (movie) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium)
+        Text(countLabel, style = if (movie) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+            fontFamily = if (movie) FontFamily.Monospace else null, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (canExpand) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp).rotate(if (expanded) 90f else 0f))
     }
 }

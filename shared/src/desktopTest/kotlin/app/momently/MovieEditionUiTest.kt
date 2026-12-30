@@ -52,7 +52,8 @@ class MovieEditionUiTest {
                     save("save")
                 }
                 val movie = film()
-                node("movieHistory").assertTextContains("2")
+                node("movieHistory").assertTextContains("2", substring = true)
+                click("movieHistory")
                 click("editWatch")
                 val current = movie.watches.first()
                 node("chooseEdition-" + current.editionId).assertIsSelected()

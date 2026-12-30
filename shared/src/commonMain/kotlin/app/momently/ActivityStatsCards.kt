@@ -22,43 +22,49 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun StatsHero(period: ActivityPeriod, data: DashboardData, wide: Boolean, onClick: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onPrimary
+    val colors = MaterialTheme.colorScheme
     Surface(onClick, Modifier.fillMaxWidth().testTag("overviewHero"), shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primary, contentColor = ink) {
         Row(Modifier.padding(if (wide) 24.dp else 16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(when {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 4.dp)) {
+                val title = stringResource(when {
                     period.undated -> Res.string.overview_hero_undated
                     period.week != null -> Res.string.overview_hero_week
                     period.month != null -> Res.string.overview_hero_month
                     period.year != null -> Res.string.overview_hero_year
                     else -> Res.string.overview_hero_all
-                }), style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = .8f))
-                FlowRow(Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (wide) Arrangement.spacedBy(16.dp) else Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text(if (data.total == 0L) stringResource(Res.string.overview_no_time) else mediaDuration(data.total),
-                        style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    data.comparison?.let { change ->
-                        val sign = if (change > 0) "+" else ""
-                        Row(Modifier.background(ink.copy(alpha = .12f), RoundedCornerShape(50))
-                            .padding(horizontal = 10.dp, vertical = 3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (change != 0L) StitchIcon(Glyph.ArrowRight,
-                                Modifier.size(14.dp).rotate(if (change > 0L) -90f else 90f), ink)
-                            Text(stringResource(when (period.span) {
-                            StatsSpan.Week -> Res.string.overview_change_week
-                            StatsSpan.Month -> Res.string.overview_change_month
-                            else -> Res.string.overview_change_year
-                            }, sign + change + "%"), style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
+                })
                 val notes = listOfNotNull(
                     if (data.total > data.summary.minutes) stringResource(Res.string.overview_estimate) else null,
                     if (data.unknownCount > 0) stringResource(Res.string.overview_omitted, data.unknownCount) else null,
                 )
-                if (notes.isNotEmpty()) Text(notes.joinToString(" "), style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = .8f))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = if (wide) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                        color = ink.copy(alpha = .8f))
+                    if (notes.isNotEmpty()) Text(notes.joinToString(" "), style = MaterialTheme.typography.labelSmall,
+                        color = ink.copy(alpha = .8f))
+                }
+                FlowRow(Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (wide) Arrangement.spacedBy(12.dp) else Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(if (data.total == 0L) stringResource(Res.string.overview_no_time) else mediaDuration(data.total),
+                        style = MaterialTheme.typography.headlineLarge)
+                    data.comparison?.let { change ->
+                        val sign = if (change > 0) "+" else ""
+                        Row(Modifier.background(colors.primaryContainer, RoundedCornerShape(50))
+                            .padding(horizontal = if (wide) 10.dp else 8.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (change != 0L) StitchIcon(Glyph.ArrowRight,
+                                Modifier.size(14.dp).rotate(if (change > 0L) -90f else 90f), colors.onPrimaryContainer)
+                            Text(stringResource(when (period.span) {
+                                StatsSpan.Week -> Res.string.overview_change_week
+                                StatsSpan.Month -> Res.string.overview_change_month
+                                else -> Res.string.overview_change_year
+                            }, sign + change + "%"), style = MaterialTheme.typography.labelSmall, color = colors.onPrimaryContainer)
+                        }
+                    }
+                }
             }
             if (wide && data.months.any { it.minutes > 0 }) {
                 val max = data.months.maxOf { it.minutes }
@@ -87,12 +93,12 @@ internal fun StatsCategories(data: DashboardData, wide: Boolean, select: (MediaK
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp)) {
                 for (kind in row) {
                     Surface({ select(kind) }, Modifier.weight(1f).fillMaxHeight().testTag("overviewKind-" + kind.name),
-                        shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest,
+                        shape = MaterialTheme.shapes.small, color = colors.surfaceContainerLowest,
                         border = BorderStroke(1.dp, colors.outlineVariant)) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp)) {
                             Box(Modifier.size(if (wide) 40.dp else 36.dp).background(colors.surfaceContainerLow,
-                                MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
+                                MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
                                 StitchIcon(kind.icon, Modifier.size(if (wide) 20.dp else 18.dp))
                             }
                             Column(Modifier.weight(1f)) {
@@ -118,9 +124,11 @@ internal fun StatsCategories(data: DashboardData, wide: Boolean, select: (MediaK
 @Composable
 internal fun StatsPanel(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier.background(colors.surfaceContainerLowest, MaterialTheme.shapes.large)
-        .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.large).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val compact = LocalShellCompact.current
+    val padding = if (compact) 12.dp else 16.dp
+    Column(modifier.background(colors.surfaceContainerLowest, MaterialTheme.shapes.small)
+        .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.small).padding(padding),
+        verticalArrangement = Arrangement.spacedBy(padding)) {
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         content()
     }
@@ -145,10 +153,10 @@ internal fun StatsFavorites(period: ActivityPeriod, data: DashboardData, modifie
         StatsSpan.All -> Res.string.overview_favorites
     })
     val timed = data.favorites.any { it.minutes > 0L }
-    val shape = MaterialTheme.shapes.large
+    val shape = MaterialTheme.shapes.small
     val border = BorderStroke(1.dp, colors.outlineVariant)
     Column(modifier.background(colors.surfaceContainerLow, shape).border(border, shape).padding(if (compact) 12.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(shape = RoundedCornerShape(6.dp), color = colors.surfaceContainerLowest, border = border) {
@@ -185,19 +193,19 @@ private fun RankedFavorite(item: StatsWork, rank: Int, timed: Boolean, modifier:
     val compact = LocalShellCompact.current
     val platform = item.hit.subtitle.takeIf { item.hit.kind == MediaKind.GAME && it.isNotBlank() }
     Surface(open, modifier.testTag("overviewFavorite-" + item.hit.id),
-        shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLowest,
+        shape = MaterialTheme.shapes.small, color = colors.surfaceContainerLowest,
         border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 1.dp) {
         Row(Modifier.padding(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WorkImage(item, if (compact) 44 else 68)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+            WorkImage(item, if (compact) 48 else 68)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(Res.string.overview_rank, rank),
-                    Modifier.background(if (rank == 1) colors.primary else colors.surfaceContainerLow,
-                        RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                    color = if (rank == 1) colors.onPrimary else colors.onSurfaceVariant,
+                    Modifier.background(if (rank == 1) colors.surfaceContainer else colors.surfaceContainerLow,
+                        RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+                    color = if (rank == 1) colors.onSurface else colors.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
                 Text(item.hit.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (platform != null) ArchivePlatformLogo(platform.substringBefore(" · "), Modifier.size(14.dp))
                     else StitchIcon(item.hit.kind.icon, Modifier.size(14.dp), colors.onSurfaceVariant)
@@ -206,8 +214,8 @@ private fun RankedFavorite(item: StatsWork, rank: Int, timed: Boolean, modifier:
                 }
                 Text(if (timed) mediaDuration(item.minutes.takeIf { it > 0 })
                     else stringResource(Res.string.overview_count, item.count),
-                    style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold)
+                    style = if (compact) MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace)
+                        else MaterialTheme.typography.titleMedium)
             }
         }
     }

@@ -2,6 +2,7 @@ package app.momently
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -161,7 +162,7 @@ internal fun CategoryStrip(current: MediaKind, select: (MediaKind) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainerLow)) {
         // Keep the selected category visible at 320 dp, even after navigating from a search hit.
         val columns = if (maxWidth < 252.dp * layoutFontScale) 2 else 4
-        Column(Modifier.fillMaxWidth().padding(4.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (line in categories.chunked(columns)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -169,9 +170,10 @@ internal fun CategoryStrip(current: MediaKind, select: (MediaKind) -> Unit) {
                         val active = current == kind
                         Box(
                             Modifier.weight(1f)
-                                .then(if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest) else Modifier.clip(shape))
                                 .testTag(kind.tabTag).selectable(active, role = Role.Tab) { select(kind) }
-                                .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 4.dp),
+                                .padding(vertical = 4.dp)
+                                .then(if (active) Modifier.shadow(1.dp, shape).background(colors.surfaceContainerLowest) else Modifier.clip(shape))
+                                .heightIn(min = 32.dp).padding(horizontal = 4.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -203,13 +205,29 @@ private fun ModulesIcon(tint: Color) {
 @Composable
 internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().selectableGroup()) {
+    val search = LocalLibrarySearch.current
+    val enabled = LocalDetailNavigation.current?.enabled != false
+    Row(Modifier.fillMaxWidth().background(colors.surfaceContainerLowest).padding(horizontal = 12.dp).selectableGroup()) {
         for (page in ShellPage.entries) {
+            // Search is an action over the current page, never a selected destination.
+            if (page == ShellPage.Settings && search != null) {
+                val label = stringResource(Res.string.library_search)
+                val tag = if (LocalDesktopWindow.current == null) "librarySearch" else "bottomSearch"
+                Column(Modifier.weight(1f).testTag(tag).semantics { contentDescription = label }
+                    .clickable(enabled = enabled, role = Role.Button, onClick = search::show)
+                    .heightIn(min = 64.dp).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                    StitchIcon(Glyph.Search, Modifier.size(22.dp), colors.onSurfaceVariant)
+                    Text(stringResource(Res.string.search_action), style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                }
+            }
             val active = current == page
             val ink = if (active) colors.onSurface else colors.onSurfaceVariant
             val tag = page.tag
             Column(
-                Modifier.weight(1f).testTag(tag).selectable(active, enabled = LocalDetailNavigation.current?.enabled != false,
+                Modifier.weight(1f).testTag(tag).selectable(active, enabled = enabled,
                     role = Role.Tab) { visit(page) }
                     .heightIn(min = 64.dp).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

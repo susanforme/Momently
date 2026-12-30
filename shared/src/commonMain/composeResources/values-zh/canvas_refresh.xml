@@ -1,6 +1,7 @@
 <resources>
+    <string name="index_count_compact">命中 %1$d 项</string>
     <string name="index_label">本机索引</string>
-    <string name="index_elapsed">%1$d 毫秒</string>
+    <string name="index_elapsed">%1$d ms</string>
     <string name="index_shortcuts">↑↓ 选择    Enter 打开    Esc 收起</string>
     <string name="index_filter">Ctrl/⌘ F · 页内筛选</string>
     <string name="index_enter">回车打开</string>

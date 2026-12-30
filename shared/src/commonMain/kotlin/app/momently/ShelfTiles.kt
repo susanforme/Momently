@@ -206,9 +206,15 @@ internal fun ShelfTile(
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val raised = hovered || focused
+    val compact = LocalShellCompact.current
+    val favorite = if (caption.favorite) stringResource(Res.string.favorite_label) else null
     Surface(
         onClick = open, modifier = modifier.fillMaxWidth().testTag(tag).semantics {
-            if (grid && ref.kind != MediaKind.MUSIC) stateDescription = caption.subtitle
+            if (grid) {
+                val metadata = listOfNotNull(caption.subtitle.takeUnless { ref.kind == MediaKind.MUSIC },
+                    favorite, caption.playTime.takeUnless { compact || raised })
+                if (metadata.isNotEmpty()) stateDescription = metadata.joinToString(" · ")
+            }
         },
         interactionSource = interaction,
         shape = if (grid) RoundedCornerShape(0.dp) else TileCorner,
@@ -219,20 +225,18 @@ internal fun ShelfTile(
                 Box {
                     ShelfArtwork(ref, title, caption, Modifier.fillMaxWidth().aspectRatio(ref.ratio)
                         .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner))
-                    caption.playTime?.let { duration ->
-                        Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = RoundedCornerShape(4.dp),
+                    if (compact || raised) caption.playTime?.let { duration ->
+                        Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {
-                            Text(duration, Modifier.padding(horizontal = 6.dp, vertical = 3.dp).testTag("tileTime-" + ref.id),
+                            Text(duration, Modifier.padding(horizontal = 6.dp, vertical = 2.dp).testTag("tileTime-" + ref.id),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                         }
                     }
-                    if (caption.favorite) {
-                        val label = stringResource(Res.string.favorite_label)
+                    if (raised && caption.favorite) {
                         Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {
-                            StitchIcon(Glyph.Heart, Modifier.padding(6.dp).size(16.dp)
-                                .semantics { contentDescription = label })
+                            StitchIcon(Glyph.Heart, Modifier.padding(6.dp).size(16.dp))
                         }
                     }
                 }
