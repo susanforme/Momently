@@ -26,6 +26,8 @@ internal suspend fun MomentlyDatabase.appendCatalogEpisodes(
         check(seriesQueries.activeSeries(seriesId).executeAsOneOrNull() != null)
         check(episodeSourcesQueries.currentCatalog(seriesId).executeAsOneOrNull() == catalog.showId)
         check(episodeSourcesQueries.seriesSources(seriesId).executeAsList().none { it in selected })
+        check(episodeMappingQueries.linkedAirIds(seriesId, catalog.provider.name, catalog.showId)
+            .executeAsList().none { it in selected })
         rows.groupBy { it.season }.forEach { (number, season) ->
             seriesQueries.ensureSeason(Uuid.random().toString(), seriesId, number.toLong())
             val seasonId = seriesQueries.seasonId(seriesId, number.toLong()).executeAsOne()

@@ -27,6 +27,7 @@ import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
 internal class SqlSeriesLibrary(private val db: MomentlyDatabase) : SeriesLibrary {
+    override val mappings = SqlEpisodeMappings(db)
     private val queries = db.seriesQueries
     private val details = db.episodeDetailsQueries
     override val entries: Flow<List<SeriesEntry>> = queries.seriesEntries().asFlow()
