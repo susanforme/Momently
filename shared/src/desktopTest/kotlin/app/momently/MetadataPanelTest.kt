@@ -19,6 +19,72 @@ import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalTestApi::class)
 class MetadataPanelTest {
+    @Test
+    fun savesOnlyConfirmedLocalOriginalsAndRejectsChangesDuringReview() {
+        val folder = Files.createTempDirectory("momently-export-file")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val service = FixtureService()
+            val store = library.enrichment
+            val original = runBlocking { service.download(ArtworkSource.FILE, "fixture") }.copy(url = null)
+            val bytes = checkNotNull(original.bytes)
+            assertEquals("png", originalExtension(bytes))
+            val ref = runBlocking {
+                val id = library.music.addSong(SongDraft("Song", "Singer"))
+                val key = MediaRef(MediaKind.MUSIC, id)
+                store.setArtwork(key, original, ArtworkRole.ARTIST)
+                store.setArtwork(key, original.copy(source = ArtworkSource.URL, url = "https://example.org/public.png"))
+                key
+            }
+            val writes = mutableListOf<ByteArray>()
+            runComposeUiTest {
+                setContent {
+                    MomentlyTheme {
+                        MetadataPanel(ref, "Song", store, service, saveImage = {
+                            writes.add(it)
+                            writes.size > 1
+                        }) { null }
+                    }
+                }
+                fun await(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                fun click(tag: String) = await(tag).performScrollTo().performClick()
+                await("artworkOpen").performClick()
+                await("artworkRetry")
+                onNodeWithTag("artworkSaveOriginal").assertDoesNotExist()
+                click("artRole-ARTIST")
+                click("artworkSaveOriginal")
+                await("metadataQuestion").assertTextContains("Song", substring = true)
+                await("metadataCancel").performClick()
+                assertTrue(writes.isEmpty())
+                repeat(2) {
+                    click("artworkSaveOriginal")
+                    await("metadataConfirm").performClick()
+                    waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("metadataConfirm").fetchSemanticsNodes().isEmpty() }
+                    assertEquals(it + 1, writes.size)
+                    assertTrue(bytes.contentEquals(writes.last()))
+                    if (it == 0) onNodeWithTag("metadataNotice").assertDoesNotExist()
+                }
+                await("metadataNotice")
+                click("artworkSaveOriginal")
+                runBlocking { store.removeArtwork(ref, ArtworkRole.ARTIST) }
+                await("metadataConfirm").performClick()
+                await("metadataNotice")
+                assertEquals(2, writes.size)
+                await("metadataCancel").performClick()
+                onNodeWithTag("artworkSaveOriginal").assertDoesNotExist()
+            }
+            assertEquals(1, service.downloads)
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
     private class FixtureService : MetadataService {
         var searches = 0
         var downloads = 0
@@ -164,6 +230,7 @@ class MetadataPanelTest {
             val files = object : BackupFiles {
                 override suspend fun save(text: String, format: ExportFormat) = false
                 override suspend fun open(): String? = null
+                override suspend fun saveImage(bytes: ByteArray): Boolean = error("Unexpected image export")
                 override suspend fun openImage(): ByteArray? = null
             }
             val sources = EntrySources(library.enrichment, service, files)

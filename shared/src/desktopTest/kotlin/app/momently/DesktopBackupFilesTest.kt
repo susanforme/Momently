@@ -1,19 +1,63 @@
 package app.momently
 
+import app.momently.media.MAX_ARTWORK_BYTES
 import app.momently.media.MAX_BACKUP_BYTES
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.RandomAccessFile
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import javax.imageio.ImageIO
 import kotlin.test.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 
 internal object NoDocuments : BackupFiles {
+    override suspend fun saveImage(bytes: ByteArray): Boolean = error("Unexpected image export")
     override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
     override suspend fun save(text: String, format: ExportFormat): Boolean = error("Unexpected document save")
     override suspend fun open(): String? = error("Unexpected document open")
 }
 
 class DesktopBackupFilesTest {
+    private fun original(extension: String): ByteArray = ByteArrayOutputStream().use { output ->
+        check(ImageIO.write(BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB), extension, output))
+        output.toByteArray()
+    }
+
+    @Test
+    fun exportsTheValidatedOriginalWithoutReencodingOrOverwriting() = runBlocking {
+        val directory = Files.createTempDirectory("momently-original")
+        try {
+            for (extension in listOf("png", "jpg")) {
+                val expected = original(extension)
+                val input = expected.copyOf()
+                val target = directory.resolve("原图.$extension")
+                assertTrue(saveDesktopOriginal(input) { suggested ->
+                    assertEquals(extension, suggested)
+                    input.fill(0) // Simulate the caller releasing the source while the picker is open.
+                    target
+                })
+                assertContentEquals(expected, Files.readAllBytes(target))
+                assertFailsWith<FileAlreadyExistsException> { saveDesktopOriginal(expected) { target } }
+                assertContentEquals(expected, Files.readAllBytes(target))
+            }
+            assertEquals(2L, Files.list(directory).use { it.count() })
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun cancellationIsDistinctFromInvalidOrOversizedArtwork() = runBlocking {
+        assertFalse(saveDesktopOriginal(original("png")) { null })
+        for (bytes in listOf(ByteArray(32), ByteArray(MAX_ARTWORK_BYTES + 1))) {
+            assertFailsWith<IllegalArgumentException> {
+                saveDesktopOriginal(bytes) { fail("Invalid input should not open the picker") }
+            }
+        }
+    }
+
     @Test
     fun verifiesUnicodeAndNeverOverwritesAnExistingFile() {
         val directory = Files.createTempDirectory("momently-documents")

@@ -15,7 +15,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
-    private suspend fun select(mode: Int, format: ExportFormat = ExportFormat.JSON): Path? = suspendCancellableCoroutine { continuation ->
+    private suspend fun select(mode: Int, extension: String = ExportFormat.JSON.extension): Path? = suspendCancellableCoroutine { continuation ->
         // Enter the modal AWT loop after Compose has released the current input dispatch.
         EventQueue.invokeLater {
             if (!continuation.isActive) return@invokeLater
@@ -30,7 +30,7 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
                     if (!continuation.isActive) return@runCatching null
                     if (mode == FileDialog.SAVE) {
                         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-                        dialog.file = "Momently-$stamp.${format.extension}"
+                        dialog.file = "Momently-$stamp.$extension"
                     }
                     dialog.isVisible = true
                     dialog.files.singleOrNull()?.toPath()
@@ -40,6 +40,9 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
             })
         }
     }
+
+    override suspend fun saveImage(bytes: ByteArray): Boolean =
+        saveDesktopOriginal(bytes) { extension -> select(FileDialog.SAVE, extension) }
 
     override suspend fun openImage(): ByteArray? {
         val path = select(FileDialog.LOAD) ?: return null
@@ -52,10 +55,22 @@ class DesktopBackupFiles(private val owner: Frame) : BackupFiles {
     }
 
     override suspend fun save(text: String, format: ExportFormat): Boolean {
-        val path = select(FileDialog.SAVE, format) ?: return false
+        val path = select(FileDialog.SAVE, format.extension) ?: return false
         withContext(Dispatchers.IO) { writeBackup(path, text) { ensureActive() } }
         return true
     }
+}
+
+internal suspend fun saveDesktopOriginal(
+    bytes: ByteArray,
+    choose: suspend (String) -> Path?,
+): Boolean = withContext(Dispatchers.IO) {
+    require(bytes.size in 1..MAX_ARTWORK_BYTES)
+    val snapshot = bytes.copyOf()
+    val path = choose(originalExtension(snapshot)) ?: return@withContext false
+    ensureActive()
+    writeDocument(path, snapshot, MAX_ARTWORK_BYTES) { ensureActive() }
+    true
 }
 
 internal fun readBackup(path: Path): String =
@@ -69,14 +84,17 @@ private fun readDocument(path: Path, maxBytes: Int): ByteArray {
 }
 
 internal fun writeBackup(path: Path, json: String, checkActive: () -> Unit = {}) {
-    val bytes = json.encodeToByteArray()
-    require(bytes.size in 1..MAX_BACKUP_BYTES)
+    writeDocument(path, json.encodeToByteArray(throwOnInvalidSequence = true), MAX_BACKUP_BYTES, checkActive)
+}
+
+private fun writeDocument(path: Path, bytes: ByteArray, limit: Int, checkActive: () -> Unit) {
+    require(bytes.size in 1..limit)
     val temp = Files.createTempFile(path.toAbsolutePath().parent, ".momently-", ".part")
     try {
         Files.write(temp, bytes)
-        check(readBackup(temp) == json)
+        check(readDocument(temp, limit).contentEquals(bytes))
         checkActive()
-        // Never replace an existing backup or the live library, even on a name collision.
+        // Never replace an existing file, even on a name collision.
         Files.move(temp, path)
     } finally {
         Files.deleteIfExists(temp)

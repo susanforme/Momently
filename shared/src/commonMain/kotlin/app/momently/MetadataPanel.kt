@@ -29,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -60,9 +61,10 @@ internal fun MetadataPanel(
     title: String,
     store: EnrichmentStore,
     service: MetadataService,
+    saveImage: (suspend (ByteArray) -> Boolean)? = null,
     chooseImage: suspend () -> Artwork?,
 ) {
-    key(ref, store) { PanelBody(ref, title, store, service, chooseImage) }
+    key(ref, store) { PanelBody(ref, title, store, service, saveImage, chooseImage) }
 }
 
 @Composable
@@ -71,6 +73,7 @@ private fun PanelBody(
     title: String,
     store: EnrichmentStore,
     service: MetadataService,
+    saveImage: (suspend (ByteArray) -> Boolean)?,
     chooseImage: suspend () -> Artwork?,
 ) {
     var reload by remember { mutableIntStateOf(0) }
@@ -128,7 +131,7 @@ private fun PanelBody(
             key(role) {
                 if (role == ArtworkRole.COVER) {
                     val linked = state.links.firstOrNull { it.provider.coverSource != null }
-                    Covers(ref, title, role, cover, linked, store, service, chooseImage, actions)
+                    Covers(ref, title, role, cover, linked, store, service, saveImage, chooseImage, actions)
                 } else {
                     // An unknown image must never count as an empty slot when replacing artwork.
                     var attempt by remember { mutableIntStateOf(0) }
@@ -144,7 +147,7 @@ private fun PanelBody(
                                     Text(stringResource(Res.string.metadata_load_error))
                                 }
                             }
-                            else -> Covers(ref, title, role, extra.image, null, store, service, chooseImage, actions)
+                            else -> Covers(ref, title, role, extra.image, null, store, service, saveImage, chooseImage, actions)
                         }
                     }
                 }
@@ -153,7 +156,15 @@ private fun PanelBody(
     }
 }
 
-private class Confirmation(val question: String, val label: StringResource, val execute: suspend () -> Unit)
+private class Confirmation(
+    val question: String,
+    val label: StringResource,
+    val execute: suspend () -> Unit,
+    val failure: StringResource,
+) {
+    constructor(question: String, label: StringResource, action: suspend () -> Unit) :
+        this(question, label, action, Res.string.metadata_link_error)
+}
 
 private class Actions(private val scope: CoroutineScope, val close: () -> Unit) {
     val scroll = ScrollState(0)
@@ -241,7 +252,7 @@ private fun SourceDialog(
                 }
             },
             confirmButton = {
-                Button({ actions.run(task = confirmation.execute) }, Modifier.testTag("metadataConfirm"), enabled = idle) {
+                Button({ actions.run(confirmation.failure, confirmation.execute) }, Modifier.testTag("metadataConfirm"), enabled = idle) {
                     Text(stringResource(confirmation.label))
                 }
             },
@@ -645,6 +656,7 @@ private fun Covers(
     linked: MetadataCandidate?,
     store: EnrichmentStore,
     service: MetadataService,
+    saveImage: (suspend (ByteArray) -> Boolean)?,
     chooseImage: suspend () -> Artwork?,
     actions: Actions,
 ) {
@@ -746,6 +758,19 @@ private fun Covers(
     if (cover != null) {
         val prompt = stringResource(Res.string.metadata_remove_prompt, title, roleLabel, artworkLabel(cover))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+            val bytes = cover.bytes
+            if (saveImage != null && cover.source == ArtworkSource.FILE && bytes != null) {
+                val warning = stringResource(Res.string.original_warning, title, roleLabel)
+                OutlinedButton({
+                    actions.confirmation = Confirmation(warning, Res.string.original_export, {
+                        val current = store.artwork(ref, role).first()
+                        check(current?.source == ArtworkSource.FILE && bytes.contentEquals(current.bytes))
+                        if (saveImage(bytes)) actions.notice = Res.string.original_saved
+                    }, Res.string.original_failed)
+                }, Modifier.testTag("artworkSaveOriginal"), enabled = idle) {
+                    Text(stringResource(Res.string.original_export))
+                }
+            }
             if (cover.source == ArtworkSource.SERVER) Text(stringResource(Res.string.art_server_refresh))
             if (cover.source != ArtworkSource.FILE) cover.url?.let { address ->
                 OutlinedButton({ download(cover.source, address) }, Modifier.testTag("artworkRetry"), enabled = idle) {

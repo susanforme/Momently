@@ -65,23 +65,30 @@ internal class IosBackupFiles(private val presenter: UIViewController) : BackupF
             }
         }
 
-    override suspend fun save(text: String, format: ExportFormat): Boolean {
+    override suspend fun save(text: String, format: ExportFormat): Boolean = withContext(Dispatchers.IO) {
         // UIKit infers the exported document type from the source URL's extension.
         val type = if (format == ExportFormat.CSV) UTTypeCommaSeparatedText else UTTypeJSON
-        val suffix = type.preferredFilenameExtension ?: format.extension
+        val bytes = text.encodeToByteArray()
+        require(bytes.size in 1..MAX_BACKUP_BYTES)
+        saveDocument(bytes, type.preferredFilenameExtension ?: format.extension)
+    }
+
+    override suspend fun saveImage(bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        require(bytes.size in 1..MAX_ARTWORK_BYTES)
+        val snapshot = bytes.copyOf()
+        saveDocument(snapshot, originalExtension(snapshot))
+    }
+
+    private suspend fun saveDocument(bytes: ByteArray, suffix: String): Boolean {
         val path = NSTemporaryDirectory().trimEnd('/') + "/Momently-${NSUUID().UUIDString}.$suffix"
         try {
-            withContext(Dispatchers.IO) {
-                val bytes = text.encodeToByteArray()
-                require(bytes.size in 1..MAX_BACKUP_BYTES)
-                val file = checkNotNull(fopen(path, "wb"))
-                try {
-                    bytes.usePinned {
-                        check(fwrite(it.addressOf(0), 1uL, bytes.size.toULong(), file) == bytes.size.toULong())
-                    }
-                } finally {
-                    check(fclose(file) == 0)
+            val file = checkNotNull(fopen(path, "wb"))
+            try {
+                bytes.usePinned {
+                    check(fwrite(it.addressOf(0), 1uL, bytes.size.toULong(), file) == bytes.size.toULong())
                 }
+            } finally {
+                check(fclose(file) == 0)
             }
             return pick {
                 UIDocumentPickerViewController(

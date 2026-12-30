@@ -1114,6 +1114,7 @@ class ServerScreenTest {
             val files = object : BackupFiles {
                 override suspend fun save(text: String, format: ExportFormat) = false
                 override suspend fun open(): String? = null
+                override suspend fun saveImage(bytes: ByteArray): Boolean = error("Unexpected image export")
                 override suspend fun openImage(): ByteArray? = null
             }
             runComposeUiTest {

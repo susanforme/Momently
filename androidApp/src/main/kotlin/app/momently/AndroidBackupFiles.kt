@@ -2,6 +2,7 @@ package app.momently
 
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -31,6 +32,12 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
     private val choose = activity.registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { requests.deliver(it) }
+    private val createJpeg = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument("image/jpeg"),
+    ) { requests.deliver(it) }
+    private val createPng = activity.registerForActivityResult(
+        ActivityResultContracts.CreateDocument("image/png"),
+    ) { requests.deliver(it) }
 
     init {
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
@@ -38,16 +45,29 @@ internal class AndroidBackupFiles(activity: ComponentActivity) : BackupFiles {
         })
     }
 
-    override suspend fun save(text: String, format: ExportFormat): Boolean {
-        val bytes = withContext(Dispatchers.IO) {
-            text.encodeToByteArray().also { require(it.size in 1..MAX_BACKUP_BYTES) }
-        }
-        val launcher = if (format == ExportFormat.CSV) createCsv else create
-        val uri = requests.pick { launcher.launch("Momently.${format.extension}") } ?: return false
-        withContext(Dispatchers.IO) {
-            val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open output")
-            stream.use { it.write(bytes) }
-        }
+    override suspend fun save(text: String, format: ExportFormat): Boolean = withContext(Dispatchers.IO) {
+        val bytes = text.encodeToByteArray()
+        require(bytes.size in 1..MAX_BACKUP_BYTES)
+        saveDocument(bytes, format.extension, if (format == ExportFormat.CSV) createCsv else create)
+    }
+
+    override suspend fun saveImage(bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        require(bytes.size in 1..MAX_ARTWORK_BYTES)
+        val snapshot = bytes.copyOf()
+        val extension = originalExtension(snapshot)
+        saveDocument(snapshot, extension, if (extension == "jpg") createJpeg else createPng)
+    }
+
+    private suspend fun saveDocument(
+        bytes: ByteArray,
+        extension: String,
+        launcher: ActivityResultLauncher<String>,
+    ): Boolean {
+        // ACTION_CREATE_DOCUMENT creates a new document, suffixing duplicate names.
+        val uri = requests.pick { launcher.launch("Momently.$extension") } ?: return false
+        currentCoroutineContext().ensureActive()
+        val stream = resolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot open output")
+        stream.use { it.write(bytes) }
         return true
     }
 

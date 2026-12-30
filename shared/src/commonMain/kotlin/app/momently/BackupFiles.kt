@@ -10,4 +10,11 @@ interface BackupFiles {
     suspend fun save(text: String, format: ExportFormat = ExportFormat.JSON): Boolean
     suspend fun open(): String?
     suspend fun openImage(): ByteArray?
+    suspend fun saveImage(bytes: ByteArray): Boolean
+}
+
+/** Validate size, dimensions and format before opening a platform document picker. */
+fun originalExtension(bytes: ByteArray): String {
+    app.momently.media.inspectArtwork(bytes)
+    return if (bytes.first() == 0xff.toByte()) "jpg" else "png"
 }

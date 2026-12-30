@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class BackupScreenTest {
     private class Document : BackupFiles {
+        override suspend fun saveImage(bytes: ByteArray): Boolean = error("Unexpected image export")
         override suspend fun openImage(): ByteArray? = error("Unexpected image picker")
         var contents: String? = null
         var format: ExportFormat? = null

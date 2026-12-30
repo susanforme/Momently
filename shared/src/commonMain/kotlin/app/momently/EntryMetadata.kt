@@ -51,7 +51,7 @@ internal fun EntryMetadata(kind: MediaKind, id: String, title: String) {
     val images = remember(kind, id, sources) { CheckedImages(sources.service) }
     val ref = MediaRef(kind, id)
     CompositionLocalProvider(LocalDecoder provides images.decoder) {
-        MetadataPanel(ref, title, sources.store, images) {
+        MetadataPanel(ref, title, sources.store, images, sources.files::saveImage) {
             sources.files.openImage()?.let { images.decoder.localFile(it) }
         }
         CustomFields(ref, sources.store)
