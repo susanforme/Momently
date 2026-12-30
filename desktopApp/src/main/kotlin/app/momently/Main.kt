@@ -7,7 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import app.momently.data.openMediaLibrary
 import app.momently.data.servers.platformVault
 import java.awt.CheckboxMenuItem
 import java.awt.Color
@@ -52,7 +51,7 @@ fun main() = application {
         val files = remember(window) { DesktopBackupFiles(window) }
         val schedule = remember { { enabled: Boolean -> scheduled = enabled } }
         MomentlyWindow(state, requestClose) {
-            LibraryHost(files = files, vault = vault, schedule = schedule) { openMediaLibrary() }
+            LibraryHost(files = files, vault = vault, schedule = schedule) { openDesktopLibrary() }
         }
     }
 }

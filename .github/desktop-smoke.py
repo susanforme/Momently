@@ -72,7 +72,7 @@ def launch(home):
     database = home / data / "momently.db"
     # The packaged JVM reads user.home on macOS, LOCALAPPDATA on Windows and XDG on Linux.
     env = os.environ.copy()
-    for name in ("_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"):
+    for name in ("_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "MOMENTLY_DATA_DIR"):
         env.pop(name, None)
     env.update(
         HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home / "local"),

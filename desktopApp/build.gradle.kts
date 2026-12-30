@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":data"))
     implementation(libs.foundation)
     implementation(libs.coroutines.swing)
+    testImplementation(kotlin("test"))
 }
 
 val releaseVersion = providers.environmentVariable("RELEASE_VERSION").getOrElse("0.1.0")

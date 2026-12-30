@@ -45,7 +45,7 @@ jobs:
       - name: Run desktop tests and build the application
         shell: bash
         run: |
-          cmd=(./gradlew :media:desktopTest :data:desktopTest :shared:desktopTest :desktopApp:createDistributable)
+          cmd=(./gradlew :media:desktopTest :data:desktopTest :shared:desktopTest :desktopApp:test :desktopApp:createDistributable)
           if [[ "$RUNNER_OS" == Linux ]]; then
             export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
             umask 077
