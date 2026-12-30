@@ -116,13 +116,23 @@ Use a test account first. The Linux client was exercised against local Emby 4.10
 
 ## Back up and restore
 
+Open **Settings → Import and export → Backup vault and sync**. [Windows and Android walkthrough, storage and recovery](docs/VAULT.md) (Chinese).
+
+- Use one initialized, dedicated private GitHub repository or an existing HTTPS WebDAV directory for all your devices. Desktop can also use an absolute backup path. Local named folders stay on the device.
+- Preview and confirm sync on the first device, then do the same on the second one. Offline edits merge against each device's last shared revision. Review incoming and outgoing changes, choose a side for conflicting fields, then confirm or skip. A stale preview requires a fresh comparison. Repeat on the first device to receive later changes. No automatic write to personal records or media servers.
+- Scheduled backups create independent recovery points in the same location. They never confirm device sync. Choose 1, 6, 24 or 168 hours. The first snapshot runs when enabling the schedule. Desktop needs a running app. Mobile background execution depends on system scheduling. Enabling a schedule requires working platform secure storage.
+- Versioned backups default to password encryption, use incremental blocks and allow up to 64 MiB of serialized data. The history screen lists the latest 100 versions. Restoring into an existing library skips conflicting IDs. Use a fresh library for a full restore.
+- **Keep a separate copy of your password.** There is no recovery service. Use a new destination to change protection mode or password. Never share an active database or put personal backups in this project's public repository.
+
+### Single-file transfer
+
 1. Open **Settings → Import and export**. Choose **Export JSON** and select a private destination. On desktop use a new filename. The app leaves existing files untouched.
    To split a large library, choose **Choose entries for a smaller JSON file**. Search by title or tag and select across collections. Trash is a separate tab. Under **Review selected**, check the count and artwork choice before exporting. Export related games together. Keep each entry and all its originals in one file. If one entry alone exceeds the limit, export without originals and keep its files separately. The selection only applies to JSON.
 2. Open **Settings → Import and export** and choose the JSON file to preview. Check the movie, game, series, song and activity counts. Choose **Review entries and choose what to import** to see individual conflicts or select a subset. Keep related games together, preview your selection, then confirm.
 3. An empty library supports full restore. In an existing library, review additions and skipped entries before confirming. Cancelling leaves the database unchanged.
 4. Append skips a whole entry if its ID or a child ID conflicts, including in the trash. Matching titles with different IDs stay separate. Exact artist names and album titles under that artist are reused. Reopen the file if the selection changes. There is no batch undo.
 
-JSON and CSV are **unencrypted** UTF-8 files limited to 16 MiB each. Save them privately.
+JSON exports default to password encryption. Plaintext requires an explicit choice for that export. CSV is always plaintext. Each final file is limited to 16 MiB, including encryption and encoding overhead. Save it privately.
 
 - JSON preserves IDs, relationships, progress, ratings, notes, dates, tags, trash and removed events. The optional artwork setting includes imported originals, public metadata snapshots and image references. Originals may contain location data. Base64 encoding counts toward the size limit. Keep separate copies if you omit originals.
 - Both JSON modes preserve TVmaze episode IDs for attribution and exclude downloaded images, private server posters, thumbnails, accounts, bindings, checkpoints and credentials.
