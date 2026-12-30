@@ -10,6 +10,7 @@ import app.momently.media.GameRelation
 import app.momently.media.GameRelationType
 import app.momently.media.GameSession
 import app.momently.media.GameStatus
+import app.momently.media.GameOwnership
 import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.PlatformActivity
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.uuid.Uuid
 
 internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, PlatformActivitySource {
@@ -40,14 +42,17 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
         GameRelation(source, target, GameRelationType.valueOf(type))
     }.asFlow().mapToList(Dispatchers.IO)
 
-    override suspend fun addPlatform(gameId: String, platform: String, edition: String): String =
+    override suspend fun addPlatform(
+        gameId: String, platform: String, edition: String, device: String, ownership: GameOwnership?, priorMinutes: Int,
+    ): String =
         withContext(Dispatchers.IO) {
-            require(platform.isNotBlank())
+            require(platform.isNotBlank() && priorMinutes >= 0)
             val id = Uuid.random().toString()
             queries.transaction {
                 val game = checkNotNull(db.gameCatalogQueries.catalogTarget(gameId).executeAsOneOrNull())
                 check(queries.insertGame(game.title, platform.trim(), edition.trim(), GameStatus.BACKLOG.name,
-                    0, null, 0, "", game.developer, game.publisher, game.genre, game.release_date, null, null, id).value == 1L)
+                    priorMinutes.toLong(), null, 0, "", game.developer, game.publisher, game.genre, game.release_date,
+                    null, null, device.trim(), ownership?.name, id).value == 1L)
                 check(links.insertGameRelation(gameId, id, GameRelationType.OTHER_PLATFORM.name).value == 1L)
             }
             id
@@ -102,11 +107,12 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
                 releaseDate = item.release_date?.let { LocalDate.parse(it) },
                 startedOn = item.started_on?.let { LocalDate.parse(it) },
                 completedOn = item.completed_on?.let { LocalDate.parse(it) },
+                device = item.device, ownership = item.ownership?.let { GameOwnership.valueOf(it) },
             )
             Game(item.gameId, details, group.mapNotNull { row ->
                 row.sessionId?.let { id ->
                     GameSession(id, LocalDate.parse(checkNotNull(row.played_on)), checkNotNull(row.minutes).toInt(),
-                        row.sessionNote.orEmpty())
+                        row.sessionNote.orEmpty(), row.started_at?.let { LocalTime.parse(it) })
                 }
             }, holdings[item.gameId].orEmpty())
         }
@@ -125,7 +131,8 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
                 game.title.trim(), game.platform.trim(), game.edition.trim(), game.status.name,
                 game.priorMinutes.toLong(), game.rating?.toLong(), if (game.favorite) 1L else 0L,
                 game.notes, game.developer.trim(), game.publisher.trim(), game.genre.trim(),
-                game.releaseDate?.toString(), game.startedOn?.toString(), game.completedOn?.toString(), key,
+                game.releaseDate?.toString(), game.startedOn?.toString(), game.completedOn?.toString(),
+                game.device.trim(), game.ownership?.name, key,
             ).value
             check(count == 1L) { "Game no longer exists" }
             source?.let { db.attachInitialSource(MediaKind.GAME, key, it) }
@@ -133,19 +140,19 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
         key
     }
 
-    override suspend fun logSession(gameId: String, date: LocalDate, minutes: Int, note: String) =
+    override suspend fun logSession(gameId: String, date: LocalDate, minutes: Int, note: String, startedAt: LocalTime?) =
         withContext(Dispatchers.IO) {
             require(minutes > 0 && isValidEventDate(date))
             queries.transaction {
-                queries.insertSession(Uuid.random().toString(), gameId, date.toString(), minutes.toLong(), note)
+                queries.insertSession(Uuid.random().toString(), gameId, date.toString(), minutes.toLong(), note, startedAt?.toString())
             }
         }
 
-    override suspend fun editSession(sessionId: String, date: LocalDate, minutes: Int, note: String?) =
+    override suspend fun editSession(sessionId: String, date: LocalDate, minutes: Int, note: String?, startedAt: LocalTime?) =
         withContext(Dispatchers.IO) {
             require(minutes > 0 && isValidEventDate(date))
             queries.transaction {
-                val count = queries.updateGameSession(date.toString(), minutes.toLong(), sessionId).value
+                val count = queries.updateGameSession(date.toString(), minutes.toLong(), startedAt?.toString(), sessionId).value
                 check(count == 1L) { "Game session no longer exists" }
                 if (note != null) check(queries.updateGameSessionNote(note, sessionId).value == 1L)
             }

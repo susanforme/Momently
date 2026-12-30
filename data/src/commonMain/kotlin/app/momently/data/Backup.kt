@@ -9,6 +9,7 @@ import app.momently.media.GameHolding
 import app.momently.media.GameRelationType
 import app.momently.media.GamePage
 import app.momently.media.GameStatus
+import app.momently.media.GameOwnership
 import app.momently.media.ImportChangedException
 import app.momently.media.ImportConflict
 import app.momently.media.ImportEntry
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
@@ -328,7 +330,7 @@ internal class SqlLibraryBackup(
         snapshot.games.forEach {
             gamesQueries.insertGame(
                 it.title, it.platform, it.edition, it.status, it.priorMinutes, it.rating, it.favorite, it.notes,
-                it.developer, it.publisher, it.genre, it.releaseDate, it.startedOn, it.completedOn, it.id,
+                it.developer, it.publisher, it.genre, it.releaseDate, it.startedOn, it.completedOn, it.device, it.ownership, it.id,
             )
             it.holdings.forEach { holding -> insertHolding(it.id, holding) }
             it.origins.forEach { origin -> saveFactOrigin(it.id, origin) }
@@ -341,7 +343,7 @@ internal class SqlLibraryBackup(
                 page.description, page.language, page.sourceUrl, null)
         }
         snapshot.sessions.forEach {
-            backupQueries.restoreSession(it.id, it.gameId, it.date, it.minutes, it.trashedAt, it.note)
+            backupQueries.restoreSession(it.id, it.gameId, it.date, it.minutes, it.trashedAt, it.note, it.startedAt)
         }
         snapshot.series.forEach {
             seriesQueries.insertSeries(it.id, it.title)
@@ -465,7 +467,7 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
             }
             gamesQueries.editGame(
                 row.title, row.platform, row.edition, row.status, row.priorMinutes, row.rating, row.favorite, row.notes,
-                row.developer, row.publisher, row.genre, row.releaseDate, row.startedOn, row.completedOn, row.id,
+                row.developer, row.publisher, row.genre, row.releaseDate, row.startedOn, row.completedOn, row.device, row.ownership, row.id,
             )
         },
         gameAliases = gameAliases.newRows(old.gameAliases, GameAliasRow::alias),
@@ -474,7 +476,7 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
         },
         sessions = sessions.newRows(old.sessions, SessionRow::id) { prev, row ->
             require(prev.gameId == row.gameId)
-            mergeQueries.mergeSession(row.date, row.minutes, row.note, row.trashedAt, row.id)
+            mergeQueries.mergeSession(row.date, row.minutes, row.note, row.trashedAt, row.startedAt, row.id)
         },
         relations = relations.newValues(old.relations) {
             gameRelationsQueries.deleteGameRelation(it.sourceId, it.targetId, it.type)
@@ -732,6 +734,7 @@ private data class Snapshot(
             it.startedOn?.let(::validateDate)
             it.completedOn?.let(::validateDate)
             require(it.startedOn == null || it.completedOn == null || it.startedOn <= it.completedOn)
+            it.ownership?.let { name -> GameOwnership.valueOf(name) }
             require(it.priorMinutes in 0L..Int.MAX_VALUE && GameStatus.entries.any { status -> status.name == it.status })
         }
         relations.requireUnique { minOf(it.sourceId, it.targetId) to maxOf(it.sourceId, it.targetId) }
@@ -742,6 +745,7 @@ private data class Snapshot(
         sessions.ids { it.id }
         sessions.forEach {
             require(it.trashedAt == null || it.trashedAt > 0)
+            it.startedAt?.let { time -> LocalTime.parse(time) }
             require(it.gameId in gameIds && it.minutes in 1L..Int.MAX_VALUE)
             validateDate(it.date)
         }
@@ -1073,6 +1077,7 @@ private data class GameRow(
     val priorMinutes: Long, val rating: Long?, val favorite: Long, val notes: String,
     val developer: String = "", val publisher: String = "", val genre: String = "",
     val releaseDate: String? = null, val startedOn: String? = null, val completedOn: String? = null,
+    val device: String = "", val ownership: String? = null,
     val holdings: List<GameHolding> = emptyList(),
     val origins: List<GameFactOrigin> = emptyList(),
 ) {
@@ -1099,7 +1104,7 @@ private data class SteamAppRow(val gameId: String, val appId: String)
 @Serializable
 private data class SessionRow(
     val id: String, val gameId: String, val date: String, val minutes: Long,
-    val trashedAt: Long? = null, val note: String = "",
+    val trashedAt: Long? = null, val note: String = "", val startedAt: String? = null,
 )
 
 @Serializable

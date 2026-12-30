@@ -35,11 +35,11 @@ UPDATE movie_edition SET name = ?, runtime_minutes = ?, position_ticks = ? WHERE
 
 backupGames:
 SELECT id, title, platform, edition, play_status, prior_minutes, rating, favorite, notes,
-       developer, publisher, genre, release_date, started_on, completed_on
+       developer, publisher, genre, release_date, started_on, completed_on, device, ownership
 FROM game_entry ORDER BY sequence;
 
 backupSessions:
-SELECT id, game_id, played_on, minutes, trashed_at, note FROM game_session ORDER BY sequence;
+SELECT id, game_id, played_on, minutes, trashed_at, note, started_at FROM game_session ORDER BY sequence;
 
 backupSeries:
 SELECT s.id, s.title, p.rating, p.favorite, p.note
@@ -99,7 +99,7 @@ restoreMovieWatch:
 INSERT INTO viewing(id, movie_id, watched_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);
 
 restoreSession:
-INSERT INTO game_session(id, game_id, played_on, minutes, trashed_at, note) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO game_session(id, game_id, played_on, minutes, trashed_at, note, started_at) VALUES (?, ?, ?, ?, ?, ?, ?);
 
 restoreEpisodeWatch:
 INSERT INTO tv_viewing(id, episode_id, watched_on, note, trashed_at) VALUES (?, ?, ?, ?, ?);
