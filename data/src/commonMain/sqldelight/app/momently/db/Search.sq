@@ -101,10 +101,6 @@ WHERE e.kind IN :kinds AND e.favorite >= :favorite
       SELECT 1 FROM media_tag x
       WHERE x.media_kind = e.kind AND x.media_id = e.mediaId AND x.tag LIKE :pattern ESCAPE '!'
     ) OR EXISTS (
-      SELECT 1 FROM custom_field f
-      WHERE f.media_kind = e.kind AND f.media_id = e.mediaId
-        AND (f.name LIKE :pattern ESCAPE '!' OR f.value LIKE :pattern ESCAPE '!')
-    ) OR EXISTS (
         SELECT 1 FROM metadata_link l WHERE l.media_kind = e.kind AND l.media_id = e.mediaId
         AND (l.external_id LIKE :pattern ESCAPE '!' OR l.title LIKE :pattern ESCAPE '!'
              OR l.description LIKE :pattern ESCAPE '!')
