@@ -41,6 +41,144 @@ private fun display(value: JsonElement?, field: String): String? = when (value) 
     else -> value.toString().take(500)
 }
 
+// An optional details row disappears when its last value is cleared. Compare effective fields
+// so two first edits (or a clear and an unrelated edit) never discard one another.
+private fun blankDetails(table: String, id: String): JsonObject? = when (table) {
+    "movieDetails" -> buildJsonObject {
+        put("movieId", id)
+        for (field in listOf("originalTitle", "genres", "synopsis", "directors", "cast", "review")) put(field, "")
+        put("premiereDate", JsonNull)
+    }
+    "episodeDetails" -> buildJsonObject {
+        put("episodeId", id)
+        put("title", "")
+        put("airedOn", JsonNull)
+    }
+    "musicDetails" -> buildJsonObject {
+        put("songId", id)
+        put("genre", "")
+        put("disc", JsonNull)
+    }
+    else -> null
+}
+
+private data class Field(val table: String, val key: List<String>, val name: String = table)
+
+private data class CoupledChoice(
+    val owner: String, val label: String, val local: String?, val remote: String?, val fields: List<Field>,
+)
+
+private fun JsonObject.index(table: String, id: String): Map<String, JsonObject> =
+    get(table)?.jsonArray.orEmpty().associate { checkNotNull(it.jsonObject.text(id)) to it.jsonObject }
+
+private class RecordingIndex(doc: JsonObject) {
+    val songs = doc.index("songs", "id")
+    val tracks = doc.index("tracks", "songId")
+    private val details = doc.index("musicDetails", "songId")
+    val guests = doc["credits"]?.jsonArray.orEmpty().groupBy(
+        { it.jsonObject.text("songId") }, { checkNotNull(it.jsonObject.text("artistId")) },
+    )
+    val releases = doc["releases"]?.jsonArray.orEmpty().groupBy { it.jsonObject.text("songId") }
+
+    fun placement(id: String, credits: Boolean, overlapping: Set<String>): Placement? {
+        val artist = songs[id]?.text("artistId") ?: return null
+        val related = releases[id].orEmpty().map { it.jsonObject }.filter { it.text("albumId") in overlapping }
+        return Placement(
+            artist, tracks[id], details[id]?.text("disc"), if (credits) guests[id].orEmpty() else emptyList(),
+            related.associateBy { checkNotNull(it.text("albumId")) },
+        )
+    }
+}
+
+private data class Placement(
+    val artist: String, val track: JsonObject?, val disc: String?, val guests: List<String>,
+    val releases: Map<String, JsonObject>,
+) {
+    fun describe(titles: Map<String, String>) = buildString {
+        append(titles.getValue(artist))
+        if (guests.isNotEmpty()) append(guests.joinToString(", ", " + ") { titles.getValue(it) })
+        fun album(row: JsonObject, disc: String?) {
+            append(" · ").append(titles.getValue(checkNotNull(row.text("albumId"))))
+            if (disc != null) append(" ◉ ").append(disc)
+            row.text("position")?.let { append(" #").append(it) }
+        }
+        if (track != null) album(track, disc)
+        for (release in releases.values) {
+            append(" ↗")
+            album(release, release.text("disc"))
+        }
+    }
+}
+
+// A recording cannot combine one side's main artist with the other side's incompatible
+// album, disc, guest credit or secondary release. Group only the keys that could collide.
+private fun recordingChoices(
+    local: JsonObject, remote: JsonObject, base: JsonObject?, titles: Map<String, String>,
+): List<CoupledChoice> = buildList {
+    val left = RecordingIndex(local)
+    val right = RecordingIndex(remote)
+    val old = base?.let(::RecordingIndex)
+    for ((id, song) in left.songs) {
+        val artist = checkNotNull(song.text("artistId"))
+        val other = right.songs[id]?.text("artistId") ?: continue
+        val album = left.tracks[id]?.text("albumId")
+        val alternate = right.tracks[id]?.text("albumId")
+        if (artist == other && album == alternate) continue
+        val credits = artist in right.guests[id].orEmpty() || other in left.guests[id].orEmpty()
+        val primary = setOfNotNull(album, alternate)
+        val overlap = (left.releases[id].orEmpty() + right.releases[id].orEmpty())
+            .mapNotNull { it.jsonObject.text("albumId") }.filterTo(mutableSetOf()) { it in primary }
+        val a = checkNotNull(left.placement(id, credits, overlap))
+        val b = checkNotNull(right.placement(id, credits, overlap))
+        val prior = old?.placement(id, credits, overlap)
+        if (a == prior || b == prior) continue
+        val fields = buildList {
+            add(Field("songs", listOf(id), "artistId"))
+            add(Field("tracks", listOf(id)))
+            add(Field("musicDetails", listOf(id), "disc"))
+            if (credits) add(Field("credits", listOf(id)))
+            overlap.forEach { add(Field("releases", listOf(id, it))) }
+        }
+        add(CoupledChoice(id, "tracks", a.describe(titles), b.describe(titles), fields))
+    }
+}
+
+// Both sides are valid snapshots. Where mixing two individually valid edits would violate a date
+// invariant, let the user decide only that date pair, leaving unrelated notes and ratings alone.
+private fun dateChoices(local: JsonObject, remote: JsonObject, base: JsonObject?): List<CoupledChoice> = buildList {
+    fun JsonObject.movieDates(): Map<String, Pair<String?, String?>> {
+        val details = index("movieDetails", "movieId")
+        return index("movies", "id").mapValues { (id, row) -> row.text("year") to details[id]?.text("premiereDate") }
+    }
+    val localMovies = local.movieDates()
+    val otherMovies = remote.movieDates()
+    val priorMovies = base?.movieDates().orEmpty()
+    for ((id, a) in localMovies) {
+        val b = otherMovies[id] ?: continue
+        if (a.first == b.first || a.second == null && b.second == null) continue
+        if (a == priorMovies[id] || b == priorMovies[id]) continue
+        add(CoupledChoice(id, "premiereDate", a.second ?: a.first, b.second ?: b.first, listOf(
+            Field("movies", listOf(id), "year"), Field("movieDetails", listOf(id), "premiereDate"),
+        )))
+    }
+
+    fun JsonObject.dates() = text("startedOn") to text("completedOn")
+    fun invalid(start: String?, end: String?) = start != null && end != null && start > end
+    fun Pair<String?, String?>.describe() = (first ?: "…") + " → " + (second ?: "…")
+    val otherGames = remote.index("games", "id")
+    val priorGames = base?.index("games", "id").orEmpty()
+    for ((id, row) in local.index("games", "id")) {
+        val a = row.dates()
+        val b = otherGames[id]?.dates() ?: continue
+        if (!invalid(a.first, b.second) && !invalid(b.first, a.second)) continue
+        val prior = priorGames[id]?.dates()
+        if (a == prior || b == prior) continue
+        add(CoupledChoice(id, "startedOn", a.describe(), b.describe(), listOf(
+            Field("games", listOf(id), "startedOn"), Field("games", listOf(id), "completedOn"),
+        )))
+    }
+}
+
 internal class JournalMerge(local: String, remote: String?, base: String?) {
     private fun parse(text: String) = Json.parseToJsonElement(text).jsonObject
     private val theirs = remote?.let(::parse) ?: JsonObject(emptyMap())
@@ -60,6 +198,28 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
             }
         }
     }
+    private val coupled = recordingChoices(ours, theirs, before, titles) + dateChoices(ours, theirs, before)
+    private val albumNames = (theirs.index("albums", "id") + ours.index("albums", "id")).mapValues { (_, row) ->
+        listOfNotNull(titles[row.text("artistId")], row.text("title")).joinToString(" · ")
+    }
+
+    // Show the relationship itself, not its serialized SQL keys.
+    private fun preview(value: JsonElement?, field: String): String? = when {
+        value == null || value == JsonNull -> null
+        field == "artistId" -> titles[value.jsonPrimitive.content]
+        field == "credits" -> value.jsonArray.joinToString(", ") { titles[it.jsonObject.text("artistId")].orEmpty() }
+        (field == "tracks" || field == "releases") && value is JsonObject -> buildString {
+            append(albumNames[value.text("albumId")])
+            value.text("disc")?.let { append(" ◉ ").append(it) }
+            value.text("position")?.let { append(" #").append(it) }
+        }
+        field == "customFields" && value is JsonObject -> value.text("value")
+        field == "relations" && value is JsonObject -> listOfNotNull(
+            titles[value.text("sourceId")], value.text("type"), titles[value.text("targetId")],
+        ).joinToString(" → ")
+        else -> display(value, field)
+    }
+
     val conflicts = mutableListOf<VaultConflict>()
     val changes = mutableListOf<VaultChange>()
 
@@ -74,6 +234,14 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
     // Null remoteKeys is the preview pass. Neither pass writes to a store.
     private fun resolve(remoteKeys: Set<String>?): JsonObject {
         var sequence = 0
+        val decisions = mutableMapOf<Field, Boolean>()
+        for (choice in coupled) {
+            val token = (sequence++).toString()
+            if (remoteKeys == null) conflicts += VaultConflict(
+                token, titles.getValue(choice.owner), choice.label, choice.local, choice.remote,
+            )
+            for (field in choice.fields) decisions[field] = remoteKeys?.contains(token) == true
+        }
         val document = linkedMapOf("format" to ours.getValue("format"), "version" to ours.getValue("version"))
         for (table in tables) {
             val left = ours.rows(table)
@@ -81,9 +249,10 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
             val base = before?.rows(table).orEmpty()
             val merged = mutableListOf<JsonElement>()
             for (id in left.keys + right.keys + base.keys) {
-                val l = left[id]
-                val r = right[id]
-                val b = base[id]
+                val blank = blankDetails(table, id.first())
+                val l = left[id] ?: blank
+                val r = right[id] ?: blank
+                val b = base[id] ?: blank
                 if (table in persistent && b != null) require(l != null && r != null)
                 val row = (l ?: r ?: b) as? JsonObject
                 val owner = listOf("movieId", "songId", "episodeId", "gameId", "mediaId", "seasonId", "sourceId")
@@ -91,21 +260,29 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                 val title = titles[owner] ?: row?.text("title") ?: table
                 fun choose(field: String, a: JsonElement?, c: JsonElement?, prior: JsonElement?): JsonElement? {
                     if (a == c) return a
+                    if (decisions.isNotEmpty()) {
+                        decisions[Field(table, id, field)]?.let { return if (it) c else a }
+                    }
                     val label = if (table == "customFields") title + " · " + id.last() else title
                     val default = when (field) {
                         "seenWithoutHistory", "positionTicks" -> JsonPrimitive(0)
                         "developer", "publisher", "genre", "note" -> JsonPrimitive("")
                         else -> null
                     }
-                    val incoming = a == prior
-                    if (incoming || c == prior) {
-                        if (remoteKeys == null) changes += VaultChange(label, field, display(a ?: default, field),
-                            display(c ?: default, field), incoming)
+                    // Concurrent creation of the same numbered episode has a zero-progress
+                    // baseline. A watch and an independently saved resume point can coexist.
+                    val origin = if (table == "episodes" && field == "progressMinutes" && b == null) {
+                        JsonPrimitive(0)
+                    } else prior
+                    val incoming = a == origin
+                    if (incoming || c == origin) {
+                        if (remoteKeys == null) changes += VaultChange(label, field, preview(a ?: default, field),
+                            preview(c ?: default, field), incoming)
                         return if (incoming) c else a
                     }
                     val token = (sequence++).toString()
-                    if (remoteKeys == null) conflicts += VaultConflict(token, label, field, display(a ?: default, field),
-                        display(c ?: default, field))
+                    if (remoteKeys == null) conflicts += VaultConflict(token, label, field, preview(a ?: default, field),
+                        preview(c ?: default, field))
                     return if (remoteKeys?.contains(token) == true) c else a
                 }
 
@@ -123,6 +300,7 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                     }
                     else -> choose(table, l, r, b)
                 }
+                if (chosen == blank) continue
                 when (chosen) {
                     null -> Unit
                     is JsonArray -> merged.addAll(chosen)
