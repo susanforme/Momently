@@ -1,0 +1,18 @@
+<resources>
+    <string name="stitch_series_progress">Series · Season progress</string>
+    <string name="stitch_game_details">Game details</string>
+    <string name="stitch_album_details">Album · Tracks</string>
+    <string name="stitch_album_wall">Album grid</string>
+    <string name="stitch_album_add">Add album</string>
+    <string name="stitch_album_hint">Enter the album, its artist and one track. Ratings, favorites and listens belong to tracks.</string>
+    <string name="stitch_album_name">Album name</string>
+    <string name="stitch_album_track">Add a track</string>
+    <string name="stitch_album_search">Search albums, artists or tracks…</string>
+    <string name="stitch_album_listened">Played tracks</string>
+    <string name="stitch_album_favorites">Favorite tracks</string>
+    <string name="stitch_album_rated">Rated tracks</string>
+    <string name="stitch_album_log">Log a listen</string>
+    <string name="stitch_album_log_choose">Choose a track to log</string>
+    <string name="stitch_track_hint">Add a new song by this artist. For another performer or an existing recording, link this album from the song details.</string>
+    <string name="stitch_album_latest">Last track listen</string>
+</resources>

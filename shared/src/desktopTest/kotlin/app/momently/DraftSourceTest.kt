@@ -104,6 +104,7 @@ class DraftSourceTest {
                 save()
 
                 runOnIdle { category = MediaKind.MUSIC }
+                await("musicSongs").performClick()
                 await("addEntry").performClick()
                 await("musicArtist").performTextInput("My artist")
                 click("entryLookup")

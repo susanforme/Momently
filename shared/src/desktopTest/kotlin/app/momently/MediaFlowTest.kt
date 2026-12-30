@@ -52,6 +52,7 @@ class MediaFlowTest {
                     onNodeWithTag("gameDuration").performTextReplacement("55")
                     save()
 
+                    click("entryBack")
                     click("categorySeries")
                     click("addEntry")
                     onNodeWithTag("seriesTitle").performTextInput("Ocean Tales")
@@ -65,7 +66,9 @@ class MediaFlowTest {
                     onNodeWithTag("episodeWatchNote").performTextInput("Finale")
                     save()
 
+                    click("entryBack")
                     click("categoryMusic")
+                    click("musicSongs")
                     click("addEntry")
                     onNodeWithTag("musicTitle").performTextInput("Ocean Air")
                     onNodeWithTag("musicArtist").performTextInput("Pacific")

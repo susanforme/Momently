@@ -1,6 +1,8 @@
 package app.momently
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
@@ -58,7 +60,7 @@ internal fun GameShelf(library: GameLibrary, request: OpenEntry?) {
             val info = game.details
             val summary = listOf(info.platform, info.edition, info.status.label())
                 .filter(String::isNotBlank).joinToString(" · ")
-            ShelfCaption(summary, info.rating, info.favorite, date)
+            ShelfCaption(summary, info.rating, info.favorite, date, year = info.releaseDate?.year)
         },
         rating = { it.details.rating },
         metricLabel = stringResource(Res.string.shelf_play_time), metric = { it.totalMinutes },
@@ -89,11 +91,20 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
     var logging by rememberSaveable { mutableStateOf(false) }
     var editingSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     val details = game.details
-    Text(stringResource(Res.string.game_total), style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(durationLabel(game.totalMinutes), style = MaterialTheme.typography.headlineSmall)
-    ShelfActions(stringResource(Res.string.game_log), "gameLog", { logging = true },
-        stringResource(Res.string.game_edit), { editing = true }, editTag = "gameEdit")
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.game_total), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(durationLabel(game.totalMinutes), style = MaterialTheme.typography.headlineSmall)
+            ShelfActions(stringResource(Res.string.game_log), "gameLog", { logging = true },
+                stringResource(Res.string.game_edit), { editing = true }, editTag = "gameEdit")
+        }
+    }
+    if (details.notes.isNotBlank()) {
+        Text(stringResource(Res.string.game_notes), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(details.notes, style = MaterialTheme.typography.bodyMedium)
+    }
     val facts = listOf(
         Res.string.game_developer to details.developer,
         Res.string.game_publisher to details.publisher,
@@ -112,7 +123,6 @@ private fun GameDetails(library: GameLibrary, game: Game, games: List<Game>, ope
             }
         }
     }
-    if (details.notes.isNotBlank()) Text(details.notes)
     GameLinks(library, game, games, open)
     HorizontalDivider()
     Text(stringResource(Res.string.game_history) + "  ·  " + game.sessions.size,
@@ -284,7 +294,7 @@ private fun GameEditor(
 }
 
 @Composable
-private fun SessionEditor(
+internal fun SessionEditor(
     library: GameLibrary,
     game: Game,
     session: GameSession?,

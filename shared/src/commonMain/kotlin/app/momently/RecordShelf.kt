@@ -84,6 +84,8 @@ internal fun <T : Any> RecordShelf(
     addLabel: String,
     onAdd: () -> Unit,
     addDialog: @Composable (List<T>, (String) -> Unit) -> Unit,
+    tabs: (@Composable () -> Unit)? = null,
+    detailFooter: (@Composable (T) -> Unit)? = null,
     details: @Composable (T, List<T>, (T) -> Unit) -> Unit,
 ) {
     val browsing = rememberShelfBrowsing(kind.name)
@@ -163,6 +165,7 @@ internal fun <T : Any> RecordShelf(
             val empty = entries.isEmpty()
             val columns = when {
                 !grid -> 1
+                compact && layoutFontScale > 1.5f && maxWidth < 400.dp -> 1
                 compact -> if (maxWidth < 560.dp) 2 else 3
                 maxWidth < 1088.dp -> 4
                 else -> 5
@@ -175,6 +178,7 @@ internal fun <T : Any> RecordShelf(
                 ) {
                     CollectionBar(kind.label(), compact, empty, grid, { grid = it }, null, addLabel, "addEntry", onAdd)
                     if (compact) ShellCategories()
+                    tabs?.invoke()
                     if (!empty) {
                         val placeholder = when (kind) {
                             MediaKind.GAME -> Res.string.shelves_game_search
@@ -243,24 +247,19 @@ internal fun <T : Any> RecordShelf(
             }
             if (selected != null) key(id(selected)) {
                 val name = title(selected)
-                val back = stringResource(Res.string.shelf_back)
-                val backFocus = remember { FocusRequester() }
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .25f))
-                    .clickable(interactionSource = null, indication = null, onClickLabel = back, onClick = close))
-                val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.9f)
-                    else Modifier.align(Alignment.CenterEnd).width(400.dp).fillMaxHeight()
-                Surface(panel.semantics { paneTitle = name }, color = colors.surfaceContainerLowest,
-                    shape = if (compact) RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp) else RoundedCornerShape(0.dp)) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                val footerLimit = maxHeight * .33f
+                ShelfDrawer(
+                    title = name,
+                    label = stringResource(when (kind) {
+                        MediaKind.SERIES -> Res.string.stitch_series_progress
+                        MediaKind.GAME -> Res.string.stitch_game_details
+                        else -> Res.string.music_songs
+                    }),
+                    close = close,
+                ) {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = gutter, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(kind.label(), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurfaceVariant)
-                            IconButton(close, Modifier.size(if (compact) 44.dp else 32.dp).focusRequester(backFocus).testTag("entryBack")
-                                .semantics { contentDescription = back }) { StitchIcon(Glyph.Close) }
-                        }
-                        LaunchedEffect(Unit) { backFocus.requestFocus() }
-                        if (compact) ShellCategories()
                         ShelfIdentity(MediaRef(kind, id(selected)), name, caption(selected, remember(selected) { activity(selected) }))
                         if (filtered.none { id(it) == id(selected) }) {
                             Text(stringResource(Res.string.filtered_out))
@@ -270,8 +269,48 @@ internal fun <T : Any> RecordShelf(
                         HorizontalDivider()
                         EntryMetadata(kind, id(selected), name)
                     }
+                    if (detailFooter != null) {
+                        Column(Modifier.heightIn(max = footerLimit).verticalScroll(rememberScrollState())) {
+                            detailFooter(selected)
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun BoxScope.ShelfDrawer(
+    title: String,
+    label: String,
+    close: () -> Unit,
+    backTag: String = "entryBack",
+    backArrow: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val compact = LocalShellCompact.current
+    val colors = MaterialTheme.colorScheme
+    ShelfModal(close)
+    val back = stringResource(Res.string.shelf_back)
+    val backFocus = remember { FocusRequester() }
+    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .25f))
+        .clickable(interactionSource = null, indication = null, onClickLabel = back, onClick = close))
+    val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.92f)
+        else Modifier.align(Alignment.CenterEnd).width(400.dp).fillMaxHeight()
+    Surface(panel.semantics { paneTitle = title }, color = colors.surfaceContainerLowest,
+        shadowElevation = 16.dp,
+        shape = if (compact) RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp) else RoundedCornerShape(0.dp)) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = if (compact) 16.dp else 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                IconButton(close, Modifier.size(if (compact) 48.dp else 36.dp).focusRequester(backFocus).testTag(backTag)
+                    .semantics { contentDescription = back }) { StitchIcon(if (backArrow) Glyph.Back else Glyph.Close) }
+            }
+            LaunchedEffect(title) { backFocus.requestFocus() }
+            HorizontalDivider()
+            content()
         }
     }
 }

@@ -15,6 +15,7 @@ import app.momently.media.Listen
 import app.momently.media.MAX_MUSIC_CREDITS
 import app.momently.media.MAX_MUSIC_LABEL
 import app.momently.media.MusicLibrary
+import app.momently.media.MusicRelease
 import app.momently.media.Song
 import app.momently.media.SongDraft
 import app.momently.media.isValidEventDate
@@ -29,29 +30,26 @@ import kotlin.time.Clock
 
 @Composable
 internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
-    var view by rememberSaveable { mutableStateOf(MusicView.Songs) }
+    var view by rememberSaveable { mutableStateOf(MusicView.Albums) }
     val active = if (request == null) view else MusicView.Songs
     val states = rememberSaveableStateHolder()
-    Column(Modifier.fillMaxSize()) {
-        MusicTabs(active) { view = it }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            states.SaveableStateProvider(active.name) {
-                if (active == MusicView.Songs) {
-                    SongShelf(library, request?.let { target ->
-                        OpenEntry(target.id) { view = MusicView.Songs; target.consumed() }
-                    })
-                } else MusicDirectory(library, active)
-            }
-        }
+    val tabs = @Composable { MusicTabs(active) { view = it } }
+    states.SaveableStateProvider(active.name) {
+        if (active == MusicView.Songs) {
+            SongShelf(library, request?.let { target ->
+                OpenEntry(target.id) { view = MusicView.Songs; target.consumed() }
+            }, tabs)
+        } else MusicDirectory(library, active, tabs)
     }
 }
 
 @Composable
-private fun SongShelf(library: MusicLibrary, request: OpenEntry?) {
+private fun SongShelf(library: MusicLibrary, request: OpenEntry?, tabs: @Composable () -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var nextTrack by remember { mutableStateOf<Pair<String, String>?>(null) }
     RecordShelf(
         kind = MediaKind.MUSIC,
+        tabs = tabs,
         request = request,
         records = library.songs,
         id = { it.id },
@@ -175,12 +173,15 @@ private fun AlbumTracks(current: Song, entries: List<Song>, albumId: String, sel
 }
 
 @Composable
-private fun MusicEditor(
+internal fun MusicEditor(
     library: MusicLibrary, song: Song?, known: List<Song> = emptyList(),
-    created: (String) -> Unit = {}, onDismiss: () -> Unit,
+    created: (String) -> Unit = {},
+    requireAlbum: Boolean = false,
+    release: MusicRelease? = null,
+    onDismiss: () -> Unit,
 ) {
     val source = rememberDraftSource()
-    val original = song?.details ?: SongDraft("", "")
+    val original = song?.details ?: SongDraft("", release?.artist.orEmpty(), release?.album.orEmpty())
     var title by rememberSaveable { mutableStateOf(original.title) }
     var artist by rememberSaveable { mutableStateOf(original.artist) }
     var album by rememberSaveable { mutableStateOf(original.album) }
@@ -204,9 +205,15 @@ private fun MusicEditor(
     val badRating = rating.isNotBlank() && score == null
 
     EntryDialog(
-        title = stringResource(if (song == null) Res.string.music_add else Res.string.music_edit),
+        title = stringResource(when {
+            release != null -> Res.string.stitch_album_track
+            requireAlbum -> Res.string.stitch_album_add
+            song == null -> Res.string.music_add
+            else -> Res.string.music_edit
+        }),
         dirty = draft != original || badTrack || badRating || badDisc || source.value != null,
-        valid = title.isNotBlank() && artist.isNotBlank() && !badTrack && !badRating && !badDisc && !badGuests && !badGenre && !releaseConflict,
+        valid = title.isNotBlank() && artist.isNotBlank() && (!requireAlbum || album.isNotBlank()) &&
+            !badTrack && !badRating && !badDisc && !badGuests && !badGenre && !releaseConflict,
         onDismiss = onDismiss,
         findDuplicate = { duplicateSong(known, draft) },
         onSave = {
@@ -214,14 +221,24 @@ private fun MusicEditor(
             else library.editSong(song.id, draft)
         },
     ) {
+        if (requireAlbum) {
+            Text(stringResource(if (release == null) Res.string.stitch_album_hint else Res.string.stitch_track_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (song == null) DraftSource(MediaKind.MUSIC, title, source) { title = it }
+        OutlinedTextField(
+            album, { album = it }, Modifier.fillMaxWidth().testTag("musicAlbum"), singleLine = true,
+            readOnly = release != null,
+            label = { Text(stringResource(if (requireAlbum) Res.string.stitch_album_name else Res.string.music_album)) },
+        )
         OutlinedTextField(
             title, { title = it }, Modifier.fillMaxWidth().testTag("musicTitle"),
             singleLine = true, label = { Text(stringResource(Res.string.music_title)) },
         )
         OutlinedTextField(
             artist, { artist = it }, Modifier.fillMaxWidth().testTag("musicArtist"),
-            singleLine = true, label = { Text(stringResource(Res.string.music_main_artist)) },
+            singleLine = true, readOnly = release != null, label = { Text(stringResource(Res.string.music_main_artist)) },
         )
         OutlinedTextField(
             credits, { credits = it }, Modifier.fillMaxWidth().testTag("musicGuests"), minLines = 2, maxLines = 6,
@@ -236,10 +253,6 @@ private fun MusicEditor(
             label = { Text(stringResource(Res.string.music_genre)) }, isError = badGenre,
         )
         if (badGenre) Text(stringResource(Res.string.music_genre_invalid, MAX_MUSIC_LABEL), color = MaterialTheme.colorScheme.error)
-        OutlinedTextField(
-            album, { album = it }, Modifier.fillMaxWidth().testTag("musicAlbum"), singleLine = true,
-            label = { Text(stringResource(Res.string.music_album)) },
-        )
         OutlinedTextField(
             disc, { disc = it }, Modifier.fillMaxWidth().testTag("musicDisc"), singleLine = true, isError = badDisc,
             label = { Text(stringResource(Res.string.music_disc)) },
@@ -260,7 +273,7 @@ private fun MusicEditor(
 }
 
 @Composable
-private fun MusicListenDialog(
+internal fun MusicListenDialog(
     library: MusicLibrary,
     song: Song,
     original: Listen?,

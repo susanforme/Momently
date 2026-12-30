@@ -64,6 +64,7 @@ class MusicDirectoryTest {
                 await("directorySong-" + first.id).assertExists()
                 await("musicDirectoryBack").performClick()
                 await("album-" + first.albumId).assertExists()
+                await("musicDirectoryBack").performClick()
                 await("musicAlbums").performClick()
                 await("musicDirectorySearch").performTextInput("Lakes")
                 await("album-" + other.albumId).performClick()

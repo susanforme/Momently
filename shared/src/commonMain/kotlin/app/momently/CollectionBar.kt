@@ -58,10 +58,11 @@ internal fun CollectionBar(
     addLabel: String,
     addTag: String,
     onAdd: () -> Unit,
+    gridLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val scale = layoutFontScale
-    val controlSize = if (scale > 1f) 48.dp else if (compact) 36.dp else 32.dp
+    val controlSize = if (compact || scale > 1f) 48.dp else 32.dp
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -80,40 +81,53 @@ internal fun CollectionBar(
                 }
             }
             if (!empty) {
-                LocalOrganize.current?.let { open ->
-                    val manageSize = if (scale > 1f) Modifier.heightIn(min = controlSize) else Modifier.height(controlSize)
-                    TextButton({ open(false) }, manageSize.testTag("libraryManage"),
-                        contentPadding = PaddingValues(horizontal = 8.dp)) {
-                        Text(stringResource(Res.string.manage_select), style = MaterialTheme.typography.labelMedium)
+                val organize = LocalOrganize.current
+                val manage = @Composable {
+                    if (organize != null) {
+                        TextButton({ organize(false) }, Modifier.heightIn(min = controlSize).testTag("libraryManage"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                            Text(stringResource(Res.string.manage_select), style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
-                Row(if (compact) Modifier else Modifier.clip(ControlShape).background(colors.surfaceContainerLow).padding(2.dp)) {
-                    for (tile in listOf(true, false)) {
-                        val selected = grid == tile
-                        val label = stringResource(if (tile) Res.string.shelves_grid else Res.string.shelves_list)
-                        val tag = if (onHistory != null) "movie" else "entry"
-                        val iconsOnly = compact || scale > 1.2f
-                        val tileSize = if (scale > 1f) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            else Modifier.height(if (compact) 36.dp else 24.dp)
-                        Surface(
-                            selected = selected, onClick = { onGrid(tile) },
-                            modifier = tileSize
-                                .testTag(tag + if (tile) "Grid" else "List")
-                                .semantics { if (iconsOnly) contentDescription = label },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected && !compact || !selected && compact) colors.surfaceContainerLowest
-                                else colors.surfaceContainerLow,
-                            contentColor = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                            shadowElevation = if (selected && !compact) 1.dp else 0.dp,
-                        ) {
-                            Row(
-                                Modifier.widthIn(min = if (compact) 40.dp else 24.dp).padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                val tag = if (onHistory != null) "movie" else "entry"
+                val wall = gridLabel ?: stringResource(Res.string.shelves_grid)
+                val list = stringResource(Res.string.shelves_list)
+                if (compact) {
+                    val target = stringResource(Res.string.film_switch_view, if (grid) list else wall)
+                    IconButton({ onGrid(!grid) }, Modifier.size(controlSize)
+                        .testTag(tag + if (grid) "List" else "Grid")
+                        .semantics { contentDescription = target }) {
+                        StitchIcon(if (grid) Glyph.Grid else Glyph.List, Modifier.size(20.dp), colors.onSurfaceVariant)
+                    }
+                    manage()
+                } else {
+                    manage()
+                    Row(Modifier.clip(ControlShape).background(colors.surfaceContainerLow).padding(2.dp)) {
+                        for (tile in listOf(true, false)) {
+                            val selected = grid == tile
+                            val label = if (tile) wall else list
+                            val iconsOnly = scale > 1.2f
+                            val tileSize = if (scale > 1f) Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                else Modifier.height(24.dp)
+                            Surface(
+                                selected = selected, onClick = { onGrid(tile) },
+                                modifier = tileSize.testTag(tag + if (tile) "Grid" else "List")
+                                    .semantics { if (iconsOnly) contentDescription = label },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) colors.surfaceContainerLowest else colors.surfaceContainerLow,
+                                contentColor = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                                shadowElevation = if (selected) 1.dp else 0.dp,
                             ) {
-                                StitchIcon(if (tile) Glyph.Grid else Glyph.List, Modifier.size(if (compact) 20.dp else 16.dp))
-                                if (!iconsOnly) {
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(label, style = MaterialTheme.typography.labelSmall)
+                                Row(
+                                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    StitchIcon(if (tile) Glyph.Grid else Glyph.List, Modifier.size(16.dp))
+                                    if (!iconsOnly) {
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(label, style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
                         }
@@ -175,12 +189,12 @@ internal fun CollectionSearch(
             }
         )
     }
-    val filters = @Composable { modifier: Modifier ->
-        val height = if (compact) 44.dp else 36.dp
+    val filters = @Composable { modifier: Modifier, narrow: Boolean ->
+        val height = if (compact) 48.dp else 36.dp
         val label = stringResource(Res.string.shelves_filter)
         val menuTag = searchTag + "Filter"
         val description = stringResource(Res.string.shelf_filter_count, filter.size)
-        val iconsOnly = directFilters || layoutFontScale > 1.25f
+        val iconsOnly = directFilters || layoutFontScale > 1.25f || narrow
         var chooseFilter by remember { mutableStateOf(false) }
         var chooseOrder by remember { mutableStateOf(false) }
         // Only the chip strip scrolls. Filter and sort remain reachable with long labels.
@@ -249,7 +263,7 @@ internal fun CollectionSearch(
             if (orderLabels.isNotEmpty()) Box {
                 val sortLabel = stringResource(Res.string.shelves_sort, orderLabels[order])
                 val sort = Modifier.testTag(searchTag + "Sort").semantics { contentDescription = sortLabel }
-                if (compact || iconsOnly) {
+                if (iconsOnly) {
                     IconButton({ chooseOrder = true }, sort.size(if (compact) 48.dp else 36.dp)) {
                         StitchIcon(Glyph.Sort, Modifier.size(18.dp), colors.onSurfaceVariant)
                     }
@@ -274,17 +288,17 @@ internal fun CollectionSearch(
             if (compact || maxWidth < 580.dp || layoutFontScale > 1.25f) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     field(Modifier.fillMaxWidth())
-                    filters(Modifier.fillMaxWidth())
+                    filters(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxWidth < 330.dp * layoutFontScale)
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (directFilters) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)) {
                     if (directFilters) {
                         field(Modifier.weight(1f, fill = false).padding(end = 12.dp).widthIn(max = 320.dp))
-                        filters(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .6f))
+                        filters(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .6f), false)
                     } else {
                         field(Modifier.weight(1f))
-                        filters(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .68f))
+                        filters(Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * .68f), false)
                     }
                 }
             }

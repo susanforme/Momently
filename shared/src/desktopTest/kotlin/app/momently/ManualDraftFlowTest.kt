@@ -88,7 +88,7 @@ class ManualDraftFlowTest {
                 click("gameEdit")
                 await("gameTitle").assertTextContains("New")
                 click("cancelEntry")
-                click("entryBack")
+                await("entryBack").performClick()
                 val id = runBlocking { library.games.games.first().single { it.details.title == "New" }.id }
                 val ref = MediaRef(MediaKind.GAME, id)
                 await("entry-$id")

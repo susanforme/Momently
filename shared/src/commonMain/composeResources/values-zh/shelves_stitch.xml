@@ -1,0 +1,18 @@
+<resources>
+    <string name="stitch_series_progress">剧集详情 · 季集进度</string>
+    <string name="stitch_game_details">游戏详情</string>
+    <string name="stitch_album_details">专辑详情 · 曲目</string>
+    <string name="stitch_album_wall">专辑墙</string>
+    <string name="stitch_album_add">添加专辑</string>
+    <string name="stitch_album_hint">填写专辑名、艺术家和一首曲目即可建档。评分、收藏与收听记录均属于具体曲目。</string>
+    <string name="stitch_album_name">专辑名称</string>
+    <string name="stitch_album_track">添加曲目</string>
+    <string name="stitch_album_search">搜索专辑、艺术家或曲目…</string>
+    <string name="stitch_album_listened">听过</string>
+    <string name="stitch_album_favorites">收藏曲目</string>
+    <string name="stitch_album_rated">已评分</string>
+    <string name="stitch_album_log">记录收听</string>
+    <string name="stitch_album_log_choose">选择要记录的曲目</string>
+    <string name="stitch_track_hint">为这位艺术家添加一首新歌。已有歌曲或其他艺术家的曲目可从歌曲详情关联这张专辑。</string>
+    <string name="stitch_album_latest">最近收听曲目</string>
+</resources>

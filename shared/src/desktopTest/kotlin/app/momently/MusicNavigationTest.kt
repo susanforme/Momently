@@ -48,12 +48,13 @@ class MusicNavigationTest {
                     await("track-" + a.id).assertIsNotSelected()
                 }
                 await("categoryMusic").performClick()
+                await("musicSongs").performClick()
                 await("entry-" + a.id).performClick()
                 jumpToRain()
-                await("entryBack").performScrollTo().performClick()
+                await("entryBack").performClick()
                 await("entry-" + b.id).performClick()
                 await("musicRelease-" + b.albumId).assertIsSelected()
-                await("entryBack").performScrollTo().performClick()
+                await("entryBack").performClick()
 
                 await("musicArtists").performClick()
                 await("artist-" + a.artistId).performClick()

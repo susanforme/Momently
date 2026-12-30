@@ -71,14 +71,14 @@ class MediaAccessibilityTest {
                             LocalOrganize provides { _: Boolean -> },
                         ) {
                             Column(Modifier.width(310.dp).verticalScroll(rememberScrollState())) {
-                                CollectionBar("Music", true, false, true, {}, null, "Add", "addEntry") {}
+                                CollectionBar("Music", true, false, true, {}, null, "Add", "addEntry", {})
                                 MusicReleases(library.music, song, null) {}
                             }
                         }
                     }
                 }
                 onNodeWithTag("libraryManage").assertHeightIsAtLeast(48.dp)
-                onNodeWithTag("entryGrid").assertHeightIsAtLeast(48.dp)
+                onNodeWithTag("entryList").assertHeightIsAtLeast(48.dp)
                 for (release in song.releases) {
                     onNodeWithTag("releaseUnlink-" + release.albumId)
                         .assert(hasContentDescription(release.album, substring = true))

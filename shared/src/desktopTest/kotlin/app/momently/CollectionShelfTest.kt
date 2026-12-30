@@ -51,15 +51,16 @@ class CollectionShelfTest {
                 onNodeWithText("West").performClick()
                 node("entryBack").performClick()
                 node("entrySearch").assertTextContains("pc")
-                node("entryList").assertIsSelected()
+                node("entryGrid").assertExists()
                 node("entryFilter1").assertIsSelected()
                 node("categoryMusic").performClick()
+                node("musicSongs").performClick()
                 node("entry-$second").performClick()
                 node("track-$first").performScrollTo().performClick()
                 node("track-$first").assertIsSelected()
                 onNodeWithTag("track-$unrelated").assertDoesNotExist()
                 node("entryBack").performClick()
-                node("entryGrid").assertIsSelected()
+                node("entryList").assertExists()
             }
         } finally {
             library.close()

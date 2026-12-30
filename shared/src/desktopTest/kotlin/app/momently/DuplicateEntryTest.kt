@@ -75,12 +75,14 @@ class DuplicateEntryTest {
                 submit()
                 closed()
 
+                await("entryBack").performClick()
                 add("categorySeries")
                 fill("seriesTitle", "East")
                 submit()
                 await("duplicateKeep").performScrollTo().performClick()
                 closed()
 
+                await("entryBack").performClick()
                 add("categoryMusic")
                 fill("musicTitle", "Spring")
                 fill("musicArtist", "Band")

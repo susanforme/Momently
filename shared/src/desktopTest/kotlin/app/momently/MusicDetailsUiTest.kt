@@ -34,6 +34,7 @@ class MusicDetailsUiTest {
                 }
                 fun input(tag: String, value: String) = await(tag).performScrollTo().performTextReplacement(value)
                 await("categoryMusic").performClick()
+                await("musicSongs").performClick()
                 await("addEntry").performClick()
                 input("musicTitle", "Two")
                 input("musicArtist", "River")

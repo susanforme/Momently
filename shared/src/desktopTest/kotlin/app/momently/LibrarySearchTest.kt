@@ -103,6 +103,7 @@ class LibrarySearchTest {
                     onNodeWithTag("entryBack").performClick()
 
                     awaitTag("entrySearch")
+                    onNodeWithTag("musicSongs").assertIsSelected()
                     onNodeWithTag("musicListen").assertDoesNotExist()
                     onNodeWithText("Ocean Air").assertIsDisplayed()
                     onNodeWithText("Sunrise").assertIsDisplayed()
