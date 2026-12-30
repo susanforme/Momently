@@ -113,9 +113,7 @@ internal fun ActivityTimeline(
         restored = false
         scope.launch {
             try {
-                if (ref.kind == MediaKind.MUSIC && ref.id.startsWith("album:")) {
-                    library.music.setAlbumListenTrashed(id, removing != null)
-                } else if (removing != null) manager.trashEvent(ref, id) else manager.restoreEvent(ref, id)
+                if (removing != null) manager.trashEvent(ref, id) else manager.restoreEvent(ref, id)
                 undo = removing
                 restored = removing == null
                 confirm = null
@@ -189,13 +187,13 @@ internal fun ActivityTimeline(
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                     if (entries.isEmpty()) item { Text(stringResource(Res.string.manage_empty_trash)) }
-                    items(entries, key = { it.ref.kind.name + ":" + it.eventId }) { row ->
+                    items(entries, key = { it.ref.kind.name + ":" + it.ref.id + ":" + it.eventId }) { row ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(row.title, style = MaterialTheme.typography.titleMedium)
                                 val summary = listOfNotNull(
-                                    row.ref.kind.label(), row.date?.toString() ?: stringResource(Res.string.unknown_date),
+                                    row.ref.resultLabel(), row.date?.toString() ?: stringResource(Res.string.unknown_date),
                                     row.minutes?.let { stringResource(Res.string.shell_play_time, it) },
                                     if (row.season != null && row.episode != null) "S${row.season}E${row.episode}" else null,
                                     row.note.takeIf { it.isNotBlank() },
@@ -269,7 +267,7 @@ internal fun ActivityTimeline(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(event.hit.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                    Text(listOf(event.hit.kind.label(), event.date?.toString() ?: stringResource(Res.string.unknown_date),
+                    Text(listOf(event.ref.resultLabel(), event.date?.toString() ?: stringResource(Res.string.unknown_date),
                         event.hit.subtitle, event.note, event.minutes?.let { stringResource(Res.string.shell_play_time, it) }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "), maxLines = 4)
                     Text(stringResource(Res.string.manage_event_notice))
                     if (failed) Text(stringResource(Res.string.manage_failed), color = MaterialTheme.colorScheme.error)

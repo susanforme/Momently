@@ -44,18 +44,24 @@ internal fun ExperienceCard(kind: MediaKind, count: Int, latest: LocalDate?, tag
 }
 
 @Composable
-internal fun ExperienceHistory(kind: MediaKind, count: Int, tag: String, expanded: Boolean, onToggle: () -> Unit) {
-    val label = when (kind) {
+internal fun ExperienceHistory(
+    kind: MediaKind, count: Int, tag: String, expanded: Boolean,
+    removed: Boolean = false, onToggle: () -> Unit,
+) {
+    val label = if (removed) Res.string.manage_removed else when (kind) {
         MediaKind.MOVIE, MediaKind.SERIES -> Res.string.history_label
         MediaKind.GAME -> Res.string.game_history
         MediaKind.MUSIC -> Res.string.music_history
     }
     val state = stringResource(if (expanded) Res.string.record_expanded else Res.string.record_collapsed)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
-        .semantics { stateDescription = state }.clickable(role = Role.Button, onClick = onToggle),
+    val canExpand = count > 0
+    val interaction = if (canExpand) {
+        Modifier.semantics { stateDescription = state }.clickable(role = Role.Button, onClick = onToggle)
+    } else Modifier.semantics(mergeDescendants = true) {}
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag).then(interaction),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Text(count.toString(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp).rotate(if (expanded) 90f else 0f))
+        if (canExpand) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp).rotate(if (expanded) 90f else 0f))
     }
 }

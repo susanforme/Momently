@@ -194,24 +194,14 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
     if (album != null) {
         ExperienceCard(MediaKind.MUSIC, album.listens.size, album.listens.firstOrNull()?.date, "logAlbum") { logging = "" }
         ExperienceHistory(MediaKind.MUSIC, album.listens.size, "albumHistory", history) { history = !history }
-        if (history && album.listens.isEmpty() && album.removedListens.isEmpty()) Text(stringResource(Res.string.music_empty),
+        if (album.listens.isEmpty()) Text(stringResource(Res.string.music_empty),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (history && (album.listens.isNotEmpty() || album.removedListens.isNotEmpty())) {
-            var limit by rememberSaveable { mutableIntStateOf(3) }
-            val events = album.listens + album.removedListens
-            ShelfRows {
-                events.take(limit).forEachIndexed { index, event ->
-                    key(event.id) {
-                        if (index > 0) HorizontalDivider()
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                            AlbumEvent(library, event, index >= album.listens.size) { logging = event.id }
-                        }
-                    }
-                }
-                if (events.size > limit) TextButton({ limit += 20 }, Modifier.testTag("albumMoreHistory")) {
-                    Text(stringResource(Res.string.record_more))
-                }
-            }
+        if (history && album.listens.isNotEmpty()) AlbumEvents(library, album.listens, removed = false) { logging = it }
+        if (album.removedListens.isNotEmpty()) {
+            var removed by rememberSaveable { mutableStateOf(false) }
+            ExperienceHistory(MediaKind.MUSIC, album.removedListens.size, "removedAlbumHistory", removed,
+                removed = true) { removed = !removed }
+            if (removed) AlbumEvents(library, album.removedListens, removed = true) {}
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextButton({ edit = true }, Modifier.testTag("editAlbum")) { Text(stringResource(Res.string.catalog_album_edit)) }
@@ -226,6 +216,25 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
             val event = album.listens.firstOrNull { it.id == id }
             if (id.isEmpty() || event != null) AlbumListenForm(library, album, event) { logging = null }
             else LaunchedEffect(id) { logging = null }
+        }
+    }
+}
+
+@Composable
+private fun AlbumEvents(library: MusicLibrary, events: List<Listen>, removed: Boolean, edit: (String) -> Unit) {
+    var limit by rememberSaveable { mutableIntStateOf(3) }
+    ShelfRows {
+        events.take(limit).forEachIndexed { index, event ->
+            key(event.id) {
+                if (index > 0) HorizontalDivider()
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    AlbumEvent(library, event, removed) { edit(event.id) }
+                }
+            }
+        }
+        if (events.size > limit) TextButton({ limit += 20 },
+            Modifier.testTag(if (removed) "removedAlbumMoreHistory" else "albumMoreHistory")) {
+            Text(stringResource(Res.string.record_more))
         }
     }
 }

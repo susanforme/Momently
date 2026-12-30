@@ -26,6 +26,47 @@ class LibraryManagementTest {
     }
 
     @Test
+    fun albumEventTrashChecksEditionAndOwnerVisibilityAcrossReopen() = withDatabase { path ->
+        val (ref, first, second) = path.useLibrary {
+            val artist = music.saveArtist(null, ArtistDraft("Echo"))
+            val album = music.saveAlbum(null, AlbumDraft("Rain", artist, "LP"))
+            val reissue = music.saveAlbum(null, AlbumDraft("Rain", artist, "CD"))
+            val owner = MediaRef(MediaKind.MUSIC, "album:$album")
+            val other = MediaRef(MediaKind.MUSIC, "album:$reissue")
+            val first = music.saveAlbumListen(album, null, day, "Morning")
+            val second = music.saveAlbumListen(album, null, day, "Evening")
+            assertFailsWith<IllegalStateException> { management.trashEvent(other, first) }
+            management.trashEvent(owner, first)
+            assertFailsWith<IllegalStateException> { management.trashEvent(owner, first) }
+            assertFailsWith<IllegalStateException> { management.restoreEvent(other, first) }
+            val row = management.trashedEvents.first().single()
+            assertEquals(owner, row.ref)
+            assertEquals(first, row.eventId)
+            assertEquals("Rain", row.title)
+            assertEquals(day, row.date)
+            assertEquals("Morning", row.note)
+            music.setAlbumTrashed(album, true)
+            assertTrue(management.trashedEvents.first().isEmpty())
+            assertFailsWith<IllegalStateException> { management.restoreEvent(owner, first) }
+            assertFailsWith<IllegalStateException> { management.trashEvent(owner, second) }
+            Triple(owner, first, second)
+        }
+        path.useLibrary {
+            assertTrue(management.trashedEvents.first().isEmpty())
+            val album = ref.id.removePrefix("album:")
+            music.setAlbumTrashed(album, false)
+            assertEquals(first, management.trashedEvents.first().single().eventId)
+            management.restoreEvent(ref, first)
+            assertFailsWith<IllegalStateException> { management.restoreEvent(ref, first) }
+            music.setAlbumListenTrashed(second, true)
+            assertEquals(second, management.trashedEvents.first().single().eventId)
+            management.restoreEvent(ref, second)
+            assertTrue(management.trashedEvents.first().isEmpty())
+            assertEquals(listOf(second, first), music.albums.first().single { it.id == album }.listens.map { it.id })
+        }
+    }
+
+    @Test
     fun allFourCollectionsRetainTagsAndHistoryAcrossTrashReopenAndBackup() = withDatabase { path ->
         val refs = path.useLibrary {
             movies.addMovie("Shared film", 2012, 15, WatchDraft(null, "Private"))

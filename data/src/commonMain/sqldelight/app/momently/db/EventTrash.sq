@@ -15,6 +15,11 @@ FROM (
     UNION ALL
     SELECT 'MUSIC', s.id, l.id, s.title, l.listened_on, l.trashed_at, NULL, NULL, NULL, l.note
     FROM music_listen l JOIN music_song s ON s.id = l.song_id WHERE l.trashed_at IS NOT NULL
+    UNION ALL
+    SELECT 'MUSIC', 'album:' || b.id, l.id, b.title, l.listened_on, l.trashed_at, NULL, NULL, NULL, l.note
+    FROM music_album_listen l JOIN music_album b ON b.id = l.album_id
+    LEFT JOIN music_album_profile p ON p.album_id = b.id
+    WHERE l.trashed_at IS NOT NULL AND p.trashed_at IS NULL
 ) AS r
 WHERE NOT EXISTS (SELECT 1 FROM media_trash d WHERE d.media_kind = r.kind AND d.media_id = r.owner_id)
 ORDER BY r.trashed_at DESC, r.kind, r.event_id;
@@ -40,3 +45,9 @@ changeListenTrash:
 UPDATE music_listen SET trashed_at = :stamp
 WHERE id = :event AND song_id = :owner
   AND (trashed_at IS NULL) <> (:stamp IS NULL);
+
+changeAlbumListenTrash:
+UPDATE music_album_listen SET trashed_at = :stamp
+WHERE id = :event AND album_id = :owner
+  AND (trashed_at IS NULL) <> (:stamp IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM music_album_profile WHERE album_id = :owner AND trashed_at IS NOT NULL);

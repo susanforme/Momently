@@ -27,6 +27,7 @@ class ExperienceCardTest {
         }
         for (kind in MediaKind.entries) {
             runOnIdle { selected = kind; count = 0 }
+            onNodeWithTag("history").assertHasNoClickAction().assertTextContains("0")
             onNodeWithTag("action").assertIsDisplayed().performClick().performClick()
             onNodeWithTag("history").assertTextContains("2").performClick()
             onNodeWithTag("action").assertIsDisplayed()

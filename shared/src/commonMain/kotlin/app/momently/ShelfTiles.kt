@@ -194,22 +194,3 @@ internal fun ShelfTile(
         }
     }
 }
-
-@Composable
-internal fun ShelfActions(label: String, tag: String, log: () -> Unit, editLabel: String, edit: () -> Unit, editTag: String? = null) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
-            log, Modifier.testTag(tag).heightIn(min = 48.dp),
-            shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(16.dp, 10.dp),
-        ) {
-            StitchIcon(Glyph.Plus, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label)
-        }
-        TextButton(edit, if (editTag == null) Modifier else Modifier.testTag(editTag)) {
-            StitchIcon(Glyph.Edit, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(editLabel)
-        }
-    }
-}

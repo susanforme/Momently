@@ -78,6 +78,15 @@ class MusicListeningTest {
                     onNodeWithTag("albumListen-" + listen.id).assertDoesNotExist()
                     click("albumHistory")
                     await("albumListen-" + listen.id).assertTextContains("On vinyl", substring = true)
+                    runBlocking { music.setAlbumListenTrashed(listen.id, true) }
+                    count("albumHistory", 1)
+                    count("removedAlbumHistory", 1)
+                    onNodeWithTag("albumListen-" + listen.id).assertDoesNotExist()
+                    click("removedAlbumHistory")
+                    await("albumListen-" + listen.id).assertTextContains("On vinyl", substring = true)
+                    runBlocking { music.setAlbumListenTrashed(listen.id, false) }
+                    count("albumHistory", 2)
+                    onNodeWithTag("removedAlbumHistory").assertDoesNotExist()
                     assertTrue(runBlocking { music.songs.first().all { it.listens.isEmpty() } })
                     runOnIdle { target = OpenEntry(song) { target = null } }
                     count("musicHistory", 0)

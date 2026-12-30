@@ -117,7 +117,7 @@ internal fun MusicDetails(
     var history by rememberSaveable { mutableStateOf(true) }
     ExperienceCard(MediaKind.MUSIC, listens.size, listens.firstOrNull()?.date, "musicListen") { logging = true }
     ExperienceHistory(MediaKind.MUSIC, listens.size, "musicHistory", history) { history = !history }
-    if (history && listens.isEmpty()) Text(stringResource(Res.string.music_empty),
+    if (listens.isEmpty()) Text(stringResource(Res.string.music_empty),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (history && listens.isNotEmpty()) {
         var limit by rememberSaveable { mutableIntStateOf(3) }

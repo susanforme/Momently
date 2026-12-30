@@ -75,14 +75,24 @@ internal class SqlLibraryManagement(private val database: MomentlyDatabase) : Li
     override suspend fun restoreEvent(ref: MediaRef, eventId: String) = changeEvent(ref, eventId, null)
 
     // Changing the timestamp never replays a "completed" action that would reset a newer position.
-    private suspend fun changeEvent(ref: MediaRef, eventId: String, stamp: Long?) = change(setOf(ref)) {
-        val result = when (ref.kind) {
-            MediaKind.MOVIE -> events.changeMovieWatchTrash(stamp, eventId, ref.id)
-            MediaKind.GAME -> events.changeSessionTrash(stamp, eventId, ref.id)
-            MediaKind.SERIES -> events.changeEpisodeWatchTrash(stamp, eventId, ref.id)
-            MediaKind.MUSIC -> events.changeListenTrash(stamp, eventId, ref.id)
+    private suspend fun changeEvent(ref: MediaRef, eventId: String, stamp: Long?) {
+        if (ref.kind == MediaKind.MUSIC && ref.id.startsWith("album:")) {
+            // Albums have their own trash state. Check it atomically with ownership and the transition.
+            withContext(Dispatchers.IO) {
+                val result = events.changeAlbumListenTrash(stamp, eventId, ref.id.removePrefix("album:"))
+                check(result.value == 1L) { "Event is no longer current" }
+            }
+            return
         }
-        check(result.value == 1L) { "Event is no longer current" }
+        change(setOf(ref)) {
+            val result = when (ref.kind) {
+                MediaKind.MOVIE -> events.changeMovieWatchTrash(stamp, eventId, ref.id)
+                MediaKind.GAME -> events.changeSessionTrash(stamp, eventId, ref.id)
+                MediaKind.SERIES -> events.changeEpisodeWatchTrash(stamp, eventId, ref.id)
+                MediaKind.MUSIC -> events.changeListenTrash(stamp, eventId, ref.id)
+            }
+            check(result.value == 1L) { "Event is no longer current" }
+        }
     }
 
     override suspend fun setFavorite(refs: Set<MediaRef>, favorite: Boolean) = change(refs) { ref ->

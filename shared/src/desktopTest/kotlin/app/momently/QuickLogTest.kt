@@ -109,6 +109,16 @@ class QuickLogTest {
                 await("albumListenNote").performScrollTo().performTextReplacement("Revised")
                 save()
                 waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Revised").fetchSemanticsNodes().isNotEmpty() }
+                await("removeActivity-" + event.id).performClick()
+                await("confirmActivityRemoval").performClick()
+                await("dismissActivityNotice").performClick()
+                await("removedActivity").performClick()
+                await("restoreActivity-" + event.id).performClick()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithTag("restoreActivity-" + event.id).fetchSemanticsNodes().isEmpty()
+                }
+                await("removedActivity").performClick()
+                await("editActivity-" + event.id).assertIsDisplayed()
             }
         } finally {
             library.close()

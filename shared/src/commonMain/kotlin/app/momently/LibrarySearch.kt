@@ -257,15 +257,19 @@ internal fun SearchResults(
 }
 
 @Composable
+internal fun MediaRef.resultLabel(): String = when {
+    kind != MediaKind.MUSIC -> kind.label()
+    id.startsWith("artist:") -> stringResource(Res.string.music_artist)
+    id.startsWith("album:") -> stringResource(Res.string.duplicate_album)
+    else -> stringResource(Res.string.server_track)
+}
+
+@Composable
 internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val compact = LocalShellCompact.current
-    val category = when {
-        hit.kind != MediaKind.MUSIC -> hit.kind.label()
-        hit.id.startsWith("artist:") -> stringResource(Res.string.music_artist)
-        hit.id.startsWith("album:") -> stringResource(Res.string.duplicate_album)
-        else -> stringResource(Res.string.server_track)
-    }
+    val ref = MediaRef(hit.kind, hit.id)
+    val category = ref.resultLabel()
     Row(
         Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Button) { open(hit) }.padding(if (compact) 14.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -273,7 +277,7 @@ internal fun MediaResult(hit: MediaHit, tag: String, open: (MediaHit) -> Unit) {
         val width = if (compact) 44.dp else 48.dp
         val artworkHeight = if (hit.kind == MediaKind.MUSIC) width else if (compact) 64.dp else 72.dp
         MediaArtwork(
-            MediaRef(hit.kind, hit.id), hit.title,
+            ref, hit.title,
             Modifier.size(width, artworkHeight).clip(MaterialTheme.shapes.small),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
