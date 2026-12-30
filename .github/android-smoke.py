@@ -66,6 +66,7 @@ def capture(screen):
         raise RuntimeError(f"Invalid screenshot for {screen}")
     with open(f"android-{screen}.png", "wb") as image:
         image.write(data)
+    return int.from_bytes(data[20:24], "big")  # PNG IHDR height, in adb input pixels.
 
 
 def vault_labels(name):
@@ -79,12 +80,22 @@ def verify_vault():
     tap(wait_for("Import and export", "归档导入与导出", scroll=True))
     wait_for("Backup and restore", "备份与恢复")
     tap(wait_for(*vault_labels("vault_open")))
+    wait_for(*vault_labels("vault_back"))
+    height = capture("vault-header")
+    toggle = ("Encrypt with a password", "使用密码加密")
+    left, top, right, bottom = bounds(wait_for(*toggle, scroll=True))
+    # UI Automator can report an entire paragraph when only one line is visible.
+    # Leave room below the toggle for both disclosures on a short display.
+    y = (top + bottom) // 2
+    if y > height // 2:
+        x = str((left + right) // 2)
+        adb("shell", "input", "swipe", x, str(y), x, str(height // 3), "800")
     # The hint and warning are mutually exclusive. Verify the visible state even
     # when Compose exposes the checkbox and its text as separate accessibility nodes.
-    wait_for(*vault_labels("vault_password_hint"), scroll=True)
+    wait_for(*vault_labels("vault_password_hint"))
     capture("vault-encrypted")
-    tap(wait_for("Encrypt with a password", "使用密码加密"))
-    wait_for(*vault_labels("vault_plain"), scroll=True)
+    tap(wait_for(*toggle))
+    wait_for(*vault_labels("vault_plain"))
     capture("vault-plaintext-warning")
     # Leave without creating a backup, saving credentials or enabling a schedule.
     adb("shell", "input", "keyevent", "BACK")
