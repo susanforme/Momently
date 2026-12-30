@@ -1,0 +1,25 @@
+<resources>
+    <string name="emap_title">Episode numbering</string>
+    <string name="emap_link">Match local episodes</string>
+    <string name="emap_broadcast">Air order</string>
+    <string name="emap_special">Specials</string>
+    <string name="emap_dvd">DVD order</string>
+    <string name="emap_season">Source season</string>
+    <string name="emap_episode">Source episode</string>
+    <string name="emap_name">Source title (optional)</string>
+    <string name="emap_hint">Select one or more local episodes. Combined episodes can link to several episodes. Split parts can link to the same episode. Your viewing history stays in place.</string>
+    <string name="emap_review">Compare episodes</string>
+    <string name="emap_ambiguous">Several matches are possible. Check each before selecting.</string>
+    <string name="emap_change">Rematch</string>
+    <string name="emap_unlink">Unlink</string>
+    <string name="emap_unlink_confirm">Remove all matches for this number? Local episodes and viewing history will remain.</string>
+    <string name="emap_save">Save matches (%1$d)</string>
+    <string name="emap_error">Could not load or save these matches. Close and review again.</string>
+    <string name="emap_id">Linked identity</string>
+    <string name="emap_title_match">Same title</string>
+    <string name="emap_date_match">Same date</string>
+    <string name="emap_number_match">Same number</string>
+    <string name="emap_local">Local episodes</string>
+    <string name="emap_source">Source episode</string>
+    <string name="emap_details">Season and episode details</string>
+</resources>

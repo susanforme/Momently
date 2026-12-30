@@ -20,6 +20,7 @@ import app.momently.media.ProviderId
 import kotlinx.coroutines.flow.catch
 import app.momently.media.MAX_MUSIC_LABEL
 import app.momently.media.MusicLibrary
+import app.momently.media.RecordingSelection
 import app.momently.media.MusicRelease
 import app.momently.media.Song
 import app.momently.media.validReleaseLabel
@@ -52,7 +53,10 @@ internal fun MusicReleases(
     var selected by rememberSaveable(song.id, albumContext) { mutableStateOf(albumContext) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<MusicRelease?>(null) }
-    val active = selected?.let(song::onAlbum) ?: song.allReleases.firstOrNull()
+    val albums by remember(library) { library.albums }.collectAsState(emptyList())
+    val editions = remember(albums) { albums.associateBy { it.id } }
+    val visible = song.allReleases.filter { editions[it.albumId]?.trashed != true }
+    val active = visible.firstOrNull { it.albumId == selected } ?: visible.firstOrNull()
     ReleaseRow({
         Text(stringResource(Res.string.release_title), style = MaterialTheme.typography.titleMedium)
     }) {
@@ -63,7 +67,7 @@ internal fun MusicReleases(
     }
     if (active != null) {
         ShelfRows {
-            song.allReleases.forEachIndexed { index, release ->
+            visible.forEachIndexed { index, release ->
                 if (index > 0) HorizontalDivider()
                 val primary = release.albumId == song.albumId
                 val current = release == active
@@ -79,6 +83,7 @@ internal fun MusicReleases(
                                 Text(release.album, style = MaterialTheme.typography.titleSmall)
                                 val label = listOfNotNull(
                                     if (primary) stringResource(Res.string.release_primary) else null, release.artist,
+                                    editions[release.albumId]?.edition?.takeIf(String::isNotBlank),
                                     if (release.disc != null || release.track != null) release.trackLabel() else null,
                                 ).joinToString(" · ")
                                 Text(label, style = MaterialTheme.typography.bodySmall,
@@ -127,13 +132,23 @@ private fun ReleaseEditor(library: MusicLibrary, song: Song, dismiss: () -> Unit
     val position = track.trim().toIntOrNull()
     val badDisc = disc.isNotBlank() && (discNumber ?: 0) < 1
     val badTrack = track.isNotBlank() && (position ?: 0) < 1
-    val duplicate = song.hasAlbum(artist, album)
+    val artists by remember(library) { library.artists }.collectAsState(emptyList())
+    val albums by remember(library) { library.albums }.collectAsState(emptyList())
+    val people = artists.filter { it.name == artist.trim() }
+    var chosenArtist by rememberSaveable(artist) { mutableStateOf(song.artistId.takeIf { artist == song.details.artist }) }
+    val person = chosenArtist ?: people.singleOrNull()?.id
+    val editions = albums.filter { it.artistId == person && !it.trashed && it.title == album.trim() }
+    var chosenAlbum by rememberSaveable(artist, album, person) { mutableStateOf<String?>(null) }
+    val edition = chosenAlbum ?: editions.singleOrNull()?.id
+    val resolved = (people.size < 2 || person != null) && (editions.size < 2 || edition != null)
+    val duplicate = if (edition != null) song.onAlbum(edition) != null else
+        editions.isEmpty() && song.hasAlbum(artist, album) && chosenArtist == song.artistId
     EntryDialog(
         title = stringResource(Res.string.release_add),
         dirty = edited,
-        valid = !outdated && artist.isNotBlank() && album.isNotBlank() && !badArtist && !badAlbum && !badDisc && !badTrack && !duplicate,
+        valid = resolved && !outdated && artist.isNotBlank() && album.isNotBlank() && !badArtist && !badAlbum && !badDisc && !badTrack && !duplicate,
         onDismiss = dismiss,
-        onSave = { library.addRelease(song.id, artist, album, discNumber, position, expected) },
+        onSave = { library.attachRelease(song.id, artist, album, discNumber, position, RecordingSelection(person, edition), expected) },
     ) {
         Text(stringResource(Res.string.release_help))
         if (expected != null) {
@@ -160,6 +175,8 @@ private fun ReleaseEditor(library: MusicLibrary, song: Song, dismiss: () -> Unit
             singleLine = true, label = { Text(stringResource(Res.string.release_artist)) }, isError = badArtist)
         OutlinedTextField(album, { album = it }, Modifier.fillMaxWidth().testTag("releaseAlbum"),
             singleLine = true, label = { Text(stringResource(Res.string.release_album)) }, isError = badAlbum || duplicate)
+        if (people.size > 1) ArtistChoices(people, person) { chosenArtist = it }
+        if (editions.size > 1) AlbumChoices(editions, edition) { chosenAlbum = it }
         if (badArtist || badAlbum) Text(stringResource(Res.string.release_invalid, MAX_MUSIC_LABEL),
             color = MaterialTheme.colorScheme.error)
         if (duplicate) Text(stringResource(Res.string.release_conflict), color = MaterialTheme.colorScheme.error)

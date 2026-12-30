@@ -83,7 +83,9 @@ class SearchActivityTest {
         assertEquals(listOf(movie, outside).sorted(), ids(SearchFilter(activityFrom = later)))
         val extras = sameDay.copy(favoritesOnly = true, tags = setOf("Coast"), fromYear = 2009, minRating = 16,
             statuses = setOf(MOVIE_WATCHED))
-        assertEquals(listOf(movie), ids(extras, "lighthouse"))
+        assertEquals(listOf(movie), ids(extras, "Coast"))
+        assertTrue(ids(extras, "lighthouse").isEmpty())
+        assertTrue(ids(SearchFilter(), "Venue").isEmpty())
         val session = games.games.first().single().sessions.single()
         val gameRef = MediaRef(MediaKind.GAME, game)
         management.trashEvent(gameRef, session.id)

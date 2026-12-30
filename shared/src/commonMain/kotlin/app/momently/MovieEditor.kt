@@ -126,7 +126,8 @@ internal fun MovieEditor(
         directors = directors.takeUnless { it == initialInfo.directors }.orEmpty(),
         cast = cast.takeUnless { it == initialInfo.cast }.orEmpty(), review = review,
     )
-    val dirty = source != add?.source || title != initialTitle || year != initialYear || rating != initialRating ||
+    var edition by rememberSaveable(movie?.id, mode) { mutableStateOf<String?>(null) }
+    val dirty = edition != null || source != add?.source || title != initialTitle || year != initialYear || rating != initialRating ||
         info != initialInfo || premiere != initialInfo.premiereDate?.toString().orEmpty() ||
         watched != !isNew || dateText != (initialDate ?: today).toString() ||
         unknown != (initialDate == null) || note != original?.note.orEmpty()
@@ -147,7 +148,7 @@ internal fun MovieEditor(
         val sameMovie = showMetadata && (isNew || title.trim() != initialTitle) && movies.any {
             (isNew || it.id != movie?.id) && it.title.equals(title.trim(), ignoreCase = true)
         }
-        val sameDay = mode == Editor.Watch && date != null && movie?.watches?.any { it.date == date } == true
+        val sameDay = mode == Editor.Watch && date != null && movie?.watches?.any { it.date == date && it.editionId == edition } == true
         if ((sameMovie || sameDay) && !duplicate) {
             duplicate = true
             return
@@ -164,7 +165,10 @@ internal fun MovieEditor(
                     Editor.Metadata -> requireNotNull(movie).id.also {
                         library.editMovie(it, title.trim(), year.toIntOrNull(), info)
                     }
-                    Editor.Watch -> requireNotNull(movie).id.also { library.addWatch(it, draft) }
+                    Editor.Watch -> requireNotNull(movie).id.also { id ->
+                        val cut = edition
+                        if (cut == null) library.addWatch(id, draft) else library.addEditionWatch(id, cut, draft)
+                    }
                     Editor.Edit -> requireNotNull(movie).id.also { library.editWatch(requireNotNull(original).id, draft) }
                     Editor.Rating -> requireNotNull(movie).id.also { library.setRating(it, score) }
                 }
@@ -318,6 +322,9 @@ internal fun MovieEditor(
                 if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
             }
             if (showWatch) {
+                if (mode == Editor.Watch && movie != null && movie.editions.isNotEmpty()) {
+                    EditionChoice(movie, edition, !saving) { edition = it }
+                }
                 if (!unknown) {
                     OutlinedTextField(
                         dateText, { dateText = it }, Modifier.fillMaxWidth().testTag("watchDate"),

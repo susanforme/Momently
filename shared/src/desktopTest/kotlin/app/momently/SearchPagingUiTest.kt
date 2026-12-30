@@ -28,9 +28,16 @@ class SearchPagingUiTest {
             val flaky = object : MediaLibrary by library {
                 var failFirst = true
                 var failMore = true
+                override fun searchAfter(term: String, filter: SearchFilter, limit: Int, after: MediaHit?): Flow<SearchPage> {
+                    if (failMore) {
+                        failMore = false
+                        return flow { error("Simulated cursor failure") }
+                    }
+                    return library.searchAfter(term, filter, limit, after)
+                }
                 override fun searchPage(term: String, filter: SearchFilter, limit: Int): Flow<SearchPage> {
-                    if (failFirst || (failMore && limit > 50)) {
-                        if (failFirst) failFirst = false else failMore = false
+                    if (failFirst) {
+                        failFirst = false
                         return flow { error("Simulated read failure") }
                     }
                     return library.searchPage(term, filter, limit)

@@ -1,9 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import app.momently.data.openMediaLibrary
@@ -16,46 +13,27 @@ import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalTestApi::class)
 class CustomFieldsUiTest {
-    private fun ComposeUiTest.await(tag: String): SemanticsNodeInteraction {
-        waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
-            onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
-        }
-        return onNodeWithTag(tag)
-    }
-
     @Test
-    fun validatesCreatesRenamesConfirmsDeletionAndUndoes() {
-        val folder = Files.createTempDirectory("momently-fields-ui")
+    fun legacyValuesRemainIntactButHaveNoEntryPoint() {
+        val folder = Files.createTempDirectory("momently-legacy-fields")
         val library = openMediaLibrary(folder.resolve("library.db"))
         try {
             val ref = runBlocking { MediaRef(MediaKind.MOVIE, library.movies.addMovie("Movie", null, null, null)) }
+            val field = CustomField("Private label", "Private value")
+            runBlocking { library.enrichment.saveCustomField(ref, field) }
             runComposeUiTest {
                 setContent {
-                    MomentlyTheme {
-                        Column(Modifier.verticalScroll(rememberScrollState())) { CustomFields(ref, library.enrichment) }
+                    WithMetadata(library.enrichment, NoDocuments) {
+                        Column { MediaKind.entries.forEach { EntryMetadata(it, ref.id, "Movie") } }
                     }
                 }
-                await("customFields").performClick()
-                await("customAdd").performClick()
-                await("saveEntry").assertIsNotEnabled()
-                onNodeWithTag("customName").performTextReplacement(" Place ")
-                onNodeWithTag("customValue").performTextReplacement("Cinema")
-                onNodeWithTag("saveEntry").performScrollTo().performClick()
-                await("customEdit-0").performScrollTo().performClick()
-                await("customName").performTextReplacement("Venue")
-                onNodeWithTag("saveEntry").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Venue").fetchSemanticsNodes().size == 1 &&
-                    onAllNodesWithTag("saveEntry").fetchSemanticsNodes().isEmpty() }
-                await("customDelete-0").performClick()
-                await("customDeleteCancel").performClick()
-                onNodeWithText("Cinema").assertExists()
-                onNodeWithTag("customDelete-0").performClick()
-                await("customDeleteConfirm").performClick()
-                await("customUndo").performScrollTo().performClick()
-                await("customEdit-0").assertExists()
-                waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("customUndo").fetchSemanticsNodes().isEmpty() }
+                waitUntil(timeoutMillis = 10000) { onAllNodesWithTag("metadataOpen").fetchSemanticsNodes().size == 4 }
+                onNodeWithTag("customFields").assertDoesNotExist()
+                onNodeWithTag("customAdd").assertDoesNotExist()
+                onNodeWithText(field.name).assertDoesNotExist()
+                onNodeWithText(field.value).assertDoesNotExist()
             }
-            assertEquals(listOf(CustomField("Venue", "Cinema")), runBlocking { library.enrichment.customFields(ref).first() })
+            assertEquals(listOf(field), runBlocking { library.enrichment.customFields(ref).first() })
         } finally {
             library.close()
             folder.toFile().deleteRecursively()

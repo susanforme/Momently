@@ -1,55 +1,40 @@
 # 全局搜索的大库验证
 
-## 决策
+## 复测
 
-首屏取排序后的前 51 行，展示 50 行。第 51 行只用于判断是否还有结果。点击列表底部的「加载更多结果」后，下一次查询取前 101 行。每次使用同一条 SQL 的完整排序前缀，排序依次按标题（SQLite NOCASE）、类别和本地 ID。两次请求之间有新增、移入回收站或标签变更时，后一次结果能反映当时的完整顺序。加载失败保留已有结果并允许原地重试。
-
-这样能限制首屏跨数据库边界的数据量，代价是查看越深，重复读取的前缀越长。大量连续翻页时需要重新评估游标分页和数据失效策略。分类列表不在本次验证范围内。
-
-## 复测方法
-
-在项目根目录执行以下命令。桌面测试使用随应用提供的 JDBC 驱动。
+在项目根目录运行桌面测试。普通 CI 使用小样本，并保留一万项的查询次数回归测试。打开环境变量后，额外跑一万和十万项的对照，控制台按 `SEARCH N=` 输出实测值。
 
 ```sh
-./gradlew :data:desktopTest --tests '*SearchPagingTest*' --info
+MOMENTLY_SEARCH_BENCH=1 ./gradlew :data:desktopTest --rerun --tests '*Search*Test' --info
 ```
 
-[SearchPagingTest](../../data/src/desktopTest/kotlin/app/momently/data/SearchPagingTest.kt) 用相同夹具对比完整和分批读取，输出实际生成 SQL 的 `EXPLAIN QUERY PLAN` 及两次查询的观察耗时。测试断言游标返回的行数、排序前缀、活动日期与收藏等筛选组合、插入和回收后的结果，不设机器相关的耗时门槛。
+[SearchPagingTest](../../data/src/desktopTest/kotlin/app/momently/data/SearchPagingTest.kt) 使用临时文件数据库。电影、游戏、剧集和歌曲各占四分之一。每部电影有一次观看记录，部分歌曲有标签，部分游戏有已停用的旧字段。标题为 Moon 或 moon、月海和 37 个重复编号之一。对照查询单独从四张表读取标题和 ID，按 SQLite 的标题 NOCASE、类别、本地 ID 排序，在测试端按字面筛选。逐项比对全量结果的 ID 和顺序、前 50 项和是否有下一页。另测同名作品跨页、连续输入、编辑后首次查询、冷查询读取行数以及热查询是否重复读取数据库。
 
-Linux 桌面 JDBC 实跑中，混合一万项的完整读取耗时 103.43 ms，首屏耗时 25.84 ms。首屏 SQL 游标实际返回 51 行，扩大到 100 项时返回 101 行。两项数据测试均通过。耗时是测试进程中的单次观察值，包含 JDBC、协程调度和模型映射。
+## 桌面实测
 
-## SQLite 对照实验
+Linux x86_64 云环境，AMD EPYC 9V74，4 核配额，16 GiB 内存，Temurin 21.0.13.1，Xerial SQLite JDBC 3.53.4.0。每个词先跑一次全量热查询，再跑 25 次首屏查询，舍弃前 5 次，在余下 20 次中取按时长升序的第 19 项作为 P95。下表时长单位均为毫秒，包含协程分派和生成结果列表。样本来自桌面 JVM 测试进程，未计入界面绘制、输入防抖和图像解码，仍需在移动端和发布构建复测。
 
-Linux 环境下使用 Python sqlite3 连接 SQLite 3.53.1 内存数据库，按项目 `.sq` 文件建表、建索引，执行 [findMedia](../../data/src/commonMain/sqldelight/app/momently/db/Search.sq) 查询。沿用上述测试的夹具，四类各 2,500 项，共 10,000 项，另有 2,500 次观看、1,250 个自定义字段和 834 个标签。标题重复、大小写混合，所有标题包含英文 moon 与汉字「月」。全类别、其余筛选关闭。完整读取和首屏交替执行，各预热两次，以下为随后九次从执行至读取全部返回行的中位耗时。数值仅代表这一环境和夹具，未覆盖磁盘、Kotlin 映射、图片或界面绘制。
+| 搜索词 | 一万项命中 | 全量 | 首屏 P95 | 十万项命中 | 全量 | 首屏 P95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 月 | 10,000 | 4.717 | 0.785 | 100,000 | 7.167 | 0.265 |
+| 月海 | 10,000 | 5.059 | 0.309 | 100,000 | 7.110 | 0.211 |
+| oN 月海 | 10,000 | 4.772 | 0.310 | 100,000 | 8.941 | 0.991 |
+| Moon 月海 36 | 268 | 0.520 | 0.277 | 2,700 | 0.661 | 0.212 |
+| solo（仅在旧字段中） | 0 | 0.491 | 0.258 | 0 | 0.606 | 0.256 |
+| not-present | 0 | 0.430 | 0.252 | 0 | 0.359 | 0.468 |
 
-| 搜索文本 | 匹配行 | 全量读取 | LIMIT 51 |
-| --- | ---: | ---: | ---: |
-| moon | 10,000 | 38.04 ms | 12.96 ms |
-| 月 | 10,000 | 38.63 ms | 12.97 ms |
-| no matches | 0 | 42.50 ms | 39.00 ms |
+| 规模 | 打开已建库 | 首次建索引并取 50 项 | 改名至查到新名称 | 索引数值数组 | 文档文本 UTF-16 单元数 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 0.65 ms | 122 ms | 210 ms | 1,990,280 字节 | 194,788 |
+| 100,000 | 0.52 ms | 1,022 ms | 988 ms | 16,762,168 字节 | 1,947,968 |
 
-实验中两种读取方式的前 51 行完全一致。大量命中时，限制返回行数减少了排序保留量与数据传输。零命中时仍需要检查各媒体名称、资料和关联字段，单次实验中的时间差不能用于推断其改善幅度。
+以上为 `52de771` 使用跨平台二分查找后的复测。打开、建索引和编辑各为一次观察值。打开计时只含 JDBC 驱动打开已有数据库，不含进程启动。索引数组统计包含键、叶页最大键和倒排数组已分配容量，未计对象、引用、文档模型和构建临时开销。长篇笔记或大量来源资料会增加内存和建索引时间。派生数据仅驻留内存，未新增数据库文件或备份字段。
 
-查询计划节选如下。
+## 查询与失效
 
-```text
-CO-ROUTINE e
-COMPOUND QUERY
-SCAN m
-SEARCH v USING INDEX viewing_history (movie_id=? AND watched_on>? AND watched_on<?)
-SCAN g
-SEARCH gs USING INDEX game_history (game_id=? AND played_on>? AND played_on<?)
-SCAN e
-SEARCH d USING COVERING INDEX sqlite_autoindex_media_trash_1 (media_kind=? AND media_id=?)
-SEARCH f USING INDEX sqlite_autoindex_custom_field_1 (media_kind=? AND media_id=?)
-SEARCH l USING INDEX sqlite_autoindex_metadata_link_1 (media_kind=? AND media_id=?)
-USE TEMP B-TREE FOR ORDER BY
-```
-
-日期、回收站及扩展字段子查询存在可用的关联索引，四类聚合仍涉及扫描和临时排序。计划展示可用路径，未启用的日期条件在运行时可短路。
-
-## FTS5 的适用边界
-
-当前保留字面子串检索，包括单字中文、英文 ASCII 大小写折叠和 `%`、`_`、`!` 转义。在同一 SQLite 构建中创建 `fts5(text, tokenize='trigram')` 并写入「月之海 Ocean」，`MATCH` 查询「月」和「之海」都返回 0 行，「月之海」和「cea」均返回 1 行。对同一表执行 `EXPLAIN QUERY PLAN`，`LIKE '%cea%'` 得到 `VIRTUAL TABLE INDEX 0:L0`，加上与现有查询相同的 `ESCAPE '!'` 后只剩 `VIRTUAL TABLE INDEX 0:`。这些现象符合 [SQLite trigram 文档](https://sqlite.org/fts5.html#the_trigram_tokenizer) 所述限制。
-
-因此暂不将 FTS5 作为必需依赖。若真实大库的长词或零命中查询在目标设备上持续影响体验，再验证可重建的三元组候选索引、原条件复检、短词回退，以及各端 SQLite 的能力检测和索引维护成本。
+- [Search.sq](../../data/src/commonMain/sqldelight/app/momently/db/Search.sq) 和 [MediaSearch](../../data/src/commonMain/kotlin/app/momently/data/MediaSearch.kt) 在首次有效查询时用本地事务读取可见文档。只展开白名单中的已保存来源资料。排除回收站、旧自定义字段、逐次历史备注、文件引用、账号绑定、图片地址和原始 JSON。来源过期会使缓存失效。当前数据层无截图表，未引入目录扫描或远程查找。
+- [PostingIndex](../../data/src/commonMain/kotlin/app/momently/data/PostingIndex.kt) 用静态两层 B+ 树查本地 ID 哈希和一至三个 UTF-16 单元的查询前缀。单字、双字直接取短词倒排。长词从前缀开始找候选数最少的三元组，再对每条候选复检字面值、完整 ID 和筛选条件。仅折叠 ASCII 大小写。各端共用普通倒排，SQLite 无需 FTS5。未进行 FTS5 速度对比。
+- 文档序号沿用数据库排序。首屏的第 51 条命中只用于判断还有下一页。`searchAfter` 用上页末项的标题、类别和 ID 定位下一页，删除该项仍可继续。没有搜索词时按条件遍历文档，关闭全部条件后返回空结果。
+- 每个库句柄有独立的缓存。相关 SQLDelight 写入提交后，同一进程同一数据库的监听器收到失效通知，正在观察的搜索自动重新计算。查询使用版本校验和协程取消丢弃旧结果。写入后第一次有效查询会重建整个索引，十万项时这一步明显慢于热查询。
+- 换库时应关闭旧句柄并打开新库。原地恢复、合并或绕过 SQLDelight 的写入在提交后可调用 `MediaLibrary.rebuildSearchIndex()` 通知本句柄，下一次查询会重建。关闭句柄时移除监听器并释放缓存。跨进程文件修改没有自动通知。
+- [SearchIndexTest](../../data/src/desktopTest/kotlin/app/momently/data/SearchIndexTest.kt) 覆盖跨连接写入、游标删除、连续输入、字面复检、同名艺人和独立专辑、版本和季集、来源刷新及隐藏字段。旧备份恢复后仍可按正式名称搜索，旧字段名和值不会成为命中原因。

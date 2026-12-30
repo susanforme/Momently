@@ -2,6 +2,9 @@ package app.momently.data
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.momently.db.MomentlyDatabase
+import app.momently.media.EditionBinding
+import app.momently.media.EditionDraft
+import app.momently.media.MovieEdition
 import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.Movie
@@ -15,7 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
@@ -24,13 +27,18 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
     private val queries = database.libraryQueries
     private val info = database.movieDetailsQueries
 
-    override val entries: Flow<List<Movie>> = queries.library()
-        .asFlow()
-        .map { query ->
-            // Every metadata edit updates the parent movie. Read both projections from one snapshot.
-            val (rows, details) = database.transactionWithResult {
-                query.executeAsList() to info.visibleDetails().executeAsList()
+    private val cuts = database.movieEditionsQueries
+
+    private fun app.momently.db.Movie_edition.model(): MovieEdition = MovieEdition(
+        id, EditionDraft(name, runtime_minutes?.toInt(), file_ref,
+            service_profile_id?.let { EditionBinding(it, requireNotNull(service_item_id)) }), position_ticks,
+    )
+
+    override val entries: Flow<List<Movie>> = combine(queries.library().asFlow(), cuts.visibleEditions().asFlow()) { query, versions ->
+            val (rows, details, editions) = database.transactionWithResult {
+                Triple(query.executeAsList(), info.visibleDetails().executeAsList(), versions.executeAsList())
             }
+            val byWork = editions.groupBy({ it.movie_id }, { it.model() })
             val byMovie = details.associate { row ->
                 row.movie_id to MovieInfo(
                     row.original_title, row.premiere_date?.let { LocalDate.parse(it) }, row.genres,
@@ -48,9 +56,10 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
                     seenWithoutHistory = movie.seen_without_history == 1L,
                     positionTicks = movie.position_ticks,
                     details = byMovie[movie.movieId] ?: MovieInfo(),
+                    editions = byWork[movie.movieId].orEmpty(),
                     watches = history.mapNotNull { row ->
                         row.watchId?.let { id ->
-                            Watch(id, row.watched_on?.let { LocalDate.parse(it) }, row.note.orEmpty())
+                            Watch(id, row.watched_on?.let { LocalDate.parse(it) }, row.note.orEmpty(), row.edition_id)
                         }
                     },
                 )
@@ -77,6 +86,55 @@ internal class SqlMovieLibrary(private val database: MomentlyDatabase) : MovieLi
             source?.let { database.attachInitialSource(MediaKind.MOVIE, id, it) }
         }
         id
+    }
+
+    private fun active(movieId: String) {
+        check(database.managementQueries.ownerState(MediaKind.MOVIE.name, movieId).executeAsOneOrNull() == false)
+    }
+
+    override suspend fun saveEdition(movieId: String, expected: MovieEdition?, draft: EditionDraft) =
+        withContext(Dispatchers.IO) {
+            database.transactionWithResult {
+                active(movieId)
+                val id = expected?.id ?: Uuid.random().toString()
+                val server = draft.binding
+                if (server != null) require(cuts.validBinding(movieId, server.profileId, server.remoteId).executeAsOne() == 1L)
+                if (expected == null) {
+                    cuts.addEdition(id, movieId, draft.name.trim(), draft.runtimeMinutes?.toLong(), draft.fileRef,
+                        server?.profileId, server?.remoteId)
+                } else {
+                    check(cuts.getEdition(id, movieId).executeAsOneOrNull()?.model() == expected)
+                    check(cuts.editEdition(draft.name.trim(), draft.runtimeMinutes?.toLong(), draft.fileRef,
+                        server?.profileId, server?.remoteId, id, movieId).value == 1L)
+                }
+                id
+            }
+        }
+
+    override suspend fun setEditionPosition(movieId: String, editionId: String, ticks: Long) = withContext(Dispatchers.IO) {
+        require(ticks >= 0)
+        database.transaction {
+            active(movieId)
+            check(cuts.movePosition(ticks, editionId, movieId).value == 1L)
+        }
+    }
+
+    override suspend fun addEditionWatch(movieId: String, editionId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {
+        database.transaction {
+            active(movieId)
+            val id = Uuid.random().toString()
+            queries.insertWatch(id, movieId, watch.date?.toString(), watch.note)
+            check(cuts.assignWatch(id, editionId).value == 1L)
+            check(cuts.movePosition(0L, editionId, movieId).value == 1L)
+        }
+    }
+
+    override suspend fun assignEdition(watchId: String, editionId: String?) = withContext(Dispatchers.IO) {
+        database.transaction {
+            active(cuts.watchOwner(watchId).executeAsOne())
+            cuts.unassignWatch(watchId)
+            if (editionId != null) check(cuts.assignWatch(watchId, editionId).value == 1L)
+        }
     }
 
     override suspend fun addWatch(movieId: String, watch: WatchDraft) = withContext(Dispatchers.IO) {

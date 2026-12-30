@@ -305,6 +305,7 @@ internal fun BoxScope.ShelfDrawer(
             Row(Modifier.fillMaxWidth().padding(start = if (compact) 16.dp else 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                CompactDetailSearch()
                 IconButton(close, Modifier.size(if (compact) 48.dp else 36.dp).focusRequester(backFocus).testTag(backTag)
                     .semantics { contentDescription = back }) { StitchIcon(if (backArrow) Glyph.Back else Glyph.Close) }
             }

@@ -58,7 +58,6 @@ internal fun EntryMetadata(kind: MediaKind, id: String, title: String) {
         MetadataPanel(ref, title, sources.store, images, sources.files::saveImage) {
             sources.files.openImage()?.let { images.decoder.localFile(it) }
         }
-        CustomFields(ref, sources.store)
     }
 }
 

@@ -33,6 +33,7 @@ data class SearchFilter(
     val activityFrom: LocalDate? = null,
     val activityTo: LocalDate? = null,
     val progress: ProgressFilter? = null,
+    val tracksOnly: Boolean = false,
 ) {
     init {
         validateRating(minRating)
@@ -44,7 +45,7 @@ data class SearchFilter(
         require(activityFrom == null || activityTo == null || activityFrom <= activityTo)
     }
 
-    val active: Boolean get() = progress != null || kinds.isNotEmpty() || favoritesOnly || minRating != null ||
+    val active: Boolean get() = tracksOnly || progress != null || kinds.isNotEmpty() || favoritesOnly || minRating != null ||
         maxRating != null || fromYear != null || toYear != null || tags.isNotEmpty() ||
         statuses.isNotEmpty() || activityFrom != null || activityTo != null
 }

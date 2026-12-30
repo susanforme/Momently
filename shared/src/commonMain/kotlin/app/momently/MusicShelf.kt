@@ -15,6 +15,7 @@ import app.momently.media.Listen
 import app.momently.media.MAX_MUSIC_CREDITS
 import app.momently.media.MAX_MUSIC_LABEL
 import app.momently.media.MusicLibrary
+import app.momently.media.RecordingSelection
 import app.momently.media.MusicRelease
 import app.momently.media.Song
 import app.momently.media.SongDraft
@@ -31,7 +32,12 @@ import kotlin.time.Clock
 @Composable
 internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
     var view by rememberSaveable { mutableStateOf(MusicView.Albums) }
-    val active = if (request == null) view else MusicView.Songs
+    val active = when {
+        request == null -> view
+        request.id.startsWith("album:") -> MusicView.Albums
+        request.id.startsWith("artist:") -> MusicView.Artists
+        else -> MusicView.Songs
+    }
     val states = rememberSaveableStateHolder()
     val tabs = @Composable { MusicTabs(active) { view = it } }
     states.SaveableStateProvider(active.name) {
@@ -39,7 +45,9 @@ internal fun MusicShelf(library: MusicLibrary, request: OpenEntry?) {
             SongShelf(library, request?.let { target ->
                 OpenEntry(target.id) { view = MusicView.Songs; target.consumed() }
             }, tabs)
-        } else MusicDirectory(library, active, tabs)
+        } else MusicDirectory(library, active, tabs, request?.let { target ->
+            OpenEntry(target.id) { view = active; target.consumed() }
+        })
     }
 }
 
@@ -208,7 +216,23 @@ internal fun MusicEditor(
     val draft = SongDraft(title, artist, album, position, score, favorite, note, genre, discNumber, guests)
     val badDisc = disc.isNotBlank() && (album.isBlank() || discNumber == null || discNumber < 1)
     val badGuests = !validMusicDetails(artist, album, "", null, guests)
-    val releaseConflict = song?.releases?.any { it.artist == artist.trim() && it.album == album.trim() } == true
+    val artistProfiles by remember(library) { library.artists }.collectAsState(emptyList())
+    val albums by remember(library) { library.albums }.collectAsState(emptyList())
+    val people = artistProfiles.filter { it.name == artist.trim() }
+    var artistKey by rememberSaveable(artist) { mutableStateOf(release?.artistId ?: song?.artistId?.takeIf { artist == original.artist }) }
+    val main = artistKey ?: people.singleOrNull()?.id
+    val editions = albums.filter { it.artistId == main && it.title == album.trim() && (!it.trashed || song?.albumId == it.id) }
+    var albumKey by rememberSaveable(artist, album, main) {
+        mutableStateOf(release?.albumId ?: song?.albumId?.takeIf { album == original.album && main == song.artistId })
+    }
+    val target = albumKey ?: editions.singleOrNull()?.id
+    val previousGuests = song?.details?.collaborators.orEmpty().zip(song?.collaboratorIds.orEmpty()).toMap()
+    val guestSelections = remember { mutableStateMapOf<String, String>() }
+    val ambiguousGuests = guests.associateWith { name -> artistProfiles.filter { it.name == name } }.filterValues { it.size > 1 }
+    val selections = previousGuests + guestSelections
+    val resolved = (people.size < 2 || main != null) && (editions.size < 2 || target != null) &&
+        ambiguousGuests.keys.all { selections[it] != null }
+    val releaseConflict = song?.releases?.any { it.albumId == target } == true
     val badGenre = !validMusicDetails(artist, album, genre.trim(), null, emptyList())
     val badTrack = track.isNotBlank() && (album.isBlank() || position == null || position < 1)
     val badRating = rating.isNotBlank() && score == null
@@ -220,18 +244,21 @@ internal fun MusicEditor(
             song == null -> Res.string.music_add
             else -> Res.string.music_edit
         }),
-        dirty = draft != original || badTrack || badRating || badDisc || source.value != add?.source,
-        valid = title.isNotBlank() && artist.isNotBlank() && (!requireAlbum || album.isNotBlank()) &&
+        dirty = draft != original || badTrack || badRating || badDisc || source.value != add?.source ||
+            song != null && (main != song.artistId || target != song.albumId || guestSelections.isNotEmpty()),
+        valid = resolved && title.isNotBlank() && artist.isNotBlank() && (!requireAlbum || album.isNotBlank()) &&
             !badTrack && !badRating && !badDisc && !badGuests && !badGenre && !releaseConflict,
         onDismiss = onDismiss,
-        findDuplicate = { duplicateSong(known, draft) },
+        findDuplicate = {
+            duplicateSong(known.filter { (main == null || main == it.artistId) && (target == null || target == it.albumId) }, draft)
+        },
         onSave = {
-            if (song == null) created(library.addSong(draft, source.value))
-            else library.editSong(song.id, draft)
+            val saved = library.saveRecording(song?.id, draft, RecordingSelection(main, target, selections), source.value)
+            if (song == null) created(saved)
         },
     ) {
         if (requireAlbum) {
-            Text(stringResource(if (release == null) Res.string.stitch_album_hint else Res.string.stitch_track_hint),
+            Text(stringResource(if (release == null) Res.string.catalog_track_hint else Res.string.stitch_track_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -250,7 +277,12 @@ internal fun MusicEditor(
             artist, { artist = it }, Modifier.fillMaxWidth().testTag("musicArtist"),
             singleLine = true, readOnly = release != null, label = { Text(stringResource(Res.string.music_main_artist)) },
         )
-        if (edit || badGuests || badDisc || badGenre || badTrack) {
+        if (release == null && people.size > 1) ArtistChoices(people, main) { artistKey = it }
+        if (release == null && editions.size > 1) AlbumChoices(editions, target) { albumKey = it }
+        if (edit || badGuests || badDisc || badGenre || badTrack || ambiguousGuests.isNotEmpty()) {
+            ambiguousGuests.forEach { (name, options) ->
+                ArtistChoices(options, selections[name]) { guestSelections[name] = it }
+            }
             OutlinedTextField(
                 credits, { credits = it }, Modifier.fillMaxWidth().testTag("musicGuests"), minLines = 2, maxLines = 6,
                 isError = badGuests, label = { Text(stringResource(Res.string.music_guests)) },

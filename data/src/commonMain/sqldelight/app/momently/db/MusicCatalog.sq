@@ -1,0 +1,100 @@
+CREATE INDEX music_artist_name ON music_artist(name);
+CREATE INDEX music_album_title ON music_album(artist_id, title);
+
+CREATE TABLE music_artist_profile (
+    artist_id TEXT NOT NULL PRIMARY KEY REFERENCES music_artist(id) ON DELETE CASCADE,
+    aliases TEXT NOT NULL,
+    bio TEXT NOT NULL,
+    avatar TEXT REFERENCES music_song(id) ON DELETE SET NULL,
+    source TEXT NOT NULL
+);
+
+CREATE TABLE music_album_profile (
+    album_id TEXT NOT NULL PRIMARY KEY REFERENCES music_album(id) ON DELETE CASCADE,
+    edition TEXT NOT NULL DEFAULT '',
+    rating INTEGER CHECK(rating BETWEEN 0 AND 20),
+    favorite INTEGER NOT NULL DEFAULT 0 CHECK(favorite IN (0, 1)),
+    review TEXT NOT NULL DEFAULT '',
+    trashed_at INTEGER
+);
+
+CREATE TABLE music_album_listen (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    album_id TEXT NOT NULL REFERENCES music_album(id) ON DELETE CASCADE,
+    listened_on TEXT NOT NULL,
+    note TEXT NOT NULL,
+    trashed_at INTEGER
+);
+
+CREATE INDEX music_album_history ON music_album_listen(album_id, listened_on DESC, sequence DESC);
+
+allArtists:
+SELECT a.id, a.name, p.aliases, p.bio, p.avatar, p.source
+FROM music_artist a LEFT JOIN music_artist_profile p ON p.artist_id = a.id
+ORDER BY a.name COLLATE NOCASE, a.id;
+
+allAlbums:
+SELECT b.id, b.title, a.id AS artistId, a.name, p.edition, p.rating, p.favorite, p.review, p.trashed_at,
+       l.id AS listenId, l.listened_on, l.note, l.trashed_at AS removed
+FROM music_album b
+JOIN music_artist a ON a.id = b.artist_id
+LEFT JOIN music_album_profile p ON p.album_id = b.id
+LEFT JOIN music_album_listen l ON l.album_id = b.id
+ORDER BY b.title COLLATE NOCASE, b.id, l.listened_on DESC, l.sequence DESC;
+
+renameArtist:
+UPDATE music_artist SET name = ? WHERE id = ?;
+
+saveArtistProfile:
+INSERT OR REPLACE INTO music_artist_profile(artist_id, aliases, bio, avatar, source)
+VALUES (?, ?, ?, ?, ?);
+
+artistName:
+SELECT name FROM music_artist WHERE id = ?;
+
+albumIdentity:
+SELECT b.artist_id, b.title, p.trashed_at FROM music_album b
+LEFT JOIN music_album_profile p ON p.album_id = b.id WHERE b.id = ?;
+
+matchingAlbums:
+SELECT b.id FROM music_album b LEFT JOIN music_album_profile p ON p.album_id = b.id
+WHERE b.artist_id = ? AND b.title = ? AND p.trashed_at IS NULL;
+
+renameAlbum:
+UPDATE music_album SET artist_id = ?, title = ? WHERE id = ?;
+
+correctPrimaryArtists:
+UPDATE music_song SET artist_id = :artist
+WHERE id IN (SELECT song_id FROM music_track WHERE album_id = :album);
+
+artistConflict:
+SELECT EXISTS(SELECT 1 FROM music_track t JOIN music_credit c ON c.song_id = t.song_id
+WHERE t.album_id = ? AND c.artist_id = ?) AS present;
+
+saveAlbumProfile:
+INSERT OR REPLACE INTO music_album_profile(album_id, edition, rating, favorite, review)
+VALUES (?, ?, ?, ?, ?);
+
+pinAlbum:
+INSERT OR IGNORE INTO music_album_profile(album_id) VALUES (?);
+
+setAlbumTrash:
+UPDATE music_album_profile SET trashed_at = ? WHERE album_id = ?;
+
+addAlbumListen:
+INSERT INTO music_album_listen(id, album_id, listened_on, note) VALUES (?, ?, ?, ?);
+
+editAlbumListen:
+UPDATE music_album_listen SET listened_on = ?, note = ? WHERE id = ? AND album_id = ? AND trashed_at IS NULL;
+
+setAlbumListenTrash:
+UPDATE music_album_listen SET trashed_at = ? WHERE id = ?
+AND NOT EXISTS (SELECT 1 FROM music_album_profile p WHERE p.album_id = music_album_listen.album_id AND p.trashed_at IS NOT NULL);
+
+songIdentity:
+SELECT s.artist_id, t.album_id FROM music_song s LEFT JOIN music_track t ON t.song_id = s.id WHERE s.id = ?;
+
+songGuests:
+SELECT a.id, a.name FROM music_credit c JOIN music_artist a ON a.id = c.artist_id
+WHERE c.song_id = ? ORDER BY c.credit_order;

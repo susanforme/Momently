@@ -69,6 +69,7 @@ class SearchMemoryTest {
 
             await("searchFilter-MOVIE").performClick()
             await("clearQuery").performClick()
+            await("shellBack").performClick()
             await("librarySettings").performClick()
             await("librarySearch").performClick()
             onNodeWithTag("clearQuery").assertDoesNotExist()
@@ -76,6 +77,7 @@ class SearchMemoryTest {
             await("libraryQuery").assertIsFocused().performTextInput("private")
             // A new session must not inherit the previous library's terms or filters.
             runOnIdle { current.value = object : MediaLibrary by library {} }
+            await("librarySearch").performClick()
             await("searchFilter-MOVIE").assertIsOff()
             onNodeWithTag("clearQuery").assertDoesNotExist()
             onNodeWithTag("resetSearchFilters").assertDoesNotExist()

@@ -47,10 +47,15 @@ class QuickLogTest {
                 await("editActivity-" + event.id).performClick()
                 await("watchNote").performScrollTo().performTextReplacement("Second")
                 await("save").performScrollTo().performClick()
-                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Second").fetchSemanticsNodes().isNotEmpty() }
+                // The editor contains the same text until its window closes. Wait for the row.
+                waitUntil(conditionDescription = "updated viewing in timeline", timeoutMillis = 10_000) {
+                    onAllNodesWithTag("save").fetchSemanticsNodes().isEmpty() &&
+                        onAllNodesWithText("Second").fetchSemanticsNodes().isNotEmpty()
+                }
                 await("logFilter-MOVIE").assertIsOn()
                 onNodeWithTag("logDay-2020-02-03").assertDoesNotExist()
-                await("logFilter-GAME").performClick()
+                await("logFilter-GAME").performScrollTo().performClick()
+                await("logFilter-GAME").assertIsOn()
                 await("logDay-2020-02-03").assertIsDisplayed()
                 onNodeWithTag("activity-film-" + event.id).assertDoesNotExist()
             }

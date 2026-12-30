@@ -1,0 +1,15 @@
+<resources>
+    <string name="stats_weeks">Filter by week</string>
+    <string name="stats_choose_work">Choose a title</string>
+    <string name="stats_find_work">Find a title</string>
+    <string name="stats_films">Movies · %1$d distinct, %2$d viewings</string>
+    <string name="stats_episodes">Episodes · %1$d distinct, %2$d rewatches</string>
+    <string name="stats_albums">Albums · %1$d distinct, %2$d full listens</string>
+    <string name="stats_songs">Songs · %1$d distinct, %2$d listens</string>
+    <string name="stats_unknown_platform">Unspecified platform</string>
+    <string name="stats_platform_time">%1$s · %2$s min played</string>
+    <string name="stats_prior">%1$s additional prior min</string>
+    <string name="stats_lifetime">%1$s lifetime platform min (separate)</string>
+    <string name="stats_album_event">Full album</string>
+    <string name="stats_external">Platform record</string>
+</resources>
