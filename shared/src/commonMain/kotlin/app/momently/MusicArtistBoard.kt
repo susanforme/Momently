@@ -59,7 +59,6 @@ internal fun MusicArtistBoard(
                                     itemVerticalAlignment = Alignment.CenterVertically) {
                                     Text(person.name, style = if (compact) MaterialTheme.typography.titleMedium
                                         else MaterialTheme.typography.headlineMedium)
-                                    BoardLabel("#" + person.id.take(8), mono = true)
                                     if (person.source.isNotBlank()) BoardLabel(person.source)
                                 }
                                 if (person.aliases.isNotEmpty()) Text(stringResource(Res.string.board_aliases,
@@ -166,9 +165,9 @@ private fun ArtistReleaseCard(
                     Text(stringResource(Res.string.board_switch_edition, rows.size))
                 }
                 StitchMenu(menu, { menu = false }) {
-                    for (version in rows) StitchMenuItem({
-                        Text(listOfNotNull(version.album?.edition?.takeIf(String::isNotBlank), "#" + version.id.take(8))
-                            .joinToString(" · "))
+                    for ((index, version) in rows.withIndex()) StitchMenuItem({
+                        Text(version.album?.edition?.takeIf(String::isNotBlank)
+                            ?: stringResource(Res.string.album_board_edition, (index + 1).toString()))
                     }, { selected = version.id; menu = false }, Modifier.testTag("pickEdition-" + version.id))
                 }
             }

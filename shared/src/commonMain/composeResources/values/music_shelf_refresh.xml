@@ -18,4 +18,9 @@
     <string name="album_board_plays">%1$d plays</string>
     <string name="album_board_count">%1$d editions</string>
     <string name="album_board_current">Current edition</string>
+    <string name="album_credit_heading">Credits and contributors</string>
+    <string name="album_desktop_credits">Credits and details</string>
+    <string name="album_add_version">Add edition</string>
+    <string name="album_version_exists">This album already has that edition.</string>
+    <string name="album_review_heading">Personal review</string>
 </resources>

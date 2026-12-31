@@ -89,6 +89,8 @@ internal fun MusicAlbumShelf(
     LaunchedEffect(query, chosen, order) {
         if (state.layoutInfo.totalItemsCount > 0 && selected == null) state.requestScrollToItem(0)
     }
+    // The album board owns the workspace until Back returns to this grid.
+    if (selected != null && groups.any { it.id == selected }) return
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.surfaceContainerLowest)) {
         val columns = when {
             !grid || compact && layoutFontScale > 1.5f && maxWidth < 400.dp -> 1

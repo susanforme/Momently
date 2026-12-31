@@ -18,4 +18,9 @@
     <string name="album_board_plays">%1$d 次</string>
     <string name="album_board_count">%1$d 个版本</string>
     <string name="album_board_current">当前版本</string>
+    <string name="album_credit_heading">署名与制作人员</string>
+    <string name="album_desktop_credits">制作与信息</string>
+    <string name="album_add_version">添加版本</string>
+    <string name="album_version_exists">此专辑已有该版本。</string>
+    <string name="album_review_heading">个人短评</string>
 </resources>

@@ -3,7 +3,8 @@ package app.momently
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,7 @@ internal fun MusicAlbumBoard(
     val colors = MaterialTheme.colorScheme
     val gap = if (compact) 16.dp else 24.dp
     var page by rememberSaveable { mutableIntStateOf(0) }
+    var addingEdition by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize().testTag("albumBoard").semantics { paneTitle = album.title },
@@ -68,7 +70,13 @@ internal fun MusicAlbumBoard(
                         item("releases") {
                             if (!choosing) {
                                 if (!compact) {
-                                    BoardHeading(stringResource(Res.string.album_board_media))
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Box(Modifier.weight(1f)) { BoardHeading(stringResource(Res.string.album_board_media)) }
+                                        SettingsAction(stringResource(Res.string.album_add_version), "albumAddVersion", Glyph.Plus) {
+                                            addingEdition = true
+                                        }
+                                    }
                                     Spacer(Modifier.height(12.dp))
                                 }
                                 AlbumEditions(group, editions, openEdition)
@@ -92,11 +100,15 @@ internal fun MusicAlbumBoard(
                             }
                             if (group.songs.isEmpty()) Text(stringResource(Res.string.catalog_empty),
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                            else HorizontalDivider()
                         }
-                        items(group.songs, key = { it.id }) { song ->
+                        itemsIndexed(group.songs, key = { _, song -> song.id }) { index, song ->
                             val tag = "directorySong-" + song.id
+                            val edge = PanelShape
+                            val top = if (index == 0) edge.topStart else CornerSize(0.dp)
+                            val bottom = if (index == group.songs.lastIndex) edge.bottomStart else CornerSize(0.dp)
+                            val shape = edge.copy(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
                             Row(returning.item(tag).fillMaxWidth().testTag(tag)
+                                .clip(shape).border(1.dp, colors.outlineVariant, shape)
                                 .clickable(role = Role.Button) { openSong(song.id) }
                                 .heightIn(min = if (compact) 48.dp else 44.dp)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -119,29 +131,10 @@ internal fun MusicAlbumBoard(
                                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                                 StitchIcon(if (choosing) Glyph.Plus else Glyph.ChevronRight, Modifier.size(16.dp), colors.onSurfaceVariant)
                             }
-                            HorizontalDivider()
                         }
                     }
                     page == 1 -> item("credits") {
-                        BoardCard(Modifier.fillMaxWidth().testTag("albumCredits"), shape = PanelShape) {
-                            BoardHeading(stringResource(Res.string.album_board_artist))
-                            Text(album.artist)
-                            val others = remember(group) {
-                                group.songs.flatMap { listOf(it.details.artist) + it.details.collaborators }
-                                    .distinct().filter { it != album.artist }
-                            }
-                            if (others.isNotEmpty()) {
-                                HorizontalDivider()
-                                BoardHeading(stringResource(Res.string.album_board_guests))
-                                Text(others.joinToString(" × "))
-                            }
-                            val genres = group.songs.map { it.details.genre }.filter(String::isNotBlank).distinct()
-                            if (genres.isNotEmpty()) {
-                                HorizontalDivider()
-                                BoardHeading(stringResource(Res.string.music_genre))
-                                Text(genres.joinToString(" / "))
-                            }
-                        }
+                        AlbumCredits(group, people, compact)
                     }
                     else -> item("profile") {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -150,6 +143,23 @@ internal fun MusicAlbumBoard(
                     }
                 }
             }
+        }
+    }
+    if (addingEdition) {
+        var label by rememberSaveable { mutableStateOf("") }
+        val duplicate = editions.any { it.album?.edition?.equals(label.trim(), ignoreCase = true) == true }
+        EntryDialog(stringResource(Res.string.album_add_version), label.isNotBlank(),
+            validReleaseLabel(label.trim()) && label.isNotBlank() && !duplicate, { addingEdition = false }, {
+                val saved = library.saveAlbum(null, AlbumDraft(album.title, album.artistId, label.trim()))
+                addingEdition = false
+                openEdition(saved)
+            }) {
+            Text(album.title, style = MaterialTheme.typography.titleMedium)
+            StitchTextField(label, { label = it }, Modifier.fillMaxWidth().testTag("albumVersionName"),
+                label = { Text(stringResource(Res.string.catalog_edition)) }, singleLine = true,
+                isError = label.isNotBlank() && duplicate)
+            if (label.isNotBlank() && duplicate) Text(stringResource(Res.string.album_version_exists),
+                style = MaterialTheme.typography.bodySmall, color = colors.error)
         }
     }
     if (editing) AlbumForm(library, album, people, entries) { editing = false }
@@ -247,7 +257,7 @@ private fun AlbumMetrics(album: MusicAlbum, count: Int, compact: Boolean) {
 private fun AlbumTabs(page: Int, compact: Boolean, select: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val tabs = listOf(Triple("albumTracksTab", Glyph.List, Res.string.album_board_tracks),
-        Triple("albumCreditsTab", Glyph.Info, Res.string.album_board_credits),
+        Triple("albumCreditsTab", Glyph.Info, if (compact) Res.string.album_board_credits else Res.string.album_desktop_credits),
         Triple("albumProfileTab", Glyph.Library, Res.string.album_board_profile))
     if (!compact) {
         DesktopDetailTabs(tabs.map { (tag, icon, label) -> DetailTab(stringResource(label), icon, tag) }, page, select)
@@ -296,7 +306,7 @@ private fun AlbumEditions(group: MusicGroup, editions: List<MusicGroup>, open: (
                     StitchIcon(Glyph.Music, Modifier.size(if (compact) 18.dp else 20.dp), colors.onSurfaceVariant)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(album.edition.ifBlank { stringResource(Res.string.album_board_edition, "#" + album.id.take(8)) },
+                    Text(album.edition.ifBlank { stringResource(Res.string.album_board_edition, (index + 1).toString()) },
                         style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(Res.string.music_collection_counts, row.songs.size, row.listens),
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

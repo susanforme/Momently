@@ -211,7 +211,12 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
         if (edit) ArtistForm(library, person, entries, { edit = false })
     }
     if (album != null) {
-        BoardHeading(stringResource(Res.string.album_board_profile))
+        if (album.review.isNotBlank()) BoardCard(Modifier.fillMaxWidth(), muted = true, shape = PanelShape) {
+            Text(stringResource(Res.string.album_review_heading), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall)
+            Text(album.review, Modifier.testTag("albumReview"), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (!LocalShellCompact.current) BoardHeading(stringResource(Res.string.album_board_profile))
         Text(stringResource(Res.string.album_board_first, album.listens.minOfOrNull { it.date }?.toString() ?: "—"),
             style = MaterialTheme.typography.bodySmall)
         ExperienceHistory(MediaKind.MUSIC, album.listens.size, "albumHistory", history) { history = !history }
@@ -228,7 +233,6 @@ internal fun MusicProfile(library: MusicLibrary, people: List<MusicArtist>, entr
             StitchTextButton({ edit = true }, Modifier.testTag("editAlbumProfile")) { Text(stringResource(Res.string.catalog_album_edit)) }
             StitchTextButton({ trash = true }, Modifier.testTag("removeAlbum")) { Text(stringResource(Res.string.catalog_trash)) }
         }
-        if (album.review.isNotBlank()) Text(album.review, Modifier.testTag("albumReview"))
         if (group.songs.isEmpty()) Text(stringResource(Res.string.catalog_empty))
         if (edit) AlbumForm(library, album, people, entries) { edit = false }
         if (trash) EntryDialog(stringResource(Res.string.catalog_trash), false, true, { trash = false },
