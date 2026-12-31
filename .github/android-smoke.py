@@ -164,16 +164,21 @@ def verify_backup():
     wait_for(*labels("home_preferences", "snapshot_local"))
     verify_vault()
 
-    # Scroll to each section's explanatory text so the preceding rows are in view.
-    # Never tap import or export actions on the emulator.
+    # Compact rows expose their explanations as state descriptions. Follow the
+    # visible headings and actions in order without opening a file picker.
     wait_for(*labels("backup_actions", "backup_mobile_json"), scroll=True)
-    wait_for(*labels("backup_actions", "backup_mobile_restore"), scroll=True)
-    wait_for(*labels("backup", "backup_open"))
+    wait_for(*labels("backup_actions", "backup_mobile_choose"), scroll=True)
+    wait_for(*labels("backup", "backup_restore_title"), scroll=True)
+    wait_for(*labels("backup", "backup_open"), scroll=True)
     capture("backup-files")
-    wait_for(*labels("backup_actions", "backup_mobile_sheets"), scroll=True)
-    wait_for(*labels("backup_actions", "backup_mobile_xlsx"))
-    wait_for(*labels("backup_actions", "backup_mobile_csv"))
+    wait_for(*labels("csv", "csv_title"), scroll=True)
+    wait_for(*labels("backup_actions", "backup_mobile_xlsx"), scroll=True)
+    wait_for(*labels("backup_actions", "backup_mobile_csv"), scroll=True)
     capture("backup-sheets")
+    wait_for(*labels("complete", "complete_title"), scroll=True)
+    wait_for(*labels("complete", "complete_save"), scroll=True)
+    wait_for(*labels("complete", "complete_open"), scroll=True)
+    capture("backup-archive")
 
     # Settings is also a persistent bottom tab. Its label alone cannot prove we returned.
     adb("shell", "input", "keyevent", "BACK")
