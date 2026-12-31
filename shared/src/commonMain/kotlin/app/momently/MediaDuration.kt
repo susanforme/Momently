@@ -4,12 +4,12 @@ import androidx.compose.runtime.Composable
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-internal enum class DurationStyle { Standard, Compact, Exact }
+internal enum class DurationStyle { Standard, Compact, Poster, Exact }
 
 /** Media time is stored in whole minutes. Round only the final total, never individual events. */
 @Composable
 internal fun mediaDuration(minutes: Long?, style: DurationStyle = DurationStyle.Standard): String {
-    val compact = style == DurationStyle.Compact
+    val compact = style == DurationStyle.Compact || style == DurationStyle.Poster
     if (minutes == null || minutes < 0) return if (compact) "—" else stringResource(Res.string.duration_unknown)
     if (minutes < 60L) return stringResource(
         if (compact) Res.string.duration_short_minutes else Res.string.duration_minutes, minutes.toString(),
@@ -23,7 +23,11 @@ internal fun mediaDuration(minutes: Long?, style: DurationStyle = DurationStyle.
     // Six minutes per tenth. Integer arithmetic avoids floating-point drift for long histories.
     val tenths = minutes / 6 + if (minutes % 6 >= 3) 1 else 0
     val amount = "${tenths / 10}.${tenths % 10}"
-    return stringResource(if (compact) Res.string.duration_short_hours else Res.string.duration_hours, amount)
+    return stringResource(when (style) {
+        DurationStyle.Poster -> Res.string.duration_poster_hours
+        DurationStyle.Compact -> Res.string.duration_short_hours
+        else -> Res.string.duration_hours
+    }, amount)
 }
 
 /** Server positions are in 100 ns ticks. Preserve sub-minute differences in sync and restore reviews. */

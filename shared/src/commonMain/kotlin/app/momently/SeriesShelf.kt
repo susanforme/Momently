@@ -55,7 +55,8 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
             val premiere = entry.seasons.firstOrNull { it.number == 1 }?.episodes
                 ?.firstOrNull { it.number == 1 }?.airedOn
             ShelfCaption(label, entry.details.rating, entry.details.favorite, date,
-                entry.expectedCount?.let { entry.watchedCount.toFloat() / it }, year = premiere?.year)
+                entry.expectedCount?.let { entry.watchedCount.toFloat() / it }, year = premiere?.year,
+                posterLabel = entry.posterSeasonProgress())
         },
         rating = { it.details.rating },
         metricLabel = stringResource(Res.string.shelf_episode_count), metric = { it.watchedCount.toLong() },
@@ -108,6 +109,14 @@ internal fun SeriesEntry.displaySeason(selected: Int?): SeriesSeason? {
     return seasons.firstOrNull { season -> season.number > 0 && season.episodes.any { it.progressMinutes > 0 } }
         ?: seasons.firstOrNull { it.number > 0 && it.nextUnwatched != null }
         ?: seasons.lastOrNull { it.number > 0 } ?: seasons.firstOrNull()
+}
+
+internal fun SeriesEntry.posterSeasonProgress(): String? {
+    val season = displaySeason(null)?.takeIf { it.number > 0 } ?: return null
+    val total = season.usableEstimate
+    if (total == null && season.episodes.isEmpty()) return null
+    val watched = season.episodes.count { it.watched }
+    return "S${season.number.toString().padStart(2, '0')} · $watched/${total ?: "–"}"
 }
 
 internal fun suggestedEpisode(show: SeriesEntry, selectedSeason: Int? = null): Pair<Int, Int> {
