@@ -1,0 +1,25 @@
+<resources>
+    <string name="achievement_sync">同步 Steam 成就</string>
+    <string name="achievement_help">只读取 Steam 数据。选择游戏，检查进度后确认或跳过。扫码登录后仍需个人 Web API Key。在此输入的密钥仅本次使用。</string>
+    <string name="achievement_steam_id">SteamID64（17 位数字）</string>
+    <string name="achievement_use_saved">留空使用此账号已保存的密钥</string>
+    <string name="achievement_full">同时刷新成就名称、说明和图标</string>
+    <string name="achievement_all">全选游戏</string>
+    <string name="achievement_check">检查（%1$d）</string>
+    <string name="achievement_confirm">保存（%1$d）</string>
+    <string name="achievement_skip">跳过</string>
+    <string name="achievement_again">重新检查</string>
+    <string name="achievement_preview">Steam …%1$s · 仅保存勾选的游戏，保留已有解锁记录。</string>
+    <string name="achievement_progress">正在检查第 %1$d 款，共 %2$d 款</string>
+    <string name="achievement_summary">已解锁 %1$d/%2$d · 新增 %3$d 项</string>
+    <string name="achievement_saved">已保存 %1$d 款游戏的成就，可在游戏详情查看。</string>
+    <string name="achievement_missing">请先导入 Steam 游戏库，或为每款游戏关联唯一的 Steam AppID。</string>
+    <string name="achievement_auth">请检查 Steam 个人 Web API Key 和账号。</string>
+    <string name="achievement_private">Steam 游戏详情未公开，请检查个人资料的隐私设置。</string>
+    <string name="achievement_unavailable">未能核实 Steam 数据，已保留本地进度。</string>
+    <string name="achievement_deferred">已暂停检查，请在解决前面的问题后重试。</string>
+    <string name="achievement_read_failed">未能读取本地成就。</string>
+    <string name="achievement_icons">保存后下载可见图标，供离线查看</string>
+    <string name="achievement_icons_saving">正在保存图标 %1$d/%2$d，关闭窗口可停止下载。</string>
+    <string name="achievement_icons_failed">有 %1$d 张图标未下载，稍后查看成就时将重试。</string>
+</resources>

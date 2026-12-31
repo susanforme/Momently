@@ -322,7 +322,10 @@ private fun StoreSheet(
                             Text(stringResource(Res.string.store_saved_count, ids.size),
                                 Modifier.testTag("storeSaved").semantics { liveRegion = LiveRegionMode.Polite })
                             StitchButton({ open(ids.first()) }, Modifier.testTag("storeOpen"), enabled = !committing) { Text(stringResource(Res.string.store_open)) }
-                            if (steam) StoreEnrichment(library, ids) { committing = it }
+                            if (steam) {
+                                if (!committing) AchievementSyncButton(null)
+                                StoreEnrichment(library, ids) { committing = it }
+                            }
                         }
                         plan != null -> StoreReview(plan, scrollReview, !busy, ::back) { rows ->
                             committing = true
@@ -352,6 +355,7 @@ private fun StoreSheet(
                                             }
                                         }
                                     }
+                                    if (steam && !busy) AchievementSyncButton(null)
                                     Text(stringResource(if (steam) Res.string.store_steam else Res.string.store_epic),
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     StitchTextField(if (steam) steamId else epicLabel, {

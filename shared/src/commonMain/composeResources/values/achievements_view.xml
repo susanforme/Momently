@@ -1,0 +1,22 @@
+<resources>
+    <string name="achievements_view_tab">Achievements</string>
+    <string name="achievements_view_title">Steam achievements</string>
+    <string name="achievements_view_error">Could not read the local Steam link. Try again.</string>
+    <string name="achievements_view_missing">Link this game to its Steam store page or import it from your Steam library to sync achievements.</string>
+    <string name="achievements_view_conflict">This game has conflicting Steam AppIDs. Review its linked store page before syncing.</string>
+    <string name="achievements_view_link">Link Steam game</string>
+    <string name="achievements_view_pending">No achievements synced yet. Connect Steam and confirm a sync to view achievements offline.</string>
+    <string name="achievements_view_app">Steam AppID %1$s</string>
+    <string name="achievements_view_account">Steam …%1$s · AppID %2$s</string>
+    <string name="achievements_view_checked">Last checked %1$s</string>
+    <string name="achievements_view_count">%1$d of %2$d unlocked</string>
+    <string name="achievements_view_empty">Steam returned no achievements for this game.</string>
+    <string name="achievements_view_filtered">No achievements match this filter.</string>
+    <string name="achievements_view_all">All</string>
+    <string name="achievements_view_unlocked">Unlocked</string>
+    <string name="achievements_view_locked">Locked</string>
+    <string name="achievements_view_hidden">Hidden achievement</string>
+    <string name="achievements_view_time">Unlocked %1$s</string>
+    <string name="achievements_view_previous">Previous</string>
+    <string name="achievements_view_next">Next</string>
+</resources>

@@ -34,6 +34,7 @@ private enum class ArchiveTab(val label: StringResource, val icon: Glyph) {
     Records(Res.string.archive_records, Glyph.Game),
     Analytics(Res.string.archive_analytics, Glyph.Stats),
     Personal(Res.string.archive_personal, Glyph.Library),
+    Achievements(Res.string.achievements_view_tab, Glyph.Crown),
 }
 
 private enum class ArchiveTool(val label: StringResource, val tag: String, val icon: Glyph) {
@@ -95,6 +96,7 @@ internal fun GameDetailPage(
                             GameLinks(library, game, games, open)
                         }
                         ArchiveTab.Analytics -> GameArchiveAnalytics(archive)
+                        ArchiveTab.Achievements -> GameArchiveAchievements(archive, titles)
                         ArchiveTab.Personal -> {
                             if (LocalShellCompact.current) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -230,12 +232,14 @@ private fun ArchiveTabs(current: ArchiveTab, select: (ArchiveTab) -> Unit) {
                 val hovered by interaction.collectIsHoveredAsState()
                 val pressed by interaction.collectIsPressedAsState()
                 val ink = if (selected || focused || hovered) colors.onSurface else colors.onSurfaceVariant
-                Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp).testTag(tab.tag)
+                Box(Modifier.weight(if (tab.label.length > 10) 1.35f else 1f).fillMaxHeight()
+                    .heightIn(min = 48.dp).testTag(tab.tag)
                     .then(if (pressed) Modifier.background(colors.surfaceContainerLow) else Modifier)
                     .then(if (focused) Modifier.background(colors.focusFill, MaterialTheme.shapes.small) else Modifier)
                     .selectable(selected, interaction, indication = null, role = Role.Tab) { select(ArchiveTab.entries[index]) },
                     contentAlignment = Alignment.Center) {
                     Text(tab.label, Modifier.padding(horizontal = 2.dp, vertical = 10.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         style = MaterialTheme.typography.labelMedium, color = ink)
                     if (selected) HorizontalDivider(Modifier.align(Alignment.BottomCenter), thickness = 2.dp, color = colors.primary)
                 }

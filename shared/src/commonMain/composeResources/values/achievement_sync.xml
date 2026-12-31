@@ -1,0 +1,25 @@
+<resources>
+    <string name="achievement_sync">Sync Steam achievements</string>
+    <string name="achievement_help">Read only. Choose games, check progress, then confirm or skip. Steam requires a personal Web API key even after QR sign-in. A key entered here is used once.</string>
+    <string name="achievement_steam_id">SteamID64 (17 digits)</string>
+    <string name="achievement_use_saved">Leave blank to use the saved key for this account</string>
+    <string name="achievement_full">Refresh names, descriptions and icons too</string>
+    <string name="achievement_all">Select all games</string>
+    <string name="achievement_check">Check (%1$d)</string>
+    <string name="achievement_confirm">Save (%1$d)</string>
+    <string name="achievement_skip">Skip</string>
+    <string name="achievement_again">Check again</string>
+    <string name="achievement_preview">Steam …%1$s · Only selected games will be saved. Existing unlocks are kept.</string>
+    <string name="achievement_progress">Checking game %1$d of %2$d</string>
+    <string name="achievement_summary">%1$d/%2$d unlocked · %3$d new</string>
+    <string name="achievement_saved">Saved achievements for %1$d games. View progress in each game.</string>
+    <string name="achievement_missing">Import your Steam library or link one Steam AppID per game before checking achievements.</string>
+    <string name="achievement_auth">Check your personal Steam Web API key and account.</string>
+    <string name="achievement_private">Steam game details are private. Check your profile visibility.</string>
+    <string name="achievement_unavailable">Could not verify Steam data. Local progress is unchanged.</string>
+    <string name="achievement_deferred">Check paused. Retry after resolving the earlier issue.</string>
+    <string name="achievement_read_failed">Could not read local achievements.</string>
+    <string name="achievement_icons">Download visible icons after saving for offline use</string>
+    <string name="achievement_icons_saving">Saving icons %1$d/%2$d. Close to stop downloads.</string>
+    <string name="achievement_icons_failed">%1$d icons unavailable. Viewing achievements later will retry them.</string>
+</resources>

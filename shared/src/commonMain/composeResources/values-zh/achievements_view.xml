@@ -1,0 +1,22 @@
+<resources>
+    <string name="achievements_view_tab">成就</string>
+    <string name="achievements_view_title">Steam 成就</string>
+    <string name="achievements_view_error">无法读取本地 Steam 关联，请重试。</string>
+    <string name="achievements_view_missing">关联这款游戏的 Steam 商店页，或从 Steam 游戏库导入后，即可同步成就。</string>
+    <string name="achievements_view_conflict">这款游戏关联了不同的 Steam AppID，请先核对商店页面关联。</string>
+    <string name="achievements_view_link">关联 Steam 游戏</string>
+    <string name="achievements_view_pending">尚未同步成就。连接 Steam 并确认同步后，即可离线查看。</string>
+    <string name="achievements_view_app">Steam AppID %1$s</string>
+    <string name="achievements_view_account">Steam …%1$s · AppID %2$s</string>
+    <string name="achievements_view_checked">上次检查 %1$s</string>
+    <string name="achievements_view_count">已解锁 %1$d / %2$d</string>
+    <string name="achievements_view_empty">Steam 未返回这款游戏的成就。</string>
+    <string name="achievements_view_filtered">没有符合当前筛选条件的成就。</string>
+    <string name="achievements_view_all">全部</string>
+    <string name="achievements_view_unlocked">已解锁</string>
+    <string name="achievements_view_locked">未解锁</string>
+    <string name="achievements_view_hidden">隐藏成就</string>
+    <string name="achievements_view_time">解锁于 %1$s</string>
+    <string name="achievements_view_previous">上一页</string>
+    <string name="achievements_view_next">下一页</string>
+</resources>
