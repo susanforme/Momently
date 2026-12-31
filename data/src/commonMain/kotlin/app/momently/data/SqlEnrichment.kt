@@ -33,6 +33,7 @@ internal class SqlEnrichment(
     private val files: ArtworkFiles,
 ) : EnrichmentStore, ScreenshotOwner {
     override val screenshots = ScreenshotStore(database, files)
+    val libraryMatches = LibraryMatchStore(database)
     val coverBatch: CoverBatch = CoverBatch(database, files) { offer, image ->
         storeArtwork(offer.ref, image, ArtworkRole.COVER, offer)
     }

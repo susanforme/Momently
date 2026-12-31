@@ -29,10 +29,11 @@ class WikidataFactsTest {
         val http = MetadataHttp { url, params ->
             assertEquals("https://www.wikidata.org/w/api.php", url)
             assertEquals("wbgetentities", params["action"])
+            if (params["props"] == "labels") assertEquals("1", params["languagefallback"])
             requests += params.getValue("ids")
             if (params["props"] == "claims") """{"entities":{"Q9":{"id":"Q9","claims":{$claims}}}}"""
             else """{"entities":{
-                "Q5":{"id":"Q5","labels":{"zh":{"value":"掌机"},"en":{"value":"Portable"}}},
+                "Q5":{"id":"Q5","labels":{"zh":{"value":"掌機"},"zh-hans":{"value":"掌机"},"en":{"value":"Portable"}}},
                 "Q6":{"id":"Q6","labels":{"en":{"value":"Studio"}}},
                 "Q8":{"id":"Q8","labels":{"en":{"value":"Director"}}}
             }}"""

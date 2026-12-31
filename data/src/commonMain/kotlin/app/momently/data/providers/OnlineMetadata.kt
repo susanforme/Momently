@@ -25,6 +25,8 @@ private const val USER_AGENT = "Momently/0.1 (https://github.com/susanforme/Mome
 private const val MAX_METADATA_BYTES = 2 * 1024 * 1024
 private val gameThumbnail = Regex("https://www[.]freetogame[.]com/g/[1-9][0-9]{0,17}/thumbnail[.]jpg")
 
+internal class MetadataResponseTooLarge : IllegalArgumentException()
+
 private class ArchiveRedirect(val location: String) : Exception()
 
 private fun defaultClient() = privateHttpClient {
@@ -123,8 +125,12 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
                 }
                 expires(deadline)
             } else require(type == ContentType.Application.Json)
-            response.contentLength()?.let { require(it in 1L..limit.toLong()) }
+            response.contentLength()?.let {
+                if (!image && it > limit) throw MetadataResponseTooLarge()
+                require(it in 1L..limit.toLong())
+            }
             val bytes = response.bodyAsChannel().readRemaining(limit.toLong() + 1).readByteArray()
+            if (!image && bytes.size > limit) throw MetadataResponseTooLarge()
             require(bytes.size in 1..limit)
             bytes
         }
@@ -187,6 +193,18 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
             require(query.trim().length in 1..256)
             providers.getValue(provider).suggestions(kind, query, language)
         }
+
+    override suspend fun searchSteamGames(query: String, language: String) = withContext(Dispatchers.Default) {
+        searchSteamStore(transport, query, language)
+    }
+
+    override suspend fun tvMazeDetails(id: String) = withContext(Dispatchers.Default) {
+        loadTvMazeDetails(transport, id)
+    }
+
+    override suspend fun wikiMatchEvidence(kind: MediaKind, ids: List<String>) = withContext(Dispatchers.Default) {
+        loadWikiMatchEvidence(transport, kind, ids)
+    }
 
     override suspend fun wikiGames(page: MetadataCandidate, language: String) = withContext(Dispatchers.Default) {
         loadWikiGames(transport, page, language)

@@ -21,6 +21,27 @@ private val iconHash = Regex("[a-fA-F0-9]{40}")
 private val steamGate = RequestGate(500)
 private const val MAX_BODY = 16 * 1024 * 1024
 
+// Public storefront search has no account context. A package or bundle ID is not an AppID.
+internal suspend fun searchSteamStore(http: MetadataHttp, query: String, language: String): List<MetadataCandidate> {
+    val term = query.trim()
+    if (term.isEmpty()) return emptyList()
+    require(term.length <= 256 && term.none(Char::isISOControl))
+    val chinese = language.substringBefore('-').equals("zh", ignoreCase = true)
+    // Without a storefront country Steam can return an empty result even for known games.
+    val response = steamGate.get(http, "https://store.steampowered.com/api/storesearch/", mapOf(
+        "term" to term, "l" to if (chinese) "schinese" else "english", "cc" to if (chinese) "CN" else "US",
+    ))
+    return response.results("items").mapNotNull { row ->
+        if (row.field("type") != "app") return@mapNotNull null
+        val id = row.field("id")
+        val page = GamePage.Steam.resolve(id)?.takeIf { it.externalId == id } ?: return@mapNotNull null
+        val title = (row["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+            ?: return@mapNotNull null
+        if (title.length !in 1..256 || title.any(Char::isISOControl)) return@mapNotNull null
+        page.copy(title = title)
+    }.distinctBy { it.externalId }.take(12).toList()
+}
+
 internal class SteamLibrary(private val client: HttpClient, private val vault: TokenVault?) {
     private suspend fun call(path: String, secret: String, arguments: Map<String, String>): JsonObject =
         steamGate.read {

@@ -65,7 +65,19 @@ class ProviderAccessException : Exception()
 /** Session-only results are deliberately incompatible with the persisted snapshot type. */
 data class ScreenPreview(val title: String, val date: String, val overview: String, val sourceUrl: String)
 
+data class WikiMatchEvidence(
+    val year: Int? = null,
+    val steamIds: List<String> = emptyList(),
+    val tmdbIds: List<String> = emptyList(),
+    val tvMazeIds: List<String> = emptyList(),
+)
+
 interface MetadataService {
+    suspend fun tvMazeDetails(id: String): MetadataCandidate = throw ProviderAccessException()
+    suspend fun wikiMatchEvidence(kind: MediaKind, ids: List<String>): Map<String, WikiMatchEvidence> = emptyMap()
+
+    /** Display labels from the store. Save only the canonical Steam page for a selected AppID. */
+    suspend fun searchSteamGames(query: String, language: String): List<MetadataCandidate> = emptyList()
     suspend fun defaultPoster(kind: MediaKind, provider: ProviderId, id: String, language: String): String? = null
     suspend fun hasTmdbToken(): Boolean = false
     suspend fun connectTmdb(token: String): Unit = throw ProviderAccessException()

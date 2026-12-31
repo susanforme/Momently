@@ -1,0 +1,25 @@
+-- Only the explicit scan should read every title. Rechecks use the per-table ID indexes.
+matchableTargets:
+SELECT m.kind, m.id, m.title, m.release_year, m.platform, m.edition,
+       (SELECT min(w.external_id) FROM metadata_link w
+        WHERE w.media_kind = m.kind AND w.media_id = m.id AND w.provider = 'WIKIDATA') AS wiki_id
+FROM (
+    SELECT 'MOVIE' AS kind, id, title, release_year, '' AS platform, '' AS edition
+    FROM movie WHERE :kind = 'MOVIE' AND id = :owner
+    UNION ALL SELECT 'SERIES', id, title, NULL, '', ''
+    FROM tv_series WHERE :kind = 'SERIES' AND id = :owner
+    UNION ALL SELECT 'GAME', id, title, CAST(substr(release_date, 1, 4) AS INTEGER), platform, edition
+    FROM game_entry WHERE :kind = 'GAME' AND id = :owner
+    UNION ALL SELECT 'MOVIE', id, title, release_year, '', ''
+    FROM movie WHERE :kind = ''
+    UNION ALL SELECT 'SERIES', id, title, NULL, '', ''
+    FROM tv_series WHERE :kind = ''
+    UNION ALL SELECT 'GAME', id, title, CAST(substr(release_date, 1, 4) AS INTEGER), platform, edition
+    FROM game_entry WHERE :kind = ''
+) m
+WHERE NOT EXISTS (SELECT 1 FROM metadata_link l WHERE l.media_kind = m.kind AND l.media_id = m.id AND l.provider <> 'WIKIDATA')
+  AND NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = m.kind AND t.media_id = m.id)
+ORDER BY m.kind, m.title COLLATE NOCASE, m.id;
+
+conflictingSteamHolding:
+SELECT EXISTS(SELECT 1 FROM game_holding WHERE game_id = ? AND store = 'STEAM' AND external_id <> ?);

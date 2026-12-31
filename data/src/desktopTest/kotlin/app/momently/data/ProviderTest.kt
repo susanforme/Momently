@@ -22,8 +22,8 @@ class ProviderTest {
             assertEquals("https://www.wikidata.org/w/api.php", url)
             assertEquals("wbsearchentities", parameters["action"])
             assertEquals("三体", parameters["search"])
-            assertEquals("zh", parameters["language"])
-            assertEquals("zh", parameters["uselang"])
+            assertEquals("zh-hans", parameters["language"])
+            assertEquals("zh-hans", parameters["uselang"])
             assertEquals("item", parameters["type"])
             """{"search":[
               {"id":"Q42","display":{"label":{"language":"zh-hans","value":"三体"},

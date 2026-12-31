@@ -83,7 +83,7 @@ internal class WikidataProvider(private val http: MetadataHttp) : MetadataProvid
     override suspend fun search(kind: MediaKind, query: String, language: String): List<MetadataCandidate> {
         val term = query.trim()
         if (term.isEmpty()) return emptyList()
-        val locale = if (language.substringBefore('-').equals("zh", ignoreCase = true)) "zh" else "en"
+        val locale = if (language.substringBefore('-').equals("zh", ignoreCase = true)) "zh-hans" else "en"
         val response = wikiGate.get(
             http, "https://www.wikidata.org/w/api.php",
             mapOf(
@@ -121,10 +121,27 @@ private fun JsonObject.showPoster() = (this["image"] as? JsonObject)?.let {
     it.field("medium").takeIf(tvPoster::matches) ?: it.field("original").takeIf(tvOriginal::matches)
 }
 
-internal suspend fun tvMazePoster(http: MetadataHttp, id: String): String? {
-    require(id.matches(Regex("[1-9][0-9]{0,17}")))
+private val tvShowId = Regex("[1-9][0-9]{0,17}")
+
+private suspend fun tvMazeShow(http: MetadataHttp, id: String): JsonObject? {
+    require(tvShowId.matches(id))
     val show = tvGate.get(http, "https://api.tvmaze.com/shows/$id", emptyMap()) as? JsonObject
-    return show?.takeIf { it.field("id") == id }?.showPoster()
+    return show?.takeIf { it.field("id") == id }
+}
+
+internal suspend fun tvMazePoster(http: MetadataHttp, id: String) = tvMazeShow(http, id)?.showPoster()
+
+internal suspend fun loadTvMazeDetails(http: MetadataHttp, id: String) =
+    checkNotNull(tvMazeShow(http, id)?.showCandidate())
+
+private fun JsonObject.showCandidate(): MetadataCandidate? {
+    val key = field("id").takeIf(tvShowId::matches) ?: return null
+    val title = field("name").plain()
+    if (title.isEmpty()) return null
+    val summary = listOf(field("premiered"), field("summary"))
+        .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
+    // The show's original audio language does not identify the language of its summary.
+    return MetadataCandidate(ProviderId.TVMAZE, key, title, summary, "und", "https://www.tvmaze.com/shows/$key", showPoster())
 }
 
 internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider {
@@ -134,17 +151,7 @@ internal class TvMazeProvider(private val http: MetadataHttp) : MetadataProvider
         val term = query.trim()
         if (kind != MediaKind.SERIES || term.isEmpty()) return emptyList()
         val response = tvGate.get(http, "https://api.tvmaze.com/search/shows", mapOf("q" to term))
-        return response.results().mapNotNull { row ->
-            val show = row["show"] as? JsonObject ?: return@mapNotNull null
-            val key = show.field("id").toLongOrNull()?.takeIf { it > 0 }?.toString() ?: return@mapNotNull null
-            val title = show.field("name").plain()
-            if (title.isEmpty()) return@mapNotNull null
-            val summary = listOf(show.field("premiered"), show.field("summary"))
-                .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
-            val image = show.showPoster()
-            // The show's original audio language does not identify the language of its summary.
-            MetadataCandidate(id, key, title, summary, "und", "https://www.tvmaze.com/shows/$key", image)
-        }.limited()
+        return response.results().mapNotNull { (it["show"] as? JsonObject)?.showCandidate() }.limited()
     }
 }
 
@@ -313,7 +320,7 @@ internal suspend fun wikiEntities(
         mapOf(
             "action" to "wbgetentities", "format" to "json", "ids" to ids.joinToString("|"),
             "props" to props, "languages" to languages.joinToString("|"),
-        ),
+        ) + if ("zh-hans" in languages && "labels" in props) mapOf("languagefallback" to "1") else emptyMap(),
     )
     return (response as? JsonObject)?.get("entities") as? JsonObject ?: error("Invalid entity response")
 }

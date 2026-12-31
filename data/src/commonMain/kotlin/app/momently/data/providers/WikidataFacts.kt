@@ -14,11 +14,15 @@ private val wikiKey = Regex("Q[1-9][0-9]{0,17}")
 private fun JsonElement?.text() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 private fun String.cleaned() = trim().takeIf { it.isNotEmpty() && it.length <= 256 && it.none(Char::isISOControl) }
 
+// Request a script-specific label first. Generic zh can be written in either script.
+private fun labelLanguages(language: String) = if (language.substringBefore('-').equals("zh", true))
+    listOf("zh-hans", "zh-cn", "zh", "en", "mul") else listOf("en", "mul", "zh-hans", "zh-cn", "zh")
+
 internal suspend fun loadWikiFacts(http: MetadataHttp, kind: MediaKind, itemId: String, language: String): WikiFacts {
     require(kind == MediaKind.MOVIE || kind == MediaKind.GAME)
     require(wikiKey.matches(itemId))
     val game = kind == MediaKind.GAME
-    val languages = if (language.substringBefore('-') == "zh") listOf("zh", "zh-hans", "en") else listOf("en", "zh")
+    val languages = labelLanguages(language)
     val entity = wikiEntities(http, listOf(itemId), "claims", languages)[itemId] as? JsonObject
     check(entity?.get("id").text() == itemId)
     val claims = checkNotNull(entity?.get("claims") as? JsonObject)
@@ -93,8 +97,7 @@ internal suspend fun loadWikiGames(
     if (ids.isEmpty()) return emptyList()
 
     // Wikidata uses 'mul' for names common to several languages, including many game titles.
-    val locales = if (language.substringBefore('-') == "zh") listOf("zh-hans", "zh", "en", "mul")
-        else listOf("en", "mul", "zh", "zh-hans")
+    val locales = labelLanguages(language)
     val entities = wikiEntities(http, ids, "claims|labels|descriptions", locales)
     return ids.mapNotNull { id ->
         val item = entities[id] as? JsonObject ?: return@mapNotNull null
