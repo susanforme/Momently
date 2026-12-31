@@ -203,7 +203,7 @@ private fun PersonalFieldEditor(
                 PersonalField.Notes -> latest.copy(notes = value)
             })
         }) {
-        Text(info.title, style = MaterialTheme.typography.titleMedium)
+        Text(info.displayTitle, style = MaterialTheme.typography.titleMedium)
         if (field == PersonalField.Status) {
             StatusOptions(GameStatus.valueOf(value), "gamePersonalChoose") { value = it.name }
         } else {

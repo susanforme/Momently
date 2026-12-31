@@ -10,12 +10,13 @@ private fun String.titleKey() = replace("™", "").replace("®", "").trim().lowe
 
 /** Display-only names. Keep the original game for editing, duplicate checks and persistence. */
 internal class GameTitles(
-    private val cache: Map<String, List<SteamTitle>>,
+    private val stored: Map<String, List<SteamTitle>>,
     private val preferred: String,
 ) {
     fun primary(game: Game): String {
+        if (game.details.customTitle.isNotBlank()) return game.details.customTitle
         val local = game.details.title
-        val names = cache[game.id] ?: return local
+        val names = stored[game.id] ?: return local
         val best = names.minByOrNull { metadataLanguageRank(it.language, preferred) } ?: return local
         if (best.name == local) return local
         val key = local.titleKey()
@@ -27,11 +28,11 @@ internal class GameTitles(
 
     fun alternatives(game: Game, original: String?): List<String> {
         val main = primary(game).titleKey()
-        return (listOfNotNull(original, game.details.title) + cache[game.id].orEmpty()
+        return (listOfNotNull(original, game.details.title) + stored[game.id].orEmpty()
             .sortedBy { metadataLanguageRank(it.language, preferred) }.map { it.name })
             .distinctBy { it.titleKey() }.filterNot { it.titleKey() == main }
     }
 
     fun matches(game: Game, query: String): Boolean =
-        game.matches(query) || cache[game.id].orEmpty().any { it.name.contains(query.trim(), ignoreCase = true) }
+        game.matches(query) || stored[game.id].orEmpty().any { it.name.contains(query.trim(), ignoreCase = true) }
 }

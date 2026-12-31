@@ -45,7 +45,7 @@ internal fun ArchiveRemoval(management: LibraryManagement, pending: Pair<Game, G
             FeedbackAction(stringResource(Res.string.manage_move), "gameRemoveConfirm") { change(pending, true) },
             dismiss, stringResource(Res.string.manage_event_remove), busy = busy,
         ) {
-            Text(listOf(owner.details.title, owner.storeLabels(), owner.details.platform, owner.details.edition,
+            Text(listOf(owner.details.displayTitle, owner.storeLabels(), owner.details.platform, owner.details.edition,
                 session.dateLabel(), mediaDuration(session.minutes.toLong(), DurationStyle.Exact))
                 .filter { it.isNotBlank() }.distinct().joinToString(" · "))
             StitchAlert(stringResource(Res.string.manage_event_notice), FeedbackTone.Info)

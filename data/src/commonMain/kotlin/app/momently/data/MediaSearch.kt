@@ -124,8 +124,6 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
             }
             for (alias in gameTitles.executeAsList()) {
                 context.ensureActive()
-                if (alias.expires_at <= now) continue
-                deadline = minOf(deadline, alias.expires_at)
                 extras.getOrPut(MediaKind.GAME.name to alias.game_id) { StringBuilder() }.appendLine(alias.name)
             }
             val summaries = gameSummaries()

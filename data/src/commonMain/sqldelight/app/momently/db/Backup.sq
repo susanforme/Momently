@@ -35,7 +35,7 @@ UPDATE movie_edition SET name = ?, runtime_minutes = ?, position_ticks = ? WHERE
 
 backupGames:
 SELECT id, title, platform, edition, play_status, prior_minutes, rating, favorite, notes,
-       developer, publisher, genre, release_date, started_on, completed_on, device, ownership
+       developer, publisher, genre, release_date, started_on, completed_on, device, ownership, custom_title
 FROM game_entry ORDER BY sequence;
 
 backupSessions:

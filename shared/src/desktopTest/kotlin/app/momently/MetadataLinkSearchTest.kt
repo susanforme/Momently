@@ -151,6 +151,14 @@ class MetadataLinkSearchTest {
         assertTrue(service.requests.isEmpty())
     }
 
+    @Test fun enabledWikiDoesNotAuthorizeSteamLinks() = review(MediaKind.GAME, null,
+        config = { _, prefs -> prefs.select(MediaKind.GAME, listOf(ProviderId.WIKIDATA)) }) { service ->
+        enabled("metadataQuery").performTextReplacement("https://store.steampowered.com/app/620/Portal_2/")
+        onNodeWithTag("metadataLinkProblem").assertExists()
+        onNodeWithTag("metadataSearch").assertDoesNotExist()
+        assertTrue(service.requests.isEmpty())
+    }
+
     @Test fun offlineSteamPageFieldStripsTrackingWithoutFetchingDetails() = review(MediaKind.GAME, "620",
         config = { _, prefs -> prefs.select(MediaKind.GAME, emptyList()) }) { service ->
         val url = "https://store.steampowered.com/app/620/Portal_2/?utm_source=share#app"

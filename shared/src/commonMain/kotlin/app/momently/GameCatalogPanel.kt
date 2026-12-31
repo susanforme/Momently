@@ -69,7 +69,7 @@ internal fun GameCatalogPanel(library: GameLibrary, game: Game, dismiss: () -> U
                 Text(stringResource(Res.string.catalog_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 StitchTextButton(::close, enabled = !saving) { Text(stringResource(Res.string.cancel_label)) }
             }
-            Text(listOf(game.details.title, game.details.platform, game.details.edition)
+            Text(listOf(game.details.displayTitle, game.details.platform, game.details.edition)
                 .filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
             RecordFeed(remember(store, game.id) { store.origins(game.id) }) { origins ->
                 val active = origins.filter { it.appliesTo(game.details) }

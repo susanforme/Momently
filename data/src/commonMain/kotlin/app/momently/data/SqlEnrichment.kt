@@ -41,7 +41,6 @@ internal class SqlEnrichment(
     private val queries = database.enrichmentQueries
 
     init {
-        steamTitleStore.discardExpired()
         purgeExpired()
 
         // Each legacy import commits independently. A failed file write leaves the source intact.

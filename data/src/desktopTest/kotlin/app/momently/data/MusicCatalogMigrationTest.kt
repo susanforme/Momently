@@ -111,6 +111,8 @@ class MusicCatalogMigrationTest {
         DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
             db.createStatement().use { sql ->
                 // The fixture predates platform details and session start times.
+                sql.execute("DROP TABLE steam_game_title")
+                sql.execute("ALTER TABLE game_entry DROP COLUMN custom_title")
                 sql.execute("ALTER TABLE game_entry DROP COLUMN ownership")
                 sql.execute("ALTER TABLE game_entry DROP COLUMN device")
                 sql.execute("ALTER TABLE game_session DROP COLUMN started_at")

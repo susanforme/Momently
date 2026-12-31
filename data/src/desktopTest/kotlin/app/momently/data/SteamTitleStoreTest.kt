@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 class SteamTitleStoreTest {
-    private val zh = SteamTitle("620", "zh-Hans", "传送门 2", "Q123")
+    private val zh = SteamTitle("620", "zh-Hans", "传送门 2")
     private val en = SteamTitle("620", "en", "Portal 2")
     private val page = checkNotNull(GamePage.Steam.resolve("620"))
 
@@ -27,10 +27,10 @@ class SteamTitleStoreTest {
         try { library.block() } finally { library.close() }
     }
 
-    @Test fun cacheSurvivesRestartAndDoesNotChangePersonalOrPortableData() = database { path ->
+    @Test fun namesSurviveRestartAndDoNotChangePersonalData() = database { path ->
         path.withLibrary {
-            enrichment.cacheSteamTitles(listOf(zh, en))
-            assertEquals(listOf(en, zh), enrichment.cachedSteamTitles("620"))
+            enrichment.saveSteamTitles(listOf(zh, en))
+            assertEquals(listOf(en, zh), enrichment.savedSteamTitles("620"))
             assertTrue(enrichment.steamTitles().first().isEmpty())
         }
         path.withLibrary {
@@ -40,13 +40,11 @@ class SteamTitleStoreTest {
             assertEquals("620", enrichment.steamAppId(ref).first())
             assertNull(enrichment.steamAppId(ref.copy(kind = MediaKind.MOVIE)).first())
             assertEquals(mapOf(id to listOf(en, zh)), enrichment.steamTitles().first())
-            val revised = zh.copy(name = "传送门2", wikiId = null)
-            enrichment.cacheSteamTitles(listOf(revised))
-            assertEquals(listOf(en, revised), enrichment.cachedSteamTitles("620"))
+            val revised = zh.copy(name = "传送门2")
+            enrichment.saveSteamTitles(listOf(revised))
+            assertEquals(listOf(en, revised), enrichment.savedSteamTitles("620"))
             assertEquals(game, games.games.first().single().details)
             assertEquals(listOf(page), enrichment.links(ref).first())
-            val json = backup.exportJson(includeArtwork = true)
-            assertFalse("传送门" in json || en.name in json || "Q123" in json)
         }
     }
 
@@ -54,7 +52,7 @@ class SteamTitleStoreTest {
         path.withLibrary {
             val id = games.saveGame(null, GameDraft("My name"), page)
             assertTrue(search("传送门").first().isEmpty())
-            enrichment.cacheSteamTitles(listOf(zh, en))
+            enrichment.saveSteamTitles(listOf(zh, en))
             assertEquals(id, search("传送门").first().single().id)
             assertEquals("My name", search("portal").first().single().title)
             enrichment.unlink(MediaRef(MediaKind.GAME, id), ProviderId.STEAM)
@@ -69,7 +67,7 @@ class SteamTitleStoreTest {
             val ref = MediaRef(MediaKind.GAME, id)
             val appId = enrichment.steamAppId(ref)
             val titles = enrichment.steamTitles()
-            enrichment.cacheSteamTitles(listOf(zh))
+            enrichment.saveSteamTitles(listOf(zh))
             assertEquals(mapOf(id to listOf(zh)), titles.first())
             enrichment.unlink(ref, ProviderId.STEAM)
             assertEquals("620", appId.first())
@@ -87,27 +85,31 @@ class SteamTitleStoreTest {
         }
     }
 
-    @Test fun expiredNamesAreUnavailableEvenWhenTheGameRemainsLinked() = database { path ->
+    @Test fun namesHaveNoExpiryAndSurviveCacheCleanup() = database { path ->
         path.withLibrary {
             games.saveGame(null, GameDraft("Local"), page)
-            enrichment.cacheSteamTitles(listOf(zh, en))
+            enrichment.saveSteamTitles(listOf(zh, en))
+            enrichment.clearCache()
             DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
-                db.createStatement().use { it.execute("UPDATE steam_title_cache SET expires_at = 1") }
+                db.createStatement().use { statement ->
+                    statement.executeQuery("PRAGMA table_info(steam_game_title)").use { columns ->
+                        val names = buildList { while (columns.next()) add(columns.getString("name")) }
+                        assertEquals(listOf("app_id", "language", "name"), names)
+                    }
+                }
             }
-            assertTrue(enrichment.cachedSteamTitles("620").isEmpty())
-            assertTrue(enrichment.steamTitles().first().isEmpty())
         }
         path.withLibrary {
             val id = games.games.first().single().id
-            assertEquals("620", enrichment.steamAppId(MediaRef(MediaKind.GAME, id)).first())
-            assertTrue(enrichment.cachedSteamTitles("620").isEmpty())
+            assertEquals(listOf(en, zh), enrichment.savedSteamTitles("620"))
+            assertEquals(mapOf(id to listOf(en, zh)), enrichment.steamTitles().first())
+            assertEquals(id, search("传送门").first().single().id)
         }
     }
 
-    @Test fun onlyCanonicalIdentifiersLocalesAndDisplayNamesAreCacheable() {
+    @Test fun onlyCanonicalIdentifiersLocalesAndDisplayNamesAreStored() {
         assertFailsWith<IllegalArgumentException> { zh.copy(appId = "0620") }
         assertFailsWith<IllegalArgumentException> { zh.copy(appId = "4294967296") }
-        assertFailsWith<IllegalArgumentException> { zh.copy(wikiId = "Q0") }
         assertFailsWith<IllegalArgumentException> { zh.copy(language = "zh-Hant") }
         assertFailsWith<IllegalArgumentException> { en.copy(name = " \n ") }
     }

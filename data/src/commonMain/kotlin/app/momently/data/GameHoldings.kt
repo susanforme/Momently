@@ -101,7 +101,7 @@ internal fun MomentlyDatabase.confirmHoldings(selected: List<StorePreview>): Lis
         val id = row.gameId ?: item.entryId()
         val inserting = row.gameId == null && created.add(id)
         if (inserting) {
-            gamesQueries.insertGame(item.title, "", "", item.initialStatus.name, 0, null, 0, "", "", "", "", null, null, null, "", null, id)
+            gamesQueries.insertGame(item.title, "", "", item.initialStatus.name, 0, null, 0, "", "", "", "", null, null, null, "", null, "", id)
             if (item.store == GameStore.STEAM) {
                 attachInitialSource(MediaKind.GAME, id, requireNotNull(GamePage.Steam.resolve(item.externalId)))
             }

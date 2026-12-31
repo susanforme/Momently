@@ -28,8 +28,10 @@ FROM (
     FROM movie m JOIN personal_movie p ON p.movie_id = m.id
     LEFT JOIN movie_details i ON i.movie_id = m.id
     UNION ALL
-    SELECT 'GAME', g.id, g.title, g.rating, g.favorite, CAST(substr(g.release_date, 1, 4) AS INTEGER),
-           g.platform, g.edition, g.notes || char(10) || g.developer || char(10) || g.publisher ||
+    SELECT 'GAME', g.id, CASE WHEN g.custom_title <> '' THEN g.custom_title ELSE g.title END, g.rating, g.favorite, CAST(substr(g.release_date, 1, 4) AS INTEGER),
+           g.platform, g.edition, g.title || char(10) ||
+             COALESCE((SELECT group_concat(h.store_title, char(10)) FROM game_holding h WHERE h.game_id = g.id), '') ||
+             char(10) || g.notes || char(10) || g.developer || char(10) || g.publisher ||
              char(10) || g.genre || char(10) || COALESCE(g.release_date, ''),
            'GAME_' || CASE
              WHEN g.play_status = 'MANUAL_BACKLOG' THEN 'BACKLOG'

@@ -37,7 +37,8 @@ internal fun ArchiveHeader(
     val facts = snapshots.filter { it.appliesTo(details) }
     val score = facts.find { it.field == GameFact.SCORE }
     val linked = links.firstOrNull { it.description.isNotBlank() } ?: links.firstOrNull()
-    val original = (facts.map { it.originalTitle } + links.filter { it.description.isNotBlank() }.map { it.title } +
+    val original = (facts.filterNot { it.identity.source == GameCatalog.WIKI }.map { it.originalTitle } +
+        links.filter { it.provider != ProviderId.WIKIDATA && it.description.isNotBlank() }.map { it.title } +
         game.holdings.map { it.item.title }).firstOrNull { it.isNotBlank() && !it.equals(details.title, true) }
     val aliases = titles.alternatives(game, original)
     val overview = facts.find { it.field == GameFact.OVERVIEW }?.value ?: linked?.description.orEmpty()

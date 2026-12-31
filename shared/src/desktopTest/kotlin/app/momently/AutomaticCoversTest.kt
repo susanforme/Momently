@@ -51,6 +51,24 @@ class AutomaticCoversTest {
     private val tv = MetadataCandidate(ProviderId.TVMAZE, "42", "Series", "", "und",
         "https://www.tvmaze.com/shows/42", "https://static.tvmaze.com/uploads/images/medium_portrait/1/2.jpg")
 
+    @Test fun enabledWikiDoesNotAuthorizeSteamCoverDownloads() = runBlocking {
+        val root = Files.createTempDirectory("steam-cover-preferences")
+        val library = openMediaLibrary(root.resolve("library.db"))
+        try {
+            val images = Images()
+            val sources = EntrySources(library.enrichment, images, NoDocuments)
+            val id = library.games.saveGame(null, GameDraft("Game"), GamePage.Steam.resolve("620"))
+            val ref = MediaRef(MediaKind.GAME, id)
+            assertNull(sources.loadCover(ref, setOf(ProviderId.WIKIDATA)))
+            assertTrue(images.calls.isEmpty())
+            assertNotNull(sources.loadCover(ref, setOf(ProviderId.STEAM)))
+            assertEquals(listOf(ArtworkSource.STEAM), images.calls.toList())
+        } finally {
+            library.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun visibleCardsFillWithoutOpeningDetailsAndFollowANewLink() {
         val root = Files.createTempDirectory("shelf-posters")
         val path = root.resolve("library.db")

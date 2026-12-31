@@ -1,0 +1,12 @@
+ALTER TABLE game_entry ADD COLUMN custom_title TEXT NOT NULL DEFAULT '';
+
+-- Only Steam's own titles are authoritative. Keep them even if their old TTL elapsed.
+CREATE TABLE steam_game_title (
+    app_id TEXT NOT NULL,
+    language TEXT NOT NULL CHECK(language IN ('zh-Hans', 'en')),
+    name TEXT NOT NULL,
+    PRIMARY KEY (app_id, language)
+);
+INSERT INTO steam_game_title(app_id, language, name)
+SELECT app_id, language, name FROM steam_title_cache WHERE wiki_id IS NULL;
+DROP TABLE steam_title_cache;

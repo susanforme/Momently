@@ -133,7 +133,7 @@ private fun PlatformRecord(
                 .padding(start = inset, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(game.details.edition.ifBlank { game.details.title }, style = MaterialTheme.typography.titleSmall)
+                    Text(game.details.edition.ifBlank { game.details.displayTitle }, style = MaterialTheme.typography.titleSmall)
                     EditionDetails(game, name, accounts, showEdition = false)
                     if (compact) PlatformTimeLabel(amount, accounts, listOf(game), today, stacked = true)
                 }
@@ -335,7 +335,7 @@ private fun PlatformSessions(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), content = label)
             StitchMenu(choosing, { choosing = false }) {
                 for (game in games) StitchMenuItem(
-                    text = { Text(game.details.edition.ifBlank { game.details.title }) },
+                    text = { Text(game.details.edition.ifBlank { game.details.displayTitle }) },
                     onClick = { choosing = false; log(game) }, modifier = Modifier.testTag("gameSessionAdd-" + game.id),
                 )
             }

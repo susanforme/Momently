@@ -128,7 +128,7 @@ class CoverBatch internal constructor(
                 val issue = when {
                     provider == null -> CoverIssue.NotLinked
                     source == null -> CoverIssue.Unsupported
-                    enabled != null && provider != ProviderId.STEAM && provider !in enabled -> CoverIssue.Unsupported
+                    enabled != null && provider !in enabled -> CoverIssue.Unsupported
                     source == ArtworkSource.TMDB && (link.screen_expires ?: 0L) <= now -> CoverIssue.Expired
                     link.art_source != null && (link.art_source != source.name || link.url != address) -> CoverIssue.Unsupported
                     address == null -> CoverIssue.NoImage

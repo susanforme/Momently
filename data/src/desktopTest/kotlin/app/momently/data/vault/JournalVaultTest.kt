@@ -145,7 +145,7 @@ class JournalVaultTest {
         val config = VaultSettings(location = dir.toString(), encrypted = false, artwork = true)
         val film = pc.movies.addMovie("Same", null, 17, null, details = MovieInfo(review = "First review"))
         val show = pc.series.addSeries(SeriesDraft("Same", favorite = true))
-        val game = pc.games.saveGame(null, GameDraft("Same", notes = "Old game note"))
+        val game = pc.games.saveGame(null, GameDraft("Same", notes = "Old game note", customTitle = "Old label"))
         val song = pc.music.addSong(SongDraft("Same", "Artist", note = "Old song note"))
         val version = pc.vault.backup(config)
         pc.movies.setRating(film, 19)
@@ -169,7 +169,8 @@ class JournalVaultTest {
         assertEquals(19, movie.rating)
         assertEquals(MovieInfo(genres = "New", review = "First review"), movie.details)
         assertEquals(SeriesDraft("Same", 10, true), pc.series.entries.first().single().details)
-        assertEquals("Old game note", pc.games.games.first().single().details.notes)
+        assertEquals(GameDraft("Same", platform = "PC", notes = "Old game note", customTitle = "Old label"),
+            pc.games.games.first().single().details)
         assertEquals("Old song note", pc.music.songs.first().single().details.note)
         assertEquals("Pop", pc.music.songs.first().single().details.genre)
         val ratings = pc.vault.recover(config, version)

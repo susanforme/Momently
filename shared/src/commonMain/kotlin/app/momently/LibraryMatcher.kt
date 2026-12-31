@@ -22,7 +22,7 @@ internal class LibraryMatcher(
     private val sources: EntrySources, private val data: DataPreferences, private val language: String,
 ) {
     val autoCovers get() = data.autoCovers
-    val steamAvailable get() = data[MediaKind.GAME].isNotEmpty()
+    val steamAvailable get() = ProviderId.STEAM in data[MediaKind.GAME]
     var useSteam by mutableStateOf(steamAvailable)
     var tmdbConnected by mutableStateOf(data.tmdbConnected)
         private set
@@ -59,9 +59,8 @@ internal class LibraryMatcher(
         catch (_: Exception) { false }
     }
 
-    private fun providers(kind: MediaKind) = buildList {
-        if (kind == MediaKind.GAME && useSteam && steamAvailable) add(ProviderId.STEAM)
-        addAll(data[kind].filter { it != ProviderId.TMDB || tmdbConnected })
+    private fun providers(kind: MediaKind) = data[kind].filter {
+        (it != ProviderId.TMDB || tmdbConnected) && (it != ProviderId.STEAM || useSteam)
     }
 
     fun pause() { if (running) paused = true }

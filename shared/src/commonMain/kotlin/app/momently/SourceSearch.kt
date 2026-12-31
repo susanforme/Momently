@@ -15,10 +15,13 @@ internal suspend fun MetadataService.searchSelected(
         async {
             try {
                 if (provider == ProviderId.TMDB && !hasTmdbToken()) return@async null
-                var matches = suggestions(provider, kind, query, language)
-                if (matches.isEmpty() && (provider == ProviderId.TMDB || provider == ProviderId.WIKIDATA)) {
+                suspend fun results(locale: String) = if (provider == ProviderId.STEAM && kind == MediaKind.GAME)
+                    searchSteamGames(query, locale).map { EntrySuggestion(it) }
+                else suggestions(provider, kind, query, locale)
+                var matches = results(language)
+                if (matches.isEmpty() && provider in listOf(ProviderId.TMDB, ProviderId.WIKIDATA, ProviderId.STEAM)) {
                     val fallback = if (language.startsWith("zh")) "en" else "zh"
-                    matches = suggestions(provider, kind, query, fallback)
+                    matches = results(fallback)
                 }
                 SourceResults(matches.distinctBy { it.candidate.externalId })
             } catch (c: CancellationException) {

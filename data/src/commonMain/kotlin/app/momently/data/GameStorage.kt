@@ -52,7 +52,7 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
                 val game = checkNotNull(db.gameCatalogQueries.catalogTarget(gameId).executeAsOneOrNull())
                 check(queries.insertGame(game.title, platform.trim(), edition.trim(), GameStatus.BACKLOG.name,
                     priorMinutes.toLong(), null, 0, "", game.developer, game.publisher, game.genre, game.release_date,
-                    null, null, device.trim(), ownership?.name, id).value == 1L)
+                    null, null, device.trim(), ownership?.name, "", id).value == 1L)
                 check(links.insertGameRelation(gameId, id, GameRelationType.OTHER_PLATFORM.name).value == 1L)
             }
             id
@@ -95,6 +95,7 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
             val accounts = holdings[item.gameId].orEmpty()
             val details = GameDraft(
                 title = item.title,
+                customTitle = item.custom_title,
                 platform = item.platform,
                 edition = item.edition,
                 status = gameStatus(item.play_status, item.gameId.startsWith("store-") &&
@@ -136,7 +137,7 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
                 game.priorMinutes.toLong(), game.rating?.toLong(), if (game.favorite) 1L else 0L,
                 game.notes, game.developer.trim(), game.publisher.trim(), game.genre.trim(),
                 game.releaseDate?.toString(), game.startedOn?.toString(), game.completedOn?.toString(),
-                game.device.trim(), game.ownership?.name, key,
+                game.device.trim(), game.ownership?.name, game.customTitle.trim(), key,
             ).value
             check(count == 1L) { "Game no longer exists" }
             source?.let { db.attachInitialSource(MediaKind.GAME, key, it) }

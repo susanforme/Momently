@@ -6,7 +6,7 @@ FROM (
            v.trashed_at, NULL AS minutes, NULL AS season, NULL AS episode, v.note
     FROM viewing v JOIN movie m ON m.id = v.movie_id WHERE v.trashed_at IS NOT NULL
     UNION ALL
-    SELECT 'GAME', g.id, s.id, g.title, s.played_on, s.trashed_at, s.minutes, NULL, NULL, s.note
+    SELECT 'GAME', g.id, s.id, CASE WHEN g.custom_title <> '' THEN g.custom_title ELSE g.title END, s.played_on, s.trashed_at, s.minutes, NULL, NULL, s.note
     FROM game_session s JOIN game_entry g ON g.id = s.game_id WHERE s.trashed_at IS NOT NULL
     UNION ALL
     SELECT 'SERIES', t.id, v.id, t.title, v.watched_on, v.trashed_at, NULL, se.season_number, ep.episode_number, v.note

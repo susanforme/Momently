@@ -673,10 +673,10 @@ private fun ColumnScope.StoreReview(
     var filter by remember(plan) { mutableStateOf<StoreAction?>(null) }
     val counts = remember(plan) { plan.rows.groupingBy { it.action }.eachCount() }
     val language = preferredMetadataLanguage()
-    val enabled = LocalAppearance.current?.data?.get(MediaKind.GAME).orEmpty()
+    val online = plan.onlineSteam && ProviderId.STEAM in LocalAppearance.current?.data?.get(MediaKind.GAME).orEmpty()
     val lookup = LocalSources.current.steamNames
-    val aliases = remember(plan, language, enabled) { mutableStateMapOf<String, List<String>>() }
-    val visible = remember(plan, term, filter, aliases.size) { plan.rows.filter {
+    val aliases = remember(plan, language, online) { mutableStateMapOf<String, List<String>>() }
+    val visible = remember(plan, term, filter, language, online, aliases.size) { plan.rows.filter {
         (filter == null || it.action == filter) && (it.item.title.contains(term, true) ||
             aliases[it.item.externalId]?.any { name -> name.contains(term, true) } == true ||
             it.item.externalId.contains(term, true) || it.localTitle?.contains(term, true) == true)
@@ -726,13 +726,12 @@ private fun ColumnScope.StoreReview(
                 if (index > 0) HorizontalDivider()
                 val checked = row in selected
                 val appId = row.item.externalId
-                // Only visible online import rows get optional labels. Never alter the reviewed batch.
-                if (plan.onlineSteam && row.item.store == GameStore.STEAM && enabled.isNotEmpty() &&
-                    language.startsWith("zh", true) && row.action != StoreAction.TRASHED && appId !in aliases) {
-                    LaunchedEffect(lookup, plan, appId, language, enabled) {
+                // Reuse saved names even offline. Never alter the reviewed batch.
+                if (row.item.store == GameStore.STEAM && row.action != StoreAction.TRASHED && appId !in aliases) {
+                    LaunchedEffect(lookup, plan, appId, language, online) {
                         kotlinx.coroutines.delay(300)
                         try {
-                            aliases[appId] = lookup.load(appId, language, ProviderId.WIKIDATA in enabled)
+                            aliases[appId] = lookup.load(appId, language, online = online)
                                 .sortedBy { metadataLanguageRank(it.language, language) }.map { it.name }
                         } catch (e: CancellationException) { throw e }
                         catch (_: Exception) { aliases[appId] = emptyList() }
@@ -823,7 +822,7 @@ private fun StoreReviewDetails(row: StorePreview, aliases: List<String>, folder:
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     val review = row.action == StoreAction.REVIEW
-    val title = (aliases + listOfNotNull(row.localTitle, item.title)).distinct().joinToString(" / ")
+    val title = (listOfNotNull(row.localTitle) + aliases + item.title).distinct().joinToString(" / ")
     val identity = when {
         item.store == GameStore.STEAM -> "AppID " + item.externalId
         folder -> stringResource(Res.string.v2_game_local)

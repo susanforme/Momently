@@ -21,7 +21,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun MediaKind.searchProviders() = when (this) {
     MediaKind.MOVIE -> listOf(ProviderId.TMDB, ProviderId.WIKIDATA)
     MediaKind.SERIES -> listOf(ProviderId.TMDB, ProviderId.TVMAZE, ProviderId.WIKIDATA)
-    MediaKind.GAME -> listOf(ProviderId.WIKIDATA, ProviderId.FREETOGAME)
+    MediaKind.GAME -> listOf(ProviderId.STEAM, ProviderId.FREETOGAME, ProviderId.WIKIDATA)
     MediaKind.MUSIC -> listOf(ProviderId.MUSICBRAINZ, ProviderId.WIKIDATA)
 }
 
@@ -195,7 +195,8 @@ private fun TestProvider(kind: MediaKind, provider: ProviderId) {
     if (pending) LaunchedEffect(count) {
         result = try {
             // A public sample, never the user's current draft.
-            service.search(provider, kind, "Ocean", "en")
+            if (provider == ProviderId.STEAM) service.searchSteamGames("Ocean", "en")
+            else service.search(provider, kind, "Ocean", "en")
             true
         } catch (c: CancellationException) { throw c } catch (_: Exception) { false }
     }

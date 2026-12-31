@@ -51,9 +51,9 @@ internal fun GameShelf(library: GameLibrary, management: LibraryManagement, requ
 private fun GameCollection(library: GameLibrary, management: LibraryManagement, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var imported by remember { mutableStateOf<OpenEntry?>(null) }
-    val cache = rememberSteamTitles()
+    val storedNames = rememberSteamTitles()
     val preferred = preferredMetadataLanguage()
-    val titles = remember(cache, preferred) { GameTitles(cache, preferred) }
+    val titles = remember(storedNames, preferred) { GameTitles(storedNames, preferred) }
     val importer = rememberGameImportAction(library, embedded = true) { id -> imported = OpenEntry(id) { imported = null } }
     RecordShelf(
         kind = MediaKind.GAME,
@@ -127,6 +127,7 @@ internal fun GameEditor(
     val initialRating = initial?.rating?.let(::ratingText).orEmpty()
     val initialPrior = initial?.priorMinutes?.takeIf { it != 0 }?.toString().orEmpty()
     var title by rememberSaveable { mutableStateOf(initial?.title.orEmpty()) }
+    var customTitle by rememberSaveable { mutableStateOf(initial?.customTitle.orEmpty()) }
     var platform by rememberSaveable { mutableStateOf(initial?.platform.orEmpty()) }
     var edition by rememberSaveable { mutableStateOf(initial?.edition.orEmpty()) }
     val deviceField = rememberTextFieldState(initial?.device.orEmpty())
@@ -160,7 +161,8 @@ internal fun GameEditor(
     val datesValid = !badRelease && !badStart && !badFinish && !outOfOrder
     val minutes = if (prior.isBlank()) 0 else prior.toIntOrNull()?.takeIf { it >= 0 }
     val score = parseRating(rating.trim())
-    val dirty = title != initial?.title.orEmpty() || platform != initial?.platform.orEmpty() ||
+    val dirty = customTitle != initial?.customTitle.orEmpty() ||
+        title != initial?.title.orEmpty() || platform != initial?.platform.orEmpty() ||
         device != initial?.device.orEmpty() || ownership != initial?.ownership?.name ||
         edition != initial?.edition.orEmpty() || status != (initial?.status ?: GameStatus.BACKLOG).name ||
         prior != initialPrior || rating != initialRating || notes != initial?.notes.orEmpty() ||
@@ -182,6 +184,7 @@ internal fun GameEditor(
                     developer = developer, publisher = publisher, genre = genre, releaseDate = releaseDate,
                     startedOn = startedOn, completedOn = completedOn,
                     device = device, ownership = ownership?.let { GameOwnership.valueOf(it) },
+                    customTitle = customTitle.trim(),
                 ),
                 source = if (game == null) source.value?.let { item ->
                     if (item.provider == ProviderId.STEAM) checkNotNull(GamePage.Steam.resolve(item.externalId)) else item
@@ -198,6 +201,12 @@ internal fun GameEditor(
             isError = dirty && title.isBlank(),
         )
         if (dirty && title.isBlank()) Text(stringResource(Res.string.game_required), color = MaterialTheme.colorScheme.error)
+        StitchTextField(
+            customTitle, { name -> customTitle = name.filterNot(Char::isISOControl).take(1024) },
+            Modifier.fillMaxWidth().testTag("gameCustomTitle"), singleLine = true,
+            label = { Text(stringResource(Res.string.game_custom_title)) },
+            supportingText = { Text(stringResource(Res.string.game_custom_title_hint)) },
+        )
         StitchTextField(
             platform, { platform = it }, Modifier.fillMaxWidth().testTag("gamePlatform"), singleLine = true,
             label = { Text(stringResource(Res.string.game_platform)) },

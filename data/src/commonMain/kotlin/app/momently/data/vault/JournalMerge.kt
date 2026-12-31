@@ -38,7 +38,11 @@ private fun key(table: String, row: JsonObject): List<String> {
 }
 
 private fun JsonObject.rows(table: String): Map<List<String>, JsonElement> {
-    val rows = get(table)?.jsonArray?.map { it.jsonObject }.orEmpty()
+    val rows = get(table)?.jsonArray?.map {
+        val row = it.jsonObject
+        // Store translations are backup metadata. Only personal names take part in edits.
+        if (table == "games" && "steamTitles" in row) JsonObject(row - "steamTitles") else row
+    }.orEmpty()
     if (table == "credits") return rows.groupBy { key(table, it) }.mapValues { JsonArray(it.value) }
     return rows.associateBy { key(table, it) }.also { require(it.size == rows.size) }
 }
@@ -207,7 +211,8 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                 doc[table]?.jsonArray?.forEach { element ->
                     val row = element.jsonObject
                     val parent = row.text("seriesId") ?: row.text("seasonId")
-                    val label = row.text("title") ?: row.text("name") ?: (get(parent).orEmpty() + " · " + row.text("number"))
+                    val label = row.text("customTitle")?.takeIf(String::isNotBlank) ?: row.text("title")
+                        ?: row.text("name") ?: (get(parent).orEmpty() + " · " + row.text("number"))
                     put(checkNotNull(row.text("id")), label)
                 }
             }
@@ -304,7 +309,7 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                     val label = if (field == "name" && table == "movieEditions") "edition" else field
                     val default = when (field) {
                         "seenWithoutHistory", "positionTicks" -> JsonPrimitive(0)
-                        "developer", "publisher", "genre", "note" -> JsonPrimitive("")
+                        "developer", "publisher", "genre", "note", "customTitle" -> JsonPrimitive("")
                         else -> null
                     }
                     // Concurrent creation of the same numbered episode has a zero-progress

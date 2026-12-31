@@ -28,7 +28,7 @@ removeHoldings:
 DELETE FROM game_holding WHERE game_id = ?;
 
 storeOwners:
-SELECT g.id, g.title, g.platform, g.edition, g.prior_minutes,
+SELECT g.id, CASE WHEN g.custom_title <> '' THEN g.custom_title ELSE g.title END AS title, g.platform, g.edition, g.prior_minutes,
        (SELECT SUM(s.minutes) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL) AS played,
        t.trashed_at, m.external_id
 FROM game_entry g

@@ -47,7 +47,7 @@ FROM (
            (SELECT count(*) FROM viewing v WHERE v.movie_id = m.id AND v.trashed_at IS NULL) AS events
     FROM movie m JOIN personal_movie p ON p.movie_id = m.id
     UNION ALL
-    SELECT 'GAME', g.id, g.title, g.favorite, g.platform, g.edition,
+    SELECT 'GAME', g.id, CASE WHEN g.custom_title <> '' THEN g.custom_title ELSE g.title END, g.favorite, g.platform, g.edition,
            (SELECT count(*) FROM game_session s WHERE s.game_id = g.id AND s.trashed_at IS NULL)
     FROM game_entry g
     UNION ALL

@@ -25,7 +25,7 @@ private data class AddedItem(val title: String, val value: Any)
 
 private fun MediaLibrary.item(ref: MediaRef): Flow<AddedItem?> = when (ref.kind) {
     MediaKind.MOVIE -> movies.entries.map { list -> list.find { it.id == ref.id }?.let { AddedItem(it.title, it) } }
-    MediaKind.GAME -> games.games.map { list -> list.find { it.id == ref.id }?.let { AddedItem(it.details.title, it) } }
+    MediaKind.GAME -> games.games.map { list -> list.find { it.id == ref.id }?.let { AddedItem(it.details.displayTitle, it) } }
     MediaKind.SERIES -> series.entries.map { list -> list.find { it.id == ref.id }?.let { AddedItem(it.details.title, it) } }
     MediaKind.MUSIC -> music.songs.map { list -> list.find { it.id == ref.id }?.let { AddedItem(it.details.title, it) } }
 }

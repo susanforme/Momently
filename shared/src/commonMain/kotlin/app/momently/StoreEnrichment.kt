@@ -97,7 +97,7 @@ internal fun ColumnScope.StoreEnrichment(library: GameLibrary, ids: List<String>
             }.heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 StitchCheckbox(id in chosen, null, enabled = !writing)
                 Column(Modifier.weight(1f)) {
-                    Text(row.game.details.title + " · " + row.candidate.title + " · Q" + row.candidate.identity.id)
+                    Text(row.game.details.displayTitle + " · " + row.candidate.title + " · Q" + row.candidate.identity.id)
                     for ((field, value) in row.changes) {
                         Text(stringResource(field.label) + " · " + value, style = MaterialTheme.typography.bodySmall)
                     }

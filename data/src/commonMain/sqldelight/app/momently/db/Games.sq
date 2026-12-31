@@ -16,7 +16,8 @@ CREATE TABLE game_entry (
     started_on TEXT,
     completed_on TEXT CHECK(started_on IS NULL OR completed_on IS NULL OR completed_on >= started_on),
     device TEXT NOT NULL DEFAULT '',
-    ownership TEXT CHECK(ownership IN ('OWNED', 'SUBSCRIPTION', 'LENT', 'WISHLIST'))
+    ownership TEXT CHECK(ownership IN ('OWNED', 'SUBSCRIPTION', 'LENT', 'WISHLIST')),
+    custom_title TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE game_session (
@@ -36,7 +37,7 @@ CREATE INDEX game_history ON game_session(game_id, played_on DESC, sequence DESC
 
 gameList:
 SELECT g.id AS gameId, g.title, g.platform, g.edition, g.play_status, g.prior_minutes,
-       g.rating, g.favorite, g.notes, g.developer, g.publisher, g.genre, g.release_date, g.started_on, g.completed_on, g.device, g.ownership,
+       g.rating, g.favorite, g.notes, g.developer, g.publisher, g.genre, g.release_date, g.started_on, g.completed_on, g.device, g.ownership, g.custom_title,
        s.id AS sessionId, s.played_on, s.minutes, s.note AS sessionNote, s.started_at
 FROM game_entry AS g
 LEFT JOIN game_session AS s ON s.game_id = g.id AND s.trashed_at IS NULL
@@ -45,13 +46,13 @@ ORDER BY g.sequence DESC, s.played_on DESC, s.sequence DESC;
 
 insertGame:
 INSERT INTO game_entry(title, platform, edition, play_status, prior_minutes, rating, favorite, notes,
-    developer, publisher, genre, release_date, started_on, completed_on, device, ownership, id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    developer, publisher, genre, release_date, started_on, completed_on, device, ownership, custom_title, id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 editGame:
 UPDATE game_entry SET title = ?, platform = ?, edition = ?, play_status = ?, prior_minutes = ?,
     rating = ?, favorite = ?, notes = ?, developer = ?, publisher = ?, genre = ?, release_date = ?,
-    started_on = ?, completed_on = ?, device = ?, ownership = ? WHERE id = ?;
+    started_on = ?, completed_on = ?, device = ?, ownership = ?, custom_title = ? WHERE id = ?;
 
 insertSession:
 INSERT INTO game_session(id, game_id, played_on, minutes, note, started_at) VALUES (?, ?, ?, ?, ?, ?);

@@ -9,6 +9,7 @@ import app.momently.media.GameHolding
 import app.momently.media.GameRelationType
 import app.momently.media.GamePage
 import app.momently.media.GameStatus
+import app.momently.media.GameStore
 import app.momently.media.GameOwnership
 import app.momently.media.ImportChangedException
 import app.momently.media.ImportConflict
@@ -23,6 +24,7 @@ import app.momently.media.VaultChanged
 import app.momently.media.VaultConflict
 import app.momently.media.VaultRecovery
 import app.momently.media.isValidEventDate
+import app.momently.media.validCustomGameTitle
 import app.momently.media.validMusicDetails
 import app.momently.media.MAX_MUSIC_CREDITS
 import app.momently.media.validReleaseLabel
@@ -128,7 +130,7 @@ internal class SqlLibraryBackup(
             version = ARTWORK_VERSION, steamApps = emptyList(),
             artwork = if (artwork) database.portableArtwork(files, refs, MAX_VERSION_BYTES, embedFiles = false)
                 else PortableArtwork(emptyList(), emptyList()),
-        )
+        ).withSteamTitles(database)
         records.validate()
         return Json.encodeToString(Snapshot.serializer(), records).also { it.checkSize(MAX_VERSION_BYTES) }
     }
@@ -156,7 +158,7 @@ internal class SqlLibraryBackup(
 
     private fun snapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
         database.transactionWithResult {
-            readSnapshot(includeArtwork, refs, maxBytes)
+            readSnapshot(includeArtwork, refs, maxBytes).withSteamTitles(database)
         }
 
     private fun readSnapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
@@ -215,8 +217,12 @@ internal class SqlLibraryBackup(
         database.transaction {
             // Compare the exact journal reviewed, including insertion order and trash.
             val current = readSnapshot(false, null, MAX_VERSION_BYTES)
-            if (Json.encodeToString(Snapshot.serializer(), current) != expected) throw ImportChangedException()
-            if (current != target) insert(database.applyUpdates(current, target))
+            if (Json.encodeToString(Snapshot.serializer(), current.withSteamTitles(database)) != expected) {
+                throw ImportChangedException()
+            }
+            val records = target.withoutSteamTitles()
+            if (current != records) insert(database.applyUpdates(current, records))
+            database.restoreSteamTitles(target)
         }
     }
 
@@ -286,6 +292,7 @@ internal class SqlLibraryBackup(
                 // A successful preview never authorizes overwriting intervening changes.
                 revalidate()
                 insert(snapshot)
+                database.restoreSteamTitles(snapshot)
                 snapshot.artwork?.restore(database, files, staged)
                 importFiles(staged)
             }
@@ -331,7 +338,8 @@ internal class SqlLibraryBackup(
         snapshot.games.forEach {
             gamesQueries.insertGame(
                 it.title, it.platform, it.edition, it.status, it.priorMinutes, it.rating, it.favorite, it.notes,
-                it.developer, it.publisher, it.genre, it.releaseDate, it.startedOn, it.completedOn, it.device, it.ownership, it.id,
+                it.developer, it.publisher, it.genre, it.releaseDate, it.startedOn, it.completedOn, it.device, it.ownership,
+                it.customTitle, it.id,
             )
             it.holdings.forEach { holding -> insertHolding(it.id, holding) }
             it.origins.forEach { origin -> saveFactOrigin(it.id, origin) }
@@ -468,7 +476,8 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
             }
             gamesQueries.editGame(
                 row.title, row.platform, row.edition, row.status, row.priorMinutes, row.rating, row.favorite, row.notes,
-                row.developer, row.publisher, row.genre, row.releaseDate, row.startedOn, row.completedOn, row.device, row.ownership, row.id,
+                row.developer, row.publisher, row.genre, row.releaseDate, row.startedOn, row.completedOn, row.device, row.ownership,
+                row.customTitle, row.id,
             )
         },
         gameAliases = gameAliases.newRows(old.gameAliases, GameAliasRow::alias),
@@ -537,7 +546,9 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
     )
 }
 
-private data class PersonalValues(val rating: Long?, val favorite: Long, val note: String)
+private data class PersonalValues(
+    val rating: Long?, val favorite: Long, val note: String, val customTitle: String = "",
+)
 
 // Restrict historical recovery to stable identities and personal fields. Never carry
 // external metadata, ownership, image bytes or a second device's sync state into the patch.
@@ -545,7 +556,7 @@ private fun Snapshot.personalValues(): Map<MediaRef, PersonalValues> = buildMap 
     val reviews = movieDetails.associate { it.movieId to it.review }
     for (row in movies) put(MediaRef(MediaKind.MOVIE, row.id),
         PersonalValues(row.rating, row.favorite, reviews[row.id].orEmpty()))
-    for (row in games) put(MediaRef(MediaKind.GAME, row.id), PersonalValues(row.rating, row.favorite, row.notes))
+    for (row in games) put(MediaRef(MediaKind.GAME, row.id), PersonalValues(row.rating, row.favorite, row.notes, row.customTitle))
     for (row in series) put(MediaRef(MediaKind.SERIES, row.id), PersonalValues(row.rating, row.favorite, row.note))
     for (row in songs) put(MediaRef(MediaKind.MUSIC, row.id), PersonalValues(row.rating, row.favorite, row.note))
     for (row in trash) remove(MediaRef(MediaKind.valueOf(row.kind), row.mediaId))
@@ -572,6 +583,7 @@ private fun Snapshot.recoverValues(
             choose("rating", local.rating, old.rating) { it?.let { value -> (value / 2.0).toString() } },
             choose("favorite", local.favorite, old.favorite) { it.toString() },
             choose(noteField, local.note, old.note) { it },
+            choose("customTitle", local.customTitle, old.customTitle) { it },
         )
     }
     val films = movies.map { row ->
@@ -587,8 +599,8 @@ private fun Snapshot.recoverValues(
     return copy(
         movies = films, movieDetails = details.values.toList(),
         games = games.map { row ->
-            val fields = values(MediaKind.GAME, row.id, row.title, "notes") ?: return@map row
-            row.copy(rating = fields.rating, favorite = fields.favorite, notes = fields.note)
+            val fields = values(MediaKind.GAME, row.id, row.displayTitle, "notes") ?: return@map row
+            row.copy(rating = fields.rating, favorite = fields.favorite, notes = fields.note, customTitle = fields.customTitle)
         },
         series = series.map { row ->
             val fields = values(MediaKind.SERIES, row.id, row.title, "note") ?: return@map row
@@ -723,10 +735,23 @@ private data class Snapshot(
         steamApps.forEach {
             require(it.gameId in gameIds && GamePage.Steam.resolve(it.appId)?.externalId == it.appId)
         }
+        val steamLinks = steamLinks()
+        val names = mutableMapOf<Pair<String, String>, String>()
         games.forEach {
+            if (it.steamTitles.isNotEmpty()) {
+                val appId = requireNotNull(it.steamAppId(steamLinks[it.id]))
+                it.steamTitles.requireUnique(SteamNameRow::language)
+                for (row in it.steamTitles) {
+                    require(row.appId == appId)
+                    val title = SteamTitle(row.appId, row.language, row.name)
+                    val prior = names.put(title.appId to title.language, title.name)
+                    require(prior == null || prior == title.name)
+                }
+            }
             it.origins.requireUnique(GameFactOrigin::field)
             require(it.origins.all(it::owns))
             require(it.holdings.distinctBy { h -> h.item.store to h.item.externalId }.size <= 1)
+            require(it.customTitle == it.customTitle.trim() && validCustomGameTitle(it.customTitle))
             validateRecord(it.title, it.rating, it.favorite)
             it.releaseDate?.let { text ->
                 val release = LocalDate.parse(text)
@@ -858,6 +883,40 @@ private data class Snapshot(
     }
 }
 
+private fun Snapshot.steamLinks(): Map<String, String> =
+    artwork?.links?.filter { it.kind == "GAME" && it.provider == GamePage.Steam.provider.name }
+        ?.associate { it.owner to it.id } ?: steamApps.associate { it.gameId to it.appId }
+
+// Only export names with a single unambiguous owner in this file. A lookup started
+// from an abandoned draft may have already saved names in the same database.
+private fun Snapshot.withSteamTitles(db: MomentlyDatabase): Snapshot {
+    if (games.isEmpty()) return this
+    val names = db.steamTitlesQueries.allSteamTitles(::SteamNameRow).executeAsList().groupBy { it.appId }
+    if (names.isEmpty()) return this
+    val links = steamLinks()
+    return copy(games = games.map { game ->
+        val id = game.steamAppId(links[game.id]) ?: return@map game
+        game.copy(steamTitles = names[id].orEmpty())
+    })
+}
+
+private fun Snapshot.withoutSteamTitles(): Snapshot {
+    if (games.none { it.steamTitles.isNotEmpty() }) return this
+    return copy(games = games.map { it.copy(steamTitles = emptyList()) })
+}
+
+private fun MomentlyDatabase.restoreSteamTitles(snapshot: Snapshot) {
+    if (snapshot.games.none { it.steamTitles.isNotEmpty() }) return
+    val saved = steamTitlesQueries.allSteamTitles().executeAsList().mapTo(mutableSetOf()) { it.app_id to it.language }
+    for (game in snapshot.games) {
+        for (title in game.steamTitles) {
+            if (saved.add(title.appId to title.language)) {
+                steamTitlesQueries.saveSteamTitle(title.appId, title.language, title.name)
+            }
+        }
+    }
+}
+
 // Import an entire entry or skip it, including its trash markers, metadata and child events.
 private fun Snapshot.additions(
     db: MomentlyDatabase,
@@ -982,7 +1041,7 @@ private fun Snapshot.previewEntries(conflicts: Map<MediaRef, ImportConflict>): L
     }
     return buildList(count) {
         movies.forEach { add(row(MediaKind.MOVIE, it.id, it.title, it.year?.toString().orEmpty())) }
-        games.forEach { add(row(MediaKind.GAME, it.id, it.title,
+        games.forEach { add(row(MediaKind.GAME, it.id, it.displayTitle,
             listOf(it.platform, it.edition).filter(String::isNotBlank).joinToString(" · "))) }
         series.forEach { add(row(MediaKind.SERIES, it.id, it.title)) }
         songs.forEach { add(row(MediaKind.MUSIC, it.id, it.title, artistNames.getValue(it.artistId))) }
@@ -1080,10 +1139,20 @@ private data class GameRow(
     val priorMinutes: Long, val rating: Long?, val favorite: Long, val notes: String,
     val developer: String = "", val publisher: String = "", val genre: String = "",
     val releaseDate: String? = null, val startedOn: String? = null, val completedOn: String? = null,
-    val device: String = "", val ownership: String? = null,
+    val device: String = "", val ownership: String? = null, val customTitle: String = "",
     val holdings: List<GameHolding> = emptyList(),
     val origins: List<GameFactOrigin> = emptyList(),
+    val steamTitles: List<SteamNameRow> = emptyList(),
 ) {
+    val displayTitle: String get() = customTitle.ifBlank { title }
+
+    fun steamAppId(link: String?): String? = buildSet {
+        if (link != null) add(link)
+        for (holding in holdings) {
+            if (holding.item.store == GameStore.STEAM) add(holding.item.externalId)
+        }
+    }.singleOrNull()
+
     fun owns(origin: GameFactOrigin): Boolean = origin.value == when (origin.field) {
         GameFact.DEVELOPER -> developer
         GameFact.PUBLISHER -> publisher
@@ -1103,6 +1172,9 @@ private data class GameAliasRow(val gameId: String, val alias: String)
 
 @Serializable
 private data class SteamAppRow(val gameId: String, val appId: String)
+
+@Serializable
+private data class SteamNameRow(val appId: String, val language: String, val name: String)
 
 @Serializable
 private data class SessionRow(

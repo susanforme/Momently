@@ -14,14 +14,15 @@
 
 遵循 [BCP 47 的书写系统标签](https://www.w3.org/International/articles/language-tags/)区分书写系统和地区。界面语言选项与资料偏好独立。简体中文在 Wikidata 查询中使用 `zh-hans`，相关标签优先 `zh-hans` 和 `zh-cn`，启用服务端变体回退。泛中文 `zh` 可能是任一字形。已有快照优先显示简体，保留原语言和用户填写的内容。TMDB 使用 [语言和地区](https://developer.themoviedb.org/docs/languages) `zh-CN`，Steam 商店使用 [Steam 语言码](https://partner.steamgames.com/doc/store/localization/languages) `schinese`。没有对应翻译的来源可能显示原文。
 
-实测 Wikidata [泛中文](https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=zh&uselang=zh&search=星际穿越&limit=3)和[简体](https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=zh-hans&uselang=zh-hans&search=星际穿越&limit=3)对同一 Q13417189 分别返回「星際穿越」和「星际穿越」。另见 [MediaWiki 简体中文回退](https://github.com/wikimedia/mediawiki/blob/master/languages/messages/MessagesZh_cn.php)。公共数据会变化。Steam 商店搜索为公开端点，可能变动，返回的标题仅供核对，持久化使用标准 AppID 和页面地址。
+实测 Wikidata [泛中文](https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=zh&uselang=zh&search=星际穿越&limit=3)和[简体](https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=zh-hans&uselang=zh-hans&search=星际穿越&limit=3)对同一 Q13417189 分别返回「星際穿越」和「星际穿越」。另见 [MediaWiki 简体中文回退](https://github.com/wikimedia/mediawiki/blob/master/languages/messages/MessagesZh_cn.php)。公共数据会变化。Steam 商店搜索为公开端点，可能变动，游戏身份由标准 AppID 和页面地址确定。
 
 ### Steam 游戏的中英文名
 
 - 资料语言设为简体中文后，扫码登录、已保存账号同步和 API Key 导入均向 Steam 请求 `schinese`，英文则用 `english`。参见 [SteamDatabase 记录的 GetOwnedGames 请求字段](https://github.com/SteamDatabase/Protobufs/blob/master/webui/service_player.proto)。接口可能忽略语言偏好，部分游戏也没有本地化商店名。
-- 粘贴 Steam 链接、查看在线导入预览、浏览已有游戏时，按 AppID 查询商店。中文设置下优先保留商店中文名，并取英文名作别名。若商店只给英文且已启用 Wikidata，仅接受 [P1733](https://www.wikidata.org/wiki/Property:P1733) 明确指向该 AppID 的唯一条目。缺少可靠中文名、结果有歧义或查询失败时继续显示原名，不按相似标题猜测。例如实测商店的 `413150` 返回 Stardew Valley，[Q23013817](https://www.wikidata.org/wiki/Q23013817) 可补充「星露谷物语」。
-- 预览中别名变化不改变勾选范围、原始来源数据或确认流程。添加链接时可编辑建议的标题，保存后才创建游戏。已有游戏只在本地名称与导入名或已知来源名相符时切换主标题，保留自定义名和版本后缀。详情可查看其他名称，游戏库和顶部本地搜索均匹配已缓存别名。用键盘切换资料语言，核对主标题更新、编辑器内容不变、读屏能读出别名。
-- 补充查询只使用公开 AppID 和语言，不转发账号、令牌或本地标题。列表按可见项延迟请求，游戏设为「仅本地」时不发起额外查询。身份冲突或移入回收站的游戏不使用这些别名。名称缓存有效期七天，不加入个人数据导出或跨设备同步。切换语言、断网或缓存过期均不修改已保存的记录。
+- 粘贴 Steam 链接、查看导入预览或浏览已绑定的游戏时，按 AppID 向 Steam 商店补充所选语言的名称。简体中文模式同时保存英文原名。商店返回英文时直接保留英文。游戏资料页不会从 Wikidata 补充译名或别名。用户仍可主动关联外部资料和核对游戏身份。
+- 从游戏详情进入「编辑资料 → 自定义名称」。保存后该名称优先于所有语言的商店名，清空保存恢复自动显示，取消保留原值。保留原始游戏名称和平台 ID。自定义名称不会发送给资料源、参与重复判断或改变已有作品归属。游戏列表和顶部本地搜索均支持原名和自定义名称。用键盘切换资料语言，核对自定义名不变、读屏能读出别名。
+- SQLite 按 AppID 与语言保存 Steam 名称，不设过期时间。升级时保留可识别的 Steam 标题，丢弃旧的 Wikidata 补名。名字相同的其他游戏不会共用数据。遇到多个 AppID 时不推断别名。只有已关联且身份明确的名称随游戏备份，恢复仅补齐缺少的语言。个人名称参与多设备冲突预览。
+- 补充查询只发送公开 AppID 和语言。关闭 Steam 资料源后，离线名称继续可用。预览选择与游戏平台持有记录相互独立，确认后才导入游戏和时长。
 
 ## 列表与详情
 

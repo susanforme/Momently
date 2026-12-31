@@ -1,29 +1,23 @@
--- Public display names are disposable. Never copy them into the user's title or metadata_link.
-CREATE TABLE steam_title_cache (
+-- Store names survive cache cleanup. Never copy them into personal edits or metadata_link.
+CREATE TABLE steam_game_title (
     app_id TEXT NOT NULL,
     language TEXT NOT NULL CHECK(language IN ('zh-Hans', 'en')),
     name TEXT NOT NULL,
-    wiki_id TEXT,
-    expires_at INTEGER NOT NULL,
     PRIMARY KEY (app_id, language)
 );
 
-CREATE INDEX steam_title_expiry ON steam_title_cache(expires_at);
-
 saveSteamTitle:
-INSERT OR REPLACE INTO steam_title_cache(app_id, language, name, wiki_id, expires_at)
-VALUES (?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO steam_game_title(app_id, language, name) VALUES (?, ?, ?);
 
-discardExpiredSteamTitles:
-DELETE FROM steam_title_cache WHERE expires_at <= ?;
+savedNames:
+SELECT app_id, language, name FROM steam_game_title WHERE app_id = ? ORDER BY language;
 
-cachedNames:
-SELECT app_id, language, name, wiki_id FROM steam_title_cache
-WHERE app_id = ? AND expires_at > ? ORDER BY language;
+allSteamTitles:
+SELECT app_id, language, name FROM steam_game_title ORDER BY app_id, language;
 
--- Count all IDs before joining cached names. A missing cache entry must never hide a conflict.
+-- Count all IDs before joining names. A missing title must never hide a conflict.
 gameTitles:
-SELECT owners.game_id, c.app_id, c.language, c.name, c.wiki_id, c.expires_at
+SELECT owners.game_id, c.app_id, c.language, c.name
 FROM (
     SELECT ids.owner AS game_id, min(ids.external_id) AS app_id
     FROM (
@@ -33,7 +27,7 @@ FROM (
     GROUP BY ids.owner HAVING count(DISTINCT ids.external_id) = 1
 ) owners
 JOIN game_entry g ON g.id = owners.game_id
-JOIN steam_title_cache c ON c.app_id = owners.app_id
+JOIN steam_game_title c ON c.app_id = owners.app_id
 WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'GAME' AND t.media_id = g.id)
 ORDER BY owners.game_id, c.language;
 

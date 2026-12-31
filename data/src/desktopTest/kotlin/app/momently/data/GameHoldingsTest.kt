@@ -56,6 +56,41 @@ class GameHoldingsTest {
     }
 
     @Test
+    fun customTitleSurvivesStoreUpdatesAndOriginalNamesStillMatch() = libraryTest {
+        val id = games.confirmStoreGames(games.previewStoreGames(listOf(steam))).single()
+        val original = games.games.first().single().details
+        assertEquals(steam.title, original.displayTitle)
+        assertFailsWith<IllegalArgumentException> { original.copy(customTitle = "Not\none line") }
+        assertFailsWith<IllegalArgumentException> { original.copy(customTitle = "x".repeat(1025)) }
+        games.saveGame(id, original.copy(customTitle = "  Riverboat  "))
+        val refresh = steam.copy(title = "Revised edition", minutes = 750)
+        assertEquals("Riverboat", games.previewStoreGames(listOf(refresh)).single().localTitle)
+        assertEquals(id, games.confirmStoreGames(games.previewStoreGames(listOf(refresh))).single())
+        val current = games.games.first().single()
+        assertEquals(original.copy(customTitle = "Riverboat"), current.details)
+        assertEquals(refresh, current.holdings.single().item)
+        for (term in listOf(steam.title, refresh.title, "riverboat")) {
+            assertTrue(current.matches(term))
+            assertEquals("Riverboat", search(term).first().single().title)
+        }
+        assertEquals("Riverboat", management.entries.first().single().title)
+        val json = backup.exportSelection(setOf(MediaRef(MediaKind.GAME, id)), false)
+        assertFailsWith<IllegalArgumentException> { backup.preview(json.replace("Riverboat", "x".repeat(1025))) }
+        val dir = Files.createTempDirectory("momently-game-title")
+        val copy = openMediaLibrary(dir.resolve("copy.db"))
+        try {
+            copy.backup.restore(json)
+            assertEquals(current, copy.games.games.first().single())
+            copy.games.saveGame(id, current.details.copy(customTitle = "    "))
+            assertEquals(original, copy.games.games.first().single().details)
+            assertTrue(copy.search("Riverboat").first().isEmpty())
+        } finally {
+            copy.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun manualStatusIncludingAResetToBacklogWinsOverLaterSteamSyncAndRestores() = libraryTest {
         val id = games.confirmStoreGames(games.previewStoreGames(listOf(steam))).single()
         var minutes = requireNotNull(steam.minutes)

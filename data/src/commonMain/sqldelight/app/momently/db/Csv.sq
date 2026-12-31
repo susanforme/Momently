@@ -11,7 +11,7 @@ SELECT r.* FROM (
            (SELECT max(v.watched_on) FROM viewing v WHERE v.movie_id = m.id AND v.trashed_at IS NULL) AS latest
     FROM movie m JOIN personal_movie p ON p.movie_id = m.id
     UNION ALL
-    SELECT 'GAME', g.id, g.title, NULL, g.platform, g.edition, '', '', CASE
+    SELECT 'GAME', g.id, CASE WHEN g.custom_title <> '' THEN g.custom_title ELSE g.title END, NULL, g.platform, g.edition, '', '', CASE
              WHEN g.play_status = 'MANUAL_BACKLOG' THEN 'BACKLOG'
              WHEN g.play_status = 'BACKLOG' AND g.id LIKE 'store-%' AND EXISTS (
                  SELECT 1 FROM game_holding h WHERE h.game_id = g.id AND h.total_minutes > 0

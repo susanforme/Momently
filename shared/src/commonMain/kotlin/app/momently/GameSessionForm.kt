@@ -140,10 +140,10 @@ private fun SessionContext(game: Game, current: Long?) {
     Row(Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
         .border(1.dp, colors.outlineVariant, PanelShape).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        MediaArtwork(MediaRef(MediaKind.GAME, game.id), game.details.title,
+        MediaArtwork(MediaRef(MediaKind.GAME, game.id), game.details.displayTitle,
             Modifier.size(40.dp, 56.dp).clip(MaterialTheme.shapes.extraSmall))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(game.details.title, style = MaterialTheme.typography.titleMedium)
+            Text(game.details.displayTitle, style = MaterialTheme.typography.titleMedium)
             Text(stringResource(Res.string.game_form_current, mediaDuration(current), game.details.status.label()),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }

@@ -42,9 +42,10 @@ class PlatformImportTest {
         val online = OnlineMetadata()
         val service = object : MetadataService by online, PlatformLibrary by online {
             override suspend fun steamDetails(id: String, language: String) =
-                EntrySuggestion(checkNotNull(GamePage.Steam.resolve(id)).copy(title = "Lagoon"))
+                EntrySuggestion(checkNotNull(GamePage.Steam.resolve(id)).copy(
+                    title = if (language.startsWith("zh")) "泻湖" else "Lagoon"))
             override suspend fun wikiGames(page: MetadataCandidate, language: String) =
-                listOf(MetadataCandidate(ProviderId.WIKIDATA, "Q42", "泻湖", "", "zh-hans", "https://www.wikidata.org/wiki/Q42"))
+                fail("Steam imports must not request Wikidata titles")
             override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM || supportsEpic
             override suspend fun signedInAccount(store: GameStore) = sessions[store]
             override suspend fun syncSignedIn(store: GameStore, language: String): StoreBatch {

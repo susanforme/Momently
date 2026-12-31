@@ -302,7 +302,8 @@ class EnrichmentTest {
                 s.execute("INSERT INTO artwork VALUES ('MOVIE', '${ref.id}', 'FILE', NULL, 800, 600)")
                 s.execute("INSERT INTO artwork_chunk VALUES ('MOVIE', '${ref.id}', 1, X'0304')")
                 s.execute("INSERT INTO artwork_chunk VALUES ('MOVIE', '${ref.id}', 0, X'0102')")
-                for (column in listOf("ownership", "device", "completed_on", "started_on", "release_date", "genre", "publisher", "developer")) {
+                s.execute("DROP TABLE steam_game_title")
+                for (column in listOf("custom_title", "ownership", "device", "completed_on", "started_on", "release_date", "genre", "publisher", "developer")) {
                     s.execute("ALTER TABLE game_entry DROP COLUMN $column")
                 }
                 s.execute("ALTER TABLE game_session DROP COLUMN started_at")

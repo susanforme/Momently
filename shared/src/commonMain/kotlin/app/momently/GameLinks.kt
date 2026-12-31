@@ -25,7 +25,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private val Game.linkTitle: String
-    get() = listOf(details.title, details.platform, details.edition).filter(String::isNotBlank).joinToString(" · ")
+    get() = listOf(details.displayTitle, details.platform, details.edition).filter(String::isNotBlank).joinToString(" · ")
 
 /** The label always describes the game being linked, from the current game's perspective. */
 private enum class LinkChoice(val type: GameRelationType, val label: StringResource, val currentIsBase: Boolean) {

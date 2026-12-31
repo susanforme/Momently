@@ -1,6 +1,10 @@
 package app.momently.data.vault
 
+import app.momently.data.SteamTitle
 import app.momently.data.openMediaLibrary
+import app.momently.data.saveSteamTitles
+import app.momently.data.savedSteamTitles
+import app.momently.data.steamTitles
 import app.momently.media.*
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -95,6 +99,95 @@ class SteamJournalTest {
         assertEquals("Standard", pc.games.games.first().single().details.edition)
         assertTrue(pc.enrichment.links(first).first().isEmpty())
         assertTrue(phone.review(settings).changes.isEmpty())
+    }
+
+    @Test
+    fun steamNamesRoundTripOnlyForSelectedGamesWithUnambiguousOwnership() = devices { a, b, _, root ->
+        val linked = a.add(GameDraft("Original", customTitle = "Mine"))
+        val item = StoreGame(GameStore.STEAM, "local", "400", "First game")
+        val held = MediaRef(MediaKind.GAME, a.games.confirmStoreGames(a.games.previewStoreGames(listOf(item))).single())
+        a.enrichment.unlink(held, ProviderId.STEAM)
+        val en = SteamTitle("620", "en", "Portal 2")
+        val zh = SteamTitle("620", "zh-Hans", "传送门 2")
+        val first = SteamTitle("400", "en", "Portal One")
+        val unused = SteamTitle("999", "en", "Unused draft")
+        a.enrichment.saveSteamTitles(listOf(en, zh, first, unused))
+        val selected = a.backup.exportSelection(setOf(linked), false)
+        assertTrue(zh.name in selected && en.name in selected)
+        assertTrue(first.name !in selected && unused.name !in selected)
+        assertFailsWith<IllegalArgumentException> {
+            b.backup.preview(selected.replaceFirst("\"appId\":\"620\"", "\"appId\":\"999\""))
+        }
+        assertFailsWith<IllegalArgumentException> { b.backup.preview(selected.replace(zh.name, " ")) }
+        val newer = en.copy(name = "Portal II")
+        b.enrichment.saveSteamTitles(listOf(newer))
+        b.backup.restore(selected)
+        assertEquals(listOf(newer, zh), b.enrichment.savedSteamTitles("620"))
+        assertEquals("Mine", b.games.games.first().single().details.displayTitle)
+        assertTrue(b.enrichment.savedSteamTitles("400").isEmpty())
+
+        val full = a.backup.exportJson(true)
+        assertFalse(unused.name in full)
+        val restored = openMediaLibrary(root.resolve("restored.db"))
+        try {
+            restored.backup.restore(full)
+            assertEquals(mapOf(linked.id to listOf(en, zh), held.id to listOf(first)), restored.enrichment.steamTitles().first())
+            assertEquals(full, restored.backup.exportJson(true))
+        } finally {
+            restored.close()
+        }
+        a.enrichment.link(held, steam)
+        assertFalse("steamTitles" in a.backup.exportSelection(setOf(held), false))
+    }
+
+    @Test
+    fun aStoreTranslationRefreshDoesNotCreateAPersonalEditOrConflict() = devices { pc, phone, settings, _ ->
+        pc.add(GameDraft("Original"))
+        val en = SteamTitle("620", "en", "Portal 2")
+        val alternative = en.copy(name = "Portal II")
+        pc.enrichment.saveSteamTitles(listOf(en))
+        pc.sync(settings)
+        phone.sync(settings)
+        phone.enrichment.saveSteamTitles(listOf(alternative))
+        for (device in listOf(phone, pc)) {
+            val review = device.review(settings)
+            assertTrue(review.changes.isEmpty() && review.conflicts.isEmpty())
+            review.confirm(emptySet())
+        }
+        assertEquals(listOf(en), pc.enrichment.savedSteamTitles("620"))
+        assertEquals(listOf(alternative), phone.enrichment.savedSteamTitles("620"))
+    }
+
+    @Test
+    fun personalTitlesMergeIndependentlyFromTheOriginalNameAndCanBeCleared() = devices { pc, phone, settings, _ ->
+        val draft = GameDraft("Test Chambers")
+        val a = pc.add(draft.copy(customTitle = "Co-op run"))
+        val b = phone.add(draft.copy(notes = "Puzzle"))
+        pc.sync(settings)
+        phone.sync(settings)
+        pc.sync(settings)
+        suspend fun MediaLibrary.entry() = games.games.first().single().details
+        val merged = draft.copy(customTitle = "Co-op run", notes = "Puzzle")
+        assertEquals(merged, phone.entry())
+        assertEquals(merged, pc.entry())
+
+        pc.games.saveGame(a.id, merged.copy(customTitle = "Desktop"))
+        phone.games.saveGame(b.id, merged.copy(customTitle = "Pocket"))
+        pc.sync(settings)
+        val preview = phone.review(settings)
+        val conflict = preview.conflicts.single()
+        assertEquals("customTitle", conflict.field)
+        assertEquals("Pocket", conflict.local)
+        assertEquals("Desktop", conflict.remote)
+        assertEquals("Pocket", phone.entry().displayTitle)
+        preview.confirm(setOf(conflict.key))
+        assertEquals("Desktop", phone.entry().displayTitle)
+
+        phone.games.saveGame(b.id, merged.copy(customTitle = ""))
+        phone.sync(settings)
+        pc.sync(settings)
+        assertEquals(draft.title, pc.entry().displayTitle)
+        assertEquals(merged.copy(customTitle = ""), pc.entry())
     }
 
     @Test

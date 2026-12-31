@@ -520,7 +520,8 @@ private fun SearchSources(
     val defaultProvider = enabled.firstOrNull { it != ProviderId.TMDB || connected }
     var overrideProvider by remember(kind) { mutableStateOf<ProviderId?>(null) }
     val selected = overrideProvider ?: defaultProvider ?: providers.first()
-    val page = GamePage.forProvider(selected)
+    // Steam as a default provider searches titles. Explicit page selection still allows offline AppID linking.
+    val page = GamePage.forProvider(selected)?.takeUnless { it == GamePage.Steam && overrideProvider == null }
     // A per-search override never changes the saved default or a linked snapshot.
     val preferred = preferredMetadataLanguage()
     var language by remember(preferred) { mutableStateOf(preferred) }
@@ -534,8 +535,7 @@ private fun SearchSources(
             link == null && query.length > 256 -> Res.string.add_length
             link != null && link.kind != kind -> Res.string.link_wrong_kind
             link?.provider == ProviderId.TMDB && !allowTmdb -> Res.string.link_invalid
-            link != null && link.provider !in enabled &&
-                (link.provider != ProviderId.STEAM || enabled.isEmpty()) -> Res.string.link_disabled
+            link != null && link.provider !in enabled -> Res.string.link_disabled
             else -> null
         }
     }
@@ -607,10 +607,11 @@ private fun SearchSources(
         results = null
         actions.run(Res.string.metadata_search_failed) {
             if (link == null) {
-                results = service.search(provider, kind, query.trim(), language)
+                results = if (provider == ProviderId.STEAM) service.searchSteamGames(query.trim(), language)
+                    else service.search(provider, kind, query.trim(), language)
             } else {
                 val lookup = service.linkResult(link, language)
-                val response = steamNames?.localizeSteamDraft(lookup, language, ProviderId.WIKIDATA in enabled) ?: lookup
+                val response = steamNames?.localizeSteamDraft(lookup, language) ?: lookup
                 actions.error = response.error
                 if (response.error == null) results = response.matches.map { it.candidate }
             }

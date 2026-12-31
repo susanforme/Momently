@@ -38,4 +38,6 @@
     <string name="game_release_error">Enter a valid release date.</string>
     <string name="game_order_error">Completion cannot precede the start date.</string>
     <string name="game_session_note">Session note</string>
+    <string name="game_custom_title">Custom name</string>
+    <string name="game_custom_title_hint">Leave blank to use the automatic name. Store links stay the same.</string>
 </resources>

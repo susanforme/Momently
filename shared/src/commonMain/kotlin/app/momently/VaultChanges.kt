@@ -118,6 +118,7 @@ internal fun vaultFieldLabel(name: String): String {
         "originalImage" -> Res.string.originals_label
         "rating" -> Res.string.film_score
         "title" -> Res.string.film_title
+        "customTitle" -> Res.string.game_custom_title
         "favorite" -> Res.string.favorite_label
         "note", "notes" -> Res.string.vault_note
         "review" -> Res.string.movie_review

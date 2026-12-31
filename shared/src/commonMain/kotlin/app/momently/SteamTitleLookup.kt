@@ -12,8 +12,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.TimeSource
 
-private fun String.hasHan() = any { it in '\u3400'..'\u9fff' }
-
 private suspend fun <T> optionalTitle(block: suspend () -> T): T? = try {
     block()
 } catch (e: CancellationException) { throw e }
@@ -37,16 +35,17 @@ internal class SteamTitleLookup(private val store: EnrichmentStore, private val 
     }
 
     suspend fun load(
-        id: String, language: String, allowWiki: Boolean, supplied: String? = null,
+        id: String, language: String, supplied: String? = null, online: Boolean = true,
     ): List<SteamTitle> = locks[id.hashCode().mod(locks.size)].withLock {
-        val page = GamePage.Steam.resolve(id)?.takeIf { it.externalId == id } ?: return@withLock emptyList()
+        if (GamePage.Steam.resolve(id)?.externalId != id) return@withLock emptyList()
         val chinese = language.startsWith("zh", true)
         val locale = if (chinese) "zh-Hans" else "en"
-        val cached = store.cachedSteamTitles(id).filter { allowWiki || it.wikiId == null }
-        val localized = cached.firstOrNull { it.language == locale }
-        val english = cached.firstOrNull { it.language == "en" }
-        if (supplied == null && localized != null && english != null) return@withLock cached
-        val key = "$id:$locale:$allowWiki"
+        val saved = store.savedSteamTitles(id)
+        if (!online) return@withLock saved
+        val localized = saved.firstOrNull { it.language == locale }
+        val english = saved.firstOrNull { it.language == "en" }
+        if (supplied == null && localized != null && english != null) return@withLock saved
+        val key = "$id:$locale"
         if (supplied == null && cooldown.withLock {
             val last = recent[key]
             if (last != null && last.elapsedNow().inWholeSeconds < 120) true else {
@@ -54,30 +53,17 @@ internal class SteamTitleLookup(private val store: EnrichmentStore, private val 
                 recent[key] = TimeSource.Monotonic.markNow()
                 false
             }
-        }) return@withLock cached
+        }) return@withLock saved
         try {
             val names = mutableListOf<SteamTitle>()
+            // The Steam storefront determines the label for each locale, even for a Latin-only title.
             val name = supplied ?: localized?.name ?: storeName(id, language)
-            if (name != null && (supplied != null || localized == null)) {
-                names += SteamTitle(id, if (chinese && name.hasHan()) "zh-Hans" else "en", name)
-            }
-            // Keep the English store label for existing imports, search and switching languages.
-            if (chinese && name?.hasHan() == true && english == null) {
+            if (name != null && name != localized?.name) names += SteamTitle(id, locale, name)
+            if (chinese && english == null) {
                 storeName(id, "en")?.let { names += SteamTitle(id, "en", it) }
             }
-            // Some Steam apps return the English store label even for schinese.
-            // Only a unique Wikidata statement for this exact AppID can fill that gap.
-            if (chinese && allowWiki && name?.hasHan() != true && localized == null) {
-                val wiki = optionalTitle {
-                    requests.withPermit { withTimeoutOrNull(8_000) { api.wikiGames(page, "zh").singleOrNull() } }
-                }
-                if (wiki != null && wiki.provider == ProviderId.WIKIDATA &&
-                    metadataLanguageRank(wiki.language, "zh") <= 2 && wiki.title.hasHan()) {
-                    names += SteamTitle(id, "zh-Hans", wiki.title, wiki.externalId)
-                }
-            }
-            if (names.isNotEmpty()) optionalTitle { store.cacheSteamTitles(names) }
-            (names + cached).distinctBy { it.language }
+            if (names.isNotEmpty()) store.saveSteamTitles(names)
+            (names + saved).distinctBy { it.language }
         } catch (e: CancellationException) {
             withContext(NonCancellable) { cooldown.withLock { recent.remove(key) } }
             throw e
@@ -98,23 +84,23 @@ internal fun RequestSteamTitles(ref: MediaRef) {
     val sources = LocalSources.current
     val prefs = LocalAppearance.current?.data ?: return
     val enabled = prefs[MediaKind.GAME]
-    if (enabled.isEmpty()) return
+    if (ProviderId.STEAM !in enabled) return
     val language = preferredMetadataLanguage()
     LaunchedEffect(sources, ref, enabled, language) {
         delay(300)
         sources.store.steamAppId(ref).catch { emit(null) }.collectLatest { id ->
-            if (id != null) optionalTitle { sources.steamNames.load(id, language, ProviderId.WIKIDATA in enabled) }
+            if (id != null) optionalTitle { sources.steamNames.load(id, language) }
         }
     }
 }
 
 internal suspend fun SteamTitleLookup.localizeSteamDraft(
-    result: SourceResults, language: String, allowWiki: Boolean,
+    result: SourceResults, language: String,
 ): SourceResults {
     val item = result.matches.singleOrNull() ?: return result
     val game = item.candidate
     if (game.provider != ProviderId.STEAM) return result
-    val names = optionalTitle { load(game.externalId, language, allowWiki, game.title) } ?: return result
+    val names = optionalTitle { load(game.externalId, language, supplied = game.title) } ?: return result
     val best = names.minByOrNull { metadataLanguageRank(it.language, language) } ?: return result
     val originals = (item.facts.originalTitles + game.title + names.map { it.name })
         .filterNot { it == best.name }.distinct()

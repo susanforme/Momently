@@ -8,6 +8,8 @@ enum class GameOwnership { OWNED, SUBSCRIPTION, LENT, WISHLIST }
 
 enum class GameStatus { BACKLOG, PLAYING, PAUSED, COMPLETED, DROPPED }
 
+fun validCustomGameTitle(title: String): Boolean = title.length <= 1024 && title.none(Char::isISOControl)
+
 /** Each platform/edition has its own progress. Prior minutes exclude sessions logged here. */
 data class GameDraft(
     val title: String,
@@ -26,9 +28,14 @@ data class GameDraft(
     val completedOn: LocalDate? = null,
     val device: String = "",
     val ownership: GameOwnership? = null,
+    val customTitle: String = "",
 ) {
+    // The original title remains the identity used for metadata and store matching.
+    val displayTitle: String get() = customTitle.ifBlank { title }
+
     init {
         require(title.isNotBlank())
+        require(validCustomGameTitle(customTitle))
         require(priorMinutes >= 0)
         validateRating(rating)
         require(listOfNotNull(releaseDate, startedOn, completedOn).all { it.year in 1..9999 })
@@ -54,7 +61,7 @@ data class Game(
 
     fun matches(query: String): Boolean = with(details) {
         val term = query.trim()
-        listOf(title, platform, edition, developer, publisher, genre, notes).any { it.contains(term, true) } ||
+        listOf(title, customTitle, platform, edition, developer, publisher, genre, notes).any { it.contains(term, true) } ||
             holdings.any { it.item.store.name.contains(term, true) || it.item.externalId.contains(term, true) ||
                 it.item.title.contains(term, true) }
     }

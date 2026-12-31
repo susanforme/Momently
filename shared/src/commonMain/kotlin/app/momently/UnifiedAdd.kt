@@ -204,7 +204,7 @@ private fun CandidateImage(kind: MediaKind, source: MetadataCandidate, modifier:
         ProviderId.FREETOGAME -> ArtworkSource.FREETOGAME
         else -> null
     }
-    if (data?.autoCovers != true || data[kind].isEmpty() || (!steam && source.provider !in data[kind]) || origin == null || url == null) {
+    if (data?.autoCovers != true || source.provider !in data[kind] || origin == null || url == null) {
         ArtworkFallback(kind, source.title, modifier)
         return
     }
@@ -264,7 +264,7 @@ internal fun UnifiedAdd(
             link == null && MediaLink.looksLikeLink(query) -> Res.string.link_invalid
             link == null -> null
             link.kind != kind -> Res.string.link_wrong_kind
-            providers.isEmpty() || link.provider != ProviderId.STEAM && link.provider !in providers -> Res.string.link_disabled
+            link.provider !in providers -> Res.string.link_disabled
             else -> null
         }
     }
@@ -319,8 +319,7 @@ internal fun UnifiedAdd(
     LaunchedEffect(query, providers, language, send, attempts) {
         if (!send) return@LaunchedEffect
         if (attempts == 0) delay(400)
-        val result = if (link != null) sources.steamNames.localizeSteamDraft(sources.service.linkResult(link, language),
-            language, ProviderId.WIKIDATA in providers)
+        val result = if (link != null) sources.steamNames.localizeSteamDraft(sources.service.linkResult(link, language), language)
             else sources.service.searchSelected(providers, kind, query, language)
         ensureActive()
         rows = result.matches
