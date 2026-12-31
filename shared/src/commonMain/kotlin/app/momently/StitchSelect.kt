@@ -34,17 +34,17 @@ internal data class SelectOption(
     val hint: String? = null,
 )
 
-internal class SelectPosition(private val gap: Int) : PopupPositionProvider {
+internal class SelectPosition(private val gap: Int, private val alignEnd: Boolean = false) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize,
     ): IntOffset {
         val left = anchorBounds.left
         val right = anchorBounds.right - popupContentSize.width
         val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
-        val x = when (layoutDirection) {
-            LayoutDirection.Ltr -> if (left <= maxX) left else right
-            LayoutDirection.Rtl -> if (right >= 0) right else left
-        }
+        val alignRight = if (layoutDirection == LayoutDirection.Ltr) alignEnd else !alignEnd
+        val x = if (alignRight) {
+            if (right >= 0) right else left
+        } else if (left <= maxX) left else right
         val below = windowSize.height - anchorBounds.bottom
         val y = if (below >= gap + popupContentSize.height || below >= anchorBounds.top) {
             anchorBounds.bottom + gap
@@ -67,6 +67,7 @@ internal fun StitchSelect(
     compact: Boolean = LocalShellCompact.current,
     enabled: Boolean = true,
     shelfPill: Boolean = false,
+    settingsField: Boolean = false,
     onSelect: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -80,14 +81,24 @@ internal fun StitchSelect(
     var expanded by remember(available) { mutableStateOf(false) }
     var width by remember { mutableIntStateOf(0) }
     val active = expanded || focus
-    val shape = if (shelfPill) androidx.compose.foundation.shape.CircleShape else MaterialTheme.shapes.large
+    val shape = when {
+        shelfPill -> androidx.compose.foundation.shape.CircleShape
+        settingsField -> MaterialTheme.shapes.small
+        else -> MaterialTheme.shapes.large
+    }
     val ink = if (available) colors.onSurface else colors.onSurface.copy(alpha = .38f)
     val accent = if (available) colors.onSurfaceVariant else ink
-    val height = if (compact) 48.dp else if (field) 40.dp else if (shelfPill) 36.dp else 32.dp
+    val fullWidth = field || settingsField
+    val height = when {
+        compact -> 48.dp
+        field -> 40.dp
+        shelfPill || settingsField -> 36.dp
+        else -> 32.dp
+    }
     Box(modifier) {
         Row(
             Modifier.then(when {
-                field -> Modifier.fillMaxWidth()
+                fullWidth -> Modifier.fillMaxWidth()
                 iconOnly -> Modifier.width(height)
                 else -> Modifier
             }).heightIn(min = height).onSizeChanged { width = it.width }
@@ -120,11 +131,11 @@ internal fun StitchSelect(
         ) {
             if (icon != null) StitchIcon(icon, Modifier.size(16.dp), if (active) ink else accent)
             if (!iconOnly) {
-                Text(value, if (field) Modifier.weight(1f) else Modifier.widthIn(max = 146.dp),
+                Text(value, if (fullWidth) Modifier.weight(1f) else Modifier.widthIn(max = 146.dp),
                     color = if (shelfPill && !active) accent else ink,
-                    maxLines = if (field) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+                    maxLines = if (fullWidth) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
                     style = if (field) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium)
-                if (!shelfPill) StitchIcon(if (field) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(if (field) 18.dp else 16.dp), accent)
+                if (!shelfPill) StitchIcon(if (field) Glyph.Unfold else Glyph.ChevronDown, Modifier.size(if (fullWidth) 18.dp else 16.dp), accent)
             }
         }
         if (expanded) {
@@ -132,9 +143,16 @@ internal fun StitchSelect(
                 expanded = false
                 trigger.requestFocus()
             }
-            val position = remember(density) { SelectPosition(with(density) { 8.dp.roundToPx() }) }
+            val position = remember(density, settingsField) {
+                SelectPosition(with(density) { (if (settingsField) 6.dp else 8.dp).roundToPx() }, alignEnd = settingsField)
+            }
+            val menuWidth = when {
+                settingsField -> 208.dp
+                field -> with(density) { width.toDp() }
+                else -> 192.dp
+            }
             Popup(position, ::dismiss, PopupProperties(focusable = true)) {
-                SelectList(options, tag, field, compact, if (field) with(density) { width.toDp() } else 192.dp,
+                SelectList(options, tag, field, compact, menuWidth,
                     ::dismiss) { index ->
                     dismiss()
                     onSelect(index)

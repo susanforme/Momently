@@ -83,6 +83,9 @@ class LanguageSettingsTest {
                 }
                 select("uiLanguage-zh")
                 onNodeWithText("设置").assertExists()
+                onNodeWithText("设置应用程序的显示语言").assertDoesNotExist()
+                onNodeWithText("设置刮削与展示媒体资料的优先语言").assertDoesNotExist()
+                onNodeWithText("自动快照 · 归档导入恢复", substring = true).assertDoesNotExist()
                 runOnIdle { assertEquals("zh", metadata) }
                 select("metadataDefault-en")
                 onNodeWithText("设置").assertExists()

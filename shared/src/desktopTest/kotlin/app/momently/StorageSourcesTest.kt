@@ -66,7 +66,7 @@ class StorageSourcesTest {
         onNodeWithTag("syncArtwork").assertIsOn()
         onNodeWithTag("sourceRestricted").assertHasNoClickAction()
         onNodeWithTag("sourceGames").assertHasClickAction()
-        onNodeWithTag("sourceFilm").performClick()
+        onNodeWithTag("sourceFilm").assertTextContains("TMDB").performClick()
         runOnIdle {
             assertTrue(opened)
             assertTrue(form.settings().artwork)

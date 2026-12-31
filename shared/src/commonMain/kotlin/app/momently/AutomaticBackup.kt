@@ -37,15 +37,11 @@ internal fun AutomaticBackup(
     val active = (schedule?.hours ?: 0) > 0
     val local = schedule?.keepRecent != null
     var pending by remember(vault) { mutableStateOf<SnapshotChange?>(null) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(Res.string.snapshot_title),
-                Modifier.padding(horizontal = if (compact) 4.dp else 0.dp).semantics { heading() },
-                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium,
-                color = if (compact) colors.onSurfaceVariant else colors.onSurface)
-            if (!compact) Text(stringResource(Res.string.snapshot_help), style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant)
-        }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.snapshot_title),
+            Modifier.padding(horizontal = if (compact) 4.dp else 0.dp).semantics { heading() },
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium,
+            color = if (compact) colors.onSurfaceVariant else colors.onSurface)
         SettingsPanel(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
                 // Reading a saved destination would unlock its credentials. A running plan can also
@@ -91,7 +87,6 @@ internal fun AutomaticBackup(
                     HorizontalDivider()
                     SettingsSegments(stringResource(Res.string.snapshot_frequency),
                         periods.map { "snapshotPeriod-$it" to intervalLabel(it) }, "snapshotPeriod-$hours",
-                        note = if (compact) null else stringResource(Res.string.snapshot_frequency_note),
                         enabled = enabled && active) { key ->
                         val value = key.substringAfterLast('-').toInt()
                         if (value != hours) pending = SnapshotChange(schedule, value, keep)
@@ -99,9 +94,7 @@ internal fun AutomaticBackup(
                     HorizontalDivider()
                     SettingsSegments(stringResource(Res.string.snapshot_keep),
                         counts.map { "snapshotKeep-$it" to stringResource(Res.string.snapshot_count, it) },
-                        "snapshotKeep-$keep", note = if (compact) null else stringResource(
-                            if (vault.rollingArchives) Res.string.rolling_policy else Res.string.snapshot_keep_note),
-                        enabled = enabled && active) { key ->
+                        "snapshotKeep-$keep", enabled = enabled && active) { key ->
                         val value = key.substringAfterLast('-').toInt()
                         if (value != keep) pending = SnapshotChange(schedule, hours, value)
                     }

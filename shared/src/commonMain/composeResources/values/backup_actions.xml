@@ -19,4 +19,9 @@
     <string name="backup_xlsx_done">XLSX workbook exported.</string>
     <string name="backup_xlsx_failed">Could not save the workbook. The file limit is 16 MiB and each cell can contain up to 32,767 characters. Check space and permissions or choose a new file name.</string>
     <string name="backup_sheet_privacy">Spreadsheets are unencrypted. Keep them private. They cannot restore a library.</string>
+    <string name="backup_json_label">JSON backup</string>
+    <string name="backup_select_entries">Select entries to export</string>
+    <string name="backup_restore_label">Restore from a JSON backup</string>
+    <string name="backup_xlsx_short">Export XLSX</string>
+    <string name="backup_csv_label">Export plain text table (CSV)</string>
 </resources>

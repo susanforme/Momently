@@ -126,12 +126,7 @@ private fun BackupManagementRow(compact: Boolean, open: () -> Unit) {
         .padding(horizontal = if (compact) 14.dp else 16.dp, vertical = if (compact) 12.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(stringResource(if (compact) Res.string.appearance_files_mobile else Res.string.appearance_files_detail),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
         if (compact) StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
         else SettingsButton(stringResource(Res.string.appearance_files_manage), "appearanceBackup", open,
             Modifier.semantics { contentDescription = label }, small = true,

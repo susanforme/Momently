@@ -6,7 +6,7 @@
     <string name="source_linked">已配置</string>
     <string name="source_connect">连接</string>
     <string name="source_locked">密钥库不可用</string>
-    <string name="source_links_only">仅保留公开链接</string>
+    <string name="source_links_only">仅公开链接</string>
     <string name="source_blocked">受阻</string>
     <string name="source_public">公开接口</string>
     <string name="source_add_compact">添加服务器</string>
@@ -14,4 +14,6 @@
     <string name="storage_change_folder">更改位置</string>
     <string name="source_default_port">默认 HTTP 端口 8096</string>
     <string name="source_review_title">同步核对与日志</string>
+    <string name="source_available">可用</string>
+    <string name="source_directions">双向同步</string>
 </resources>

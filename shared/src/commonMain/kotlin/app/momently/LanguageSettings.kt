@@ -32,7 +32,7 @@ internal fun preferredMetadataLanguage(): String =
 @Composable
 internal fun LanguageSettings(state: AppearanceState) {
     LanguagePicker(
-        Res.string.language_app, Res.string.home_ui_description, Res.string.appearance_system,
+        Res.string.language_app, Res.string.appearance_system,
         "uiLanguage", state.uiLanguage, state.uiTemporary, state::selectUiLanguage,
     )
     HorizontalDivider()
@@ -42,20 +42,19 @@ internal fun LanguageSettings(state: AppearanceState) {
 @Composable
 internal fun MetadataLanguagePicker(state: AppearanceState) {
     LanguagePicker(
-        Res.string.stitch_settings_metadata_language, Res.string.home_metadata_description, Res.string.home_metadata_auto,
+        Res.string.stitch_settings_metadata_language, Res.string.home_metadata_auto,
         "metadataDefault", state.metadataLanguage, state.metadataTemporary, state::selectMetadataLanguage,
     )
 }
 
 @Composable
 private fun LanguagePicker(
-    label: StringResource, hint: StringResource, automatic: StringResource, tag: String,
+    label: StringResource, automatic: StringResource, tag: String,
     selected: LanguageChoice, temporary: Boolean, select: (LanguageChoice) -> Unit,
 ) {
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
     val title = stringResource(label)
-    val detail = stringResource(hint)
     val options = LanguageChoice.entries.map { choice ->
         val name = when (choice) {
             LanguageChoice.Follow -> stringResource(automatic)
@@ -66,14 +65,11 @@ private fun LanguagePicker(
     }
     val value = options.single { it.checked }.label
     var show by remember(compact) { mutableStateOf(false) }
-    val row = if (compact) Modifier.testTag(tag).clickable(role = Role.Button) { show = true } else Modifier
+    val row = if (compact) Modifier.testTag(tag).settingsRowAction { show = true } else Modifier
     Row(Modifier.fillMaxWidth().then(row).padding(horizontal = if (compact) 14.dp else 16.dp,
         vertical = if (compact) 12.dp else 14.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
         if (compact) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(value, Modifier.widthIn(max = 100.dp), style = MaterialTheme.typography.bodyMedium,
@@ -81,25 +77,27 @@ private fun LanguagePicker(
                 StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
             }
         } else StitchSelect(value, tag, options, Modifier.width(148.dp * layoutFontScale.coerceIn(1f, 1.4f)),
-            field = true, description = "$title · $value") { select(LanguageChoice.entries[it]) }
+            settingsField = true, description = "$title · $value") { select(LanguageChoice.entries[it]) }
     }
     if (show) Dialog({ show = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding().clickable(
-            interactionSource = null, indication = null, onClickLabel = stringResource(Res.string.metadata_close)
-        ) { show = false }, contentAlignment = Alignment.BottomCenter) {
-            Surface(Modifier.widthIn(max = 520.dp).fillMaxWidth(), color = colors.surfaceContainerLowest,
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) {
+            Spacer(Modifier.matchParentSize().clickable(interactionSource = null, indication = null,
+                onClickLabel = stringResource(Res.string.metadata_close)) { show = false })
+            Surface(Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight * .75f), color = colors.surfaceContainerLowest,
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp)) {
+                    Spacer(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp)
+                        .background(colors.outlineVariant, RoundedCornerShape(2.dp)))
+                    Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        }
+                        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         val close = stringResource(Res.string.metadata_close)
                         StitchIconButton({ show = false }, Modifier.testTag(tag + "Close").semantics { contentDescription = close }) {
                             StitchIcon(Glyph.Close)
                         }
                     }
+                    HorizontalDivider()
                     Spacer(Modifier.height(12.dp))
                     Column(Modifier.selectableGroup()) {
                         options.forEachIndexed { index, option ->

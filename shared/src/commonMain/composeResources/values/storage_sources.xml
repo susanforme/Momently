@@ -2,7 +2,7 @@
     <string name="sync_sources_title">Data sources and image sync</string>
     <string name="sync_artwork">Include original covers and posters</string>
     <string name="sync_artwork_title">Images across devices</string>
-    <string name="sync_artwork_info">Applies to new versioned backups only. Excludes game screenshots. Saved plans stay unchanged.</string>
+    <string name="sync_artwork_info">For new backups only. Excludes screenshots.</string>
     <string name="sync_games">Steam library import · IGDB and SteamGridDB links · FreeToGame and Wikidata search</string>
     <string name="sync_film">TMDB · Movies and series</string>
     <string name="storage_title">Storage and backup</string>

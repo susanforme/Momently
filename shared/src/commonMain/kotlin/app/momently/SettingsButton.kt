@@ -14,12 +14,14 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun SettingsButton(
     caption: String, tag: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, filled: Boolean = false, small: Boolean = false,
+    minHeight: Dp = if (small) 32.dp else 40.dp,
     leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     val compact = LocalShellCompact.current
@@ -49,7 +51,7 @@ internal fun SettingsButton(
         .alpha(if (enabled) 1f else .4f)
         .padding(vertical = if (!compact) 0.dp else if (small) 8.dp else 4.dp)
         .clip(shape).background(fill).then(outline)
-        .heightIn(min = if (small) 32.dp else 40.dp)
+        .heightIn(min = minHeight)
         .padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 6.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {

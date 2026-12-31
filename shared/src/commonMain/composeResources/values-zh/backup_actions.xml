@@ -19,4 +19,9 @@
     <string name="backup_xlsx_done">已导出 XLSX 工作簿。</string>
     <string name="backup_xlsx_failed">无法导出工作簿。文件上限为 16 MiB，单元格最多 32,767 个字符。请检查空间和权限，或更换文件名。</string>
     <string name="backup_sheet_privacy">电子表格未加密，请私密保存。不能用于恢复媒体库。</string>
+    <string name="backup_json_label">JSON 备份</string>
+    <string name="backup_select_entries">选择作品，分批导出</string>
+    <string name="backup_restore_label">从 JSON 备份恢复</string>
+    <string name="backup_xlsx_short">导出 XLSX</string>
+    <string name="backup_csv_label">导出纯文本表格（CSV）</string>
 </resources>

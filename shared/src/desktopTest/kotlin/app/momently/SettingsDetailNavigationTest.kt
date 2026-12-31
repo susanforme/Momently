@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -90,6 +91,9 @@ class SettingsDetailNavigationTest {
                     }
                 }
                 fun verifyArchiveActions() {
+                    find("backupArtwork").assertIsOff()
+                        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                    find("backupModePassword").assertIsSelected()
                     listOf("backupOpen", "backupExport", "backupCsv", "backupXlsx").forEach {
                         find(it).assertHasClickAction()
                     }
@@ -143,12 +147,15 @@ class SettingsDetailNavigationTest {
                 find("backupBack").performClick()
                 enter("appearanceBackup")
                 verifyArchiveActions()
+                val export = find("backupExport").performScrollTo().fetchSemanticsNode().boundsInRoot
+                val choose = find("backupChoose").fetchSemanticsNode().boundsInRoot
+                kotlin.test.assertTrue(choose.right < export.left && choose.center.y == export.center.y)
                 enter("backupStorage")
                 find("backupVersions").assertHasClickAction()
                 find("backupBack").performClick()
                 find("backupStorage").assertIsDisplayed()
                 verifyArchiveActions()
-                find("backupBack").performClick()
+                enter("backupBack")
                 enter("appearanceManage")
                 find("manageBack").assertIsDisplayed()
                 find("librarySettings").assertIsSelected().performClick()

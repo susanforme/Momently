@@ -291,40 +291,37 @@ internal fun CompactSources(enabled: Boolean, open: () -> Unit) {
         }
     }
     SettingsSection(Res.string.source_catalog_title) {
-        SourceStatusRow("Steam / IGDB / SteamGridDB", "sourceGames", SourceMark.Steam, stringResource(Res.string.source_game_features),
-            stringResource(Res.string.source_personal), enabled = enabled, open = open)
+        SourceStatusRow("Steam / IGDB / SteamGridDB", "sourceGames", SourceMark.Steam, stringResource(Res.string.source_personal),
+            stringResource(if (data[MediaKind.GAME].isEmpty()) Res.string.data_local else Res.string.source_available),
+            enabled = enabled, open = open)
         HorizontalDivider()
-        SourceStatusRow(stringResource(Res.string.sync_film), "sourceFilm", SourceMark.Tmdb,
-            stringResource(if (status == Res.string.source_locked) Res.string.tmdb_secure else Res.string.source_film_features),
+        SourceStatusRow(ProviderId.TMDB.label, "sourceFilm", SourceMark.Tmdb,
+            if (status == Res.string.source_locked) stringResource(Res.string.tmdb_secure) else null,
             status?.let { stringResource(it) }, warning = status == Res.string.source_locked, enabled = enabled, open = open)
         HorizontalDivider()
         SourceStatusRow("Giant Bomb / PCGamingWiki", "sourceRestricted", SourceMark.Public, stringResource(Res.string.source_links_only),
             stringResource(Res.string.source_blocked), warning = true)
-        HorizontalDivider()
-        SourceStatusRow(stringResource(Res.string.stitch_settings_source_music), "sourceMusic", SourceMark.MusicBrainz,
-            "MusicBrainz · Cover Art Archive · Wikidata", stringResource(Res.string.source_public), enabled = enabled, open = open)
     }
 }
 
 @Composable
 private fun SourceStatusRow(
-    title: String, tag: String, mark: SourceMark, detail: String, badge: String?, warning: Boolean = false,
+    title: String, tag: String, mark: SourceMark, detail: String?, badge: String?, warning: Boolean = false,
     enabled: Boolean = true, open: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    val click = if (open != null) Modifier.clickable(enabled, role = Role.Button, onClick = open)
+    val click = if (open != null) Modifier.settingsRowAction(enabled, open)
         else Modifier.semantics(mergeDescendants = true) {}
     Row(Modifier.fillMaxWidth().testTag(tag).then(click).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         SourceBadge(mark, compact = true)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         if (badge != null) Text(badge, Modifier
             .background(if (warning) colors.errorContainer else colors.surfaceContainerLow, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall,
+            .padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall,
             color = if (warning) colors.onErrorContainer else colors.onSurface)
     }
 }

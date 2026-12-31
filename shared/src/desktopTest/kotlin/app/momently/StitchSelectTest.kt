@@ -24,6 +24,22 @@ class StitchSelectTest {
     }
 
     @Test
+    fun settingsFieldKeepsTheMenuAtTheTrailingEdge() = runComposeUiTest {
+        val position = SelectPosition(gap = 6, alignEnd = true)
+        assertEquals(IntOffset(340, 106), position.calculatePosition(
+            IntRect(400, 64, 548, 100), IntSize(960, 600), LayoutDirection.Ltr, IntSize(208, 124)))
+        setContent {
+            MomentlyTheme {
+                StitchSelect("English", "language", listOf(SelectOption("English", "en", true)),
+                    Modifier.width(148.dp), settingsField = true, compact = false) {}
+            }
+        }
+        onNodeWithTag("language").assertHeightIsEqualTo(36.dp).performClick()
+        onNodeWithTag("languageMenu").assertWidthIsEqualTo(208.dp)
+        onNodeWithTag("en").assertIsSelected()
+    }
+
+    @Test
     fun arrowNavigationDoesNotChangeTheValueUntilCommit() = runComposeUiTest {
         var selected by mutableIntStateOf(0)
         val choices = listOf("Everything", "Playing", "Favorite")

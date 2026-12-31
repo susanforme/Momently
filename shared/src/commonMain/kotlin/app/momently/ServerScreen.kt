@@ -257,6 +257,7 @@ internal fun ServerScreen(
             else -> flow.back(discard)
         }
     }
+    if (sources && page == Step.Index) ShelfDetail(::back, blocksRail = false)
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(ServersPage), onBackCompleted = ::back)
     }
@@ -470,7 +471,13 @@ private fun ServerAccounts(flow: ServerFlow, sources: Boolean, openSources: () -
             for ((index, profile) in accounts.profiles.withIndex()) {
                 if (index > 0) HorizontalDivider()
                 key(profile.id) {
-                    ServerAccount(flow, profile, profile.id in accounts.connected)
+                    val active = profile.id in accounts.connected
+                    if (sources) {
+                        val duplicate = accounts.profiles.any { it.id != profile.id && it.name == profile.name }
+                        CompactServerSource(profile, active, duplicate, flow.idle) {
+                            flow.navigate(Step.Settings(profile))
+                        }
+                    } else ServerAccount(flow, profile, active)
                 }
             }
             if (!sources) {
@@ -497,6 +504,25 @@ private fun ServerAccounts(flow: ServerFlow, sources: Boolean, openSources: () -
                     glyph = Glyph.Refresh, enabled = flow.idle) { flow.navigate(Step.Sync(profile, logs = true)) }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactServerSource(
+    profile: ServerProfile, active: Boolean, duplicate: Boolean, enabled: Boolean, open: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().testTag("source-" + profile.id).settingsRowAction(enabled, open).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SourceBadge(profile.kind.mark, compact = true)
+        Column(Modifier.weight(1f)) {
+            Text(profile.name, style = MaterialTheme.typography.titleMedium)
+            if (duplicate) Text(profile.username + " · " + profile.baseUrl.substringAfter("://"),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(stringResource(if (active) Res.string.source_directions else Res.string.server_inactive),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        StitchIcon(Glyph.ChevronRight, Modifier.size(18.dp), colors.onSurfaceVariant)
     }
 }
 

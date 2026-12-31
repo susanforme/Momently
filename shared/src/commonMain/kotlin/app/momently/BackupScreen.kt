@@ -83,6 +83,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     val scope = rememberCoroutineScope()
     val backFocus = remember { FocusRequester() }
     val selectionFocus = remember { FocusRequester() }
+    val storageFocus = remember { FocusRequester() }
+    var previousStorage by remember(backup) { mutableStateOf(storage) }
     val desktop = LocalDesktopWindow.current != null
     var previousSelection by remember(backup) { mutableStateOf(false) }
     val scroll = rememberScrollState()
@@ -290,11 +292,14 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             // Both the responsive header and the action rows subcompose during measurement.
             withFrameNanos { }
             // The selection entry and cancel button share a requester, but never coexist.
-            if (choosing != previousSelection && pending == null && result == null) {
+            if (previousStorage && !storage && !choosing && pending == null && result == null) {
+                storageFocus.requestFocus()
+            } else if (choosing != previousSelection && pending == null && result == null) {
                 if (desktop) selectionFocus.requestFocus()
             } else {
                 backFocus.requestFocus()
             }
+            previousStorage = storage
             previousSelection = choosing
         }
     }
@@ -341,7 +346,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         BackupHome(screen, if (storage) storageScroll else scroll, actions, backFocus, selectionFocus,
             includeArtwork, encrypted, idle,
             busy?.label ?: error ?: notice, error = error != null, completed = notice != Res.string.backup_cancelled,
-            busy = busy != null, storage = storage)
+            busy = busy != null, storage = storage, restoreStorageFocus = storageFocus)
         return
     }
     Column(screen.verticalScroll(scroll)) {

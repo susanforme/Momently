@@ -2,7 +2,7 @@
     <string name="sync_sources_title">数据源与图片同步</string>
     <string name="sync_artwork">传输普通封面与海报原件</string>
     <string name="sync_artwork_title">图片跨设备同步</string>
-    <string name="sync_artwork_info">仅用于新建的版本备份，不含游戏截图。已保存的计划保持不变。</string>
+    <string name="sync_artwork_info">仅新建备份，不含游戏截图</string>
     <string name="sync_games">Steam 库导入 · IGDB 和 SteamGridDB 公开链接 · FreeToGame 和 Wikidata 搜索</string>
     <string name="sync_film">TMDB · 影视资料与图片</string>
     <string name="storage_title">存储与备份</string>

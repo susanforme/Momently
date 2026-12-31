@@ -62,7 +62,9 @@ class ServerNavigationTest {
                         if (width.value == 320.dp) {
                             await("serverSourceDetail").performScrollTo().performClick()
                             await("syncArtwork").assertHasClickAction()
+                            onNodeWithTag("librarySettings").assertDoesNotExist()
                             await("serverBack").performClick()
+                            await("librarySettings").assertIsSelected()
                             await("serverMusicBrainz").assertHasClickAction()
                             await("serverMore-home").performScrollTo().performClick()
                             await("serverLogin-home").assertIsEnabled()
