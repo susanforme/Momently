@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.momently.media.*
+import app.momently.data.providers.steamCover
 import app.momently.resources.*
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
@@ -173,14 +174,16 @@ private val candidateSlots = Semaphore(2)
 @Composable
 private fun CandidateImage(kind: MediaKind, source: MetadataCandidate, modifier: Modifier) {
     val data = LocalAppearance.current?.data
-    val url = source.imageUrl
+    val steam = source.provider == ProviderId.STEAM
+    val url = if (steam) steamCover(source.externalId) else source.imageUrl
     val origin = when (source.provider) {
+        ProviderId.STEAM -> ArtworkSource.STEAM
         ProviderId.TMDB -> ArtworkSource.TMDB
         ProviderId.TVMAZE -> ArtworkSource.TVMAZE
         ProviderId.FREETOGAME -> ArtworkSource.FREETOGAME
         else -> null
     }
-    if (data?.autoCovers != true || source.provider !in data[kind] || origin == null || url == null) {
+    if (data?.autoCovers != true || data[kind].isEmpty() || (!steam && source.provider !in data[kind]) || origin == null || url == null) {
         ArtworkFallback(kind, source.title, modifier)
         return
     }
@@ -234,8 +237,18 @@ internal fun UnifiedAdd(
     var settings by rememberSaveable { mutableStateOf(false) }
     var previous by rememberSaveable { mutableStateOf("") }
     var attempts by remember(query, providers, language, settings, composing) { mutableIntStateOf(0) }
-    val send = providers.isNotEmpty() && query.length in 1..256 && !composing && !settings &&
-        (attempts > 0 || (data?.automatic == true && query != previous))
+    val link = remember(query) { MediaLink.parse(query) }
+    val linkError = remember(query, kind, providers) {
+        when {
+            link == null && MediaLink.looksLikeLink(query) -> Res.string.link_invalid
+            link == null -> null
+            link.kind != kind -> Res.string.link_wrong_kind
+            providers.isEmpty() || link.provider != ProviderId.STEAM && link.provider !in providers -> Res.string.link_disabled
+            else -> null
+        }
+    }
+    val send = providers.isNotEmpty() && !composing && !settings && linkError == null &&
+        (link != null || query.length in 1..256 && (attempts > 0 || (data?.automatic == true && query != previous)))
     var rows by remember(query, providers, language, send, attempts) { mutableStateOf<List<EntrySuggestion>?>(null) }
     var error by remember(query, providers, language, send, attempts) { mutableStateOf<StringResource?>(null) }
     val listScroll = rememberScrollState()
@@ -278,14 +291,15 @@ internal fun UnifiedAdd(
         reset()
         suggestion = item
         selected.value = item.candidate
-        waiting = item.candidate.provider == ProviderId.TMDB ||
+        waiting = item.candidate.provider == ProviderId.TMDB && item.candidate.screen?.complete != true ||
             item.candidate.provider == ProviderId.WIKIDATA && (kind == MediaKind.MOVIE || kind == MediaKind.GAME)
     }
 
     LaunchedEffect(query, providers, language, send, attempts) {
         if (!send) return@LaunchedEffect
         if (attempts == 0) delay(400)
-        val result = sources.service.searchSelected(providers, kind, query, language)
+        val result = if (link != null) sources.service.linkResult(link, language)
+            else sources.service.searchSelected(providers, kind, query, language)
         ensureActive()
         rows = result.matches
         error = result.error
@@ -320,6 +334,12 @@ internal fun UnifiedAdd(
                 .catch { error = Res.string.shelf_load_error }
         }.collectAsState(null)
         linked
+    }
+    // Offer a ready-to-save draft for a new ID. Never replace an editor or bypass the owner check.
+    LaunchedEffect(link, rows, owners, error) {
+        if (link != null && error == null && !confirming && owners != null && owners[link.provider]?.isEmpty() == true) {
+            rows?.singleOrNull()?.let(::select)
+        }
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val frame = if (compact) Modifier.fillMaxSize() else Modifier.padding(24.dp).widthIn(max = 900.dp)
@@ -361,7 +381,7 @@ internal fun UnifiedAdd(
                     }
                 } else Row(Modifier.weight(1f)) {
                     if (!compact || !confirming) {
-                        SearchPane(kind, field, listScroll, confirming, providers, send, error, rows, owners, chosen,
+                        SearchPane(kind, field, listScroll, confirming, providers, link, linkError, send, error, rows, owners, chosen,
                             local, introduction, setup = if (data != null && !confirming) ::configure else null,
                             search = { attempts++ }, select = ::select,
                             show = { id -> navigate { open(id); dismiss() } },
@@ -401,7 +421,7 @@ internal fun UnifiedAdd(
 @Composable
 private fun SearchPane(
     kind: MediaKind, field: TextFieldState, listScroll: ScrollState, confirming: Boolean,
-    providers: List<ProviderId>, send: Boolean, error: StringResource?, rows: List<EntrySuggestion>?,
+    providers: List<ProviderId>, link: MediaLink?, linkError: StringResource?, send: Boolean, error: StringResource?, rows: List<EntrySuggestion>?,
     owners: Map<ProviderId, List<CandidateOwner>>?, chosen: MetadataCandidate?, local: (String) -> List<AddMatch>,
     introduction: (@Composable (String) -> Unit)?,
     setup: (() -> Unit)?, search: () -> Unit, select: (EntrySuggestion) -> Unit,
@@ -417,7 +437,12 @@ private fun SearchPane(
         val pinned = maxHeight >= 260.dp * layoutFontScale
         val frame = if (pinned) Modifier.height(maxHeight) else Modifier
         Column(Modifier.verticalScroll(rememberScrollState()).then(frame)) {
-            StitchSearch(field, stringResource(Res.string.add_hint, kind.label()),
+            StitchSearch(field, stringResource(when (kind) {
+                MediaKind.GAME -> Res.string.link_game
+                MediaKind.MOVIE -> Res.string.link_movie
+                MediaKind.SERIES -> Res.string.link_series
+                MediaKind.MUSIC -> Res.string.link_music
+            }),
                 Modifier.padding(16.dp).fillMaxWidth().testTag("addQuery").focusRequester(focus))
             LaunchedEffect(confirming) {
                 if (!confirming) { withFrameNanos { }; focus.requestFocus() }
@@ -425,8 +450,8 @@ private fun SearchPane(
             Column((if (pinned) Modifier.weight(1f).verticalScroll(listScroll) else Modifier).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
-                if (!confirming) introduction?.invoke(query)
-                if (query.isNotBlank()) {
+                if (!confirming && link == null && linkError == null) introduction?.invoke(query)
+                if (query.isNotBlank() && link == null && linkError == null) {
                     val found = remember(local, query) { local(query) }
                     SectionLabel(Res.string.add_here, found.size.toString())
                     if (found.isEmpty()) Hint(Res.string.add_none)
@@ -441,8 +466,9 @@ private fun SearchPane(
                     }
                     if (found.size > limit) StitchTextButton({ limit += 8 }) { Hint(Res.string.add_more) }
                 }
-                SectionLabel(Res.string.add_remote, providers.joinToString(" · ") { it.label })
+                SectionLabel(Res.string.add_remote, link?.provider?.label ?: providers.joinToString(" · ") { it.label })
                 when {
+                    linkError != null -> Hint(linkError)
                     providers.isEmpty() -> {
                         Hint(Res.string.add_off)
                         if (setup != null) StitchTextButton(setup) {
@@ -450,10 +476,10 @@ private fun SearchPane(
                         }
                     }
                     query.isEmpty() -> Hint(Res.string.add_start)
-                    query.length > 256 -> Hint(Res.string.add_length)
+                    link == null && query.length > 256 -> Hint(Res.string.add_length)
                     !send || error != null -> {
                         error?.let { Hint(it) }
-                        StitchButton(search, Modifier.testTag("addSearchNow"), enabled = !composing && query.length <= 256) {
+                        StitchButton(search, Modifier.testTag("addSearchNow"), enabled = !composing && (link != null || query.length <= 256)) {
                             Text(stringResource(if (error != null) Res.string.server_retry else Res.string.add_search_current))
                         }
                     }
@@ -462,8 +488,8 @@ private fun SearchPane(
                     rows == null || owners == null -> BusyBar(Modifier.fillMaxWidth())
                     rows.isEmpty() -> Hint(Res.string.metadata_none)
                     else -> {
-                        if (ProviderId.WIKIDATA in providers) Hint(Res.string.metadata_unfiltered)
-                        if (ProviderId.TVMAZE in providers) Hint(Res.string.metadata_tv_license)
+                        if (link == null && ProviderId.WIKIDATA in providers) Hint(Res.string.metadata_unfiltered)
+                        if (ProviderId.TVMAZE in providers && (link == null || link.provider == ProviderId.TVMAZE)) Hint(Res.string.metadata_tv_license)
                         rows.forEach { item ->
                             val c = item.candidate
                             val linked = owners[c.provider].orEmpty().filter { it.externalId == c.externalId }
@@ -488,7 +514,7 @@ private fun SearchPane(
                 }
             }
             HorizontalDivider()
-            StitchTextButton(manual, Modifier.fillMaxWidth().padding(6.dp)
+            if (link == null && linkError == null) StitchTextButton(manual, Modifier.fillMaxWidth().padding(6.dp)
                 .heightIn(min = 48.dp).testTag("addManual")) {
                 StitchIcon(Glyph.Plus)
                 Text(stringResource(Res.string.add_hand))
@@ -522,7 +548,7 @@ private fun MatchRow(
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val cover = Modifier.width(44.dp).height(if (kind == MediaKind.MUSIC) 44.dp else 62.dp).clip(MaterialTheme.shapes.small)
             if (localId != null) MediaArtwork(MediaRef(kind, localId), title, cover)
-            else if (source?.imageUrl != null) CandidateImage(kind, source, cover)
+            else if (source != null && (source.imageUrl != null || source.provider == ProviderId.STEAM)) CandidateImage(kind, source, cover)
             else ArtworkFallback(kind, title, cover)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

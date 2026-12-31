@@ -11,7 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.*
 
-internal fun steamCover(appId: String): String? {
+fun steamCover(appId: String): String? {
     if (appId.toUIntOrNull()?.takeIf { it > 0u }?.toString() != appId) return null
     return "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$appId/library_600x900.jpg"
 }

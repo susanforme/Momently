@@ -73,8 +73,11 @@ data class WikiMatchEvidence(
 )
 
 interface MetadataService {
+    suspend fun musicBrainzRecording(id: String): EntrySuggestion = throw ProviderAccessException()
     suspend fun tvMazeDetails(id: String): MetadataCandidate = throw ProviderAccessException()
     suspend fun wikiMatchEvidence(kind: MediaKind, ids: List<String>): Map<String, WikiMatchEvidence> = emptyMap()
+
+    suspend fun steamDetails(id: String, language: String): EntrySuggestion = throw ProviderAccessException()
 
     /** Display labels from the store. Save only the canonical Steam page for a selected AppID. */
     suspend fun searchSteamGames(query: String, language: String): List<MetadataCandidate> = emptyList()

@@ -72,7 +72,8 @@ internal fun DraftSource(
     if (searching) DraftLookup(kind, title, LocalSources.current.service, { searching = false }) { picked ->
         source.value = picked
         // Manual page references use a generated provider/ID label, never a real game title.
-        if (title.isBlank() && GamePage.forProvider(picked.provider) == null) fillTitle(picked.title)
+        val page = GamePage.forProvider(picked.provider)
+        if (title.isBlank() && (page == null || page.resolve(picked.externalId)?.title != picked.title)) fillTitle(picked.title)
         searching = false
     }
 }

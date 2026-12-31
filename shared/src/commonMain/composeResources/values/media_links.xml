@@ -1,0 +1,11 @@
+<resources>
+    <string name="link_hint">Paste a Steam, TMDB, TVmaze or MusicBrainz recording link.</string>
+    <string name="link_invalid">Unsupported link. Paste an HTTPS link to a work.</string>
+    <string name="link_wrong_kind">Switch to the matching media category for this link.</string>
+    <string name="link_disabled">Enable this provider in source settings first.</string>
+    <string name="link_unavailable">Unable to load this item. Check the link or try again later.</string>
+    <string name="link_game">Search games or paste a Steam link</string>
+    <string name="link_movie">Search movies or paste a TMDB link</string>
+    <string name="link_series">Search series or paste a TMDB or TVmaze link</string>
+    <string name="link_music">Search songs or paste a MusicBrainz recording link</string>
+</resources>

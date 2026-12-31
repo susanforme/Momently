@@ -367,7 +367,9 @@ private fun Sources(
         }
         HorizontalDivider()
     }
-    SearchSources(ref.kind, title, service, actions) { match, clear ->
+    SearchSources(ref.kind, title, service, actions) { result, clear ->
+        // Steam lookup labels are for review only. Store the canonical app page.
+        val match = if (result.provider == ProviderId.STEAM) checkNotNull(GamePage.Steam.resolve(result.externalId)) else result
         val existing = links.filter { it.provider == match.provider }
         val previous = existing.firstOrNull {
             it.externalId != match.externalId || it.provider != ProviderId.WIKIDATA || it.language.equals(match.language, ignoreCase = true)
@@ -378,7 +380,8 @@ private fun Sources(
             (if (existing.size > 1 && previous?.externalId != match.externalId) stringResource(Res.string.metadata_all_languages) else "") +
             if (changesCover) coverRemoval else ""
         val link: suspend () -> Unit = {
-            val selected = if (match.provider == ProviderId.TMDB) service.tmdbDetails(ref.kind, match) else match
+            val selected = if (match.provider == ProviderId.TMDB && match.screen?.complete != true)
+                service.tmdbDetails(ref.kind, match) else match
             store.link(ref, selected)
             clear()
             actions.scroll.scrollTo(0)
@@ -444,7 +447,7 @@ internal fun MovieLookup(
         SearchSources(MediaKind.MOVIE, title, service, actions) { match, _ ->
             val action = stringResource(if (title.isBlank()) Res.string.metadata_use_title else Res.string.lookup_pick)
             StitchOutlinedButton({
-                if (match.provider == ProviderId.TMDB) actions.run(Res.string.metadata_search_failed) {
+                if (match.provider == ProviderId.TMDB && match.screen?.complete != true) actions.run(Res.string.metadata_search_failed) {
                     pick(service.tmdbDetails(MediaKind.MOVIE, match))
                 } else pick(match)
             }, Modifier.testTag("pickMovie-" + match.externalId).forCandidate(action, match),
@@ -462,7 +465,8 @@ internal fun DraftLookup(
     SourceDialog(Res.string.lookup_open, title, dismiss) { actions ->
         Text(stringResource(Res.string.lookup_hint), style = MaterialTheme.typography.bodySmall)
         SearchSources(kind, title, service, actions, allowTmdb = false) { match, _ ->
-            val fillsTitle = title.isBlank() && GamePage.forProvider(match.provider) == null
+            val page = GamePage.forProvider(match.provider)
+            val fillsTitle = title.isBlank() && (page == null || page.resolve(match.externalId)?.title != match.title)
             val action = stringResource(if (fillsTitle) Res.string.lookup_fill else Res.string.lookup_pick)
             StitchOutlinedButton({ pick(match) }, Modifier.testTag("pickSource-" + match.externalId).forCandidate(action, match),
                 enabled = !actions.busy) {
@@ -489,31 +493,50 @@ private fun SearchSources(
         if (allowTmdb && screenKind) value = try { service.hasTmdbToken() }
         catch (c: CancellationException) { throw c } catch (_: Exception) { false }
     }
-    val defaultProvider = LocalAppearance.current?.data?.get(kind)?.firstOrNull { it != ProviderId.TMDB || connected }
+    val enabled = LocalAppearance.current?.data?.get(kind) ?: kind.searchProviders()
+    val defaultProvider = enabled.firstOrNull { it != ProviderId.TMDB || connected }
     var overrideProvider by remember(kind) { mutableStateOf<ProviderId?>(null) }
-    val provider = overrideProvider ?: defaultProvider ?: providers.first()
-    val tmdb = provider == ProviderId.TMDB
+    val selected = overrideProvider ?: defaultProvider ?: providers.first()
+    val page = GamePage.forProvider(selected)
     // A per-search override never changes the saved default or a linked snapshot.
     val preferred = preferredMetadataLanguage()
     var language by remember(preferred) { mutableStateOf(preferred) }
-    val queryState = rememberTextFieldState(title.take(256))
+    // Keep one excess character so oversized links fail validation rather than silently changing IDs.
+    val queryState = rememberTextFieldState(title.take(4097))
     val query = queryState.text.toString()
-    var results by remember(tmdb, provider, query, language) { mutableStateOf<List<MetadataCandidate>?>(null) }
+    val link = remember(page, query) { if (page == null) MediaLink.parse(query) else null }
+    val problem = remember(link, query, kind, allowTmdb, enabled) {
+        when {
+            link == null && MediaLink.looksLikeLink(query) -> Res.string.link_invalid
+            link == null && query.length > 256 -> Res.string.add_length
+            link != null && link.kind != kind -> Res.string.link_wrong_kind
+            link?.provider == ProviderId.TMDB && !allowTmdb -> Res.string.link_invalid
+            link != null && link.provider !in enabled &&
+                (link.provider != ProviderId.STEAM || enabled.isEmpty()) -> Res.string.link_disabled
+            else -> null
+        }
+    }
+    val provider = link?.takeIf { problem == null }?.provider ?: selected
+    val tmdb = provider == ProviderId.TMDB
+    var results by remember(provider, query, language, problem) { mutableStateOf<List<MetadataCandidate>?>(null) }
     val idle = !actions.busy
 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
         providers.forEach {
             StitchChoice(!tmdb && provider == it, { overrideProvider = it }, { Text(it.label) },
-                Modifier.testTag("metadataProvider-" + it.name), enabled = idle)
+                Modifier.testTag("metadataProvider-" + it.name), enabled = idle && (link == null || problem != null))
         }
         if (allowTmdb && screenKind) {
-            StitchChoice(tmdb, { overrideProvider = ProviderId.TMDB }, { Text("TMDB") }, Modifier.testTag("metadataTMDB"), enabled = idle)
+            StitchChoice(tmdb, { overrideProvider = ProviderId.TMDB }, { Text("TMDB") },
+                Modifier.testTag("metadataTMDB"), enabled = idle && (link == null || problem != null))
         }
     }
-    val page = GamePage.forProvider(provider)
     if (page != null) {
         var input by remember(page) { mutableStateOf("") }
-        val candidate = remember(page, input) { page.resolve(input) }
+        val candidate = remember(page, input) {
+            val id = MediaLink.parse(input)?.takeIf { it.provider == page.provider }?.id
+            page.resolve(id ?: input)
+        }
         Text(stringResource(Res.string.game_page_hint), style = MaterialTheme.typography.bodySmall)
         StitchTextField(
             input, { input = it }, Modifier.fillMaxWidth().testTag("gamePageReference"),
@@ -526,7 +549,7 @@ private fun SearchSources(
         if (candidate != null) Candidate(candidate, actions) { onCandidate(candidate) { input = "" } }
         return
     }
-    if (tmdb || provider == ProviderId.WIKIDATA) {
+    if (problem == null && (tmdb || provider == ProviderId.WIKIDATA)) {
         if (!tmdb) Text(stringResource(Res.string.metadata_unfiltered), style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.Center) {
             Text(stringResource(Res.string.metadata_language), Modifier.align(Alignment.CenterVertically))
@@ -538,19 +561,35 @@ private fun SearchSources(
     }
     StitchSearch(queryState, stringResource(Res.string.metadata_query),
         Modifier.fillMaxWidth().testTag("metadataQuery"), enabled = idle,
-        transform = InputTransformation { if (length > 256) replace(256, length, "") })
+        transform = InputTransformation { if (length > 4097) replace(4097, length, "") })
+    if (problem != null) {
+        Text(stringResource(problem), Modifier.testTag("metadataLinkProblem").semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    Text(if (link == null) stringResource(Res.string.link_hint) else "${link.provider.label} · ${link.id}",
+        Modifier.testTag("metadataLinkHint"), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (tmdb && !connected) {
         Text(stringResource(Res.string.tmdb_setup), Modifier.testTag("tmdbSetup"))
         return
     }
-    if (provider == ProviderId.FREETOGAME) {
-        Text(stringResource(Res.string.metadata_games_info), style = MaterialTheme.typography.bodySmall)
-        SourceLink("FreeToGame", "https://www.freetogame.com/", actions)
-    } else Text(stringResource(Res.string.metadata_send, provider.label), style = MaterialTheme.typography.bodySmall)
+    if (link == null) {
+        if (provider == ProviderId.FREETOGAME) {
+            Text(stringResource(Res.string.metadata_games_info), style = MaterialTheme.typography.bodySmall)
+            SourceLink("FreeToGame", "https://www.freetogame.com/", actions)
+        } else Text(stringResource(Res.string.metadata_send, provider.label), style = MaterialTheme.typography.bodySmall)
+    }
     StitchButton({
         results = null
         actions.run(Res.string.metadata_search_failed) {
-            results = service.search(provider, kind, query.trim(), language)
+            if (link == null) {
+                results = service.search(provider, kind, query.trim(), language)
+            } else {
+                val response = service.linkResult(link, language)
+                actions.error = response.error
+                if (response.error == null) results = response.matches.map { it.candidate }
+            }
         }
     }, Modifier.testTag("metadataSearch"), enabled = idle && query.isNotBlank()) {
         Text(stringResource(Res.string.metadata_search))

@@ -11,6 +11,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import app.momently.media.Game
+import app.momently.media.GamePage
+import app.momently.media.ProviderId
 import app.momently.media.LibraryManagement
 import app.momently.media.GameDraft
 import app.momently.media.GameLibrary
@@ -176,7 +178,9 @@ internal fun GameEditor(
                     startedOn = startedOn, completedOn = completedOn,
                     device = device, ownership = ownership?.let { GameOwnership.valueOf(it) },
                 ),
-                source = if (game == null) source.value else null,
+                source = if (game == null) source.value?.let { item ->
+                    if (item.provider == ProviderId.STEAM) checkNotNull(GamePage.Steam.resolve(item.externalId)) else item
+                } else null,
             )
             if (game == null) created(savedId)
         },

@@ -1,0 +1,11 @@
+<resources>
+    <string name="link_hint">可粘贴 Steam、TMDB、TVmaze 作品链接或 MusicBrainz 录音链接。</string>
+    <string name="link_invalid">暂不支持此链接，请粘贴作品的 HTTPS 详情页地址。</string>
+    <string name="link_wrong_kind">链接与当前分类不符，请切换到对应的媒体分类。</string>
+    <string name="link_disabled">该资料源未启用，请先在资料源设置中开启。</string>
+    <string name="link_unavailable">暂时无法获取链接对应的作品，请检查地址或稍后重试。</string>
+    <string name="link_game">搜索游戏或粘贴 Steam 链接</string>
+    <string name="link_movie">搜索电影或粘贴 TMDB 链接</string>
+    <string name="link_series">搜索剧集或粘贴 TMDB、TVmaze 链接</string>
+    <string name="link_music">搜索歌曲或粘贴 MusicBrainz 录音链接</string>
+</resources>

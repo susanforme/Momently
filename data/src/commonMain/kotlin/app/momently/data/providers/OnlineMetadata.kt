@@ -194,8 +194,16 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
             providers.getValue(provider).suggestions(kind, query, language)
         }
 
+    override suspend fun steamDetails(id: String, language: String) = withContext(Dispatchers.Default) {
+        loadSteamDetails(transport, id, language)
+    }
+
     override suspend fun searchSteamGames(query: String, language: String) = withContext(Dispatchers.Default) {
         searchSteamStore(transport, query, language)
+    }
+
+    override suspend fun musicBrainzRecording(id: String) = withContext(Dispatchers.Default) {
+        lookupRecording(transport, id)
     }
 
     override suspend fun tvMazeDetails(id: String) = withContext(Dispatchers.Default) {

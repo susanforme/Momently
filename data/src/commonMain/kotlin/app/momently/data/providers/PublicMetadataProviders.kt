@@ -172,20 +172,30 @@ internal class MusicBrainzProvider(private val http: MetadataHttp) : MetadataPro
             http, "https://musicbrainz.org/ws/2/recording",
             mapOf("query" to "recording:\"$phrase\"", "fmt" to "json", "limit" to RESULT_LIMIT.toString()),
         )
-        return response.results("recordings").mapNotNull { row ->
-            val key = row.field("id").lowercase().takeIf(mbidPattern::matches) ?: return@mapNotNull null
-            val title = row.field("title").plain()
-            if (title.isEmpty()) return@mapNotNull null
-            val credit = row.artistCredit()
-            val summary = listOf(credit, row.field("first-release-date"), row.field("disambiguation"))
-                .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
-            val primary = ((row["artist-credit"] as? JsonArray)?.firstOrNull() as? JsonObject)?.let {
-                it.textField("name").ifBlank { (it["artist"] as? JsonObject)?.textField("name").orEmpty() }
-            }.orEmpty().plain()
-            EntrySuggestion(MetadataCandidate(id, key, title, summary, "und", "https://musicbrainz.org/recording/$key"),
-                artist = primary)
-        }.distinctBy { it.candidate.externalId }.take(RESULT_LIMIT).toList()
+        return response.results("recordings").mapNotNull(::recordingSuggestion)
+            .distinctBy { it.candidate.externalId }.take(RESULT_LIMIT).toList()
     }
+}
+
+internal suspend fun lookupRecording(http: MetadataHttp, id: String): EntrySuggestion {
+    require(mbidPattern.matches(id))
+    val row = musicGate.get(http, "https://musicbrainz.org/ws/2/recording/$id",
+        mapOf("inc" to "artist-credits", "fmt" to "json")) as JsonObject
+    return checkNotNull(recordingSuggestion(row)).also { require(it.candidate.externalId == id) }
+}
+
+private fun recordingSuggestion(row: JsonObject): EntrySuggestion? {
+    val key = row.field("id").lowercase().takeIf(mbidPattern::matches) ?: return null
+    val title = row.field("title").plain()
+    if (title.isEmpty()) return null
+    val credit = row.artistCredit()
+    val summary = listOf(credit, row.field("first-release-date"), row.field("disambiguation"))
+        .map { it.plain() }.filter { it.isNotEmpty() }.joinToString(" · ")
+    val primary = ((row["artist-credit"] as? JsonArray)?.firstOrNull() as? JsonObject)?.let {
+        it.textField("name").ifBlank { (it["artist"] as? JsonObject)?.textField("name").orEmpty() }
+    }.orEmpty().plain()
+    return EntrySuggestion(MetadataCandidate(ProviderId.MUSICBRAINZ, key, title, summary, "und", "https://musicbrainz.org/recording/$key"),
+        artist = primary)
 }
 
 private val gamesGate = RequestGate(300)
