@@ -241,7 +241,11 @@ internal class SqlEnrichment(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observe(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER) = selected(ref, role).asFlow()
-        .onStart { queries.touchCacheEntry(ref.kind.name, ref.id, role.name) }
+        .onStart {
+            // Even an UPDATE matching no rows takes a SQLite write lock. Serialize LRU
+            // touches with the read-then-write transaction that installs a poster.
+            artworkWrites.withLock { queries.touchCacheEntry(ref.kind.name, ref.id, role.name) }
+        }
         .map { it.executeAsOneOrNull() }
         .distinctUntilChanged()
         .transformLatest { row ->

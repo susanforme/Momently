@@ -151,6 +151,38 @@ class AutomaticCoversTest {
         Unit
     }
 
+    @Test fun subscribingToTheArtworkWhileSavingAPosterDoesNotLoseTheWrite() = runBlocking {
+        val root = Files.createTempDirectory("cover-observers")
+        val library = openMediaLibrary(root.resolve("library.db"))
+        try {
+            val ref = MediaRef(MediaKind.SERIES, library.series.addSeries(SeriesDraft("Series"), tv))
+            val images = Images()
+            val sources = EntrySources(library.enrichment, images, NoDocuments)
+            val started = CompletableDeferred<Unit>()
+            images.before = { started.complete(Unit) }
+            coroutineScope {
+                val observers = List(3) {
+                    launch(Dispatchers.Default) {
+                        started.await()
+                        repeat(12) { library.enrichment.artwork(ref).first() }
+                    }
+                }
+                try {
+                    assertNotNull(sources.loadCover(ref, setOf(ProviderId.TVMAZE)))
+                } finally {
+                    started.cancel()
+                }
+                observers.joinAll()
+            }
+            assertEquals(ArtworkSource.TVMAZE, library.enrichment.artwork(ref).first()?.source)
+            assertEquals(1, images.calls.size)
+        } finally {
+            library.close()
+            root.toFile().deleteRecursively()
+        }
+        Unit
+    }
+
     @Test fun concurrentViewsShareTheCacheAndTheUserAlwaysWins() = runBlocking {
         val root = Files.createTempDirectory("shelf-collision")
         val library = openMediaLibrary(root.resolve("library.db"))
