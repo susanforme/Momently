@@ -860,7 +860,7 @@ private fun snapshotLabel(row: StorePreview): String {
         before != null && before != after && after != null ->
             item.store.label + " " + mediaDuration(before, DurationStyle.Exact) + " → " + mediaDuration(after, DurationStyle.Exact)
         after == null -> stringResource(Res.string.import_owned_only)
-        row.action == StoreAction.ADD -> mediaDuration(after) + " · " + GameStatus.BACKLOG.label()
+        row.action == StoreAction.ADD -> mediaDuration(after) + " · " + item.initialStatus.label()
         else -> mediaDuration(after, DurationStyle.Exact)
     }
 }

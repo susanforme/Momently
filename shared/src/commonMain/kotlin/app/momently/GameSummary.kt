@@ -36,6 +36,12 @@ private enum class ArchiveTab(val label: StringResource, val icon: Glyph) {
     Personal(Res.string.archive_personal, Glyph.Library),
 }
 
+private enum class ArchiveTool(val label: StringResource, val tag: String, val icon: Glyph) {
+    Sources(Res.string.metadata_sources, "metadataOpen", Glyph.Server),
+    Cover(Res.string.metadata_cover, "artworkOpen", Glyph.Grid),
+    Catalog(Res.string.catalog_title, "gameCatalogOpen", Glyph.Search),
+}
+
 @Composable
 internal fun GameDetailPage(
     library: GameLibrary, management: LibraryManagement, game: Game, games: List<Game>, titles: GameTitles,
@@ -55,6 +61,8 @@ internal fun GameDetailPage(
     var tabName by rememberSaveable { mutableStateOf(ArchiveTab.Records.name) }
     val tab = ArchiveTab.valueOf(tabName)
     val pages = rememberSaveableStateHolder()
+    var tool by remember(game.id) { mutableStateOf<ArchiveTool?>(null) }
+    val tools: @Composable () -> Unit = { ArchiveTools(library.catalog != null) { tool = it } }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var logging by rememberSaveable { mutableStateOf<String?>(null) }
     var sessionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -70,7 +78,7 @@ internal fun GameDetailPage(
     Surface(Modifier.fillMaxSize().testTag("gameDetails").semantics { paneTitle = title },
         color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column {
-            ArchiveBar(game.id, title, close, { editing = game.id }, { log(game) })
+            ArchiveBar(game.id, title, close, { editing = game.id }, { log(game) }, tools)
             HorizontalDivider()
             Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
                 .align(Alignment.Start).verticalScroll(rememberScrollState()).padding(pad),
@@ -97,28 +105,24 @@ internal fun GameDetailPage(
                                         Spacer(Modifier.width(6.dp))
                                         Text(stringResource(Res.string.archive_edit))
                                     }
+                                    tools()
                                     CompactDetailSearch()
                                 }
                             }
                             GameArchivePersonal(library, game, showGallery)
                         }
                     }
-                    if (tab != ArchiveTab.Analytics) {
-                        HorizontalDivider()
-                        if (tab == ArchiveTab.Personal) {
-                            val facts = listOfNotNull(
-                                game.details.genre.takeIf { it.isNotBlank() },
-                                game.details.releaseDate?.let { stringResource(Res.string.game_release) + "  " + it },
-                            )
-                            if (facts.isNotEmpty()) Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-                        }
-                        GameCatalogPanel(library, game)
-                        EntryMetadata(MediaKind.GAME, game.id, game.details.title)
-                    }
                 }
             }
         }
         ArchiveRemoval(management, removal) { removal = null }
+    }
+    tool?.let { selected ->
+        when (selected) {
+            ArchiveTool.Sources, ArchiveTool.Cover -> EntryMetadata(MediaKind.GAME, game.id, game.details.title,
+                MetadataRequest(selected.label) { tool = null })
+            ArchiveTool.Catalog -> GameCatalogPanel(library, game) { tool = null }
+        }
     }
     if (gallery && screenshots != null) ScreenshotGallery(screenshots, sources.files, game.id, shot) {
         gallery = false
@@ -146,7 +150,29 @@ internal fun GameDetailPage(
 }
 
 @Composable
-private fun ArchiveBar(gameId: String, title: String, close: () -> Unit, edit: () -> Unit, log: () -> Unit) {
+private fun ArchiveTools(catalog: Boolean, open: (ArchiveTool) -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    val more = stringResource(Res.string.film_more)
+    Box {
+        StitchIconButton({ visible = true }, Modifier.testTag("gameMore").semantics { contentDescription = more }) {
+            StitchIcon(Glyph.More)
+        }
+        StitchMenu(visible, { visible = false }) {
+            for (item in ArchiveTool.entries) {
+                if (item == ArchiveTool.Catalog && !catalog) continue
+                StitchMenuItem({ Text(stringResource(item.label)) }, {
+                    visible = false
+                    open(item)
+                }, Modifier.testTag(item.tag), leadingIcon = { StitchIcon(item.icon) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveBar(
+    gameId: String, title: String, close: () -> Unit, edit: () -> Unit, log: () -> Unit, tools: @Composable () -> Unit,
+) {
     val compact = LocalShellCompact.current
     val focus = remember { FocusRequester() }
     val back = stringResource(Res.string.shelf_back)
@@ -160,7 +186,10 @@ private fun ArchiveBar(gameId: String, title: String, close: () -> Unit, edit: (
         }
         Text(title, Modifier.weight(1f).testTag("gameArchiveTitle").semantics { heading() }, maxLines = 1,
             overflow = TextOverflow.Ellipsis, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
-        if (!compact) ArchiveAction(editLabel, Glyph.Edit, "gameEdit", edit, primary = false)
+        if (!compact) {
+            tools()
+            ArchiveAction(editLabel, Glyph.Edit, "gameEdit", edit, primary = false)
+        }
         ArchiveAction(action, Glyph.Plus, "gameLog", log, primary = true)
     }
     LaunchedEffect(gameId) { focus.requestFocus() }

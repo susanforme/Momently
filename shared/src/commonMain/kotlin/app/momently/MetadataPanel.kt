@@ -52,6 +52,8 @@ private val Artwork.availability: StringResource
         else -> Res.string.metadata_missing
     }
 
+internal class MetadataRequest(val page: StringResource, val dismiss: () -> Unit)
+
 @Composable
 internal fun MetadataPanel(
     ref: MediaRef,
@@ -59,9 +61,10 @@ internal fun MetadataPanel(
     store: EnrichmentStore,
     service: MetadataService,
     saveImage: (suspend (ByteArray) -> Boolean)? = null,
+    request: MetadataRequest? = null,
     chooseImage: suspend () -> Artwork?,
 ) {
-    key(ref, store) { PanelBody(ref, title, store, service, saveImage, chooseImage) }
+    key(ref, store) { PanelBody(ref, title, store, service, saveImage, request, chooseImage) }
 }
 
 @Composable
@@ -71,52 +74,28 @@ private fun PanelBody(
     store: EnrichmentStore,
     service: MetadataService,
     saveImage: (suspend (ByteArray) -> Boolean)?,
+    request: MetadataRequest?,
     chooseImage: suspend () -> Artwork?,
 ) {
     var reload by remember { mutableIntStateOf(0) }
     val state = remember(reload) {
         combine(store.links(ref), store.artwork(ref)) { links, cover -> Extras(links, cover) }
             .catch { emit(Extras(emptyList(), null, failed = true)) }
-    }.collectAsState(null).value ?: return
-    if (state.failed) {
-        StitchTextButton({ reload++ }) { Text(stringResource(Res.string.metadata_load_error)) }
+    }.collectAsState(null).value
+    if (state == null || state.failed) {
+        val retry: @Composable () -> Unit = {
+            StitchTextButton({ reload++ }) { Text(stringResource(Res.string.metadata_load_error)) }
+        }
+        if (request != null) SourceDialog(request.page, title, request.dismiss) {
+            if (state == null) BusyBar(Modifier.fillMaxWidth()) else retry()
+        } else if (state != null) retry()
         return
     }
     var dialog by remember { mutableStateOf<StringResource?>(null) }
     val cover = state.cover
-    if (ref.kind == MediaKind.MOVIE || (ref.kind == MediaKind.SERIES && LocalMovieGallery.current)) {
-        if (LocalMovieGallery.current && LocalShellCompact.current) {
-            DesktopMovieGallery(ref) { dialog = Res.string.metadata_cover }
-        }
-        MovieDetailRow(stringResource(Res.string.film_sources), stringResource(Res.string.film_source_count, state.links.size),
-            "metadataOpen") { dialog = Res.string.metadata_sources }
-        if (LocalMovieGallery.current) {
-            if (!LocalShellCompact.current) DesktopMovieGallery(ref) { dialog = Res.string.metadata_cover }
-        } else {
-            val status = cover?.let { stringResource(it.availability) }.orEmpty()
-            MovieDetailRow(stringResource(Res.string.metadata_cover), status, "artworkOpen") { dialog = Res.string.metadata_cover }
-        }
-    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
-        if (cover?.bytes != null) {
-            CoverImage(cover, title, Modifier.size(68.dp, 92.dp).testTag("artworkThumbnail"))
-        }
-        Column {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                StitchOutlinedButton({ dialog = Res.string.metadata_sources }, Modifier.testTag("metadataOpen")) {
-                    Text(stringResource(Res.string.metadata_count, state.links.size))
-                }
-                StitchOutlinedButton({ dialog = Res.string.metadata_cover }, Modifier.testTag("artworkOpen")) {
-                    Text(stringResource(Res.string.metadata_cover))
-                }
-            }
-            if (cover != null) {
-                Text(artworkLabel(cover) + " · " + stringResource(cover.availability),
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-    val page = dialog ?: return
-    SourceDialog(page, title, { dialog = null }) { actions ->
+    if (request == null) MetadataLaunchers(ref, title, state) { dialog = it }
+    val page = request?.page ?: dialog ?: return
+    SourceDialog(page, title, request?.dismiss ?: { dialog = null }) { actions ->
         if (page == Res.string.metadata_sources) {
             Sources(ref, title, state, store, service, actions)
         } else {
@@ -155,6 +134,42 @@ private fun PanelBody(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetadataLaunchers(ref: MediaRef, title: String, state: Extras, open: (StringResource) -> Unit) {
+    val cover = state.cover
+    if (ref.kind == MediaKind.MOVIE || (ref.kind == MediaKind.SERIES && LocalMovieGallery.current)) {
+        if (LocalMovieGallery.current && LocalShellCompact.current) {
+            DesktopMovieGallery(ref) { open(Res.string.metadata_cover) }
+        }
+        MovieDetailRow(stringResource(Res.string.film_sources), stringResource(Res.string.film_source_count, state.links.size),
+            "metadataOpen") { open(Res.string.metadata_sources) }
+        if (LocalMovieGallery.current) {
+            if (!LocalShellCompact.current) DesktopMovieGallery(ref) { open(Res.string.metadata_cover) }
+        } else {
+            val status = cover?.let { stringResource(it.availability) }.orEmpty()
+            MovieDetailRow(stringResource(Res.string.metadata_cover), status, "artworkOpen") { open(Res.string.metadata_cover) }
+        }
+    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
+        if (cover?.bytes != null) {
+            CoverImage(cover, title, Modifier.size(68.dp, 92.dp).testTag("artworkThumbnail"))
+        }
+        Column {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                StitchOutlinedButton({ open(Res.string.metadata_sources) }, Modifier.testTag("metadataOpen")) {
+                    Text(stringResource(Res.string.metadata_count, state.links.size))
+                }
+                StitchOutlinedButton({ open(Res.string.metadata_cover) }, Modifier.testTag("artworkOpen")) {
+                    Text(stringResource(Res.string.metadata_cover))
+                }
+            }
+            if (cover != null) {
+                Text(artworkLabel(cover) + " · " + stringResource(cover.availability),
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
     }

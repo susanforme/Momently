@@ -58,12 +58,12 @@ internal fun WithMetadata(
 }
 
 @Composable
-internal fun EntryMetadata(kind: MediaKind, id: String, title: String) {
+internal fun EntryMetadata(kind: MediaKind, id: String, title: String, request: MetadataRequest? = null) {
     val sources = LocalSources.current
     val images = remember(kind, id, sources) { CheckedImages(sources.service) }
     val ref = MediaRef(kind, id)
     CompositionLocalProvider(LocalDecoder provides images.decoder) {
-        MetadataPanel(ref, title, sources.store, images, sources.files::saveImage) {
+        MetadataPanel(ref, title, sources.store, images, sources.files::saveImage, request) {
             sources.files.openImage()?.let { images.decoder.localFile(it) }
         }
     }

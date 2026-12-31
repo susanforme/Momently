@@ -106,7 +106,9 @@ class PlatformImportTest {
             onNodeWithTag("storeSignInQr").assertDoesNotExist()
             onNodeWithTag("storeFailure").assertDoesNotExist()
             ready("storeSignIn").performClick()
-            ready("storeRow-42").assertIsOn()
+            ready("storeRow-42").assertIsOn().assert(
+                hasText("Playing", substring = true) or hasText("在玩", substring = true),
+            )
             assertTrue(runBlocking { library.games.games.first().isEmpty() })
             ready("storeBack").performClick()
             ready("storeRememberSignIn").assertIsOff()
@@ -115,7 +117,9 @@ class PlatformImportTest {
             ready("storeSignIn").performClick()
             ready("storeConfirm").performClick()
             ready("storeSaved")
-            assertEquals(game, runBlocking { library.games.games.first().single().holdings.single().item })
+            val imported = runBlocking { library.games.games.first().single() }
+            assertEquals(game, imported.holdings.single().item)
+            assertEquals(GameStatus.PLAYING, imported.details.status)
             val json = runBlocking { library.backup.exportJson() }
             assertFalse(challenge in json || "temporary-key" in json)
         }

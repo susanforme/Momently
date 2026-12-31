@@ -74,6 +74,12 @@ internal fun ArchiveHeader(
                             if (compact) value else stringResource(label) + "  " + value
                         }
                     if (credits.isNotEmpty()) Text(credits.joinToString("   ·   "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    val release = listOfNotNull(
+                        details.genre.takeIf(String::isNotBlank),
+                        details.releaseDate?.let { stringResource(Res.string.game_release) + "  " + it },
+                    )
+                    if (release.isNotEmpty()) Text(release.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
                     if (overview.isNotBlank()) {
                         if (!compact) Spacer(Modifier.height(4.dp))
                         ArchiveIntro(overview)

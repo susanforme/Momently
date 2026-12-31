@@ -14,7 +14,10 @@ import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.momently.data.openMediaLibrary
 import app.momently.media.*
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -190,7 +193,11 @@ class GameArchiveFlowTest {
         try {
             val base = runBlocking {
                 if (hasOtherGame) library.games.saveGame(null, GameDraft("Unrelated", "PS5"))
-                library.games.saveGame(null, GameDraft("Hidden Lake", "Steam", priorMinutes = 60))
+                val id = library.games.saveGame(null, GameDraft("Hidden Lake", "Steam", priorMinutes = 60))
+                val cover = ByteArrayOutputStream()
+                ImageIO.write(BufferedImage(20, 30, BufferedImage.TYPE_INT_RGB), "png", cover)
+                library.enrichment.setArtwork(MediaRef(MediaKind.GAME, id), inspectArtwork(cover.toByteArray()))
+                id
             }
             fun records() = runBlocking { library.games.games.first() }
             runDesktopComposeUiTest(width, 844) {
@@ -212,7 +219,13 @@ class GameArchiveFlowTest {
 
                 node("categoryGames").performClick()
                 node("entry-$base").performClick()
+                fun noFooter() {
+                    for (tag in listOf("metadataOpen", "artworkOpen", "artworkThumbnail", "gameCatalogOpen")) {
+                        onNodeWithTag(tag).assertDoesNotExist()
+                    }
+                }
                 node("gameTabRecords").assertIsSelected()
+                noFooter()
                 val header = hasAnyAncestor(hasTestTag("gameArchiveBar"))
                 onNode(hasTestTag("gameLog") and header).assertIsDisplayed().assertHasClickAction()
                 onNode(hasTestTag("gameGallery") and header).assertDoesNotExist()
@@ -225,8 +238,18 @@ class GameArchiveFlowTest {
                 click("gameTabPersonal")
                 node("gameArchivePersonal").assertExists()
                 node("gameEdit").assertExists()
+                noFooter()
+                for ((entry, content) in listOf("metadataOpen" to "metadataQuery", "artworkOpen" to "artRole-COVER")) {
+                    node("gameMore").performScrollTo().performClick()
+                    node(entry).performClick()
+                    node(content).assertExists()
+                    if (entry == "artworkOpen") node("artworkPreview").assertExists()
+                    node("metadataClose").performClick()
+                    node("gameTabPersonal").assertIsSelected()
+                }
                 click("gameTabAnalytics")
                 node("gameAnalysis").assertExists()
+                noFooter()
                 click("gameTabRecords")
                 click("gamePlatformAdd")
                 if (hasOtherGame) node("gameArchiveLink").assertExists()

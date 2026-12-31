@@ -20,13 +20,13 @@ class GameCatalogFlowTest {
         val service = OnlineMetadata()
         try {
             val draft = GameDraft("Own title", notes = "Note", favorite = true)
-            runBlocking { library.games.saveGame(null, draft) }
+            val id = runBlocking { library.games.saveGame(null, draft) }
             runComposeUiTest {
                 val sources = EntrySources(library.enrichment, service, NoDocuments)
                 setContent {
                     CompositionLocalProvider(LocalSources provides sources) {
                         MomentlyTheme {
-                            RecordFeed(library.games.games) { games -> GameCatalogPanel(library.games, games.single()) }
+                            GameShelf(library.games, library.management, null)
                         }
                     }
                 }
@@ -36,6 +36,8 @@ class GameCatalogFlowTest {
                     }
                     return onNodeWithTag(tag)
                 }
+                node("entry-$id").performClick()
+                node("gameMore").performClick()
                 node("gameCatalogOpen").performClick()
                 node("catalog-MOBY").performScrollTo().performClick()
                 node("gameCatalogTerm").performScrollTo()

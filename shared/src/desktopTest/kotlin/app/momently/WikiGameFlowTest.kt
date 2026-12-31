@@ -95,6 +95,7 @@ class WikiGameFlowTest {
                 onNodeWithTag("gameGenre").assert(!hasText("Adventure"))
                 assertTrue(runBlocking { library.games.games.first().isEmpty() })
                 click("saveEntry")
+                ready("gameMore").performClick()
                 ready("metadataOpen")
                 assertEquals(listOf("My edition"), service.searches)
                 assertEquals(listOf("zh", "zh"), service.languages)

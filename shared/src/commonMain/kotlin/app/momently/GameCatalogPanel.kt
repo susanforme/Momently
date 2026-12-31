@@ -57,38 +57,9 @@ private fun PublicLink(label: String, url: String) {
 }
 
 @Composable
-internal fun GameCatalogPanel(library: GameLibrary, game: Game) {
+internal fun GameCatalogPanel(library: GameLibrary, game: Game, dismiss: () -> Unit) {
     val store = library.catalog ?: return
-    key(store, game.id) {
-        var opened by remember { mutableStateOf(false) }
-        StitchOutlinedButton({ opened = true }, Modifier.testTag("gameCatalogOpen")) {
-            Text(stringResource(Res.string.catalog_title))
-        }
-        RecordFeed(remember { store.origins(game.id) }) { origins ->
-            val active = origins.filter { it.appliesTo(game.details) }
-            active.groupBy { it.identity to it.savedAtMillis }.forEach { (key, facts) ->
-                val (source, at) = key
-                val date = Instant.fromEpochMilliseconds(at).toLocalDateTime(TimeZone.currentSystemDefault()).date
-                val fields = facts.map { stringResource(it.field.label) }.joinToString(" · ")
-                PublicLink("${source.credit} · ${facts.first().originalTitle} · $date · $fields", source.page)
-            }
-            if (opened) {
-                val links = LocalSources.current.store
-                RecordFeed(remember(links) { links.links(MediaRef(MediaKind.GAME, game.id)) }) { pages ->
-                    CatalogDialog(store, game, active, pages) { opened = false }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CatalogDialog(
-    store: GameCatalogStore, game: Game, origins: List<GameFactOrigin>, pages: List<MetadataCandidate>,
-    dismiss: () -> Unit,
-) {
-    val linked = pages.firstOrNull { it.provider == ProviderId.STEAM } ?: pages.firstOrNull { it.provider == ProviderId.IGDB }
-    var source by remember(linked) { mutableStateOf(if (linked == null) GameCatalog.RAWG else GameCatalog.WIKI) }
+    val links = LocalSources.current.store
     var saving by remember { mutableStateOf(false) }
     fun close() { if (!saving) dismiss() }
     EditorSurface(::close, Modifier.widthIn(max = 520.dp).imePadding()) {
@@ -100,34 +71,57 @@ private fun CatalogDialog(
             }
             Text(listOf(game.details.title, game.details.platform, game.details.edition)
                 .filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GameCatalog.entries.filter { linked != null || it != GameCatalog.WIKI }.forEach {
-                    StitchChoice(source == it, { source = it }, { Text(it.label) }, Modifier.testTag("catalog-" + it.name),
-                        enabled = !saving)
+            RecordFeed(remember(store, game.id) { store.origins(game.id) }) { origins ->
+                val active = origins.filter { it.appliesTo(game.details) }
+                active.groupBy { it.identity to it.savedAtMillis }.forEach { (key, facts) ->
+                    val (source, at) = key
+                    val date = Instant.fromEpochMilliseconds(at).toLocalDateTime(TimeZone.currentSystemDefault()).date
+                    val fields = facts.map { stringResource(it.field.label) }.joinToString(" · ")
+                    PublicLink("${source.credit} · ${facts.first().originalTitle} · $date · $fields", source.page)
                 }
-            }
-            val page = when (source) {
-                GameCatalog.WIKI -> linked
-                GameCatalog.MOBY -> linked?.takeIf { it.provider == ProviderId.STEAM }
-                GameCatalog.GRID -> pages.firstOrNull { it.provider == ProviderId.STEAMGRIDDB }
-                    ?: pages.firstOrNull { it.provider == ProviderId.STEAM }
-                GameCatalog.IGDB -> pages.firstOrNull { it.provider == ProviderId.IGDB }
-                else -> null
-            }
-            val prior = origins.firstOrNull { it.identity.source == source }?.identity
-            key(source, prior, page, game.details) {
-                CatalogSearch(source, game, prior, page, origins) { selected, fields ->
-                    saving = true
-                    try {
-                        store.fill(game, selected, fields)
-                        dismiss()
-                    } finally { saving = false }
+                RecordFeed(remember(links, game.id) { links.links(MediaRef(MediaKind.GAME, game.id)) }) { pages ->
+                    CatalogFields(game, active, pages, saving) { selected, fields ->
+                        saving = true
+                        try {
+                            store.fill(game, selected, fields)
+                            dismiss()
+                        } finally { saving = false }
+                    }
                 }
             }
             FlowRow {
                 PublicLink("PCGamingWiki", "https://www.pcgamingwiki.com/")
                 PublicLink("Giant Bomb", "https://www.giantbomb.com/wiki/")
             }
+        }
+    }
+}
+
+@Composable
+private fun CatalogFields(
+    game: Game, origins: List<GameFactOrigin>, pages: List<MetadataCandidate>, saving: Boolean,
+    save: suspend (CatalogGame, Set<GameFact>) -> Unit,
+) {
+    val linked = pages.firstOrNull { it.provider == ProviderId.STEAM } ?: pages.firstOrNull { it.provider == ProviderId.IGDB }
+    var source by remember(linked) { mutableStateOf(if (linked == null) GameCatalog.RAWG else GameCatalog.WIKI) }
+    Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GameCatalog.entries.filter { linked != null || it != GameCatalog.WIKI }.forEach {
+                StitchChoice(source == it, { source = it }, { Text(it.label) }, Modifier.testTag("catalog-" + it.name),
+                    enabled = !saving)
+            }
+        }
+        val page = when (source) {
+            GameCatalog.WIKI -> linked
+            GameCatalog.MOBY -> linked?.takeIf { it.provider == ProviderId.STEAM }
+            GameCatalog.GRID -> pages.firstOrNull { it.provider == ProviderId.STEAMGRIDDB }
+                ?: pages.firstOrNull { it.provider == ProviderId.STEAM }
+            GameCatalog.IGDB -> pages.firstOrNull { it.provider == ProviderId.IGDB }
+            else -> null
+        }
+        val prior = origins.firstOrNull { it.identity.source == source }?.identity
+        key(source, prior, page, game.details) {
+            CatalogSearch(source, game, prior, page, origins, save)
         }
     }
 }
