@@ -58,45 +58,13 @@ class BackupTest {
     }
 
     @Test
-    fun legacyFieldsStayOnTheOriginalDeviceAndCannotResurfaceFromAnArchive() = withFolder { folder ->
-        val field = CustomField("渠道", "100%_Live")
-        val (ref, json) = folder.resolve("source.db").useLibrary {
-            val ref = MediaRef(MediaKind.MUSIC, music.addSong(SongDraft("Song", "Artist")))
-            enrichment.saveCustomField(ref, field)
-            val record = backup.exportJson()
-            val artwork = backup.exportJson(true)
-            for (payload in listOf(record, artwork, backup.exportSelection(setOf(ref), true))) {
-                assertFalse("customFields" in payload || field.value in payload)
-            }
-            backup.applyMerged(record, record.replace("Song", "Updated"))
-            assertEquals(listOf(field), enrichment.customFields(ref).first())
-            ref to artwork
-        }
-        val legacy = json.dropLast(1) +
-            ""","customFields":[{"kind":"MUSIC","mediaId":"${ref.id}","name":"渠道","value":"100%_Live"}]}"""
-        folder.resolve("target.db").useLibrary {
-            val review = backup.review(legacy)
-            assertEquals(backup.preview(json), review.summary)
-            review.confirm()
-            assertEquals(json, backup.exportJson(true))
-            assertTrue(enrichment.customFields(ref).first().isEmpty())
-            assertTrue(search("渠道").first().isEmpty())
-            management.trash(setOf(ref))
-            management.restore(setOf(ref))
-            assertTrue(search("%_").first().isEmpty())
-            assertEquals(ref.id, search("Song").first().single().id)
-        }
-    }
-
-    @Test
     fun appendsWholeEntriesReusesArtistsAndDoesNotReplaceTrashedOrEditedEntries() = withFolder { folder ->
         val (initial, updated) = folder.resolve("source.db").useLibrary {
             val movie = movies.addMovie("Old", 1998, null, WatchDraft(date))
             val initial = backup.exportJson()
             movies.editMovie(movie, "Changed", 1999)
             movies.addWatch(movie, WatchDraft(date))
-            val game = games.saveGame(null, GameDraft("New"))
-            enrichment.saveCustomField(MediaRef(MediaKind.GAME, game), CustomField("Store", "Arcade"))
+            games.saveGame(null, GameDraft("New"))
             val show = series.addSeries(SeriesDraft("Series"))
             series.recordEpisode(show, 2, 1, WatchDraft(date))
             val song = music.addSong(SongDraft("B", "Dawn", "Sea", 2))
@@ -115,7 +83,6 @@ class BackupTest {
             assertEquals(before, backup.exportJson())
             assertEquals(plan.summary, plan.confirm())
             assertTrue(movies.entries.first().isEmpty())
-            assertTrue(search("Arcade").first().isEmpty())
             assertEquals("New", search("New").first().single().title)
             assertEquals(1, music.songs.first().map { it.albumId }.distinct().size)
             assertEquals(2, music.songs.first().size)
@@ -292,7 +259,6 @@ class BackupTest {
             music.addSong(SongDraft("Excluded song", "Excluded artist", "Excluded album"))
             val excluded = movies.addMovie("Excluded film", null, null, WatchDraft(date, "Excluded viewing"))
             val movie = MediaRef(MediaKind.MOVIE, excluded)
-            enrichment.saveCustomField(movie, CustomField("Label", "Excluded data"))
             enrichment.link(movie, MetadataCandidate(ProviderId.WIKIDATA, "Q1", "Excluded metadata", "", "en",
                 "https://www.wikidata.org/wiki/Q1"))
             val game = MediaRef(MediaKind.GAME, first)

@@ -1,6 +1,5 @@
 package app.momently.data
 
-import app.momently.db.MomentlyDatabase
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -41,7 +40,7 @@ private fun Connection.inspectLibrary(): Map<String, Original> = buildMap {
     createStatement().use { sql ->
         sql.execute("PRAGMA trusted_schema = OFF")
         sql.executeQuery("PRAGMA user_version").use { rows ->
-            check(rows.next() && rows.getLong(1) == MomentlyDatabase.Schema.version)
+            check(rows.next() && rows.getLong(1) == CurrentSchema.version)
         }
         sql.executeQuery("PRAGMA integrity_check").use { rows ->
             check(rows.next() && rows.getString(1) == "ok" && !rows.next())

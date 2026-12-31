@@ -54,7 +54,6 @@ class SearchPagingTest {
             INSERT INTO music_song(id,artist_id,title) SELECT 't' || id,'a',title FROM seed;
             INSERT INTO music_record(song_id,rating,favorite,note) SELECT 't' || id, n % 21, n % 2, '' FROM seed;
             INSERT INTO viewing(id,movie_id,watched_on,note) SELECT 'w' || id,'m' || id,'2024-01-01','' FROM seed;
-            INSERT INTO custom_field SELECT 'GAME','g' || id,'Mode','solo' FROM seed WHERE n % 2 = 1;
             INSERT INTO media_tag SELECT 'MUSIC','t' || id,'Night' FROM seed WHERE n % 3 = 1;
         """.trimIndent()
         DriverManager.getConnection("jdbc:sqlite:$path").use { connection ->
@@ -70,7 +69,7 @@ class SearchPagingTest {
         val path = dir.resolve("library.db")
         try {
             val raw = JdbcSqliteDriver(url = "jdbc:sqlite:$path", properties = java.util.Properties(),
-                schema = MomentlyDatabase.Schema)
+                schema = CurrentSchema)
             Probe(raw).use { probe ->
                 val database = MomentlyDatabase(probe)
                 seed(path)
@@ -136,7 +135,7 @@ class SearchPagingTest {
             val dir = Files.createTempDirectory("momently-search-mixed")
             val path = dir.resolve("mixed.db")
             fun open() = JdbcSqliteDriver(url = "jdbc:sqlite:$path", properties = java.util.Properties(),
-                schema = MomentlyDatabase.Schema)
+                schema = CurrentSchema)
             try {
                 open().close()
                 seed(path, size / 4)
@@ -173,7 +172,7 @@ class SearchPagingTest {
                     }
                     assertEquals(oracle.filter { it.second.endsWith(" 36") }.take(50).map { it.first },
                         typed.second.hits.map { it.id })
-                    for (term in listOf("月", "月海", "oN 月海", "Moon 月海 36", "solo", "not-present")) {
+                    for (term in listOf("月", "月海", "oN 月海", "Moon 月海 36", "not-present")) {
                         val expected = oracle.filter { it.second.contains(term, ignoreCase = true) }.map { it.first }
                         val (full, elapsed) = measureTimedValue { index.pages(term, all, Int.MAX_VALUE).first() }
                         assertEquals(expected, full.hits.map { it.id })

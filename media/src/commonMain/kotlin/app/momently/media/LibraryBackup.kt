@@ -11,7 +11,6 @@ data class BackupSummary(
     val canRestore: Boolean,
     val originals: Int = 0,
     val sources: Int = 0,
-    val uncheckedOriginals: Boolean = false,
     val artists: Int = 0,
     val albums: Int = 0,
     val omitted: Int = 0,

@@ -13,21 +13,19 @@ internal fun MomentlyDatabase.recordOriginal(key: String, bytes: ByteArray) {
 
 internal fun MomentlyDatabase.readOriginal(files: ArtworkFiles, key: String): ByteArray? {
     val bytes = files.read(true, key) ?: return null
-    // Earlier file-backed imports have no reference digest. Do not trust a new one by default.
-    val expected = originalIntegrityQueries.integrityByKey(key).executeAsOneOrNull() ?: return bytes
+    val expected = originalIntegrityQueries.integrityByKey(key).executeAsOneOrNull() ?: return null
     return bytes.takeIf { it.size.toLong() == expected.byte_count && it.originalDigest() == expected.digest }
 }
 
 // Exclude both active and soft-deleted screenshots, including a separate cover imported
-// from the same bytes. Older screenshot roles may predate the integrity table.
-internal fun MomentlyDatabase.privateDigests(files: ArtworkFiles): Set<String> {
+// from the same bytes.
+internal fun MomentlyDatabase.privateDigests(): Set<String> {
     val hashes = screenshotsQueries.allAssets().executeAsList().mapTo(mutableSetOf()) { it.digest }
     hashes += screenshotsQueries.privateDigests().executeAsList()
     for (row in enrichmentQueries.exportCovers().executeAsList()) {
         if (row.role != "SCREENSHOT" || row.art_source != "FILE") continue
         val key = checkNotNull(row.file_key)
-        hashes += originalIntegrityQueries.integrityByKey(key).executeAsOneOrNull()?.digest
-            ?: checkNotNull(readOriginal(files, key)).originalDigest()
+        hashes += originalIntegrityQueries.integrityByKey(key).executeAsOne().digest
     }
     return hashes
 }

@@ -141,9 +141,6 @@ interface EnrichmentStore {
     fun owners(kind: MediaKind, provider: ProviderId, ids: List<String>): Flow<List<CandidateOwner>> =
         kotlinx.coroutines.flow.flowOf(emptyList())
 
-    fun customFields(ref: MediaRef): Flow<List<CustomField>>
-    suspend fun saveCustomField(ref: MediaRef, field: CustomField, previous: CustomField? = null)
-    suspend fun deleteCustomField(ref: MediaRef, expected: CustomField)
     fun links(ref: MediaRef): Flow<List<MetadataCandidate>>
     suspend fun linkWikiGame(ref: MediaRef, expectedPage: MetadataCandidate, wiki: MetadataCandidate): Unit =
         throw ProviderAccessException()

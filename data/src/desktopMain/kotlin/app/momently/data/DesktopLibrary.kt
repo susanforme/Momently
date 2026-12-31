@@ -2,7 +2,6 @@ package app.momently.data
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
-import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
 import app.momently.data.vault.VaultHome
 import app.momently.data.vault.scheduleKey
@@ -44,15 +43,15 @@ private fun openMediaLibrary(path: Path, cache: Path): MediaLibrary {
     val driver = JdbcSqliteDriver(
         url = "jdbc:sqlite:${file.toUri().toASCIIString()}",
         properties = Properties().apply { setProperty("foreign_keys", "true") },
-        schema = MomentlyDatabase.Schema,
+        schema = CurrentSchema,
     )
     try {
-        // The JDBC schema helper upgrades old databases but silently accepts newer ones.
+        // The JDBC schema helper silently accepts newer databases.
         val version = driver.executeQuery(null, "PRAGMA user_version", { cursor ->
             check(cursor.next().value)
             QueryResult.Value(cursor.getLong(0))
         }, 0).value
-        check(version == MomentlyDatabase.Schema.version) { "Unsupported database version" }
+        if (version != CurrentSchema.version) throw UnsupportedLibraryVersion(checkNotNull(version))
         val real = file.toRealPath()
         val originals = real.resolveSibling(real.fileName.toString() + ".originals")
         val home = VaultHome(real.toString() + ".vault", scheduleKey(), lock = { name, publish ->

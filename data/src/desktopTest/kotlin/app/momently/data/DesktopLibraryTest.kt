@@ -7,6 +7,7 @@ import java.nio.file.Path
 import java.sql.DriverManager
 import java.sql.SQLException
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -166,39 +167,6 @@ class DesktopLibraryTest {
     }
 
     @Test
-    fun upgradesVersionOneAndPersistsEditsWithoutReplacingHistory() = runTest {
-        withDatabase { path ->
-            Files.createDirectories(path.parent)
-            val oldSchema = checkNotNull(DesktopLibraryTest::class.java.getResource("/library-v1.sql")).readText()
-            oldSchema.split(';').filter { it.isNotBlank() }.forEach { path.executeSql(it) }
-            path.executeSql("INSERT INTO movie(id, title, release_year) VALUES ('m', 'Old', 2001)")
-            path.executeSql("INSERT INTO personal_movie(movie_id, rating) VALUES ('m', 17)")
-            path.executeSql("INSERT INTO viewing(id, movie_id, note) VALUES ('w', 'm', 'First')")
-
-            path.withLibrary { library ->
-                val original = library.entries.first().single()
-                assertFalse(original.favorite)
-                assertFalse(original.seenWithoutHistory)
-                assertTrue(original.watched)
-                assertEquals("Old", original.title)
-                assertEquals(2001, original.year)
-                library.setFavorite(original.id, true)
-                library.editMovie(original.id, "  Corrected  ", 2002)
-            }
-            path.withLibrary { library ->
-                val updated = library.entries.first().single()
-                assertEquals("m", updated.id)
-                assertTrue(updated.favorite)
-                assertEquals("Corrected", updated.title)
-                assertEquals(2002, updated.year)
-                assertEquals(17, updated.rating)
-                assertEquals("w", updated.watches.single().id)
-                assertEquals("First", updated.watches.single().note)
-            }
-        }
-    }
-
-    @Test
     fun favoriteAndMovieEditsAffectOnlySelectedMovie() = runTest {
         withDatabase { path ->
             path.withLibrary { library ->
@@ -221,11 +189,17 @@ class DesktopLibraryTest {
     }
 
     @Test
-    fun refusesNewerSchema() = runTest {
+    fun rejectsUnknownSchemasWithoutModifyingTheDatabase() = runTest {
         withDatabase { path ->
             path.withLibrary { it.addMovie("Keep me", null, null, null) }
-            path.executeSql("PRAGMA user_version = 9999")
-            assertFailsWith<IllegalStateException> { openMediaLibrary(path) }
+            for (version in listOf(0L, 1L, CurrentSchema.version - 1, CurrentSchema.version + 1)) {
+                path.executeSql("PRAGMA user_version = $version")
+                val before = Files.readAllBytes(path)
+                assertFailsWith<UnsupportedLibraryVersion> { openMediaLibrary(path) }
+                assertContentEquals(before, Files.readAllBytes(path))
+            }
+            path.executeSql("PRAGMA user_version = ${CurrentSchema.version}")
+            path.withLibrary { assertEquals("Keep me", it.entries.first().single().title) }
         }
     }
 }

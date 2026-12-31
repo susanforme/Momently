@@ -1,1 +1,0 @@
-ALTER TABLE artwork_cache ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;

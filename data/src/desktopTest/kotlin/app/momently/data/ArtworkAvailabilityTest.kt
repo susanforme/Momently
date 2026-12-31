@@ -77,7 +77,7 @@ class ArtworkAvailabilityTest {
     }
 
     @Test
-    fun onlyExplicitVerificationReadsSameSizeDamageAndLegacyRowsNeedNoDigest() = withFolder { folder ->
+    fun reportsMissingDigestsAndVerifiesSameSizeDamageOnRequest() = withFolder { folder ->
         val movie = folder.useLibrary {
             val ref = MediaRef(MediaKind.MOVIE, movies.addMovie("Sea", null, null, null))
             enrichment.setArtwork(ref, inspectArtwork(bytes))
@@ -93,8 +93,8 @@ class ArtworkAvailabilityTest {
             db.createStatement().use { it.execute("DELETE FROM original_integrity") }
         }
         folder.useLibrary {
-            assertTrue(enrichment.artworkUsage(verifyOriginals = true).unavailable.isEmpty())
-            assertContentEquals(bytes, enrichment.artwork(movie).first()?.bytes)
+            assertEquals(movie, enrichment.artworkUsage().unavailable.single().ref)
+            assertNull(enrichment.artwork(movie).first()?.bytes)
         }
     }
 
@@ -158,10 +158,10 @@ class ArtworkAvailabilityTest {
         Files.delete(thumbs)
         Files.delete(cache)
         val outside = Files.createDirectory(folder.resolve("external"))
-        val linkedFile = Files.write(Files.createDirectory(outside.resolve("downloads")).resolve(key), bytes)
+        val linkedFile = Files.write(Files.createDirectory(outside.resolve("thumbs-480-v1")).resolve(key), bytes)
         if (!cache.linkTo(outside)) return@withFolder
-        assertNull(files.read(false, key))
-        files.remove(false, key)
+        assertNull(files.readThumbnail(key))
+        files.discardThumbnail(key)
         assertFailsWith<IOException> { files.clearCache() }
         assertContentEquals(bytes, Files.readAllBytes(linkedFile))
         Files.delete(cache)

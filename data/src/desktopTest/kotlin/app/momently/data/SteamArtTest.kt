@@ -2,7 +2,6 @@ package app.momently.data
 
 import app.momently.media.*
 import java.nio.file.Files
-import java.sql.DriverManager
 import kotlin.io.encoding.Base64
 import kotlin.test.*
 import kotlinx.coroutines.*
@@ -92,27 +91,6 @@ class SteamArtTest {
             library.waitForImages()
         } finally { job.cancelAndJoin(); library.close() }
         assertEquals(listOf(base + "b.png"), online.requested)
-    }
-
-    @Test fun version47KeepsProgressAndBackfillsWithoutAPlayerFile() = runBlocking {
-        val root = Files.createTempDirectory("steam-upgrade")
-        val path = root.resolve("library.db")
-        try {
-            val old = openMediaLibrary(path)
-            val id = try { old.save() } finally { old.close() }
-            DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
-                db.createStatement().use { sql ->
-                    sql.execute("DROP TABLE steam_achievement_art")
-                    sql.execute("PRAGMA user_version = 47")
-                }
-            }
-            val current = openMediaLibrary(path)
-            try {
-                val urls = current.store.art.resolve(id, null, Online())
-                assertEquals(setOf(base + "a.png", base + "b.png"), urls.map { it.second }.toSet())
-                assertEquals(sample, current.enrichment.clientProgress!!.observe(id).first().single())
-            } finally { current.close() }
-        } finally { root.toFile().deleteRecursively() }
     }
 
     @Test fun clearingDoesNotRefillOldIconsWhenAnotherAchievementUnlocks() = library { open ->

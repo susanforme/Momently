@@ -1,4 +1,0 @@
-<resources>
-    <!-- Kept for labels in legacy conflict reports until the sync transition. -->
-    <string name="custom_title">Legacy data</string>
-</resources>

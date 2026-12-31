@@ -1,2 +1,0 @@
-ALTER TABLE metadata_link ADD COLUMN screen_info TEXT;
-ALTER TABLE metadata_link ADD COLUMN screen_expires INTEGER;

@@ -54,7 +54,7 @@
 
 ## Schema 交接
 
-本分支针对新库开发。迁移序号由存储分支统一分配。将下列 .sq 文件首个具名查询之前的 DDL 纳入统一迁移，各段仅执行一次。主表为既有 game_entry、server_profile 和 music_song。已将四段依次应用于测试库的现有 30 项迁移之后，SQLite 完整性与外键检查通过。该检查不代表旧开发库已自动升级。
+四组表直接由下列 `.sq` 定义，依赖主表 game_entry、server_profile 和 music_song。开发期只验证当前建库和重启。
 
 |SQLDelight 文件|新表|关联和删除|
 |---|---|---|

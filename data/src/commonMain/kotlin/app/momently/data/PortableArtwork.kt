@@ -56,7 +56,7 @@ internal data class PortableCover(
     val width: Long, val height: Long, val original: String?, val role: String = "COVER",
     val sha256: String? = null,
 ) {
-    fun validate(links: Map<Triple<String, String, String>, PortableLink>, requireDigest: Boolean) {
+    fun validate(links: Map<Triple<String, String, String>, PortableLink>) {
         val type = ArtworkSource.valueOf(source)
         require(type != ArtworkSource.SERVER && type != ArtworkSource.TMDB)
         require(type != ArtworkSource.STEAM && type != ArtworkSource.EPIC)
@@ -65,7 +65,7 @@ internal data class PortableCover(
         if (type == ArtworkSource.FILE) {
             require(url == null)
             val bytes = Base64.decode(requireNotNull(original))
-            if (requireDigest || sha256 != null) require(sha256 == bytes.originalDigest())
+            require(sha256 == bytes.originalDigest())
             val image = inspectArtwork(bytes)
             require(image.width.toLong() == width && image.height.toLong() == height)
             return
@@ -83,7 +83,7 @@ internal data class PortableArtwork(
     val links: List<PortableLink>,
     val covers: List<PortableCover>,
 ) {
-    fun validate(owners: Map<String, Set<String>>, requireDigest: Boolean) {
+    fun validate(owners: Map<String, Set<String>>) {
         val index = links.associateBy { Triple(it.kind, it.owner, it.provider) }
         require(covers.distinctBy { Triple(it.kind, it.owner, it.role) }.size == covers.size)
         val variants = mutableSetOf<Pair<Triple<String, String, String>, String>>()
@@ -99,7 +99,7 @@ internal data class PortableArtwork(
         }
         for (cover in covers) {
             require(cover.owner in owners[cover.kind].orEmpty())
-            cover.validate(index, requireDigest)
+            cover.validate(index)
         }
     }
 
@@ -126,7 +126,7 @@ internal fun MomentlyDatabase.portableArtwork(
 ): PortableArtwork {
     fun include(kind: String, id: String) = refs == null || MediaRef(MediaKind.valueOf(kind), id) in refs
     val links = enrichmentQueries.exportLinks(::PortableLink).executeAsList().filter { include(it.kind, it.owner) }
-    val excluded = if (embedFiles) privateDigests(files) else emptySet()
+    val excluded = if (embedFiles) privateDigests() else emptySet()
     var budget = maxBytes
     val covers = enrichmentQueries.exportCovers().executeAsList().mapNotNull { row ->
         if (!include(row.media_kind, row.media_id)) return@mapNotNull null

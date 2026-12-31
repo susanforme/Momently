@@ -205,7 +205,7 @@ private fun dateChoices(local: JsonObject, remote: JsonObject, base: JsonObject?
 internal class JournalMerge(
     local: String, remote: String?, base: String?, matches: Map<MediaRef, MediaRef> = emptyMap(),
 ) {
-    private fun parse(text: String) = JsonObject(Json.parseToJsonElement(text).jsonObject - "customFields")
+    private fun parse(text: String) = Json.parseToJsonElement(text).jsonObject
     private val theirs = remote?.let(::parse) ?: JsonObject(emptyMap())
     private val identities = JournalIdentities(parse(local), theirs, base?.let(::parse), matches)
     private val ours = distinguishCuts(identities.normalizedLocal, theirs)

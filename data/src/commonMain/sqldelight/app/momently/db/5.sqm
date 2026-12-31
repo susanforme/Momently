@@ -1,1 +1,0 @@
-ALTER TABLE personal_movie ADD COLUMN seen_without_history INTEGER NOT NULL DEFAULT 0 CHECK(seen_without_history IN (0, 1));

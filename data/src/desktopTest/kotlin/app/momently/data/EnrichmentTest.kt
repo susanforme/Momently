@@ -283,49 +283,6 @@ class EnrichmentTest {
         }
     }
 
-    @Test
-    fun upgradesChunkedOriginalsWithoutRetainingDownloadedBytes() = withDatabase { path ->
-        val ref = path.useLibrary {
-            MediaRef(MediaKind.MOVIE, movies.addMovie("Old cover", null, null, null))
-        }
-        DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
-            db.createStatement().use { s ->
-                // Recreate the legacy image tables on this disposable v16 fixture.
-                s.execute("DROP TABLE screenshot_thumbnail")
-                s.execute("DROP TABLE screenshot_link")
-                s.execute("DROP TABLE screenshot_asset")
-                s.execute("DROP TABLE IF EXISTS journal_game_alias")
-                s.execute("ALTER TABLE metadata_link DROP COLUMN screen_info")
-                s.execute("ALTER TABLE metadata_link DROP COLUMN screen_expires")
-                s.execute("DROP TABLE original_integrity")
-                s.execute("DROP TABLE thumbnail_cache")
-                s.execute("DROP TABLE artwork_cache")
-                s.execute("DROP TABLE pending_original")
-                s.execute("DROP TABLE artwork")
-                s.execute("CREATE TABLE artwork(media_kind TEXT, media_id TEXT, art_source TEXT, url TEXT, width INTEGER, height INTEGER)")
-                s.execute("CREATE TABLE artwork_chunk(media_kind TEXT, media_id TEXT, chunk_no INTEGER, payload BLOB)")
-                s.execute("CREATE TABLE artwork_cache(access_sequence INTEGER, media_kind TEXT, media_id TEXT, byte_count INTEGER)")
-                s.execute("INSERT INTO artwork VALUES ('MOVIE', '${ref.id}', 'FILE', NULL, 800, 600)")
-                s.execute("INSERT INTO artwork_chunk VALUES ('MOVIE', '${ref.id}', 1, X'0304')")
-                s.execute("INSERT INTO artwork_chunk VALUES ('MOVIE', '${ref.id}', 0, X'0102')")
-                s.execute("DROP TABLE steam_game_title")
-                for (column in listOf("custom_title", "ownership", "device", "completed_on", "started_on", "release_date", "genre", "publisher", "developer")) {
-                    s.execute("ALTER TABLE game_entry DROP COLUMN $column")
-                }
-                s.execute("ALTER TABLE game_session DROP COLUMN started_at")
-                s.execute("ALTER TABLE game_session DROP COLUMN note")
-                s.execute("PRAGMA user_version = 16")
-            }
-        }
-        repeat(2) {
-            path.useLibrary {
-                enrichment.clearCache()
-                assertTrue(screenshots.list().first().isEmpty())
-                assertContentEquals(byteArrayOf(1, 2, 3, 4), enrichment.artwork(ref).first()?.bytes)
-                assertEquals(4L, enrichment.artworkUsage().originals)
-            }
-        }
-    }
     private val film = MetadataCandidate(
         ProviderId.TMDB, "42", "Selected title", "Remote synopsis", "en-US",
         "https://www.themoviedb.org/movie/42", "https://image.tmdb.org/t/p/w342/film.jpg",

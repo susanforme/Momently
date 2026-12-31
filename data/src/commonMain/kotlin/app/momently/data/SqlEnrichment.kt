@@ -19,7 +19,6 @@ import kotlinx.coroutines.withContext
 import okio.IOException
 
 private const val THUMBNAIL_BYTES = 64L * 1024 * 1024
-private const val RETAIN_UNTIL_CLEARED = Long.MAX_VALUE
 internal val artworkWrites = Mutex()
 private val Cover.local get() = art_source == ArtworkSource.FILE.name
 private fun String.provider() = when (this) {
@@ -44,63 +43,10 @@ internal class SqlEnrichment(
 
     init {
         purgeExpired()
-        // The original download directory was OS-reclaimable. Move each indexed file once.
-        for (entry in queries.legacyDownloads(RETAIN_UNTIL_CLEARED).executeAsList()) {
-            if (files.retainDownload(entry.file_key, entry.byte_count)) {
-                queries.retainDownload(RETAIN_UNTIL_CLEARED, entry.file_key)
-            }
-        }
-
-        // Each legacy import commits independently. A failed file write leaves the source intact.
-        for ((kind, id) in queries.pendingOriginals().executeAsList()) {
-            var key: String? = null
-            try {
-                database.transaction {
-                    val chunks = queries.originalChunks(kind, id).executeAsList()
-                    if (chunks.isEmpty()) return@transaction
-                    val buffer = okio.Buffer()
-                    for (chunk in chunks) buffer.write(chunk)
-                    val bytes = buffer.readByteArray()
-                    val saved = files.save(true, bytes)
-                    key = saved
-                    queries.finishOriginal(saved, kind, id)
-                    database.recordOriginal(saved, bytes)
-                    queries.removeChunks(kind, id)
-                }
-            } catch (failure: Throwable) {
-                key?.let { files.remove(true, it) }
-                throw failure
-            }
-        }
     }
 
     private fun requireOwner(ref: MediaRef) {
         require(queries.mediaOwner(ref.kind.name, ref.id).executeAsOne() == 1L)
-    }
-
-    override fun customFields(ref: MediaRef) =
-        database.customFieldsQueries.fieldsForMedia(ref.kind.name, ref.id, ::CustomField)
-            .asFlow().mapToList(Dispatchers.IO)
-
-    private suspend fun writeField(ref: MediaRef, change: () -> Long) = withContext(Dispatchers.IO) {
-        database.transaction {
-            check(database.managementQueries.ownerState(ref.kind.name, ref.id).executeAsOneOrNull() == false)
-            // A stale edit, deletion or undo must never replace another edit.
-            check(change() == 1L)
-        }
-    }
-
-    override suspend fun saveCustomField(ref: MediaRef, field: CustomField, previous: CustomField?) = writeField(ref) {
-        val fields = database.customFieldsQueries
-        if (previous == null) {
-            fields.insertCustomField(ref.kind.name, ref.id, field.name, field.value).value
-        } else {
-            fields.editCustomField(field.name, field.value, ref.kind.name, ref.id, previous.name, previous.value).value
-        }
-    }
-
-    override suspend fun deleteCustomField(ref: MediaRef, expected: CustomField) = writeField(ref) {
-        database.customFieldsQueries.deleteCustomField(ref.kind.name, ref.id, expected.name, expected.value).value
     }
 
     private fun snapshots(ref: MediaRef) = queries.metadataLinks(ref.kind.name, ref.id) {
@@ -400,7 +346,7 @@ internal class SqlEnrichment(
                     if (local) {
                         database.recordOriginal(key, bytes)
                     } else {
-                        queries.saveCacheEntry(key, bytes.size.toLong(), RETAIN_UNTIL_CLEARED)
+                        queries.saveCacheEntry(key, bytes.size.toLong())
                     }
                 }
             } catch (failure: Throwable) {
@@ -436,7 +382,7 @@ internal class SqlEnrichment(
             val key = row.file_key
             val size = key?.let(sizes::get)
             if (key != null && size != null && size in 1L..MAX_ARTWORK_BYTES &&
-                (row.byte_count == null || row.byte_count == size) &&
+                row.byte_count == size &&
                 (!verifyOriginals || database.readOriginal(files, key) != null)) return@mapNotNull null
             val ref = MediaRef(MediaKind.valueOf(row.media_kind), row.media_id)
             val role = ArtworkRole.valueOf(row.role)

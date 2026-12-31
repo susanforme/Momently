@@ -39,22 +39,13 @@ CREATE INDEX account_posters ON artwork(server_profile_id, server_remote_id);
 CREATE TABLE artwork_cache (
     access_sequence INTEGER PRIMARY KEY,
     file_key TEXT NOT NULL UNIQUE REFERENCES artwork(file_key) ON DELETE CASCADE,
-    byte_count INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL DEFAULT 0
+    byte_count INTEGER NOT NULL
 );
 
 CREATE TABLE thumbnail_cache (
     access_sequence INTEGER PRIMARY KEY,
     file_key TEXT NOT NULL UNIQUE REFERENCES artwork(file_key) ON DELETE CASCADE,
     byte_count INTEGER NOT NULL
-);
-
-CREATE TABLE pending_original (
-    media_kind TEXT NOT NULL,
-    media_id TEXT NOT NULL,
-    chunk_no INTEGER NOT NULL,
-    payload BLOB NOT NULL,
-    PRIMARY KEY (media_kind, media_id, chunk_no)
 );
 
 mediaOwner:
@@ -112,26 +103,8 @@ SELECT media_kind, media_id, server_remote_id, file_key FROM artwork WHERE serve
 removeServerCovers:
 DELETE FROM artwork WHERE server_profile_id = ?;
 
-pendingOriginals:
-SELECT DISTINCT media_kind, media_id FROM pending_original;
-
-originalChunks:
-SELECT payload FROM pending_original WHERE media_kind = ? AND media_id = ? ORDER BY chunk_no;
-
-finishOriginal:
-UPDATE artwork SET file_key = ? WHERE media_kind = ? AND media_id = ?;
-
-removeChunks:
-DELETE FROM pending_original WHERE media_kind = ? AND media_id = ?;
-
 saveCacheEntry:
-INSERT INTO artwork_cache(file_key, byte_count, expires_at) VALUES (?, ?, ?);
-
-legacyDownloads:
-SELECT file_key, byte_count FROM artwork_cache WHERE expires_at <> ?;
-
-retainDownload:
-UPDATE artwork_cache SET expires_at = ? WHERE file_key = ?;
+INSERT INTO artwork_cache(file_key, byte_count) VALUES (?, ?);
 
 missingDownloads:
 SELECT file_key FROM artwork WHERE art_source <> 'FILE' AND file_key IS NOT NULL

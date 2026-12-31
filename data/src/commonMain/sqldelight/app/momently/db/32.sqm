@@ -1,7 +1,0 @@
-CREATE TABLE IF NOT EXISTS journal_game_alias (
-    alias_id TEXT NOT NULL PRIMARY KEY,
-    game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
-    CHECK(alias_id <> game_id)
-);
-
-CREATE INDEX IF NOT EXISTS journal_game_alias_owner ON journal_game_alias(game_id);

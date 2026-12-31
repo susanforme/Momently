@@ -5,7 +5,6 @@ import io.ktor.http.*
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
-import java.sql.DriverManager
 import javax.imageio.ImageIO
 import kotlin.test.*
 import kotlinx.coroutines.flow.first
@@ -83,9 +82,6 @@ class ImageCachePolicyTest {
                 ref
             } finally {
                 library.close()
-            }
-            DriverManager.getConnection("jdbc:sqlite:$path").use { connection ->
-                connection.createStatement().use { it.execute("UPDATE artwork_cache SET expires_at = 1") }
             }
             val reopened = openMediaLibrary(path)
             try {

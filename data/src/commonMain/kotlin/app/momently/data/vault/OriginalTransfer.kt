@@ -55,7 +55,7 @@ internal suspend fun prepareOriginals(library: SqlLibraryBackup, versions: Versi
         require(objectName.matches(item.digest) && item.chunks.size in 1..(MAX_ARTWORK_BYTES + CHUNK - 1) / CHUNK)
         require(item.chunks.all { objectName.matches(it) })
     }
-    val excluded = actual.db.privateDigests(actual.files)
+    val excluded = actual.db.privateDigests()
     val uploads = actual.candidates(excluded).filterKeys { it !in slots }
     val arrivals = slots.filter { (slot, value) -> value.digest !in excluded && actual.available(slot) }
     val titles = library.exportEntries().associate { it.ref to it.title }
@@ -66,7 +66,7 @@ internal suspend fun prepareOriginals(library: SqlLibraryBackup, versions: Versi
     }
     fun verifyLocal() {
         val now = Originals(library)
-        val private = now.db.privateDigests(now.files)
+        val private = now.db.privateDigests()
         if (now.aliases != actual.aliases || now.candidates(private).filterKeys { it !in slots } != uploads ||
             arrivals.any { (slot, item) -> !now.available(slot) || item.digest in private }) throw VaultChanged()
     }

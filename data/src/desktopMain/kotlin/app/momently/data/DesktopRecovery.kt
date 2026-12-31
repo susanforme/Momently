@@ -86,7 +86,7 @@ private suspend fun restoreAndVerify(database: Path, document: String, artwork: 
     val reopened = openMediaLibrary(database)
     try {
         // Re-export reads every included original and checks its digest. Fail closed on
-        // dropped records, legacy fields or normalization that would change the snapshot.
+        // dropped records or normalization that would change the snapshot.
         check((reopened.backup as SqlLibraryBackup).exportVersion(artwork) == document)
         reopened.rebuildSearchIndex()
         val all = SearchFilter(kinds = MediaKind.entries.toSet())

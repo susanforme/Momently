@@ -69,7 +69,6 @@ class SearchActivityTest {
         val ref = MediaRef(MediaKind.MOVIE, movie)
         management.addTag(setOf(ref), "Coast")
         management.setFavorite(setOf(ref), true)
-        enrichment.saveCustomField(ref, CustomField("Venue", "The Lighthouse"))
         val outside = movies.addMovie("Outside", null, null, WatchDraft(LocalDate(2024, 2, 28)))
         movies.addWatch(outside, WatchDraft(later))
         val game = games.saveGame(null, GameDraft("Game", startedOn = day, priorMinutes = 30))
@@ -84,8 +83,6 @@ class SearchActivityTest {
         val extras = sameDay.copy(favoritesOnly = true, tags = setOf("Coast"), fromYear = 2009, minRating = 16,
             statuses = setOf(MOVIE_WATCHED))
         assertEquals(listOf(movie), ids(extras, "Coast"))
-        assertTrue(ids(extras, "lighthouse").isEmpty())
-        assertTrue(ids(SearchFilter(), "Venue").isEmpty())
         val session = games.games.first().single().sessions.single()
         val gameRef = MediaRef(MediaKind.GAME, game)
         management.trashEvent(gameRef, session.id)

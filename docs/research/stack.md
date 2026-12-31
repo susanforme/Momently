@@ -41,6 +41,6 @@
 
 1. 详情包含作品、发行、跨语言文字和本人记录。把列表投影、每季统计、复合键游标和同步去重写成可评审的 .sq，能直接对照 EXPLAIN QUERY PLAN。编译期类型检查覆盖不了设备运行库或错误的业务聚合。
 2. [驱动文档](https://sqldelight.github.io/sqldelight/latest/multiplatform_sqlite/)列出 AndroidSqliteDriver、NativeSqliteDriver、JdbcSqliteDriver。前两者与平台 SQLite 配置有关，桌面 JDBC 另有原生库。每条路径实测 sqlite_version()、编译选项、外键、事务和临时 FTS 建表。不要拿代码生成方言当成实际引擎。
-3. [.sq 与 .sqm](https://sqldelight.github.io/sqldelight/latest/multiplatform_sqlite/migrations/)分别维护最新建库和逐版升级。保存版本基线，启用迁移校验，每个历史快照都测升级、异常回滚和重新打开，特别核实桌面首次创建与版本推进。不得用删除库解决升级问题。
+3. 开发期由 `.sq` 定义新库，三种驱动共用 [CurrentSchema](../../data/src/commonMain/kotlin/app/momently/data/CurrentSchema.kt)。没有迁移文件时，SQLDelight 生成的版本会回到 1。当前基线沿用 49，拒绝打开其他版本并保留文件。正式发布前再确定[迁移策略](https://sqldelight.github.io/sqldelight/latest/multiplatform_sqlite/migrations/)。
 4. [SQLDelight 2.4.1 的 FTS5 示例](https://github.com/sqldelight/sqldelight/blob/2.4.1/docs/common/fts5_virtual_tables.md)要求注意隐藏列别名。[SQLite FTS5](https://sqlite.org/fts5.html) 的 trigram MATCH 对不足三个 Unicode 字符的子串不命中。用“异形”“三体”、含空格英文、简繁异名和一字标题测召回。先用规范化别名的等值和前缀索引，短词可限范围做包含查询。FTS 为可重建旁表，缺能力时不阻断主库迁移。
 5. 对照条件：如果跨端必需相同 SQLite 特性，针对同一数据集比较 SQLDelight 驱动与 Room + bundled 的实际引擎、迁移、冷构建、增量和安装包体积。未测到差异前，不以“最佳实践”代替测试。

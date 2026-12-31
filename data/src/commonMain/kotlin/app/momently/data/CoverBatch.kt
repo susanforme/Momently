@@ -229,7 +229,7 @@ class CoverBatch internal constructor(
                     art.deleteArtwork("GAME", ref.id, "COVER")
                     art.saveArtwork("GAME", ref.id, "COVER", "STEAM", url, poster.width.toLong(),
                         poster.height.toLong(), key, null, null)
-                    art.saveCacheEntry(key, data.size.toLong(), Long.MAX_VALUE)
+                    art.saveCacheEntry(key, data.size.toLong())
                 }
             } catch (failure: Throwable) {
                 if (bytes == null) files.remove(false, key)

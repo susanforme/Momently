@@ -13,7 +13,6 @@ internal class ArtworkFiles(originals: String, cache: String) {
     private val fs = FileSystem.SYSTEM
     internal val library = originals.toPath()
     private val cacheRoot = cache.toPath()
-    private val legacyDownloads = cacheRoot / "downloads"
     private val previews = cacheRoot / "thumbs-480-v1"
     // Keep saved images out of OS-reclaimable cache storage, separate from user originals.
     private val retained = library / "saved-images"
@@ -63,19 +62,6 @@ internal class ArtworkFiles(originals: String, cache: String) {
         return key
     }
 
-    fun retainDownload(key: String, size: Long): Boolean {
-        val bytes = readFile(legacyDownloads, key) ?: return readFile(retained, key)?.size?.toLong() == size
-        if (bytes.size.toLong() != size) return false
-        return try {
-            write(retained, key, bytes)
-            discard(legacyDownloads.asset(key))
-            true
-        } catch (_: IOException) {
-            // Leave the old download readable and retry on the next open.
-            false
-        }
-    }
-
     fun saveThumbnail(key: String, bytes: ByteArray) = write(previews, key, bytes)
 
     private fun path(local: Boolean, key: String) = (if (local) library else retained).asset(key)
@@ -83,14 +69,14 @@ internal class ArtworkFiles(originals: String, cache: String) {
     fun hasDownload(key: String): Boolean {
         fun exists(folder: Path) =
             directoryExists(folder) && (regularSize(folder.asset(key)) ?: 0L) in 1L..MAX_ARTWORK_BYTES
-        return try { exists(retained) || exists(legacyDownloads) } catch (_: IOException) { false }
+        return try { exists(retained) } catch (_: IOException) { false }
     }
 
     fun readThumbnail(key: String): ByteArray? = readFile(previews, key)
 
     fun read(local: Boolean, key: String, preview: Boolean = false): ByteArray? =
         if (local) readFile(library, key, preview)
-        else readFile(retained, key, preview) ?: readFile(legacyDownloads, key, preview)
+        else readFile(retained, key, preview)
 
     private fun readFile(folder: Path, key: String, preview: Boolean = false): ByteArray? {
         return try {
@@ -121,7 +107,6 @@ internal class ArtworkFiles(originals: String, cache: String) {
     fun remove(local: Boolean, key: String) {
         discardThumbnail(key)
         discard(path(local, key))
-        if (!local) discard(legacyDownloads.asset(key))
     }
 
     private fun entries(folder: Path): List<Path> {
@@ -153,14 +138,13 @@ internal class ArtworkFiles(originals: String, cache: String) {
             false
         }
         val savedBytes = if (readable) size(retained, downloadKeys) else 0L
-        val downloaded = size(legacyDownloads, downloadKeys) + savedBytes
-        return ArtworkUsage(originalBytes, downloaded, size(previews, previewKeys), pending)
+        return ArtworkUsage(originalBytes, savedBytes, size(previews, previewKeys), pending)
     }
 
     fun clearCache() {
         // Try all directories even when one is inaccessible. Never follow a directory link.
         var failed = false
-        for (folder in listOf(legacyDownloads, previews, retained)) {
+        for (folder in listOf(previews, retained)) {
             try {
                 for (entry in entries(folder)) {
                     try {

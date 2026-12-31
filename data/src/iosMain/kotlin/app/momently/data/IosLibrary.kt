@@ -1,7 +1,6 @@
 package app.momently.data
 
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
-import app.momently.db.MomentlyDatabase
 import app.momently.media.MediaLibrary
 import app.momently.data.vault.VaultHome
 import app.momently.data.vault.scheduleKey
@@ -9,7 +8,7 @@ import platform.Foundation.NSHomeDirectory
 
 fun openMediaLibrary(): MediaLibrary {
     val driver = NativeSqliteDriver(
-        schema = MomentlyDatabase.Schema,
+        schema = CurrentSchema,
         name = DATABASE_NAME,
         onConfiguration = { config ->
             config.copy(extendedConfig = config.extendedConfig.copy(foreignKeyConstraints = true))

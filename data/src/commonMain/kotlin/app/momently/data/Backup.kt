@@ -89,8 +89,6 @@ internal class SqlLibraryBackup(
     internal fun validateVersion(json: String, artwork: Boolean) {
         val snapshot = decode(json, MAX_VERSION_BYTES)
         require((snapshot.artwork != null) == artwork)
-        // The archive preserves exact payload bytes. Refuse legacy device-only rows
-        // or a noncanonical document instead of copying data that restore would drop.
         require(Json.encodeToString(Snapshot.serializer(), snapshot) == json)
     }
 
@@ -366,10 +364,7 @@ internal class SqlLibraryBackup(
 
     private fun decode(json: String, maxBytes: Int = MAX_BACKUP_BYTES): Snapshot {
         json.checkSize(maxBytes)
-        // Decode legacy rows only to recognize older documents. They never reach preview,
-        // change comparison, imports or the local table holding the original device's values.
-        return Json.decodeFromString(Snapshot.serializer(), json)
-            .copy(customFields = emptyList()).also { it.validate() }
+        return Json.decodeFromString(Snapshot.serializer(), json).also { it.validate() }
     }
 
     private fun String.checkSize(maxBytes: Int) {
@@ -717,7 +712,6 @@ private data class Snapshot(
     val credits: List<CreditRow> = emptyList(),
     val listens: List<ListenRow>,
     val trash: List<TrashRow> = emptyList(),
-    val customFields: List<FieldRow> = emptyList(),
     val tags: List<TagRow> = emptyList(),
     val artwork: PortableArtwork? = null,
 ) {
@@ -729,7 +723,6 @@ private data class Snapshot(
         canRestore,
         artwork?.covers?.count { it.original != null } ?: 0,
         workIdentities.size + steamLinks().size,
-        artwork?.covers?.any { it.original != null && it.sha256 == null } == true,
         artistProfiles.size, albumProfiles.size,
     )
 
@@ -757,8 +750,8 @@ private data class Snapshot(
     }
 
     fun validate() {
-        require(format == FORMAT && (version == JOURNAL_VERSION || version == ARTWORK_VERSION))
-        require(version != ARTWORK_VERSION || artwork != null)
+        require(format == FORMAT)
+        require(version == if (artwork == null) JOURNAL_VERSION else ARTWORK_VERSION)
         val latest = latestBackupDate(Clock.System.now())
         fun validateDate(text: String) {
             val date = LocalDate.parse(text)
@@ -976,7 +969,7 @@ private data class Snapshot(
         }
         val claims = mutableSetOf<ScopedIdentity>()
         forEachIdentity { _, claim -> require(claims.add(claim)) }
-        artwork?.validate(owners, requireDigest = version == ARTWORK_VERSION)
+        artwork?.validate(owners)
         trash.requireUnique { it.kind to it.mediaId }
         trash.forEach { require(it.mediaId in owners[it.kind].orEmpty() && it.trashedAt > 0) }
         tags.requireUnique { it }
@@ -1383,9 +1376,6 @@ private data class ListenRow(val id: String, val songId: String, val date: Strin
 
 @Serializable
 private data class TrashRow(val kind: String, val mediaId: String, val trashedAt: Long)
-
-@Serializable
-private data class FieldRow(val kind: String, val mediaId: String, val name: String, val value: String)
 
 @Serializable
 private data class TagRow(val kind: String, val mediaId: String, val tag: String)

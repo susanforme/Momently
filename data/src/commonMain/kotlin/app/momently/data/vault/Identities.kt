@@ -127,7 +127,7 @@ internal class GameIndex(doc: JsonObject) {
 // Include every side in the decision so the first rename still matches the old baseline ID.
 private sealed interface CatalogKey {
     data class Profile(val id: String) : CatalogKey
-    data class Legacy(val name: String, val artist: String? = null) : CatalogKey
+    data class ByName(val name: String, val artist: String? = null) : CatalogKey
 }
 
 private class JournalKeys(remote: JsonObject, private val documents: List<JsonObject>) {
@@ -164,12 +164,12 @@ private class JournalKeys(remote: JsonObject, private val documents: List<JsonOb
         val seriesIds = works.getValue("SERIES")
         val artistIds = artists.index(doc.rows("artists")) {
             val id = it.text("id")
-            if (id in artistProfiles) CatalogKey.Profile(id) else CatalogKey.Legacy(it.text("name"))
+            if (id in artistProfiles) CatalogKey.Profile(id) else CatalogKey.ByName(it.text("name"))
         }
         val albumIds = albums.index(doc.rows("albums")) {
             val id = it.text("id")
             val artist = artistIds.resolve(it.text("artistId"))
-            if (id in albumProfiles) CatalogKey.Profile(id) else CatalogKey.Legacy(it.text("title"), artist)
+            if (id in albumProfiles) CatalogKey.Profile(id) else CatalogKey.ByName(it.text("title"), artist)
         }
         val seasonRows = doc.rows("seasons")
         val seasonIds = seasons.index(seasonRows) { seriesIds.resolve(it.text("seriesId")) to it.number() }

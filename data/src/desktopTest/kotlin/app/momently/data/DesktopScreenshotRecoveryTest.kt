@@ -95,7 +95,7 @@ class DesktopScreenshotRecoveryTest {
         candidate.useLibrary {
             assertTrue(screenshots.list().first().isEmpty())
             val sql = backup as SqlLibraryBackup
-            assertEquals(originals.take(3).map { it.originalDigest() }.toSet(), sql.database.privateDigests(sql.files))
+            assertEquals(originals.take(3).map { it.originalDigest() }.toSet(), sql.database.privateDigests())
             assertEquals(1, backup.preview(backup.exportJson(true)).originals)
         }
     }

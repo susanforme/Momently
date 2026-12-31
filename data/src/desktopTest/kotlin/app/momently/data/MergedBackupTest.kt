@@ -100,7 +100,6 @@ class MergedBackupTest {
             games.addRelation(GameRelation(editionId, gameId, GameRelationType.OTHER_PLATFORM))
             val ref = MediaRef(MediaKind.GAME, gameId)
             management.addTag(setOf(ref), "Old")
-            enrichment.saveCustomField(ref, CustomField("Shop", "A"))
             backup.exportJson()
         }
         val (trashed, restored) = other.library {
@@ -128,7 +127,6 @@ class MergedBackupTest {
             val ref = MediaRef(MediaKind.GAME, relation.targetId)
             management.removeTag(setOf(ref), "Old")
             management.addTag(setOf(ref), "New")
-            enrichment.saveCustomField(ref, CustomField("Shop", "B"))
             management.trash(setOf(ref))
             val trashed = backup.exportJson()
             management.restore(setOf(ref))

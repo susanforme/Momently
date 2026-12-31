@@ -8,7 +8,7 @@
 MOMENTLY_SEARCH_BENCH=1 ./gradlew :data:desktopTest --rerun --tests '*Search*Test' --info
 ```
 
-[SearchPagingTest](../../data/src/desktopTest/kotlin/app/momently/data/SearchPagingTest.kt) 使用临时文件数据库。电影、游戏、剧集和歌曲各占四分之一。每部电影有一次观看记录，部分歌曲有标签，部分游戏有已停用的旧字段。标题为 Moon 或 moon、月海和 37 个重复编号之一。对照查询单独从四张表读取标题和 ID，按 SQLite 的标题 NOCASE、类别、本地 ID 排序，在测试端按字面筛选。逐项比对全量结果的 ID 和顺序、前 50 项和是否有下一页。另测同名作品跨页、连续输入、编辑后首次查询、冷查询读取行数以及热查询是否重复读取数据库。
+[SearchPagingTest](../../data/src/desktopTest/kotlin/app/momently/data/SearchPagingTest.kt) 使用临时文件数据库。电影、游戏、剧集和歌曲各占四分之一。每部电影有一次观看记录，部分歌曲有标签。标题为 Moon 或 moon、月海和 37 个重复编号之一。对照查询单独从四张表读取标题和 ID，按 SQLite 的标题 NOCASE、类别、本地 ID 排序，在测试端按字面筛选。逐项比对全量结果的 ID 和顺序、前 50 项和是否有下一页。另测同名作品跨页、连续输入、编辑后首次查询、冷查询读取行数以及热查询是否重复读取数据库。
 
 ## 桌面实测
 
@@ -20,7 +20,7 @@ Linux x86_64 云环境，AMD EPYC 9V74，4 核配额，16 GiB 内存，Temurin 2
 | 月海 | 10,000 | 5.059 | 0.309 | 100,000 | 7.110 | 0.211 |
 | oN 月海 | 10,000 | 4.772 | 0.310 | 100,000 | 8.941 | 0.991 |
 | Moon 月海 36 | 268 | 0.520 | 0.277 | 2,700 | 0.661 | 0.212 |
-| solo（仅在旧字段中） | 0 | 0.491 | 0.258 | 0 | 0.606 | 0.256 |
+| solo（历史测试数据） | 0 | 0.491 | 0.258 | 0 | 0.606 | 0.256 |
 | not-present | 0 | 0.430 | 0.252 | 0 | 0.359 | 0.468 |
 
 | 规模 | 打开已建库 | 首次建索引并取 50 项 | 改名至查到新名称 | 索引数值数组 | 文档文本 UTF-16 单元数 |
@@ -32,9 +32,9 @@ Linux x86_64 云环境，AMD EPYC 9V74，4 核配额，16 GiB 内存，Temurin 2
 
 ## 查询与失效
 
-- [Search.sq](../../data/src/commonMain/sqldelight/app/momently/db/Search.sq) 和 [MediaSearch](../../data/src/commonMain/kotlin/app/momently/data/MediaSearch.kt) 在首次有效查询时用本地事务读取可见文档。只展开白名单中的已保存来源资料。排除回收站、旧自定义字段、逐次历史备注、文件引用、账号绑定、图片地址和原始 JSON。来源过期会使缓存失效。当前数据层无截图表，未引入目录扫描或远程查找。
+- [Search.sq](../../data/src/commonMain/sqldelight/app/momently/db/Search.sq) 和 [MediaSearch](../../data/src/commonMain/kotlin/app/momently/data/MediaSearch.kt) 在首次有效查询时用本地事务读取可见文档。只展开白名单中的已保存来源资料。排除回收站、逐次历史备注、文件引用、账号绑定、图片地址和原始 JSON。来源过期会使缓存失效。搜索不扫描截图目录或请求远程服务。
 - [PostingIndex](../../data/src/commonMain/kotlin/app/momently/data/PostingIndex.kt) 用静态两层 B+ 树查本地 ID 哈希和一至三个 UTF-16 单元的查询前缀。单字、双字直接取短词倒排。长词从前缀开始找候选数最少的三元组，再对每条候选复检字面值、完整 ID 和筛选条件。仅折叠 ASCII 大小写。各端共用普通倒排，SQLite 无需 FTS5。未进行 FTS5 速度对比。
 - 文档序号沿用数据库排序。首屏的第 51 条命中只用于判断还有下一页。`searchAfter` 用上页末项的标题、类别和 ID 定位下一页，删除该项仍可继续。没有搜索词时按条件遍历文档，关闭全部条件后返回空结果。
 - 每个库句柄有独立的缓存。相关 SQLDelight 写入提交后，同一进程同一数据库的监听器收到失效通知，正在观察的搜索自动重新计算。查询使用版本校验和协程取消丢弃旧结果。写入后第一次有效查询会重建整个索引，十万项时这一步明显慢于热查询。
 - 换库时应关闭旧句柄并打开新库。原地恢复、合并或绕过 SQLDelight 的写入在提交后可调用 `MediaLibrary.rebuildSearchIndex()` 通知本句柄，下一次查询会重建。关闭句柄时移除监听器并释放缓存。跨进程文件修改没有自动通知。
-- [SearchIndexTest](../../data/src/desktopTest/kotlin/app/momently/data/SearchIndexTest.kt) 覆盖跨连接写入、游标删除、连续输入、字面复检、同名艺人和独立专辑、版本和季集、来源刷新及隐藏字段。旧备份恢复后仍可按正式名称搜索，旧字段名和值不会成为命中原因。
+- [SearchIndexTest](../../data/src/desktopTest/kotlin/app/momently/data/SearchIndexTest.kt) 覆盖跨连接写入、游标删除、连续输入、字面复检、同名艺人和独立专辑、版本和季集、来源刷新及隐藏字段。

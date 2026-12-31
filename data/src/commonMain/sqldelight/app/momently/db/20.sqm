@@ -1,5 +1,0 @@
-CREATE TABLE original_integrity (
-    file_key TEXT NOT NULL PRIMARY KEY REFERENCES artwork(file_key) ON DELETE CASCADE,
-    byte_count INTEGER NOT NULL,
-    digest TEXT NOT NULL
-);

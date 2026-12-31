@@ -37,7 +37,7 @@ private fun <T> Path.withSnapshot(
     )
     try {
         driver.executeQuery(null, "PRAGMA user_version", { cursor ->
-            check(cursor.next().value && cursor.getLong(0) == MomentlyDatabase.Schema.version)
+            check(cursor.next().value && cursor.getLong(0) == CurrentSchema.version)
             QueryResult.Value(Unit)
         }, 0).value
         return action(MomentlyDatabase(driver), files)
@@ -58,7 +58,7 @@ suspend fun reattachDesktopScreenshots(
         !restoredDatabase.parent.startsWith(safetyDatabase.parent))
     safetyDatabase.withSnapshot(readOnly = true) { safety, sourceFiles ->
         val originals = ScreenshotFiles(sourceFiles.library)
-        val privateDigests = safety.privateDigests(sourceFiles)
+        val privateDigests = safety.privateDigests()
         restoredDatabase.withSnapshot(readOnly = false) { restored, files ->
             val gallery = ScreenshotStore(restored, files)
             val queries = restored.screenshotsQueries

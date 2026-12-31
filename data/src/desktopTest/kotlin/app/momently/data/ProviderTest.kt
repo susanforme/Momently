@@ -102,7 +102,7 @@ class ProviderTest {
             PortableLink("SERIES", "owner", "TVMAZE", externalId, title, description, language, sourceUrl, imageUrl)
         }
         val cover = PortableCover("SERIES", "owner", "TVMAZE", original, 640, 960, null)
-        PortableArtwork(listOf(link), listOf(cover)).validate(mapOf("SERIES" to setOf("owner")), true)
+        PortableArtwork(listOf(link), listOf(cover)).validate(mapOf("SERIES" to setOf("owner")))
     }
 
     @Test

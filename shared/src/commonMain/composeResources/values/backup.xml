@@ -38,5 +38,4 @@
     <string name="backup_open_failed">Cannot read the file. Check access and try again.</string>
     <string name="backup_restore_failed">Restore failed. Check storage space and try again.</string>
     <string name="backup_original_unavailable">An imported original is missing or damaged. Run the original file check in Image storage, reselect the file in the entry, or export without artwork. No backup was written.</string>
-    <string name="backup_no_digest">This older backup lacks original file checksums. Check the imported images after restoring.</string>
 </resources>

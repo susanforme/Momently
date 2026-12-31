@@ -532,9 +532,6 @@ internal fun Summary(summary: BackupSummary, tag: String) {
             HorizontalDivider()
             SummaryRow(Res.string.backup_summary_events, summary.events)
             if (summary.originals > 0) SummaryRow(Res.string.backup_summary_originals, summary.originals)
-            if (summary.uncheckedOriginals) {
-                Text(stringResource(Res.string.backup_no_digest), color = MaterialTheme.colorScheme.error)
-            }
             if (summary.sources > 0) SummaryRow(Res.string.backup_summary_sources, summary.sources)
         }
     }

@@ -83,7 +83,7 @@ Open an entry, select **Cover** and the desired image role. For a file originall
 
 Under **Settings → Image storage**, refresh to check sizes or run **Check originals** to verify file contents against saved SHA-256 checksums. Older imports may lack checksums. The report lists affected entries and image roles, including entries in the trash. Restore a trashed entry first, then open its artwork, select the affected role, preview your replacement and confirm. Clearing the cache cannot recover a missing original.
 
-An unreadable original or checksum mismatch stops an export with artwork. You can still export your journal without artwork. New backups with artwork use format v2 and check image bytes before restore. A v1 backup with images but no checksums shows a warning. A checksum can reveal accidental damage. Only restore files you trust.
+An unreadable original or checksum mismatch stops an export with artwork. You can still export your journal without artwork. Records-only JSON uses v1. JSON with artwork uses v2 and requires a matching checksum for each embedded original. Import rejects unsupported combinations before writing. A checksum can reveal accidental damage. Only restore files you trust.
 
 On desktop, drag a single local image onto the artwork panel for the selected role. Check the preview and confirm to keep it. Cancelling leaves the original file and current image unchanged.
 
@@ -155,7 +155,7 @@ JSON exports default to password encryption. Plaintext requires an explicit choi
 - Choose **XLSX** for four filterable worksheets (Games, Movies, Series, Music) with frozen headings, or **CSV** for one combined table. Both summarize active titles, ratings, favorites, tags and activity. XLSX cells support up to 32,767 characters.
 - Neither spreadsheet can restore a library. Both omit trash, private notes, images and server data. Formula-like text is stored as text in XLSX and escaped in CSV. The exporter drops fields or tags that appear to contain paths, links or credentials. Check for personal data before sharing.
 
-Use test data during development. Database and backup compatibility between development builds is not guaranteed.
+Use test data during development. Momently opens only the current database version and does not upgrade or reset other libraries. Before switching builds, export your records and keep an offline copy of the closed library and its originals.
 
 ## Development
 

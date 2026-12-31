@@ -18,16 +18,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.momently.data.UnsupportedLibraryVersion
 import app.momently.data.servers.TokenVault
 import app.momently.media.MediaLibrary
 import app.momently.resources.Res
 import app.momently.resources.library_open_failed
 import app.momently.resources.library_retry
+import app.momently.resources.library_version_unsupported
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The platform root owns one database connection for the lifetime of its composition. */
@@ -41,7 +44,7 @@ fun LibraryHost(
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var library by remember(attempt) { mutableStateOf<MediaLibrary?>(null) }
-    var failed by remember(attempt) { mutableStateOf(false) }
+    var failure by remember(attempt) { mutableStateOf<StringResource?>(null) }
 
     LaunchedEffect(attempt) {
         var connection: MediaLibrary? = null
@@ -52,8 +55,10 @@ fun LibraryHost(
             awaitCancellation()
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: UnsupportedLibraryVersion) {
+            failure = Res.string.library_version_unsupported
         } catch (_: Exception) {
-            failed = true
+            failure = Res.string.library_open_failed
         } finally {
             withContext(NonCancellable + Dispatchers.Default) { connection?.close() }
         }
@@ -72,21 +77,21 @@ fun LibraryHost(
                     DesktopBar(ShellPage.Library, search = null)
                     HorizontalDivider()
                 }
-                LibraryLoading(failed) { attempt++ }
+                LibraryLoading(failure) { attempt++ }
             }
         }
     }
 }
 
 @Composable
-private fun LibraryLoading(failed: Boolean, retry: () -> Unit) {
+private fun LibraryLoading(failure: StringResource?, retry: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
-        if (failed) {
-            Text(stringResource(Res.string.library_open_failed))
+        if (failure != null) {
+            Text(stringResource(failure))
             StitchButton(onClick = retry) { Text(stringResource(Res.string.library_retry)) }
         } else {
             BusySpinner()

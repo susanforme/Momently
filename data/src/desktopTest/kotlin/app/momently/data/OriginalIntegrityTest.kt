@@ -66,7 +66,7 @@ class OriginalIntegrityTest {
     }
 
     @Test
-    fun rejectsSubstitutionBeforeWritingAndWarnsForUnsignedLegacyOriginals() = database { root ->
+    fun rejectsSubstitutionAndUnsignedOriginalsBeforeWriting() = database { root ->
         val ref = MediaRef(MediaKind.MUSIC, music.addSong(SongDraft("Sky", "Rain")))
         val original = image(12)
         enrichment.setArtwork(ref, inspectArtwork(original))
@@ -75,21 +75,19 @@ class OriginalIntegrityTest {
         assertTrue(json.contains(hash))
         val withoutDigest = json.replace(",\"sha256\":\"$hash\"", "")
         assertNotEquals(json, withoutDigest)
-        val legacy = withoutDigest.replace("\"version\":2", "\"version\":1")
+        val wrongFormat = json.replace("\"version\":2", "\"version\":1")
         val substituted = json.replace(java.util.Base64.getEncoder().encodeToString(original),
             java.util.Base64.getEncoder().encodeToString(image(99)))
         assertNotEquals(json, substituted)
         val restored = openMediaLibrary(root.resolve("another.db"))
         try {
-            for (bad in listOf(substituted, withoutDigest)) {
+            for (bad in listOf(substituted, withoutDigest, wrongFormat)) {
                 assertFailsWith<IllegalArgumentException> { restored.backup.preview(bad) }
                 assertFailsWith<IllegalArgumentException> { restored.backup.restore(bad) }
                 assertTrue(restored.music.songs.first().isEmpty())
                 assertEquals(0L, restored.enrichment.artworkUsage().originals)
             }
-            assertFalse(restored.backup.preview(json).uncheckedOriginals)
-            assertTrue(restored.backup.preview(legacy).uncheckedOriginals)
-            restored.backup.restore(legacy)
+            restored.backup.restore(json)
             assertContentEquals(original, restored.enrichment.artwork(ref).first()?.bytes)
             assertEquals(json, restored.backup.exportJson(true))
         } finally {
