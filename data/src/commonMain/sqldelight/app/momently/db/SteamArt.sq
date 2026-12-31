@@ -1,0 +1,32 @@
+CREATE TABLE steam_achievement_art (
+    app_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    unlocked INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    prefetch INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY(app_id, code, unlocked)
+);
+
+-- Only observe confirmed records. Cache writes must never trigger another scan.
+owners:
+SELECT DISTINCT game_id FROM client_progress WHERE platform = 'STEAM';
+
+localAwards:
+SELECT payload FROM client_progress WHERE platform = 'STEAM' AND game_id = ?;
+
+webAwards:
+SELECT code, unlocked, hidden, icon, locked_icon FROM steam_achievement
+WHERE game_id = ? AND app_id = ?;
+
+links:
+SELECT code, unlocked, url FROM steam_achievement_art WHERE app_id = ?;
+
+rememberLink:
+INSERT OR REPLACE INTO steam_achievement_art(app_id, code, unlocked, url) VALUES (?, ?, ?, ?);
+
+cachedUrls:
+SELECT url FROM steam_achievement_icon
+UNION SELECT url FROM steam_achievement_art WHERE prefetch = 0;
+
+pauseDownloads:
+UPDATE steam_achievement_art SET prefetch = 0;

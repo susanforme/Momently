@@ -451,6 +451,8 @@ internal class SqlEnrichment(
     override suspend fun clearCache() = withContext(Dispatchers.IO) {
         artworkWrites.withLock {
             database.transaction {
+                achievements.art.generation.value++
+                database.steamArtQueries.pauseDownloads()
                 database.steamAchievementsQueries.clearIcons()
                 queries.clearThumbnails()
                 database.screenshotsQueries.clearPreviews()

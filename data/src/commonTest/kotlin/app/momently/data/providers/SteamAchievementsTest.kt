@@ -187,4 +187,38 @@ class SteamAchievementsTest {
             }
         }
     }
+
+    @Test fun publicArtworkUsesOnlyAppIdAndMapsExactCodesAndSafePaths() = runTest {
+        val service = mock { request ->
+            assertEquals("https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/?appid=620&language=english",
+                request.url.toString())
+            assertNull(request.headers["x-webapi-key"])
+            assertNull(request.headers[HttpHeaders.Authorization])
+            assertNull(request.headers[HttpHeaders.Cookie])
+            respond("""{"response":{"achievements":[
+                {"internal_name":"ACH.a","icon":"color.jpg","icon_gray":"gray"},
+                {"internal_name":"ACH.A","icon":"../color.png","icon_gray":"https://example.com/a.jpg"}
+            ]}}""", headers = json)
+        }
+        try {
+            val urls = fetchPublicSteamIcons(service, "620")
+            val base = "https://shared.steamstatic.com/community_assets/images/apps/620/"
+            assertEquals(base + "color.jpg", urls.getValue("ACH.a").unlocked)
+            assertEquals(base + "gray.jpg", urls.getValue("ACH.a").locked)
+            assertNull(urls.getValue("ACH.A").locked)
+            assertNull(urls.getValue("ACH.A").unlocked)
+            assertNull(steamIconUrl("400", base + "color.jpg"))
+            assertNull(steamIconUrl("620", "x.jpg?app=1"))
+        } finally { service.close() }
+    }
+
+    @Test fun ambiguousOrForeignPublicDefinitionsAreRejected() = runTest {
+        for (body in listOf("""{"appid":400,"achievements":[]}""",
+            """{"achievements":[{"internal_name":"a"},{"internal_name":"a"}]}""")) {
+            val service = mock { respond("""{"response":$body}""", headers = json) }
+            try {
+                assertFailsWith<StoreSignInUnavailableException> { fetchPublicSteamIcons(service, "620") }
+            } finally { service.close() }
+        }
+    }
 }

@@ -71,17 +71,19 @@ private fun EditionAchievements(game: Game) {
     }
     val appId = link?.getOrNull()
     val local = rememberClientRecords(game.id).filter { it.platform != PlatformSource.STEAM || it.externalId == appId }
+    val images = if (appId != null && (snapshots.isNotEmpty() || local.any { it.platform == PlatformSource.STEAM }))
+        rememberSteamArt(appId, game.id) else emptyMap()
     val defaultPlatform = local.firstOrNull()?.platform ?: PlatformSource.entries.firstOrNull {
         it.label.equals(game.details.platform, true)
     } ?: if (game.holdings.any { it.item.store == GameStore.EPIC }) PlatformSource.EPIC else PlatformSource.STEAM
     ClientSyncButton(defaultPlatform)
     if (local.isNotEmpty()) {
         if (appId != null) AchievementSyncButton(game.id)
-        ClientRecords(game.id, local, snapshots)
+        ClientRecords(game.id, local, snapshots, images)
         val additional = snapshots.filter { web ->
             web.appId == appId && local.none { it.platform == PlatformSource.STEAM && it.accountId == web.accountId }
         }
-        if (additional.isNotEmpty()) AchievementBoard(additional)
+        if (additional.isNotEmpty()) AchievementBoard(additional, images)
         return
     }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -104,7 +106,7 @@ private fun EditionAchievements(game: Game) {
     }
     // Link and snapshot queries can re-emit in either order after a Steam relink.
     val active = snapshots.filter { it.appId == appId }
-    if (active.isNotEmpty()) AchievementBoard(active)
+    if (active.isNotEmpty()) AchievementBoard(active, images)
     else {
         Text(stringResource(Res.string.achievements_view_app, appId), style = MaterialTheme.typography.labelMedium)
         AchievementHint(Res.string.achievements_view_pending, "achievementPending")
@@ -124,7 +126,9 @@ internal enum class UnlockFilter(val label: StringResource) {
 }
 
 @Composable
-internal fun AchievementBoard(snapshots: List<GameAchievementSet>) {
+internal fun AchievementBoard(
+    snapshots: List<GameAchievementSet>, images: Map<Pair<String, Boolean>, String> = emptyMap(),
+) {
     val preferred = preferredMetadataLanguage()
     val choices = remember(snapshots, preferred) {
         snapshots.sortedWith(compareByDescending<GameAchievementSet> { it.checkedAt }
@@ -148,7 +152,7 @@ internal fun AchievementBoard(snapshots: List<GameAchievementSet>) {
         }
     } else Text(labels.single(), Modifier.testTag("achievementIdentity"),
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    key(current.accountId, current.appId) { AchievementProgress(current) }
+    key(current.accountId, current.appId) { AchievementProgress(current, images) }
 }
 
 internal fun Long.achievementTime(zone: TimeZone): String {
@@ -157,7 +161,7 @@ internal fun Long.achievementTime(zone: TimeZone): String {
 }
 
 @Composable
-private fun AchievementProgress(snapshot: GameAchievementSet) {
+private fun AchievementProgress(snapshot: GameAchievementSet, images: Map<Pair<String, Boolean>, String>) {
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
     val zone = TimeZone.currentSystemDefault()
@@ -215,7 +219,7 @@ private fun AchievementProgress(snapshot: GameAchievementSet) {
     ShelfRows {
         visible.subList(from, minOf(from + ACHIEVEMENT_PAGE, visible.size)).forEachIndexed { offset, entry ->
             if (offset > 0) HorizontalDivider()
-            key(entry.code) { AchievementRow(snapshot.appId, entry, zone) }
+            key(entry.code) { AchievementRow(snapshot.appId, entry, zone, fallback = images[entry.code to entry.unlocked]) }
         }
     }
     if (last > 0) {
@@ -239,7 +243,9 @@ private fun AchievementProgress(snapshot: GameAchievementSet) {
 }
 
 @Composable
-internal fun AchievementRow(appId: String, item: GameAchievement, zone: TimeZone, extra: String = "") {
+internal fun AchievementRow(
+    appId: String, item: GameAchievement, zone: TimeZone, extra: String = "", fallback: String? = null,
+) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val secret = item.hidden && !item.unlocked
@@ -257,7 +263,7 @@ internal fun AchievementRow(appId: String, item: GameAchievement, zone: TimeZone
             Box(icon.background(colors.surfaceContainerLow), contentAlignment = Alignment.Center) {
                 StitchIcon(Glyph.Crown, Modifier.size(20.dp), colors.onSurfaceVariant)
             }
-        } else AchievementIcon(appId, item, icon)
+        } else AchievementIcon(appId, item, icon, fallback)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(if (secret) stringResource(Res.string.achievements_view_hidden) else item.name, style = type.titleSmall)
             if (!secret && item.description.isNotBlank()) {

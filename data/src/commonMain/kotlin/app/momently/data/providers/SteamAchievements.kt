@@ -1,6 +1,7 @@
 package app.momently.data.providers
 
 import app.momently.media.*
+import app.momently.data.SteamIcons
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.pluginOrNull
@@ -198,3 +199,43 @@ internal suspend fun fetchSteamAchievements(
         it.copy(unlocked = state.achieved, unlockedAt = state.time)
     }
 }
+
+/** Both binary Steam schemas and public definitions use filenames, occasionally without an extension. */
+internal fun steamIconUrl(appId: String, raw: String?): String? {
+    val name = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (validSteamAchievementIcon(name, appId)) return name
+    if ('/' in name) return null
+    val file = if ('.' in name) name else "$name.jpg"
+    return "https://shared.steamstatic.com/community_assets/images/apps/$appId/$file"
+        .takeIf { validSteamAchievementIcon(it, appId) }
+}
+
+// This endpoint describes the game, never a player's unlocks. Send no account, key or session.
+internal suspend fun fetchPublicSteamIcons(client: HttpClient, appId: String): Map<String, SteamIcons> =
+    client.readAchievements {
+        require(appId.toUIntOrNull()?.takeIf { it > 0u }?.toString() == appId)
+        val response = achievementRequests.read {
+            client.prepareGet("https://api.steampowered.com/IPlayerService/GetGameAchievements/v1/") {
+                parameter("appid", appId)
+                parameter("language", "english")
+                header(HttpHeaders.Accept, "application/json")
+            }.execute { result ->
+                if (result.status.value in listOf(429, 503)) throw ProviderBusyException()
+                check(result.status == HttpStatusCode.OK &&
+                    result.contentType()?.withoutParameters() == ContentType.Application.Json)
+                result.limitedBytes(MAX_STATS_BYTES).decodeToString(throwOnInvalidSequence = true)
+            }
+        }.jsonObject.getValue("response").jsonObject
+        response.checkApp(appId)
+        val rows = response.getValue("achievements").jsonArray
+        require(rows.size <= MAX_ACHIEVEMENTS)
+        buildMap {
+            for (element in rows) {
+                val row = element.jsonObject
+                val code = row.achievementCode("internal_name")
+                val icons = SteamIcons(steamIconUrl(appId, row.field("icon")),
+                    steamIconUrl(appId, row.field("icon_gray")))
+                require(put(code, icons) == null)
+            }
+        }
+    }

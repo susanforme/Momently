@@ -46,25 +46,60 @@ internal fun rememberGameAchievements(gameId: String): List<GameAchievementSet>?
 }
 
 @Composable
-internal fun AchievementIcon(appId: String, item: GameAchievement, modifier: Modifier) {
-    val url = item.visibleIcon
+private fun steamImageSource(): AchievementSource? {
+    val enabled = ProviderId.STEAM in LocalAppearance.current?.data?.get(MediaKind.GAME).orEmpty()
+    return (LocalSources.current.service as? AchievementSource).takeIf { enabled }
+}
+
+@Composable
+internal fun MaintainSteamIcons() {
+    val sources = LocalSources.current
+    val art = sources.store.achievementStore?.art ?: return
+    val files = (sources.files as? ClientReader)?.steamIcons
+    val online = steamImageSource()
+    LaunchedEffect(art, files, online) {
+        try { art.maintain(files, online) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* Artwork is optional. Individual games can still retry. */ }
+    }
+}
+
+@Composable
+internal fun rememberSteamArt(appId: String, gameId: String): Map<Pair<String, Boolean>, String> {
+    val sources = LocalSources.current
+    val art = sources.store.achievementStore?.art ?: return emptyMap()
+    val files = (sources.files as? ClientReader)?.steamIcons
+    val online = steamImageSource()
+    LaunchedEffect(art, files, online, appId, gameId) {
+        try { art.resolve(gameId, files, online) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* Retain the previous links on transient failures. */ }
+    }
+    return key(art, appId) {
+        val links by remember { art.links(appId) }.collectAsState(emptyMap())
+        links
+    }
+}
+
+@Composable
+internal fun AchievementIcon(appId: String, item: GameAchievement, modifier: Modifier, fallback: String?) {
+    val url = item.visibleIcon ?: fallback
     val colors = MaterialTheme.colorScheme
     val image = if (url == null) null else key(url) {
         val sources = LocalSources.current
         val store = sources.store.achievementStore
-        val source = (sources.service as? AchievementSource)?.takeIf {
-            ProviderId.STEAM in LocalAppearance.current?.data?.get(MediaKind.GAME).orEmpty()
-        }
-        val bitmap by produceState<ImageBitmap?>(null, store, source) {
+        val source = steamImageSource()
+        val files = (sources.files as? ClientReader)?.steamIcons
+        val bitmap by produceState<ImageBitmap?>(null, store, source, files) {
             try {
-                val bytes = store?.icon(appId, url, source) ?: return@produceState
+                val bytes = store?.icon(appId, url, source, files) ?: return@produceState
                 value = withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* The offline badge remains usable. */ }
         }
         bitmap
     }
-    if (image != null) Image(image, null, modifier)
+    if (image != null) Image(image, null, modifier.testTag("steamAchievementImage"))
     else Box(modifier.background(colors.surfaceContainerLow), contentAlignment = Alignment.Center) {
         StitchIcon(if (item.unlocked) Glyph.Star else Glyph.Crown, Modifier.size(20.dp),
             if (item.unlocked) colors.secondary else colors.onSurfaceVariant)

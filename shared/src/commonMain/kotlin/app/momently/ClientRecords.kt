@@ -32,6 +32,7 @@ internal fun rememberClientRecords(id: String): List<PlatformSnapshot> {
 @Composable
 internal fun ClientRecords(
     gameId: String, records: List<PlatformSnapshot>, online: List<GameAchievementSet>,
+    images: Map<Pair<String, Boolean>, String> = emptyMap(),
 ) {
     val store = LocalSources.current.store.clientProgress ?: return
     var selected by remember { mutableStateOf<String?>(null) }
@@ -47,7 +48,7 @@ internal fun ClientRecords(
         val web = online.firstOrNull {
             snap.platform == PlatformSource.STEAM && it.accountId == snap.accountId && it.appId == snap.externalId
         }
-        if (snap.platform == PlatformSource.SWITCH) SwitchHistory(snap) else AwardHistory(snap, web)
+        if (snap.platform == PlatformSource.SWITCH) SwitchHistory(snap) else AwardHistory(snap, web, if (snap.platform == PlatformSource.STEAM) images else emptyMap())
         var ask by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
@@ -86,7 +87,9 @@ private fun SwitchHistory(snap: PlatformSnapshot) {
 }
 
 @Composable
-private fun AwardHistory(local: PlatformSnapshot, online: GameAchievementSet?) {
+private fun AwardHistory(
+    local: PlatformSnapshot, online: GameAchievementSet?, images: Map<Pair<String, Boolean>, String>,
+) {
     val icons = remember(online) { online?.items.orEmpty().associateBy { it.code } }
     // Combine on presentation only. Disconnecting one source never removes the other.
     val snap = remember(local, online) {
@@ -126,7 +129,7 @@ private fun AwardHistory(local: PlatformSnapshot, online: GameAchievementSet?) {
         }).joinToString(" · ")
         val achievement = GameAchievement(item.code.take(256), item.name, item.description, item.hidden,
             icon?.icon, icon?.lockedIcon, item.unlocked, item.unlockedAt)
-        AchievementRow(local.externalId, achievement, zone, detail)
+        AchievementRow(local.externalId, achievement, zone, detail, images[item.code to item.unlocked])
     }
 }
 

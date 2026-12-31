@@ -54,6 +54,7 @@ internal fun MomentlyDatabase.saveAchievements(gameId: String, prior: GameAchiev
 
 class AchievementStore internal constructor(private val db: MomentlyDatabase) {
     private val queries = db.steamAchievementsQueries
+    val art = SteamArt(db, this)
     private val iconLocks = Array(4) { Mutex() }
 
     // An AppID from a pasted store URL has no player identity. Only a confirmed holding binds both.
@@ -120,15 +121,22 @@ class AchievementStore internal constructor(private val db: MomentlyDatabase) {
         }
     }
 
-    suspend fun icon(appId: String, url: String, source: AchievementSource?): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun icon(
+        appId: String, url: String, source: AchievementSource?, files: SteamIconFiles? = null,
+        version: Long = art.generation.value,
+    ): ByteArray? = withContext(Dispatchers.IO) {
         require(validSteamAchievementIcon(url, appId))
         iconLocks[url.hashCode().mod(iconLocks.size)].withLock {
             queries.readIcon(url).executeAsOneOrNull()?.let { return@withLock it }
-            val bytes = source?.achievementIcon(appId, url) ?: return@withLock null
+            if (version != art.generation.value) return@withLock null
+            val bytes = files?.readIcon(appId, url) ?: source?.achievementIcon(appId, url) ?: return@withLock null
             require(bytes.size in 1..512 * 1024)
             val image = inspectArtwork(bytes)
             require(image.width <= 1024 && image.height <= 1024)
-            artworkWrites.withLock { queries.saveIcon(url, bytes) }
+            artworkWrites.withLock {
+                ensureActive()
+                if (version == art.generation.value) queries.saveIcon(url, bytes)
+            }
             bytes
         }
     }

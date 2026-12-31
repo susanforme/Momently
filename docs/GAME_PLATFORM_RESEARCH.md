@@ -8,7 +8,7 @@
 
 |平台|直接读取的内容|范围和限制|
 |---|---|---|
-|Steam|Steam 安装目录的 appcache/stats，配对 UserGameStats 与 UserGameStatsSchema。按账号和 AppID 读取解锁、时间及部分计数进度。|本机检查无需密钥。未在本机生成的记录可用已有 Web API 入口。两份来源按同一账号和 AppID 下的成就代码合并展示，分别保留原始快照。|
+|Steam|Steam 安装目录的 appcache/stats，配对 UserGameStats 与 UserGameStatsSchema。按账号和 AppID 读取解锁、时间及部分计数进度。|本机检查及[可见图标自动补全](GAME_ACHIEVEMENTS.md#steam-本地成就和图片)无需密钥。未在本机生成的玩家记录可用已有 Web API 入口。两份来源按同一账号和 AppID 下的成就代码合并展示，分别保留原始快照。|
 |PlayStation|已由 Galaxy 或 PlayniteAchievements 同步到本机的 PSN 奖杯。另可读 RPCS3 的本地 TROPUSR.DAT 和明文 TROPCONF.SFM。|未接入 Sony 云端登录。RPCS3 本地档案独立显示，不能证明此账号已在 PSN 解锁。|
 |Nintendo Switch|已有的 nxapi 家长控制日报和 Ryujinx 本机游戏元数据。|未接入 Nintendo 云端登录。前者按设备、玩家、应用和日期处理，后者只提供累计时长。不据此生成游戏成就。|
 |GOG|安装的 Galaxy 客户端数据库 galaxy-2.0.db，存在时补读各游戏的 gameplay.db。也可读取已安装的 PlayniteAchievements。|SQLite 只读连接。仅有解锁记录时标记清单不完整，不以已知条目推算完成率。|

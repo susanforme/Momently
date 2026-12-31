@@ -142,3 +142,62 @@ internal fun scanLocalSteam(
     }
     return results.values.map { it.second }.sortedWith(compareBy({ it.accountId }, { it.externalId }))
 }
+
+/** Read only game definitions and image files. No player profile is needed for an existing library. */
+class DesktopSteamIconFiles(root: File? = null) : SteamIconFiles {
+    private val directories by lazy {
+        (root?.let(::listOf) ?: steamHomes()).mapNotNull { candidate ->
+            readable {
+                val base = candidate.toPath().toRealPath()
+                val stats = when {
+                    Files.isDirectory(base.resolve("appcache/stats")) -> base.resolve("appcache/stats")
+                    Files.isDirectory(base.resolve("stats")) -> base.resolve("stats")
+                    root != null -> base
+                    else -> return@readable null
+                }
+                require(stats.toRealPath().startsWith(base))
+                stats
+            }
+        }.distinct()
+    }
+
+    override fun definitions(appId: String): Map<String, SteamIcons> {
+        require(appId.toUIntOrNull()?.takeIf { it > 0u }?.toString() == appId)
+        return directories.firstNotNullOfOrNull { stats ->
+            readable {
+                val bytes = stats.resolve("UserGameStatsSchema_$appId.bin").readSnapshot(16 * 1024 * 1024)
+                LocalSteamStats(bytes, appId, "en").icons
+            }
+        }.orEmpty()
+    }
+
+    override fun readIcon(appId: String, url: String): ByteArray? {
+        require(app.momently.data.providers.validSteamAchievementIcon(url, appId))
+        val name = url.substringAfterLast('/')
+        for (stats in directories) {
+            val folders = buildList {
+                add(stats.resolve(appId))
+                add(stats.resolve("$appId/achievements"))
+                add(stats)
+                if (stats.parent?.fileName?.toString() == "appcache" && stats.fileName.toString() == "stats") {
+                    add(stats.parent.resolve("librarycache/$appId/achievements"))
+                    add(stats.parent.resolve("librarycache/$appId"))
+                }
+            }
+            for (dir in folders) {
+                val path = dir.resolve(name)
+                if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) continue
+                val bytes = readable {
+                    require(dir.toRealPath() == dir)
+                    val data = path.readSnapshot(512 * 1024)
+                    val image = app.momently.media.inspectArtwork(data)
+                    require(image.width <= 1024 && image.height <= 1024)
+                    require(javax.imageio.ImageIO.read(data.inputStream()) != null)
+                    data
+                }
+                if (bytes != null) return bytes
+            }
+        }
+        return null
+    }
+}

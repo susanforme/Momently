@@ -1,7 +1,7 @@
 <resources>
     <string name="client_entry">Platform achievements and playtime</string>
     <string name="client_source">Choose a platform</string>
-    <string name="client_steam">Read Steam stats on this computer without a key. Use Steam online sync for games missing local stats.</string>
+    <string name="client_steam">Read local Steam achievements and icons without a key. Enable Steam as a data source to fetch missing icons for saved achievements.</string>
     <string name="client_psn">Read PSN trophies already in Galaxy or Playnite and local RPCS3 trophies. Sources stay separate. No direct PSN sign-in.</string>
     <string name="client_switch">Read existing nxapi parental control reports or local Ryujinx playtime. No direct Nintendo sign-in.</string>
     <string name="client_gog">Read Galaxy databases or Playnite achievements. Unlocks alone do not establish a completion percentage.</string>

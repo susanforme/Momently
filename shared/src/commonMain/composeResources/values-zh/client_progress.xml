@@ -1,7 +1,7 @@
 <resources>
     <string name="client_entry">平台成就与游玩记录</string>
     <string name="client_source">选择平台</string>
-    <string name="client_steam">读取 Steam 本机统计文件，无需密钥。未在本机生成的记录可通过 Steam 在线同步补充。</string>
+    <string name="client_steam">读取本机成就和图标，无需密钥。启用 Steam 资料源后会自动补齐已保存成就的缺失图标。</string>
     <string name="client_psn">读取本机 GOG Galaxy 或 Playnite 的 PSN 奖杯，以及 RPCS3 的本地奖杯。各来源独立显示，无法直接登录 PSN。</string>
     <string name="client_switch">读取本机已有的 nxapi 家长控制日报或 Ryujinx 游玩时长。不会直接登录任天堂账号。</string>
     <string name="client_gog">只读检查 GOG Galaxy 本地数据库或 Playnite 成就。只有解锁记录时不估算完成率。</string>

@@ -20,6 +20,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal interface ClientReader {
+    val steamIcons: SteamIconFiles? get() = null
     suspend fun readClient(platform: PlatformSource, choose: Boolean, language: String): ClientScan?
 }
 

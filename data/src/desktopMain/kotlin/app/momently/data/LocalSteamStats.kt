@@ -1,5 +1,6 @@
 package app.momently.data
 
+import app.momently.data.providers.steamIconUrl
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -104,6 +105,7 @@ internal class LocalSteamStats(schema: ByteArray, private val app: String, langu
     private val bits = mutableListOf<SteamBit>()
     private val counters = mutableMapOf<String, String>()
     val title: String?
+    val icons = mutableMapOf<String, SteamIcons>()
 
     init {
         val game = SteamValues(schema).read().container("stats", app)
@@ -120,6 +122,8 @@ internal class LocalSteamStats(schema: ByteArray, private val app: String, langu
                 val code = checkNotNull(entry["name"]?.text).trim()
                 require(code.length in 1..256 && code.none(Char::isISOControl) && codes.add(code))
                 val display = entry["display"]
+                fun icon(field: String) = steamIconUrl(app, (display?.get(field) ?: entry[field])?.text)
+                icons[code] = SteamIcons(icon("icon"), icon("icon_gray") ?: icon("icongray"))
                 val hiddenFlag = display?.get("hidden") ?: entry["hidden"]
                 val hidden = hiddenFlag != null && hiddenFlag.text !in setOf("0", "false")
                 val award = PlatformAward(

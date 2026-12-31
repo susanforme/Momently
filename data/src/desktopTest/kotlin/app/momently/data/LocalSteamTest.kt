@@ -43,6 +43,8 @@ class LocalSteamTest {
                                     label("schinese", "眨眼")
                                     label("english", "Blink")
                                 }
+                                label("icon", "blink.jpg")
+                                label("icon_gray", "blink_bw.jpg")
                                 section("desc") { label("english", "Look away.") }
                             }
                         }
@@ -169,5 +171,23 @@ class LocalSteamTest {
         dir.resolve("UserGameStatsSchema_555.bin").writeBytes(byteArrayOf(8))
         val rows = scanLocalSteam(home)
         assertEquals("Schema title", rows.single().title)
+    }
+
+    @Test fun readsSchemaAndImageWithoutAPlayerFileAndRejectsInvalidBytesAndForeignUrls() = installation { home, dir ->
+        dir.resolve("UserGameStats_12_620.bin").delete()
+        val files = DesktopSteamIconFiles(home)
+        val urls = files.definitions("620").getValue("BLINK")
+        val url = "https://shared.steamstatic.com/community_assets/images/apps/620/blink.jpg"
+        assertEquals(url, urls.unlocked)
+        assertEquals(url.replace("blink.jpg", "blink_bw.jpg"), urls.locked)
+        val icon = dir.resolve("620/blink.jpg").apply { parentFile.mkdirs() }
+        icon.writeText("invalid")
+        assertNull(files.readIcon("620", url))
+        javax.imageio.ImageIO.write(java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB),
+            "jpg", icon)
+        assertContentEquals(icon.readBytes(), files.readIcon("620", url))
+        assertFailsWith<IllegalArgumentException> { files.readIcon("400", url) }
+        assertTrue(files.definitions("400").isEmpty())
+        assertTrue(DesktopSteamIconFiles(dir).definitions("620").isNotEmpty())
     }
 }

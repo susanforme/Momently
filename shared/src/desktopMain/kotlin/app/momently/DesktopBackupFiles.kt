@@ -27,9 +27,16 @@ import kotlinx.coroutines.withContext
 
 class DesktopBackupFiles(private val owner: Frame) :
     BackupFiles, CompleteFiles, LocalBackupFiles, StoreFolderPicker, ClientReader, ScreenshotPicker by DesktopScreenshotPicker(owner) {
+    private val icons = androidx.compose.runtime.mutableStateOf(app.momently.data.DesktopSteamIconFiles())
+    override val steamIcons get() = icons.value
+
     override suspend fun readClient(platform: app.momently.data.PlatformSource, choose: Boolean, language: String): app.momently.data.ClientScan? {
         val folder = if (choose) chooseStoreDirectory(owner, null)?.toFile() ?: return null else null
-        return app.momently.data.scanDesktopProgress(platform, folder, language)
+        val result = app.momently.data.scanDesktopProgress(platform, folder, language)
+        if (platform == app.momently.data.PlatformSource.STEAM && result.snapshots.isNotEmpty()) {
+            icons.value = app.momently.data.DesktopSteamIconFiles(folder)
+        }
+        return result
     }
 
     override val epicImport = LocalStoreImport(
