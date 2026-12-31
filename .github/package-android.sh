@@ -1,27 +1,44 @@
 #!/usr/bin/env bash
-# Build without a keystore. Only the separate sign invocation needs release secrets.
+# Only check-key and sign receive release secrets. Never expose them to Gradle.
 set +x
 set -euo pipefail
 umask 077
 
 fail() { echo "Android packaging failed: $1" >&2; exit 1; }
-[[ $# == 1 && ( $1 == build || $1 == sign || $1 == sign-test ) ]] || fail 'expected build, sign or sign-test'
-if [[ $1 == sign ]]; then
+[[ $# == 1 && ( $1 == build || $1 == sign || $1 == sign-test || $1 == check-key ) ]] || fail 'expected build, check-key, sign or sign-test'
+if [[ $1 == sign || $1 == check-key ]]; then
     encoded=${ANDROID_KEYSTORE_BASE64:?}
     store_pass=${ANDROID_KEYSTORE_PASSWORD:?}
     alias_name=${ANDROID_KEY_ALIAS:?}
     key_pass=${ANDROID_KEY_PASSWORD:?}
+    # Ignore line endings added by a text editor when pasting single-line secrets.
+    store_pass=${store_pass%$'\n'}
+    store_pass=${store_pass%$'\r'}
+    key_pass=${key_pass%$'\n'}
+    key_pass=${key_pass%$'\r'}
+    alias_name=${alias_name%$'\n'}
+    alias_name=${alias_name%$'\r'}
     [[ $alias_name != -* && $alias_name != *$'\n'* ]] || fail 'invalid key alias'
 fi
 unset ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
 
 cd "$(dirname "$0")/.."
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/momently-android.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+if [[ $1 == sign || $1 == check-key ]]; then
+    printf '%s' "$encoded" | tr -d '[:space:]' | base64 --decode > "$work/keystore" || fail 'invalid ANDROID_KEYSTORE_BASE64'
+    unset encoded
+    if [[ $1 == check-key ]]; then
+        STORE_PASS="$store_pass" KEY_PASS="$key_pass" SIGN_ALIAS="$alias_name" \
+            java .github/CheckAndroidKey.java "$work/keystore"
+        exit 0
+    fi
+fi
+
 tools="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?}}/build-tools/36.0.0"
 for tool in aapt apksigner zipalign; do
     [[ -x "$tools/$tool" ]] || fail "missing build-tools 36.0.0 ($tool)"
 done
-work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/momently-android.XXXXXXXX")
-trap 'rm -rf -- "$work"' EXIT
 out=androidApp/build/outputs
 case "${ANDROID_APKS:-split}" in
     split) variants=(arm64-v8a armeabi-v7a x86_64 x86) ;;
@@ -103,9 +120,6 @@ if [[ $1 == sign-test ]]; then
         -storepass:env STORE_PASS -alias "$alias_name" -keyalg RSA -keysize 3072 \
         -validity 10000 -dname 'CN=Momently Test, O=Momently'
     echo '::warning::Temporary Android signing key. These packages cannot update other builds.'
-else
-    printf '%s' "$encoded" | base64 --decode > "$work/keystore"
-    unset encoded
 fi
 for i in "${!apks[@]}"; do
     check_apk "${apks[i]}" unsigned "${variants[i]}"
