@@ -48,7 +48,9 @@ case "$os:$arch:$TARGET" in
 esac
 
 tasks=(:desktopApp:packageDistributionForCurrentOS)
-if [[ $format == msi ]]; then
+if [[ $format == dmg ]]; then
+    tasks=(:desktopApp:createDistributable)
+elif [[ $format == msi ]]; then
     tasks=(:desktopApp:packageCompactMsi)
     if [[ ${COMPARE_MSI:-false} == true ]]; then tasks+=(:desktopApp:packageMsi); fi
 fi
@@ -58,7 +60,14 @@ python_cmd=python3
 if [[ $format == msi ]]; then python_cmd=python; fi
 "$python_cmd" -B .github/check_package.py "$TARGET" "$out/app"
 shopt -s nullglob
-if [[ $format == msi ]]; then
+if [[ $format == dmg ]]; then
+    work=$(mktemp -d)
+    python3 -m venv "$work/tools"
+    tools="$work/tools/bin/python"
+    "$tools" -m pip install --only-binary=:all: --require-hashes -r .github/dmg-requirements.txt
+    files=("$out/dmg/Momently-$RELEASE_VERSION.dmg")
+    "$tools" -B .github/build_dmg.py build "$out/app/Momently.app" "${files[0]}" "$work"
+elif [[ $format == msi ]]; then
     files=("$out/compact-msi/Momently-$RELEASE_VERSION.msi")
 else
     files=("$out/$format"/*."$format")
@@ -75,10 +84,31 @@ elif [[ $format == msi ]]; then
 elif [[ $format == dmg ]]; then
     expected=${TARGET#macos-}
     if [[ $expected == x64 ]]; then expected=x86_64; fi
-    contents="$out/app/Momently.app/Contents"
+    mount="$work/volume"
+    mkdir "$mount"
+    hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${files[0]}"
+    trap 'hdiutil detach "$mount"' EXIT
+    "$tools" -B .github/build_dmg.py check "$mount"
+    app="$mount/Momently.app"
+    contents="$app/Contents"
+    plist="$contents/Info.plist"
+    plutil -lint "$plist"
+    for entry in CFBundlePackageType:APPL CFBundleIdentifier:app.momently CFBundleExecutable:Momently CFBundleIconFile:Momently.icns; do
+        [[ $(plutil -extract "${entry%%:*}" raw "$plist") == "${entry#*:}" ]] || fail "Invalid $entry"
+    done
+    if [[ "$expected" == arm64 ]]; then
+        [[ $(plutil -extract LSMinimumSystemVersion raw "$plist") == 11.0 ]] || fail "Unexpected arm64 minimum OS"
+    fi
+    [[ -x "$contents/MacOS/Momently" ]] || fail "Launcher is not executable"
     for binary in "$contents/MacOS/Momently" "$contents/runtime/Contents/Home/lib/server/libjvm.dylib"; do
         [[ $(xcrun lipo -archs "$binary") == "$expected" ]] || fail "Wrong or mixed architecture: $binary"
     done
+    cmp desktopApp/icons/Momently.icns "$contents/Resources/Momently.icns"
+    iconutil -c iconset -o "$work/Momently.iconset" "$contents/Resources/Momently.icns"
+    codesign --verify --deep --strict --verbose=2 "$app"
+    "$python_cmd" -B .github/desktop-smoke.py --app-dir "$contents/MacOS"
+    hdiutil detach "$mount"
+    trap - EXIT
 fi
 mkdir -p dist
 cp "${files[0]}" "dist/Momently-$TARGET.$format"

@@ -145,6 +145,10 @@ jobs:
           esac
           if [[ "$format" == msi ]]; then
             ./gradlew :desktopApp:packageCompactMsi
+          elif [[ "$format" == dmg ]]; then
+            target=macos-x64
+            if [[ "$RUNNER_ARCH" == ARM64 ]]; then target=macos-arm64; fi
+            TARGET="$target" RELEASE_VERSION=0.1.0 RELEASE_BUILD="$GITHUB_RUN_NUMBER" bash .github/package-desktop.sh
           else
             ./gradlew :desktopApp:packageDistributionForCurrentOS
           fi

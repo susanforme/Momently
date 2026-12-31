@@ -123,6 +123,9 @@ compose.desktop {
             macOS {
                 iconFile.set(project.file("icons/Momently.icns"))
                 bundleID = "app.momently"
+                // The arm64 launcher and bundled runtime target Big Sur or later.
+                if (host == "aarch64") minimumSystemVersion = "11.0"
+                appCategory = "public.app-category.entertainment"
                 // JDK 21 jpackage requires a positive first version component on macOS.
                 packageVersion = if (releaseVersion.startsWith("0.")) "1.0.0" else releaseVersion
                 if (releaseBuild != null) packageBuildVersion = releaseBuild
