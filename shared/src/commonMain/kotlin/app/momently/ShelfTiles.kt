@@ -45,22 +45,18 @@ internal class ShelfCaption(
     val useArtwork: Boolean = true,
     val playTime: String? = null,
     val platforms: List<String> = emptyList(),
+    val posterLabel: String? = null,
 )
 
 private val MediaRef.ratio get() = if (kind == MediaKind.MUSIC) 1f else 2f / 3f
 private val TileCorner = RoundedCornerShape(12.dp)
 
 @Composable
-private fun CaptionMeta(caption: ShelfCaption, grid: Boolean, music: Boolean) {
+private fun CaptionMeta(caption: ShelfCaption) {
     if (caption.date == null && caption.rating == null && caption.playTime == null) return
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val spacing = if (music) Modifier.padding(top = 2.dp) else Modifier
-    if (grid && layoutFontScale <= 1.25f && (caption.date != null || caption.rating != null)) {
-        if (artworkScene() == null) PosterMeta(caption.date?.let { CollectionDate(it) }, caption.rating, spacing)
-        return
-    }
     FlowRow(
-        modifier = spacing.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -131,24 +127,17 @@ private fun ShelfTitle(
 }
 
 @Composable
-private fun CompactGameMeta(caption: ShelfCaption) {
-    val colors = MaterialTheme.colorScheme
-    val platforms = caption.platforms
-    val unknown = stringResource(Res.string.stats_unknown_platform)
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.align(Alignment.CenterVertically).semantics {
-            contentDescription = platforms.joinToString(" · ").ifBlank { unknown }
-        }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (platforms.isEmpty()) StitchIcon(Glyph.Game, Modifier.size(16.dp), colors.onSurfaceVariant)
-            platforms.forEach { ArchivePlatformLogo(it, Modifier.size(16.dp)) }
+private fun GamePosterPlatforms(platforms: List<String>, modifier: Modifier) {
+    if (platforms.isEmpty()) return
+    Surface(
+        modifier.padding(8.dp).semantics { contentDescription = platforms.joinToString(" · ") },
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .9f),
+        shadowElevation = 2.dp,
+    ) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            platforms.forEach { ArchivePlatformLogo(it, Modifier.size(14.dp)) }
         }
-        if (caption.rating != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                CollectionScore(caption.rating, showScale = false)
-            }
-        } else Text(stringResource(Res.string.shelf_unrated), color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -164,16 +153,14 @@ private fun ShelfText(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (detail) 8.dp else if (music) 2.dp else 4.dp)) {
         ShelfTitle(title, caption.favorite && !grid, detail, grid, caption.year.takeUnless { compact && game },
             reveal, lines)
-        if (compact && game) {
-            CompactGameMeta(caption)
-        } else {
-            if (!grid || music || caption.date == null) {
-                Text(caption.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = if (detail) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
-                    maxLines = if (detail) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (!detail && !grid) caption.progress?.let { ShelfProgress(it) }
-            CaptionMeta(caption, grid, music)
+        if (!grid || music) {
+            Text(caption.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = if (detail) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                maxLines = if (detail) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!grid) {
+            if (!detail) caption.progress?.let { ShelfProgress(it) }
+            CaptionMeta(caption)
         }
     }
 }
@@ -222,28 +209,25 @@ internal fun ShelfTile(
     Box(
         modifier.fillMaxWidth().testTag(tag).then(row).pointerHoverIcon(PointerIcon.Hand).semantics {
             if (grid) {
-                val metadata = listOfNotNull(caption.subtitle.takeUnless { ref.kind == MediaKind.MUSIC },
-                    favorite, caption.playTime.takeUnless { compact || raised })
+                val metadata = listOfNotNull(caption.subtitle.takeUnless { ref.kind == MediaKind.MUSIC }, favorite)
                 if (metadata.isNotEmpty()) stateDescription = metadata.joinToString(" · ")
             }
         }.clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = open),
     ) {
         if (grid) {
             Column(verticalArrangement = Arrangement.spacedBy(if (!compact && ref.kind == MediaKind.GAME) 8.dp else 6.dp)) {
-                Box {
-                    ShelfArtwork(ref, title, caption, Modifier.fillMaxWidth().aspectRatio(ref.ratio)
-                        .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner))
-                    if (!compact || ref.kind != MediaKind.GAME) artworkScene()?.let {
-                        ArtworkMeta(it, caption.date?.let { date -> CollectionDate(date) }, caption.rating, compact)
+                val label = when (ref.kind) {
+                    MediaKind.GAME, MediaKind.SERIES -> caption.posterLabel
+                    MediaKind.MUSIC, MediaKind.MOVIE -> caption.date?.let { CollectionDate(it) }
+                }
+                val large = layoutFontScale > 1.25f
+                Box(Modifier.fillMaxWidth().aspectRatio(ref.ratio)
+                    .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner)) {
+                    ShelfArtwork(ref, title, caption, Modifier.matchParentSize())
+                    if (ref.kind == MediaKind.GAME) {
+                        GamePosterPlatforms(caption.platforms, Modifier.align(Alignment.TopStart))
                     }
-                    if (compact || raised) caption.playTime?.let { duration ->
-                        Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {
-                            Text(duration, Modifier.padding(horizontal = 6.dp, vertical = 2.dp).testTag("tileTime-" + ref.id),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                        }
-                    }
+                    if (!large) PosterOverlay(label, caption.rating, ref.kind, compact, Modifier.align(Alignment.BottomCenter))
                     if (raised && caption.favorite) {
                         Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {
@@ -252,6 +236,7 @@ internal fun ShelfTile(
                     }
                 }
                 ShelfText(title, caption, false, Modifier.fillMaxWidth(), gridKind = ref.kind, reveal = raised && !compact)
+                if (large) LargePosterMeta(label, caption.rating)
             }
         } else {
             Row(

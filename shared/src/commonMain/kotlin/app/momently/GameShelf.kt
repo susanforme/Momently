@@ -66,9 +66,11 @@ private fun GameCollection(library: GameLibrary, management: LibraryManagement, 
         caption = { game, date ->
             val info = game.details
             val platforms = game.shelfPlatforms()
+            val minutes = game.knownPlaytimeMinutes
             val summary = (platforms + info.edition + info.status.label()).filter(String::isNotBlank).joinToString(" · ")
             ShelfCaption(summary, info.rating, info.favorite, date, year = info.releaseDate?.year, platforms = platforms,
-                playTime = mediaDuration(game.knownPlaytimeMinutes, DurationStyle.Compact))
+                playTime = mediaDuration(minutes, DurationStyle.Compact),
+                posterLabel = minutes?.let { mediaDuration(it, DurationStyle.Poster) })
         },
         rating = { it.details.rating },
         metricLabel = stringResource(Res.string.shelf_play_time), metric = { it.knownPlaytimeMinutes ?: -1L },

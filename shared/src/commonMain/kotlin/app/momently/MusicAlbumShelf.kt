@@ -35,6 +35,15 @@ internal fun MusicGroup.matchesTracks(query: String, predicates: List<(Song) -> 
     }
 }
 
+private fun MusicGroup.posterCaption(): ShelfCaption {
+    val caption = albumCaption()
+    // Only move a year-only edition beside the title. A listen date is not a release date.
+    val year = album?.edition?.takeIf { it.length == 4 }?.toIntOrNull()
+        ?.takeIf { it in 1000..9999 }
+    return ShelfCaption(artist.orEmpty(), caption.rating, caption.favorite, caption.date,
+        year = year, useArtwork = caption.useArtwork)
+}
+
 @Composable
 internal fun MusicAlbumShelf(
     groups: List<MusicGroup>,
@@ -94,7 +103,7 @@ internal fun MusicAlbumShelf(
     BoxWithConstraints(Modifier.fillMaxSize().background(pageColor())) {
         val columns = when {
             !grid || compact && layoutFontScale > 1.5f && maxWidth < 400.dp -> 1
-            compact -> if (maxWidth < 560.dp) 2 else 3
+            compact || maxWidth < 448.dp -> 2
             maxWidth < 832.dp -> 3
             maxWidth < 1088.dp -> 4
             else -> 5
@@ -149,7 +158,8 @@ internal fun MusicAlbumShelf(
                 }
             } else {
                 LazyVerticalGrid(
-                    GridCells.Fixed(columns), Modifier.weight(1f).fillMaxWidth().testTag("albumCollection"),
+                    GridCells.Fixed(columns), Modifier.weight(1f).fillMaxWidth().testTag("albumCollection")
+                        .then(if (grid && compact) Modifier.background(pageColor(colors.surface)) else Modifier),
                     state = state, contentPadding = PaddingValues(gutter),
                     horizontalArrangement = Arrangement.spacedBy(gutter),
                     verticalArrangement = posterSpacing(grid, compact, if (grid) gutter else 0.dp),
@@ -158,7 +168,7 @@ internal fun MusicAlbumShelf(
                         Column {
                             ShelfTile(
                                 group.coverRef, group.title,
-                                group.albumCaption(), grid,
+                                if (grid) group.posterCaption() else group.albumCaption(), grid,
                                 returning.item(group.key), tag = group.key,
                             ) { open(group.id) }
                             if (!grid) HorizontalDivider()

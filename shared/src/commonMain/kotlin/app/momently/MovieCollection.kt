@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -92,7 +91,6 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val overlay = artworkScene()
     val revealTitle = (hovered || focused) && !compact
     val still = !allowTitleMarquee
     val favorite = if (movie.favorite) stringResource(Res.string.favorite_label) else null
@@ -101,9 +99,12 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
     }.clickable(
         interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick,
     )) {
-        Box {
-            MovieArt(movie, Modifier.fillMaxWidth(), if (hovered || focused) 6.dp else 2.dp)
-            if (overlay != null) ArtworkMeta(overlay, movieDate(movie), movie.rating, compact)
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+            .shadow(if (hovered || focused) 6.dp else 2.dp, MovieCorner).clip(MovieCorner)) {
+            MediaArtwork(MediaRef(MediaKind.MOVIE, movie.id), movie.title, Modifier.matchParentSize())
+            if (layoutFontScale <= 1.25f) {
+                PosterOverlay(movieDate(movie), movie.rating, MediaKind.MOVIE, compact, Modifier.align(Alignment.BottomCenter))
+            }
             if (movie.favorite && (hovered || focused)) {
                 Surface(Modifier.align(Alignment.TopEnd).padding(8.dp), shape = RoundedCornerShape(20.dp),
                     color = colors.surfaceContainerLowest.copy(alpha = .94f)) {
@@ -114,17 +115,11 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
         if (layoutFontScale > 1.25f) {
             Text(movie.title, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("moviePosterTitle"),
                 style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(movie.year, movieDate(movie)).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            movie.rating?.let {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CollectionScore(it)
-                }
-            }
+            movie.year?.let { NumberLabel(it.toString()) }
+            LargePosterMeta(movieDate(movie), movie.rating)
             return@Column
         }
-        Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp)
-            .heightIn(min = if (compact && overlay == null) 48.dp else 0.dp),
+        Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 8.dp),
             verticalAlignment = if (compact) Alignment.Top else Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val lines = if (compact) 2 else 1
@@ -133,48 +128,6 @@ internal fun MoviePoster(movie: Movie, compact: Boolean, onClick: () -> Unit, mo
                 maxLines = if (revealTitle && still) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis)
             movie.year?.let { NumberLabel(it.toString(), if (compact) Modifier.padding(top = 2.dp) else Modifier) }
         }
-        if (overlay == null) PosterMeta(movieDate(movie), movie.rating, Modifier.padding(top = 4.dp))
-    }
-}
-
-// Keep metadata outside artwork when the user needs larger type.
-@Composable
-internal fun artworkScene() = LocalThemeScene.current.takeIf { layoutFontScale <= 1.25f }
-
-@Composable
-internal fun BoxScope.ArtworkMeta(scene: ThemeScene, date: String?, rating: Int?, compact: Boolean) {
-    if (date == null && rating == null) return
-    val shade = scene.artworkShade
-    val gradient = Brush.verticalGradient(listOf(shade.copy(alpha = 0f), shade.copy(alpha = .45f), shade.copy(alpha = .9f)))
-    Box(Modifier.matchParentSize().clip(MovieCorner)) {
-        Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(gradient)
-                .padding(horizontal = if (compact) 8.dp else 10.dp)
-                .padding(top = if (compact) 24.dp else 28.dp, bottom = if (compact) 6.dp else 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(date.orEmpty(), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodySmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (rating != null) {
-                StitchIcon(Glyph.Star, Modifier.size(14.dp), scene.artworkStar)
-                Text(personalRatingScale.number(rating, decimal = true), color = Color.White,
-                    style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun PosterMeta(date: String?, rating: Int?, modifier: Modifier) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (date != null) {
-            StitchIcon(Glyph.Clock, Modifier.size(14.dp), muted)
-            Text(date, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else Spacer(Modifier.weight(1f))
-        rating?.let { CollectionScore(it) }
     }
 }
 

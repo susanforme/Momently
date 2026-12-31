@@ -27,7 +27,7 @@ class GameStudioTest {
     }
 
     @Test
-    fun shelfDisplaysUnknownZeroOneMinuteAndFractionalHours() {
+    fun posterOmitsUnknownTimeButShowsZeroOneMinuteAndFractionalHours() {
         val path = Files.createTempDirectory("game-durations")
         val library = openMediaLibrary(path.resolve("test.db"))
         try {
@@ -41,19 +41,23 @@ class GameStudioTest {
                 setContent {
                     WithMetadata(library.enrichment, NoDocuments) { GameShelf(library.games, library.management, null) }
                 }
-                val expected = listOf("—", "0 min", "1 min", "2.5 h")
+                val expected = listOf(null, "0 min", "1 min", "2.5h")
                 assertEquals(expected.size, ids.size)
                 for ((id, text) in ids.zip(expected)) {
                     val card = "entry-$id"
                     waitUntil(conditionDescription = card, timeoutMillis = 10000) {
                         onAllNodesWithTag(card).fetchSemanticsNodes().isNotEmpty()
                     }
-                    onNodeWithTag(card).requestFocus()
-                    val tag = "tileTime-$id"
-                    waitUntil(conditionDescription = tag, timeoutMillis = 10000) {
-                        onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                    val overlay = onNode(hasTestTag("posterOverlay") and hasAnyAncestor(hasTestTag(card)),
+                        useUnmergedTree = true)
+                    if (text == null) {
+                        overlay.assertDoesNotExist()
+                        onNodeWithTag(card).requestFocus()
+                        overlay.assertDoesNotExist()
+                    } else {
+                        overlay.assertExists()
+                        onNodeWithTag(card).assertTextContains(text)
                     }
-                    onNodeWithTag(tag, useUnmergedTree = true).assertTextEquals(text)
                 }
             }
         } finally {
