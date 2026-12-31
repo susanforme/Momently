@@ -212,7 +212,7 @@ internal fun CollectionSearch(
                 .semantics { contentDescription = placeholder }
                 .clip(ControlShape).then(
                     if (scene == null) Modifier.background(if (focused) colors.focusFill else colors.surfaceContainerLow)
-                    else Modifier.background(colors.surfaceContainerLowest.copy(alpha = .85f))
+                    else Modifier.background(scene.controlFill)
                         .border(1.dp, if (focused) scene.accent else colors.outlineVariant, ControlShape)
                 ),
             textStyle = (MaterialTheme.typography.bodyMedium).copy(color = colors.onSurface),
@@ -273,7 +273,11 @@ internal fun CollectionSearch(
                             if (active) contentDescription = remove
                         },
                         shape = RoundedCornerShape(50),
-                        color = if (directFilters && active) colors.primary else colors.surfaceContainerLow,
+                        color = when {
+                            directFilters && active -> colors.primary
+                            active -> scene?.selected ?: colors.surfaceContainerLow
+                            else -> colors.surfaceContainerLow
+                        },
                         contentColor = when {
                             directFilters && active -> colors.onPrimary
                             directFilters -> colors.onSurfaceVariant

@@ -280,7 +280,7 @@ internal fun <T : Any> RecordShelf(
                 }
                 if (compact && !empty && !floatingImport) {
                     HorizontalDivider()
-                    CollectionAdd(addLabel, "addEntry", onAdd, Modifier.fillMaxWidth().background(toolbarColor(compact)).padding(horizontal = gutter, vertical = 8.dp))
+                    CollectionAdd(addLabel, "addEntry", onAdd, Modifier.fillMaxWidth().background(footerColor()).padding(horizontal = gutter, vertical = 8.dp))
                 }
             }
             if (compact && platformImport != null && selected == null) {
@@ -343,7 +343,6 @@ internal fun BoxScope.ShelfDrawer(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val compact = LocalShellCompact.current
-    val colors = MaterialTheme.colorScheme
     ShelfDetail(close)
     val back = stringResource(Res.string.shelf_back)
     val backFocus = remember { FocusRequester() }
@@ -351,10 +350,10 @@ internal fun BoxScope.ShelfDrawer(
         .clickable(interactionSource = null, indication = null, onClickLabel = back, onClick = close))
     val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.92f)
         else Modifier.align(Alignment.CenterEnd).width(400.dp).fillMaxHeight()
-    Surface(panel.semantics { paneTitle = title }, color = colors.surfaceContainerLowest,
+    PageSurface(panel.semantics { paneTitle = title }, fullPage = compact,
         shadowElevation = 16.dp,
         shape = if (compact) RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp) else RoundedCornerShape(0.dp)) {
-        Column {
+        Column(Modifier.readingSurface(compact)) {
             Row(Modifier.fillMaxWidth().padding(start = if (compact) 16.dp else 24.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

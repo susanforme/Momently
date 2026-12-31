@@ -2,18 +2,19 @@ package app.momently
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 // Resolved once per palette. Pages share the window's backdrop, even while scrolling.
 internal class ThemeScene(
@@ -24,7 +25,7 @@ internal class ThemeScene(
     val accent: Color,
     val toolbar: Color,
     val compactToolbar: Color,
-    val footer: Color,
+    val controlFill: Color,
     val posterRows: Arrangement.Vertical,
     val artworkShade: Color,
     val artworkStar: Color,
@@ -41,6 +42,9 @@ internal fun Modifier.readingSurface(enabled: Boolean = true): Modifier {
     val scene = LocalThemeScene.current
     return if (enabled && scene != null) background(scene.readingTint) else this
 }
+
+@Composable
+internal fun footerColor(): Color = LocalThemeScene.current?.controlFill ?: Color.Transparent
 
 @Composable
 internal fun toolbarColor(compact: Boolean): Color {
@@ -61,12 +65,13 @@ internal fun PageSurface(
     shape: Shape = RectangleShape,
     border: BorderStroke? = null,
     fullPage: Boolean = true,
+    shadowElevation: Dp = 0.dp,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
     content: @Composable () -> Unit,
 ) {
     val scene = LocalThemeScene.current.takeIf { fullPage }
     val background = if (scene == null) color else MaterialTheme.colorScheme.background
-    Surface(modifier, shape, color = background, border = border) {
+    Surface(modifier, shape, color = background, border = border, shadowElevation = shadowElevation) {
         Box(propagateMinConstraints = true) {
             scene?.backdrop?.invoke(Modifier.matchParentSize())
             content()

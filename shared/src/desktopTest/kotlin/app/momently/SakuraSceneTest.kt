@@ -1,31 +1,62 @@
 package app.momently
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.momently.data.openMediaLibrary
+import app.momently.media.SongDraft
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalTestApi::class)
 class SakuraSceneTest {
+    private fun preferences() = AppearanceState(object : AppearanceStore {
+        override fun read(key: String): String? = null
+        override fun write(key: String, value: String) = Unit
+    })
+
     @Test fun compactPagesShareTheScene() = checkPages(390, 844)
     @Test fun desktopPagesShareTheScene() = checkPages(1280, 900)
+
+    @Test fun motionStopsWithoutRemovingTheScene() = runDesktopComposeUiTest(390, 844) {
+        mainClock.autoAdvance = false
+        val reduced = mutableStateOf(false)
+        val state = preferences()
+        setContent {
+            CompositionLocalProvider(LocalAppearance provides state, LocalSystemReducedMotion provides reduced.value) {
+                MomentlyTheme(SakuraStyle) { PageSurface(Modifier.fillMaxSize()) {} }
+            }
+        }
+        fun frame(): IntArray {
+            mainClock.advanceTimeBy(200)
+            val image = onRoot().captureToImage()
+            return IntArray(image.width * image.height).also { image.readPixels(it) }
+        }
+        val first = frame()
+        assertFalse(first.contentEquals(frame()))
+        reduced.value = true
+        val still = frame()
+        assertTrue(still.contentEquals(frame()))
+        assertTrue(still.toSet().size > 100)
+    }
 
     private fun checkPages(width: Int, height: Int) {
         val dir = Files.createTempDirectory("momently-scenes")
         val library = openMediaLibrary(dir.resolve("library.db"))
-        val state = AppearanceState(object : AppearanceStore {
-            override fun read(key: String): String? = null
-            override fun write(key: String, value: String) = Unit
-        }).apply {
+        val state = preferences().apply {
             select(AppearanceMode.Light)
             selectPalette(ThemePalette.Sakura)
         }
         try {
+            val song = runBlocking { library.music.addSong(SongDraft("Spring", "Orchard")) }
             runDesktopComposeUiTest(width, height) {
                 setContent {
                     CompositionLocalProvider(LocalAppearance provides state, LocalSystemReducedMotion provides true) {
@@ -56,6 +87,12 @@ class SakuraSceneTest {
                     await("addEntry")
                     assertTrue(pinkPixels() > 100, tab)
                 }
+                onNodeWithTag("musicSongs").performClick()
+                await("entry-$song")
+                onNodeWithTag("entry-$song").performClick()
+                await("entryBack")
+                if (width < 768) assertTrue(pinkPixels() > 100, "compact song details")
+                onNodeWithTag("entryBack").performClick()
                 onNodeWithTag("librarySettings").performClick()
                 await("appearance")
                 assertTrue(pinkPixels() > 10)

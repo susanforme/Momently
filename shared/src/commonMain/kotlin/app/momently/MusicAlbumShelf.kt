@@ -168,7 +168,7 @@ internal fun MusicAlbumShelf(
             }
             if (compact && groups.isNotEmpty()) {
                 HorizontalDivider()
-                CollectionAdd(label, "addEntry", add, Modifier.fillMaxWidth().background(toolbarColor(compact)).padding(horizontal = gutter, vertical = 8.dp))
+                CollectionAdd(label, "addEntry", add, Modifier.fillMaxWidth().background(footerColor()).padding(horizontal = gutter, vertical = 8.dp))
             }
         }
     }

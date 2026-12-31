@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.ContentScale
@@ -45,7 +46,6 @@ internal fun SakuraBackdrop(modifier: Modifier) {
         val mobile = maxWidth < 768.dp
         val width = if (mobile) minOf(280.dp, maxWidth) else minOf(620.dp, maxWidth * .56f)
         val petals = remember(maxWidth, maxHeight) { Petals(mobile, maxWidth.value, maxHeight.value) }
-        val phase = remember(petals) { mutableFloatStateOf(0f) }
         if (!still) LaunchedEffect(petals) {
             var previous = withInfiniteAnimationFrameNanos { it }
             while (true) {
@@ -53,7 +53,6 @@ internal fun SakuraBackdrop(modifier: Modifier) {
                 val seconds = (now - previous).coerceIn(0L, 100_000_000L) / 1_000_000_000f
                 previous = now
                 petals.advance(seconds * 60f)
-                phase.floatValue = (phase.floatValue + seconds / 9f) % 1f
             }
         }
         Image(
@@ -66,7 +65,7 @@ internal fun SakuraBackdrop(modifier: Modifier) {
                 .graphicsLayer {
                     scaleX = -1f
                     transformOrigin = TransformOrigin(.5f, 1f)
-                    rotationZ = -1.1f * Sway.transform(1f - abs(2f * phase.floatValue - 1f))
+                    rotationZ = petals.swayAngle
                     alpha = if (dark) .45f else if (mobile) .65f else .75f
                     blendMode = if (dark) BlendMode.Screen else BlendMode.Multiply
                     compositingStrategy = CompositingStrategy.Offscreen
@@ -88,8 +87,6 @@ internal fun SakuraBackdrop(modifier: Modifier) {
                 },
         )
         Canvas(Modifier.matchParentSize().graphicsLayer()) {
-            // Observe the clock only during draw, never in the page composition.
-            phase.floatValue
             scale(density, density, Offset.Zero) { petals.draw(this) }
         }
     }
@@ -107,7 +104,13 @@ private val Blossom = Path().apply {
 
 private class Petals(val mobile: Boolean, val width: Float, val height: Float) {
     private val count = if (mobile) 12 else 24
-    private var tick = 0f
+    // Only the tree layer and petal draw pass observe this state.
+    private var tick by mutableFloatStateOf(0f)
+    val swayAngle: Float get() {
+        val phase = (tick / (9f * 60f)) % 1f
+        return -1.1f * Sway.transform(1f - abs(2f * phase - 1f))
+    }
+
     private inner class Petal(i: Int) {
         var x = (i * 173 + 67) % 100 / 100f * width
         var y = (i * 97 + 31) % 100 / 100f * height
@@ -126,10 +129,10 @@ private class Petals(val mobile: Boolean, val width: Float, val height: Float) {
     private val items = Array(count) { Petal(it) }
 
     fun advance(frames: Float) {
-        tick += frames
+        val time = tick + frames
         for (p in items) {
             p.y += p.fall * frames
-            p.x += (sin(tick * p.frequency + p.offset) * p.sway - p.drift) * frames
+            p.x += (sin(time * p.frequency + p.offset) * p.sway - p.drift) * frames
             if (p.y > height + 24 || p.x < -24) {
                 if (Random.nextFloat() > .35f) {
                     p.x = width - if (mobile) 20 + Random.nextFloat() * 200 else 40 + Random.nextFloat() * 440
@@ -140,14 +143,16 @@ private class Petals(val mobile: Boolean, val width: Float, val height: Float) {
                 }
             }
         }
+        tick = time
     }
 
-    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope) = with(scope) {
+    fun draw(scope: DrawScope) = with(scope) {
+        val time = tick
         for (p in items) {
             withTransform({
                 translate(p.x, p.y)
-                rotate(p.angle + tick * p.spin, Offset.Zero)
-                scale(p.size, p.size * (.55f + .45f * cos(p.flip + tick * p.speed)), Offset.Zero)
+                rotate(p.angle + time * p.spin, Offset.Zero)
+                scale(p.size, p.size * (.55f + .45f * cos(p.flip + time * p.speed)), Offset.Zero)
             }) { drawPath(Blossom, p.tint) }
         }
     }

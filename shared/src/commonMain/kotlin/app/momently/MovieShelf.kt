@@ -214,7 +214,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                     }
                     if (compact) {
                         HorizontalDivider()
-                        Box(Modifier.fillMaxWidth().background(toolbarColor(compact)).padding(horizontal = margin, vertical = 8.dp)) {
+                        Box(Modifier.fillMaxWidth().background(footerColor()).padding(horizontal = margin, vertical = 8.dp)) {
                             CollectionAdd(stringResource(Res.string.add_movie), "addMovie", add,
                                 Modifier.fillMaxWidth().heightIn(min = 44.dp))
                         }

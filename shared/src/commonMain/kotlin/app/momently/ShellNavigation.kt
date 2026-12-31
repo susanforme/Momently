@@ -224,7 +224,7 @@ internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val search = LocalLibrarySearch.current
     val enabled = LocalDetailNavigation.current?.enabled != false
-    Row(Modifier.fillMaxWidth().background(LocalThemeScene.current?.footer ?: colors.surfaceContainerLowest).padding(horizontal = 12.dp).selectableGroup()) {
+    Row(Modifier.fillMaxWidth().background(LocalThemeScene.current?.controlFill ?: colors.surfaceContainerLowest).padding(horizontal = 12.dp).selectableGroup()) {
         for (page in ShellPage.entries) {
             // Search is an action over the current page, never a selected destination.
             if (page == ShellPage.Settings && search != null) {

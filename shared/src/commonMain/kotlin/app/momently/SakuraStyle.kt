@@ -1,11 +1,11 @@
 package app.momently
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 
 // Stitch Sakura keeps the same geometry and type ramp in both brightness modes.
 internal val SakuraStyle = MomentlyStyle(
@@ -18,7 +18,7 @@ internal val SakuraStyle = MomentlyStyle(
             accent = colors.primary,
             toolbar = colors.background.copy(alpha = .75f),
             compactToolbar = colors.background.copy(alpha = .85f),
-            footer = colors.surfaceContainerLowest.copy(alpha = .9f),
+            controlFill = colors.surfaceContainerLowest.copy(alpha = .90f),
             posterRows = StretchPosterRows,
             artworkShade = Color(0xFF9C3E54),
             artworkStar = Color(0xFFFDBFC8),
