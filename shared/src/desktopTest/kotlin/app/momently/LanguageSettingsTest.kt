@@ -14,6 +14,13 @@ import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class LanguageSettingsTest {
+    @Test fun simplifiedMetadataPrefersScriptAndRegionOverGenericOrTraditionalLabels() {
+        val tags = listOf("zh-Hant", "zh", "zh_TW", "en-US", "zh-CN", "zh-Hans-CN")
+        assertEquals(listOf("zh-Hans-CN", "zh-CN", "zh", "en-US", "zh-Hant", "zh_TW"),
+            tags.sortedBy { metadataLanguageRank(it, "zh") })
+        assertEquals("en-US", tags.minBy { metadataLanguageRank(it, "en") })
+    }
+
     private class Memory : AppearanceStore {
         val values = mutableMapOf<String, String>()
         var available = true

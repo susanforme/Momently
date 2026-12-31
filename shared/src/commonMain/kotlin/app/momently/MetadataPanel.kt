@@ -294,7 +294,7 @@ private fun Sources(
     actions: Actions,
 ) {
     val preferred = preferredMetadataLanguage()
-    val links = state.links.sortedBy { it.language.substringBefore('-') != preferred }
+    val links = state.links.sortedBy { metadataLanguageRank(it.language, preferred) }
     val coverRemoval = " " + stringResource(Res.string.metadata_linked_cover_removal)
     val idle = !actions.busy
     if (links.isNotEmpty()) {

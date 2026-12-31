@@ -102,6 +102,7 @@ internal fun ArtworkSettings(store: EnrichmentStore, summary: Boolean = false) {
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             store.coverBatch?.let { batch ->
+                LibraryMatchAction(enabled = !busy) { request(StorageAction.Refresh) }
                 var open by remember(batch) { mutableStateOf(false) }
                 StitchTextButton({ open = true }, Modifier.testTag("openCoverReview").gameToolLauncher(), enabled = !busy) {
                     Text(stringResource(Res.string.fill_covers))

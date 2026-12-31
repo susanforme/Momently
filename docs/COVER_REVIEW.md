@@ -1,5 +1,21 @@
 # 封面加载和批量补图
 
+## 为已有记录批量匹配资料源
+
+在「资料源与优先顺序」或「图片存储」打开「批量匹配资料源」。可以选择是否优先用 Steam。点击「开始匹配」后，按本次本机快照处理电影、剧集和游戏，无需打开每个作品。仅本机分类、回收站、音乐和已有非 Wikidata 关联的记录不参与标题查询。没有连接 TMDB 时跳过该来源。纯 Wikidata 关联可以再补一个海报来源，不改写原有关联。
+
+- 本次操作会把作品名和资料语言发往已启用的查询服务。FreeToGame 使用本地目录比对。优先使用可核验的已有外部 ID。年份在本地核对，不发送评分、笔记、时间记录或账户信息。不会开启定时任务，不向媒体服务器写入。
+- 按来源顺序寻找同名或原名匹配，忽略大小写、连续空白及商标符号，保留续作数字和版本标识。只自动关联同一来源下唯一可信的候选。Wikidata 要求类型声明与记录类别一致，可按明确的 Steam、TMDB、TVmaze 编号获取封面来源。重复 ID 不算多个候选。
+- 多个可能结果、年份冲突或只找到近似名称时，统一列入待选。用 Tab 或触摸选择来源，也可跳过。读屏可读取进度、来源和编号。选择后立即关联，误选可在详情解除。关联不会修改手动标题、评分或观看历史。被其他记录占用、移入回收站、匹配过程中改名或更换资料源时不会覆盖。
+- 开启自动封面时，选定来源后立即尝试下载允许缓存的图片，包括屏幕外的条目。手选图片和明确移除的封面受保护。来源无图、授权受限或仅能临时预览时，关联数可能大于缓存数。电影海报建议先连接 TMDB。
+- 可在当前作品结束后暂停。遇到限流暂停后续查询，网络失败可只重试失败项，封面失败不重复写入关联。关闭窗口保留已完成的变更，未决定的项目下次重新扫描。仅打开弹窗、日常浏览和全库搜索不会发起批量标题查询。
+
+## 资料语言与回退
+
+遵循 [BCP 47 的书写系统标签](https://www.w3.org/International/articles/language-tags/)区分书写系统和地区。界面语言选项与资料偏好独立。简体中文在 Wikidata 查询中使用 `zh-hans`，相关标签优先 `zh-hans` 和 `zh-cn`，启用服务端变体回退。泛中文 `zh` 可能是任一字形。已有快照优先显示简体，保留原语言和用户填写的内容。TMDB 使用 [语言和地区](https://developer.themoviedb.org/docs/languages) `zh-CN`，Steam 商店使用 [Steam 语言码](https://partner.steamgames.com/doc/store/localization/languages) `schinese`。没有对应翻译的来源可能显示原文。
+
+实测 Wikidata [泛中文](https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=zh&uselang=zh&search=星际穿越&limit=3)和[简体](https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=zh-hans&uselang=zh-hans&search=星际穿越&limit=3)对同一 Q13417189 分别返回「星際穿越」和「星际穿越」。另见 [MediaWiki 简体中文回退](https://github.com/wikimedia/mediawiki/blob/master/languages/messages/MessagesZh_cn.php)。公共数据会变化。Steam 商店搜索为公开端点，可能变动，返回的标题仅供核对，持久化使用标准 AppID 和页面地址。
+
 ## 列表与详情
 
 - 本机优先。自动补图与「输入时自动搜索在线资料」各自有开关。缺图时，在可见卡片短暂停留后按已确认的来源 ID 或图片地址获取，不上传个人标题搜图。未关联资料源、设置为「仅本地」或移入回收站的记录不自动查询。切换来源会重新检查，自动缓存的默认海报遵守响应到期时间，最长 7 天。手动选择的文件、自填 URL、已保存的私有海报都受保护。

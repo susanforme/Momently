@@ -1,6 +1,6 @@
 <resources>
     <string name="data_covers">自动获取缺失封面</string>
-    <string name="data_covers_hint">仅从已关联的来源加载当前可见作品的封面。不会上传本地标题进行匹配，优先保留你选择的封面。</string>
+    <string name="data_covers_hint">浏览时仅从已关联的来源加载封面。旧作品可使用下方的「批量匹配资料源」。始终保留你选择的封面。</string>
     <string name="data_privacy">每类可多选，用上下箭头调整搜索结果顺序。启用在线查询会将搜索词和资料语言发送给所选服务。FreeToGame 在本机匹配下载的免费游戏目录。设置自动保存在本机。</string>
     <string name="data_auto">输入时自动搜索在线资料</string>
     <string name="data_failed">设置未能保存，重启后可能恢复原选项。请重试。</string>

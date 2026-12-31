@@ -104,6 +104,7 @@ internal fun DataSettings() {
             if (data.failed) Text(stringResource(Res.string.data_failed),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
             TmdbConnection(data)
+            LibraryMatchAction()
             LocalAppearance.current?.let { MetadataPriority(it) }
             MediaKind.entries.forEach { kind ->
                 HorizontalDivider()

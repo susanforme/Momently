@@ -3,7 +3,7 @@
     <string name="fill_help">扫描只在本机进行。下载预览或确认勾选项时，才会访问已关联的图片来源。保留已有封面，下载的图片仅临时缓存。</string>
     <string name="fill_empty">没有缺失的封面。</string>
     <string name="fill_scan">重新扫描</string>
-    <string name="fill_not_linked">请先在作品详情中关联资料来源。</string>
+    <string name="fill_not_linked">可用「批量匹配资料源」为电影、剧集和游戏查找来源，或在作品详情中手动关联。</string>
     <string name="fill_missing">已关联的资料没有图片。</string>
     <string name="fill_unsupported">此来源暂无自动补图，请在作品详情中手选封面。</string>
     <string name="fill_invalid">来源地址不可用，请刷新关联。</string>

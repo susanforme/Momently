@@ -1,0 +1,24 @@
+<resources>
+    <string name="match_library">Match library sources</string>
+    <string name="match_intro">Find sources for movies, series and games with no links or only a Wikidata link. Starting sends titles and your metadata language to enabled sources. Ratings, notes and viewing history stay private.</string>
+    <string name="match_help">Confident, unique matches link automatically. You choose between other candidates. You can unlink a source in the entry details.</string>
+    <string name="match_covers_on">Available covers will load automatically. Your chosen or removed covers are respected.</string>
+    <string name="match_covers_off">Automatic covers are off. This run will only link sources.</string>
+    <string name="match_steam">Search the Steam store first for games</string>
+    <string name="match_tmdb">TMDB is disconnected. For more movie posters, connect and enable TMDB in Settings → Data first.</string>
+    <string name="match_start">Start matching</string>
+    <string name="match_pause">Pause after this entry</string>
+    <string name="match_pausing">Pausing…</string>
+    <string name="match_resume">Resume matching</string>
+    <string name="match_paused">Paused. Completed links are kept when you close this window.</string>
+    <string name="match_progress">Processed %1$d / %2$d</string>
+    <string name="match_results">Linked %1$d · Covers cached %2$d · Skipped %3$d</string>
+    <string name="match_empty">No movies, series or games to match.</string>
+    <string name="match_no_source">No source available for %1$d entries. Enable sources in Settings → Data.</string>
+    <string name="match_choice">Awaiting your choice · %1$d. Selecting a match links it immediately.</string>
+    <string name="match_no_match">No matching titles found.</string>
+    <string name="match_failed">Search or linking failed. Try again later.</string>
+    <string name="match_changed">The local entry changed. Start a new match.</string>
+    <string name="match_duplicate">This source already belongs to another entry.</string>
+    <string name="match_cover_failed">Linked. Cover download failed and can be retried.</string>
+</resources>

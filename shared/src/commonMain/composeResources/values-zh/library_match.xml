@@ -1,0 +1,24 @@
+<resources>
+    <string name="match_library">批量匹配资料源</string>
+    <string name="match_intro">为电影、剧集和游戏匹配资料，包括只关联了 Wikidata 的作品。开始后，会把作品名和资料语言发给已启用的资料源。不会发送评分、笔记或观看历史。</string>
+    <string name="match_help">唯一且可靠的结果会自动关联。其余候选由你选择，可在作品详情中解除关联。</string>
+    <string name="match_covers_on">有可用封面时自动补图，保留手选或已移除的封面设置。</string>
+    <string name="match_covers_off">自动获取缺失封面已关闭，本次仅关联资料。</string>
+    <string name="match_steam">优先从 Steam 商店匹配游戏</string>
+    <string name="match_tmdb">尚未连接 TMDB。要获取更多电影海报，可先在「设置 → 数据」连接并启用 TMDB。</string>
+    <string name="match_start">开始匹配</string>
+    <string name="match_pause">处理完当前作品后暂停</string>
+    <string name="match_pausing">正在暂停…</string>
+    <string name="match_resume">继续匹配</string>
+    <string name="match_paused">已暂停。关闭后已完成的关联仍会保留。</string>
+    <string name="match_progress">已处理 %1$d / %2$d</string>
+    <string name="match_results">已关联 %1$d · 已缓存封面 %2$d · 已跳过 %3$d</string>
+    <string name="match_empty">没有需要匹配的电影、剧集或游戏。</string>
+    <string name="match_no_source">有 %1$d 部作品没有可用资料源。可在「设置 → 数据」启用对应来源。</string>
+    <string name="match_choice">待选择 %1$d · 选择后立即关联</string>
+    <string name="match_no_match">未找到匹配的作品。</string>
+    <string name="match_failed">查询或关联失败，请稍后重试。</string>
+    <string name="match_changed">本机记录已更改，请重新匹配。</string>
+    <string name="match_duplicate">该来源已关联其他记录。</string>
+    <string name="match_cover_failed">已关联，封面下载失败，可重试。</string>
+</resources>

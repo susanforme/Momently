@@ -3,7 +3,7 @@
     <string name="fill_help">This scan stays on your device. Download a preview or confirm selected covers to contact their linked sources. Existing artwork is protected. Downloaded images use temporary cache only.</string>
     <string name="fill_empty">No missing covers found.</string>
     <string name="fill_scan">Scan again</string>
-    <string name="fill_not_linked">Link a source in the entry first.</string>
+    <string name="fill_not_linked">Use Match library sources for movies, series and games, or link a source in the entry details.</string>
     <string name="fill_missing">The linked source has no image.</string>
     <string name="fill_unsupported">No automatic image for this source. Choose a cover in the entry.</string>
     <string name="fill_invalid">The source address is unavailable. Refresh the link.</string>

@@ -63,7 +63,7 @@ internal fun WikiFieldPicker(
             sources.store.links(MediaRef(kind, owner)).catch { emit(emptyList()) }
         }.collectAsState(emptyList())
         links.filter { it.provider == ProviderId.WIKIDATA }
-            .minByOrNull { if (it.language.substringBefore('-') == language) 0 else 1 }
+            .minByOrNull { metadataLanguageRank(it.language, language) }
     }
     if (candidate == null) return
     key(kind, owner, candidate.externalId, language) {
