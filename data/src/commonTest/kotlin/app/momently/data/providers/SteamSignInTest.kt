@@ -49,6 +49,7 @@ class SteamSignInTest {
                 assertEquals(account, req.url.parameters["steamid"])
                 assertEquals("true", req.url.parameters["include_played_free_games"])
                 assertEquals("true", req.url.parameters["include_appinfo"])
+                assertEquals("english", req.url.parameters["language"])
                 return@mock respond("""{"response":{"games":[{"appid":620,"name":"Test","playtime_forever":123},
                     {"appid":1,"playtime_forever":0},{"appid":2},{"appid":3,"playtime_forever":-1}]}}""", headers = json)
             }
@@ -103,6 +104,7 @@ class SteamSignInTest {
                     "PollAuthSessionStatus" in req.url.encodedPath -> approved
                     else -> {
                         reads++
+                        assertEquals(if (reads == 1) "english" else "schinese", req.url.parameters["language"])
                         assertEquals(account, req.url.parameters["steamid"])
                         assertNull(req.headers["x-webapi-key"])
                         """{"response":{"games":[{"appid":42,"playtime_forever":42}]}}"""
@@ -115,10 +117,10 @@ class SteamSignInTest {
             val store = GameStore.STEAM
             val original = service.signIn(store) { scans++ }
             assertNull(service.signedInAccount(store))
-            assertEquals(original, service.signIn(store, remember = true) { scans++ })
+            assertEquals(original, service.signIn(store, remember = true, language = "zh") { scans++ })
             assertEquals(account, service.signedInAccount(store))
             assertTrue(backend.entries.values.none { "never-use-this" in it })
-            assertEquals(original, service.syncSignedIn(store))
+            assertEquals(original, service.syncSignedIn(store, "zh-Hans"))
             assertEquals(2, scans)
             assertEquals(3, reads)
             service.forgetSignIn(store)

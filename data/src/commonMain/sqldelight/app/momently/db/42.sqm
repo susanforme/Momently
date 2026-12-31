@@ -1,0 +1,11 @@
+-- Public display names are disposable. Never copy them into the user's title or metadata_link.
+CREATE TABLE IF NOT EXISTS steam_title_cache (
+    app_id TEXT NOT NULL,
+    language TEXT NOT NULL CHECK(language IN ('zh-Hans', 'en')),
+    name TEXT NOT NULL,
+    wiki_id TEXT,
+    expires_at INTEGER NOT NULL,
+    PRIMARY KEY (app_id, language)
+);
+
+CREATE INDEX IF NOT EXISTS steam_title_expiry ON steam_title_cache(expires_at);

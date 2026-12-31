@@ -32,6 +32,7 @@ class StoreLibrariesTest {
                 assertEquals("/IPlayerService/GetOwnedGames/v1/", request.url.encodedPath)
                 assertEquals(account, request.url.parameters["steamid"])
                 assertEquals("true", request.url.parameters["include_appinfo"])
+                assertEquals(if (calls == 2) "english" else "schinese", request.url.parameters["language"])
                 assertFalse(key in request.url.toString())
                 if (request.headers["x-webapi-key"] == key)
                     respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json"))
@@ -39,12 +40,12 @@ class StoreLibrariesTest {
             })
         }
         try {
-            val batch = service.steamGames(account, key, true)
+            val batch = service.steamGames(account, key, true, "zh-CN")
             assertEquals(listOf(720L, null, 0L), batch.games.map { it.minutes })
             assertTrue(batch.games.first().iconUrl!!.endsWith(".jpg"))
             assertEquals(account, service.steamAccount())
             assertFailsWith<ProviderAccessException> { service.steamGames(account, "a".repeat(32), true) }
-            assertEquals(batch, service.steamGames(account, "", false))
+            assertEquals(batch, service.steamGames(account, "", false, "zh"))
             assertFailsWith<ProviderAccessException> { service.steamGames("76561198000000002", "", false) }
             service.forgetSteam()
             assertNull(service.steamAccount())
@@ -59,6 +60,7 @@ class StoreLibrariesTest {
             assertEquals("api.steampowered.com", request.url.host)
             assertFalse(key in request.url.toString())
             val body = if ("ResolveVanityURL" in request.url.encodedPath) {
+                assertNull(request.url.parameters["language"])
                 assertEquals("demo", request.url.parameters["vanityurl"])
                 """{"response":{"success":1,"steamid":"$account"}}"""
             } else response

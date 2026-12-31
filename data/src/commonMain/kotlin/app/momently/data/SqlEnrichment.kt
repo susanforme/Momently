@@ -34,12 +34,14 @@ internal class SqlEnrichment(
 ) : EnrichmentStore, ScreenshotOwner {
     override val screenshots = ScreenshotStore(database, files)
     val libraryMatches = LibraryMatchStore(database)
+    val steamTitleStore = SteamTitleStore(database)
     val coverBatch: CoverBatch = CoverBatch(database, files) { offer, image ->
         storeArtwork(offer.ref, image, ArtworkRole.COVER, offer)
     }
     private val queries = database.enrichmentQueries
 
     init {
+        steamTitleStore.discardExpired()
         purgeExpired()
 
         // Each legacy import commits independently. A failed file write leaves the source intact.

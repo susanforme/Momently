@@ -1,0 +1,47 @@
+-- Public display names are disposable. Never copy them into the user's title or metadata_link.
+CREATE TABLE steam_title_cache (
+    app_id TEXT NOT NULL,
+    language TEXT NOT NULL CHECK(language IN ('zh-Hans', 'en')),
+    name TEXT NOT NULL,
+    wiki_id TEXT,
+    expires_at INTEGER NOT NULL,
+    PRIMARY KEY (app_id, language)
+);
+
+CREATE INDEX steam_title_expiry ON steam_title_cache(expires_at);
+
+saveSteamTitle:
+INSERT OR REPLACE INTO steam_title_cache(app_id, language, name, wiki_id, expires_at)
+VALUES (?, ?, ?, ?, ?);
+
+discardExpiredSteamTitles:
+DELETE FROM steam_title_cache WHERE expires_at <= ?;
+
+cachedNames:
+SELECT app_id, language, name, wiki_id FROM steam_title_cache
+WHERE app_id = ? AND expires_at > ? ORDER BY language;
+
+-- Count all IDs before joining cached names. A missing cache entry must never hide a conflict.
+gameTitles:
+SELECT owners.game_id, c.app_id, c.language, c.name, c.wiki_id, c.expires_at
+FROM (
+    SELECT ids.owner AS game_id, min(ids.external_id) AS app_id
+    FROM (
+        SELECT media_id AS owner, external_id FROM metadata_link WHERE media_kind = 'GAME' AND provider = 'STEAM'
+        UNION ALL SELECT game_id, external_id FROM game_holding WHERE store = 'STEAM'
+    ) ids
+    GROUP BY ids.owner HAVING count(DISTINCT ids.external_id) = 1
+) owners
+JOIN game_entry g ON g.id = owners.game_id
+JOIN steam_title_cache c ON c.app_id = owners.app_id
+WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'GAME' AND t.media_id = g.id)
+ORDER BY owners.game_id, c.language;
+
+-- Limit both branches to this tile before testing uniqueness.
+gameSteamIds:
+SELECT ids.external_id FROM (
+    SELECT external_id FROM metadata_link WHERE media_kind = 'GAME' AND media_id = :owner AND provider = 'STEAM'
+    UNION SELECT external_id FROM game_holding WHERE game_id = :owner AND store = 'STEAM'
+) ids
+WHERE EXISTS (SELECT 1 FROM game_entry WHERE id = :owner)
+  AND NOT EXISTS (SELECT 1 FROM media_trash WHERE media_kind = 'GAME' AND media_id = :owner);

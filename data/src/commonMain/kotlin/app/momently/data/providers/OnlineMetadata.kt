@@ -254,12 +254,17 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
         throw StoreCredentialException()
     }
 
-    override suspend fun signIn(store: GameStore, remember: Boolean, showQr: (String) -> Unit): StoreBatch {
+    override suspend fun signIn(store: GameStore, remember: Boolean, showQr: (String) -> Unit) =
+        signIn(store, remember, "en", showQr)
+
+    override suspend fun signIn(
+        store: GameStore, remember: Boolean, language: String, showQr: (String) -> Unit,
+    ): StoreBatch {
         val save: suspend (StoreSession) -> Unit = { session ->
             currentCoroutineContext().ensureActive()
             if (remember) secure { saveStoreSession(store, session) }
         }
-        return if (store == GameStore.STEAM) steamSignIn(client.value, save, showQr)
+        return if (store == GameStore.STEAM) steamSignIn(client.value, save, language, showQr)
         else additionalStoreLogin?.takeIf { it.store == store }?.login(client.value, save)
             ?: throw StoreSignInUnavailableException()
     }
@@ -270,10 +275,12 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
 
     override suspend fun forgetSignIn(store: GameStore) = secure { removeStoreSession(store) }
 
-    override suspend fun syncSignedIn(store: GameStore): StoreBatch {
+    override suspend fun syncSignedIn(store: GameStore) = syncSignedIn(store, "en")
+
+    override suspend fun syncSignedIn(store: GameStore, language: String): StoreBatch {
         val session = secure { storeSession(store) } ?: throw StoreSessionExpiredException()
         return try {
-            if (store == GameStore.STEAM) syncSteam(client.value, session)
+            if (store == GameStore.STEAM) syncSteam(client.value, session, language)
             else additionalStoreLogin?.takeIf { it.store == store }?.sync(client.value, session)
                 ?: throw StoreSignInUnavailableException()
         } catch (_: ProviderAccessException) {
@@ -288,8 +295,11 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
     override suspend fun forgetSteam() = checkNotNull(vault).removeSteamLogin()
 
     override suspend fun steamGames(account: String, key: String, remember: Boolean) =
+        steamGames(account, key, remember, "en")
+
+    override suspend fun steamGames(account: String, key: String, remember: Boolean, language: String) =
         withContext(Dispatchers.Default) {
-            SteamLibrary(client.value, vault).load(account, key, remember)
+            SteamLibrary(client.value, vault).load(account, key, remember, language)
         }
 
     override suspend fun readStoreFile(store: GameStore, account: String, text: String) =

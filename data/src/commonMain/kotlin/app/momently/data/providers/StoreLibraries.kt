@@ -42,6 +42,10 @@ internal suspend fun searchSteamStore(http: MetadataHttp, query: String, languag
     }.distinctBy { it.externalId }.take(12).toList()
 }
 
+// CPlayer_GetOwnedGames_Request field 7 takes a Steam API language name, not a BCP 47 tag.
+internal fun steamLanguage(language: String) =
+    if (language.substringBefore('-').equals("zh", ignoreCase = true)) "schinese" else "english"
+
 internal class SteamLibrary(private val client: HttpClient, private val vault: TokenVault?) {
     private suspend fun call(path: String, secret: String, arguments: Map<String, String>): JsonObject =
         steamGate.read {
@@ -63,7 +67,7 @@ internal class SteamLibrary(private val client: HttpClient, private val vault: T
             }
         }.jsonObject
 
-    suspend fun load(account: String, key: String, remember: Boolean): StoreBatch {
+    suspend fun load(account: String, key: String, remember: Boolean, language: String = "en"): StoreBatch {
         // A pasted address supplies identity only. Never send a secret to a user-supplied URL.
         val supplied = account.removeSuffix("/")
         val profile = supplied.removePrefix("https://steamcommunity.com/profiles/")
@@ -81,6 +85,7 @@ internal class SteamLibrary(private val client: HttpClient, private val vault: T
         }
         val payload = call("IPlayerService/GetOwnedGames/v1/", secret, mapOf(
             "steamid" to id, "include_appinfo" to "true", "include_played_free_games" to "true",
+            "language" to steamLanguage(language),
         ))
         val result = ownedGames(id, payload)
         if (remember && key.isNotBlank()) {

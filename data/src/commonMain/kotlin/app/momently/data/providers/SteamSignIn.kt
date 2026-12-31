@@ -102,7 +102,9 @@ private fun approvedSession(access: String): StoreSession {
     return StoreSession(account, access, claims.field("exp").toLongOrNull() ?: 0L)
 }
 
-internal suspend fun syncSteam(client: HttpClient, session: StoreSession): StoreBatch = steamRequest(client) {
+internal suspend fun syncSteam(
+    client: HttpClient, session: StoreSession, language: String = "en",
+): StoreBatch = steamRequest(client) {
     val account = session.account
     require(approvedSession(session.access).account == account)
     val text = client.prepareGet("$API/IPlayerService/GetOwnedGames/v1/") {
@@ -111,6 +113,7 @@ internal suspend fun syncSteam(client: HttpClient, session: StoreSession): Store
         parameter("access_token", session.access)
         parameter("steamid", account)
         parameter("include_appinfo", "true")
+        parameter("language", steamLanguage(language))
         parameter("include_played_free_games", "true")
         parameter("format", "json")
     }.execute { it.steamBody(16 * 1024 * 1024) }
@@ -138,10 +141,10 @@ private suspend fun <T> steamRequest(client: HttpClient, block: suspend () -> T)
 }
 
 internal suspend fun steamSignIn(
-    client: HttpClient, save: suspend (StoreSession) -> Unit = {}, showQr: (String) -> Unit,
+    client: HttpClient, save: suspend (StoreSession) -> Unit = {}, language: String = "en", showQr: (String) -> Unit,
 ): StoreBatch {
     val session = steamRequest(client) { approvedSession(client.awaitApproval(showQr)) }
-    val batch = syncSteam(client, session)
+    val batch = syncSteam(client, session, language)
     save(session)
     return batch
 }

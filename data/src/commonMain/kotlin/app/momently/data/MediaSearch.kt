@@ -18,6 +18,7 @@ internal fun MomentlyDatabase.availableTags() =
 internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
     private val documents = db.searchQueries.searchDocuments()
     private val links = db.searchQueries.searchLinks()
+    private val gameTitles = db.steamTitlesQueries.gameTitles()
     private val playTime = db.searchQueries.searchPlayTime()
     private val albumCovers = db.searchQueries.searchAlbumCovers()
     private val coverGeneration = MutableStateFlow(0L)
@@ -35,6 +36,7 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
     init {
         documents.addListener(listener)
         links.addListener(listener)
+        gameTitles.addListener(listener)
         playTime.addListener(listener)
         albumCovers.addListener(coverListener)
         relations.addListener(listener)
@@ -43,6 +45,7 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
     override fun close() {
         documents.removeListener(listener)
         links.removeListener(listener)
+        gameTitles.removeListener(listener)
         playTime.removeListener(listener)
         albumCovers.removeListener(coverListener)
         relations.removeListener(listener)
@@ -118,6 +121,12 @@ internal class MediaSearch(private val db: MomentlyDatabase) : AutoCloseable {
                     fields.appendLine(info.original).appendLine(info.date).appendLine(info.genres)
                         .appendLine(info.creators).appendLine(info.cast).appendLine(info.countries).appendLine(info.language)
                 }
+            }
+            for (alias in gameTitles.executeAsList()) {
+                context.ensureActive()
+                if (alias.expires_at <= now) continue
+                deadline = minOf(deadline, alias.expires_at)
+                extras.getOrPut(MediaKind.GAME.name to alias.game_id) { StringBuilder() }.appendLine(alias.name)
             }
             val summaries = gameSummaries()
             db.searchQueries.searchDocuments { kind, id, title, detail, extra, rating, favorite, date, episodes,
