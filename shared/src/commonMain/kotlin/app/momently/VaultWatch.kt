@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.momently.media.VaultChanged
 import app.momently.media.VaultReview
+import app.momently.media.WorkIdentityConflict
 import app.momently.resources.*
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.stringResource
@@ -34,6 +35,11 @@ internal suspend fun watchVaultReview(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: VaultChanged) {
+            currentCoroutineContext().ensureActive()
+            replace(null)
+            return
+        } catch (_: WorkIdentityConflict) {
+            // A new version with contradictory IDs invalidates the review, even when still online.
             currentCoroutineContext().ensureActive()
             replace(null)
             return

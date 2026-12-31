@@ -120,6 +120,8 @@ internal fun GameEditor(
 ) {
     val add = LocalAddDraft.current
     val source = rememberDraftSource(add?.source)
+    val matching = duplicateContext(source.value, game?.id, known.isEmpty())
+    val candidates = if (game == null) known else remember(library) { library.games }.collectAsState(emptyList()).value
     val facts = add?.facts
     val initial = game?.details ?: add?.title?.takeIf(String::isNotBlank)?.let {
         GameDraft(it, platform = facts?.platforms?.singleOrNull().orEmpty(), developer = facts?.developers?.joinToString().orEmpty(),
@@ -175,9 +177,14 @@ internal fun GameEditor(
     EntryDialog(
         title = stringResource(if (game == null) Res.string.game_add else Res.string.game_edit),
         dirty = dirty || source.value != add?.source,
-        valid = title.isNotBlank() && datesValid && minutes != null && (rating.isBlank() || score != null),
+        valid = matching.ready && title.isNotBlank() && datesValid && minutes != null && (rating.isBlank() || score != null),
         onDismiss = dismiss,
-        findDuplicate = { duplicateGame(known, title, platform, edition) },
+        findDuplicate = {
+            if (game != null && title == game.details.title && platform == game.details.platform &&
+                edition == game.details.edition && releaseDate == game.details.releaseDate &&
+                developer == game.details.developer && customTitle == game.details.customTitle) null
+            else duplicateGame(candidates, title, platform, edition, matching, releaseDate?.year, developer, customTitle)
+        },
         onSave = {
             val savedId = library.saveGame(
                 game?.id,

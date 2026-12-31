@@ -47,6 +47,7 @@ class MergedBackupTest {
             movies.addWatch(ref.id, WatchDraft(date, "First"))
             val game = games.saveGame(null, GameDraft("Sky"))
             games.logSession(game, date, 30)
+            enrichment.link(ref, link)
             ref to backup.exportJson()
         }
         val merged = other.library {
@@ -62,7 +63,9 @@ class MergedBackupTest {
             backup.exportJson()
         }
         local.library {
-            // Source and file changes after preview are outside the reviewed journal.
+            // Public IDs are part of the reviewed journal. Artwork and cached descriptions are local.
+            enrichment.unlink(ref, ProviderId.WIKIDATA)
+            assertFailsWith<ImportChangedException> { backup.applyMerged(baseline, merged) }
             enrichment.link(ref, link)
             enrichment.setArtwork(ref, Artwork(ArtworkSource.FILE, null, 12, 16, original))
             assertEquals(baseline, backup.exportJson())

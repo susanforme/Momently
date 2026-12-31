@@ -111,6 +111,35 @@ internal class SqlEnrichment(
     private fun linked(ref: MediaRef, provider: ProviderId) =
         snapshots(ref).executeAsList().find { it.provider == provider }
 
+    override suspend fun workMetadata() = withContext(Dispatchers.IO) {
+        database.workMetadataQueries.workMetadata(artworkNow()) { kind, mediaId, provider, id, title, language, url, info ->
+            val screen = info?.let { runCatching { ScreenInfo.decode(it) }.getOrNull() }
+            MediaRef(MediaKind.valueOf(kind), mediaId) to
+                MetadataCandidate(ProviderId.valueOf(provider), id, title, "", language, url, screen = screen)
+        }.executeAsList().groupBy({ it.first }, { it.second })
+    }
+
+    override fun identities(ref: MediaRef) =
+        database.workIdentityQueries.identities(ref.kind.name, ref.id) { provider, id -> ProviderId.valueOf(provider) to id }
+            .asFlow().mapToList(Dispatchers.IO).map { it.toMap() }
+
+    override suspend fun gameRoles() = withContext(Dispatchers.IO) {
+        database.gameRelationsQueries.backupGameRelations().executeAsList()
+            .filter { it.relation != "OTHER_PLATFORM" }
+            .groupBy({ it.source_id }, { it.relation }).mapValues { it.value.toSet() }
+    }
+
+    private fun List<WorkIdentityRow>.byOwner() = groupBy { MediaRef(MediaKind.valueOf(it.kind), it.mediaId) }
+        .mapValues { (_, rows) -> rows.associate { ProviderId.valueOf(it.provider) to it.externalId } }
+
+    override suspend fun matchIdentities() = withContext(Dispatchers.IO) {
+        database.workIdentityQueries.matchIdentities(::WorkIdentityRow).executeAsList().byOwner()
+    }
+
+    override suspend fun workIdentities() = withContext(Dispatchers.IO) {
+        database.workIdentityQueries.workIdentities(::WorkIdentityRow).executeAsList().byOwner()
+    }
+
     override fun owners(kind: MediaKind, provider: ProviderId, ids: List<String>) =
         queries.candidateOwners(kind.name, provider.name, ids) { id, external, trashed ->
             CandidateOwner(id, external, trashed != null)
@@ -194,6 +223,8 @@ internal class SqlEnrichment(
             check(database.managementQueries.ownerState(ref.kind.name, ref.id).executeAsOneOrNull() == false)
         }
         requireOwner(ref)
+        WorkIdentityRow(ref.kind.name, ref.id, candidate.provider.name, candidate.externalId).validate()
+        database.checkIdentity(ref.kind, ref.id, candidate.provider, candidate.externalId)
         if (cover?.art_source?.provider() == candidate.provider) {
             val old = linked(ref, candidate.provider)
             if (old == null || old.externalId != candidate.externalId || old.imageUrl != candidate.imageUrl) {
@@ -221,6 +252,7 @@ internal class SqlEnrichment(
     override suspend fun unlink(ref: MediaRef, provider: ProviderId) = change(ref) { cover ->
         if (cover?.art_source?.provider() == provider) queries.deleteArtwork(ref.kind.name, ref.id, ArtworkRole.COVER.name)
         queries.deleteLink(ref.kind.name, ref.id, provider.name)
+        database.workIdentityQueries.forgetIdentity(ref.kind.name, ref.id, provider.name)
     }
 
     override suspend fun clearTmdb() = withContext(Dispatchers.IO) {
@@ -233,6 +265,7 @@ internal class SqlEnrichment(
             // An expired metadata snapshot does not revoke a saved poster. Explicit
             // disconnection must also remove posters whose snapshots already expired.
             val removed = if (clearScreens) {
+                database.workIdentityQueries.clearTmdbIdentities()
                 queries.tmdbCoverKeys().executeAsList().filterNotNull().also { queries.deleteScreenCovers() }
             } else emptyList()
             for (row in screens) {

@@ -19,6 +19,7 @@ import app.momently.media.RecordingSelection
 import app.momently.media.MusicRelease
 import app.momently.media.Song
 import app.momently.media.SongDraft
+import app.momently.media.workKey
 import app.momently.media.isValidEventDate
 import app.momently.media.validMusicDetails
 import app.momently.media.MediaKind
@@ -210,6 +211,8 @@ internal fun MusicEditor(
 ) {
     val add = LocalAddDraft.current
     val source = rememberDraftSource(add?.source)
+    val matching = duplicateContext(source.value, song?.id, known.isEmpty())
+    val candidates = if (song == null) known else remember(library) { library.songs }.collectAsState(emptyList()).value
     val original = song?.details ?: SongDraft(add?.title.orEmpty(),
         release?.artist ?: add?.artist.orEmpty(), release?.album.orEmpty())
     var title by rememberSaveable { mutableStateOf(original.title) }
@@ -259,11 +262,16 @@ internal fun MusicEditor(
         }),
         dirty = draft != original || badTrack || badRating || badDisc || source.value != add?.source ||
             song != null && (main != song.artistId || target != song.albumId || guestSelections.isNotEmpty()),
-        valid = resolved && title.isNotBlank() && artist.isNotBlank() && (!requireAlbum || album.isNotBlank()) &&
+        valid = matching.ready && resolved && title.isNotBlank() && artist.isNotBlank() && (!requireAlbum || album.isNotBlank()) &&
             !badTrack && !badRating && !badDisc && !badGuests && !badGenre && !releaseConflict,
         onDismiss = onDismiss,
         findDuplicate = {
-            duplicateSong(known.filter { (main == null || main == it.artistId) && (target == null || target == it.albumId) }, draft)
+            if (song != null && draft.workKey() == original.workKey() &&
+                (main == null || main == song.artistId) && (target == null || target == song.albumId)) null
+            else duplicateSong(candidates.filter {
+                matching.source != null || ((people.size < 2 || main == it.artistId) &&
+                    (editions.size < 2 || target == it.albumId))
+            }, draft, matching)
         },
         onSave = {
             val saved = library.saveRecording(song?.id, draft, RecordingSelection(main, target, selections), source.value)

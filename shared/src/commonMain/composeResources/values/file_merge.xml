@@ -1,0 +1,24 @@
+<resources>
+    <string name="file_merge_title">Merge across devices</string>
+    <string name="file_merge_hint">Match this file to your library by record or verified source ID. Review suggestions and conflicting fields before merging. Images and cache data stay on their original device.</string>
+    <string name="file_merge_review">Review changes</string>
+    <string name="file_merge_confirm">Merge into this library</string>
+    <string name="file_merge_unchanged">The file has no new records or field changes for this device.</string>
+    <string name="file_merge_warning">Matched entries keep their local IDs. This updates local records only. The original file is unchanged. There is no batch undo.</string>
+    <string name="file_merge_busy">Merging records…</string>
+    <string name="file_merge_complete">Library after merge</string>
+    <string name="file_merge_error">Could not merge the selected records. Check your backup and try again.</string>
+    <string name="file_merge_conflict">Conflicting identifiers point to different works. Check source links on both devices before merging.</string>
+    <string name="file_merge_external">Source ID</string>
+    <string name="file_merge_identity">Linked work ID</string>
+    <string name="file_merge_file">File</string>
+    <string name="file_merge_use_file">Use file value</string>
+    <string name="file_merge_incoming">Changes from the file</string>
+    <string name="file_merge_return">Back to matching</string>
+    <string name="work_pairs_title">Selected %1$d of %2$d possible matches</string>
+    <string name="work_pairs_hint">Select only pairs that refer to the same work. Each work can match one other work. Unselected works stay separate. Review changes before saving.</string>
+    <string name="work_pairs_likely">Likely match</string>
+    <string name="work_pairs_possible">Possible match</string>
+    <string name="work_pairs_incoming">Incoming</string>
+    <string name="file_merge_append_title">Add new entries only</string>
+</resources>

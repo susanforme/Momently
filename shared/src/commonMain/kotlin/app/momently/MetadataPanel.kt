@@ -32,7 +32,16 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-private data class Extras(val links: List<MetadataCandidate>, val cover: Artwork?, val failed: Boolean = false)
+private data class Extras(
+    val links: List<MetadataCandidate>,
+    val cover: Artwork?,
+    val identities: Map<ProviderId, String> = emptyMap(),
+    val failed: Boolean = false,
+) {
+    val idOnly = identities - links.map { it.provider }.toSet()
+    val count = links.size + idOnly.size
+    fun idLabel(provider: ProviderId) = idOnly[provider]?.let { "${provider.label} · $it" }
+}
 private data class RoleImage(val image: Artwork?, val failed: Boolean = false)
 
 internal val ArtworkRole.labelResource: StringResource
@@ -79,8 +88,9 @@ private fun PanelBody(
 ) {
     var reload by remember { mutableIntStateOf(0) }
     val state = remember(reload) {
-        combine(store.links(ref), store.artwork(ref)) { links, cover -> Extras(links, cover) }
-            .catch { emit(Extras(emptyList(), null, failed = true)) }
+        combine(store.links(ref), store.artwork(ref), store.identities(ref)) { links, cover, identities ->
+            Extras(links, cover, identities)
+        }.catch { emit(Extras(emptyList(), null, failed = true)) }
     }.collectAsState(null).value
     if (state == null || state.failed) {
         val retry: @Composable () -> Unit = {
@@ -146,7 +156,7 @@ private fun MetadataLaunchers(ref: MediaRef, title: String, state: Extras, open:
         if (LocalMovieGallery.current && LocalShellCompact.current) {
             DesktopMovieGallery(ref) { open(Res.string.metadata_cover) }
         }
-        MovieDetailRow(stringResource(Res.string.film_sources), stringResource(Res.string.film_source_count, state.links.size),
+        MovieDetailRow(stringResource(Res.string.film_sources), stringResource(Res.string.film_source_count, state.count),
             "metadataOpen") { open(Res.string.metadata_sources) }
         if (LocalMovieGallery.current) {
             if (!LocalShellCompact.current) DesktopMovieGallery(ref) { open(Res.string.metadata_cover) }
@@ -161,7 +171,7 @@ private fun MetadataLaunchers(ref: MediaRef, title: String, state: Extras, open:
         Column {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap)) {
                 StitchOutlinedButton({ open(Res.string.metadata_sources) }, Modifier.testTag("metadataOpen")) {
-                    Text(stringResource(Res.string.metadata_count, state.links.size))
+                    Text(stringResource(Res.string.metadata_count, state.count))
                 }
                 StitchOutlinedButton({ open(Res.string.metadata_cover) }, Modifier.testTag("artworkOpen")) {
                     Text(stringResource(Res.string.metadata_cover))
@@ -318,28 +328,42 @@ private fun Sources(
     val links = state.links.sortedBy { metadataLanguageRank(it.language, preferred) }
     val coverRemoval = " " + stringResource(Res.string.metadata_linked_cover_removal)
     val idle = !actions.busy
-    if (links.isNotEmpty()) {
+    if (state.count > 0) {
         Text(stringResource(Res.string.metadata_linked), style = MaterialTheme.typography.titleSmall)
         val variants = links.groupingBy { it.provider }.eachCount()
+        val unlink = stringResource(Res.string.metadata_unlink)
+        @Composable
+        fun unlinkButton(provider: ProviderId, id: String, name: String, modifier: Modifier) {
+            val prompt = stringResource(Res.string.metadata_unlink_prompt, name) +
+                (if ((variants[provider] ?: 0) > 1) stringResource(Res.string.metadata_all_languages) else "") +
+                if (state.cover != null && provider.coverSource == state.cover.source) coverRemoval else ""
+            StitchTextButton({
+                actions.confirmation = Confirmation(prompt, Res.string.metadata_unlink) {
+                    if (provider in state.idOnly) check(store.identities(ref).first()[provider] == id)
+                    store.unlink(ref, provider)
+                }
+            }, modifier.testTag("metadataUnlink-$id"), enabled = idle) { Text(unlink) }
+        }
         for (link in links) {
             Candidate(link, actions) {
-                val prompt = stringResource(Res.string.metadata_unlink_prompt, link.title) +
-                    (if (variants.getValue(link.provider) > 1) stringResource(Res.string.metadata_all_languages) else "") +
-                    if (state.cover != null && link.provider.coverSource == state.cover.source) coverRemoval else ""
-                val unlink = stringResource(Res.string.metadata_unlink)
-                StitchTextButton({
-                    actions.confirmation = Confirmation(prompt, Res.string.metadata_unlink) {
-                        store.unlink(ref, link.provider)
-                    }
-                }, Modifier.testTag("metadataUnlink-" + link.externalId).forCandidate(unlink, link), enabled = idle) {
-                    Text(unlink)
+                unlinkButton(link.provider, link.externalId, link.title, Modifier.forCandidate(unlink, link))
+            }
+        }
+        // A restored or expired link can still identify the work without a usable catalog snapshot.
+        for ((provider, id) in state.idOnly) {
+            val label = checkNotNull(state.idLabel(provider))
+            SettingsPanel(Modifier.fillMaxWidth().testTag("metadataIdOnly-$provider")) {
+                Column(Modifier.padding(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                    Text(label, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(Res.string.work_identity_only), style = MaterialTheme.typography.bodySmall)
+                    unlinkButton(provider, id, label, Modifier.semantics { contentDescription = "$unlink · $label" })
                 }
             }
         }
         HorizontalDivider()
     }
     val gameWiki = links.firstOrNull { it.provider == ProviderId.WIKIDATA && ref.kind == MediaKind.GAME }
-    if (ref.kind == MediaKind.GAME && gameWiki == null) {
+    if (ref.kind == MediaKind.GAME && gameWiki == null && ProviderId.WIKIDATA !in state.idOnly) {
         val pages = links.filter { it.provider == ProviderId.STEAM || it.provider == ProviderId.IGDB }
         if (pages.isNotEmpty()) {
             WikiGameLookup(ref, title, pages, preferred, service, store, actions)
@@ -368,10 +392,11 @@ private fun Sources(
                 Candidate(candidate, actions) {
                     val previous = links.firstOrNull { it.provider == candidate.provider }
                     val confirm = stringResource(Res.string.game_page_confirm, candidate.title, gameWiki.externalId)
-                    val warning = if (previous == null) "" else "\n" + stringResource(
-                        Res.string.metadata_replace_prompt, previous.title, candidate.title,
+                    val previousTitle = previous?.title ?: state.idLabel(candidate.provider)
+                    val warning = if (previousTitle == null) "" else "\n" + stringResource(
+                        Res.string.metadata_replace_prompt, previousTitle, candidate.title,
                     )
-                    val label = if (previous == null) Res.string.metadata_link else Res.string.metadata_replace
+                    val label = if (previousTitle == null) Res.string.metadata_link else Res.string.metadata_replace
                     val action = stringResource(label)
                     StitchTextButton({
                         actions.confirmation = Confirmation(confirm + warning, label) {
@@ -398,7 +423,8 @@ private fun Sources(
         }
         val changesCover = state.cover != null && match.provider.coverSource == state.cover.source &&
             (previous == null || previous.externalId != match.externalId || previous.imageUrl != match.imageUrl)
-        val prompt = stringResource(Res.string.metadata_replace_prompt, previous?.title.orEmpty(), match.title) +
+        val previousTitle = previous?.title ?: state.idLabel(match.provider)
+        val prompt = stringResource(Res.string.metadata_replace_prompt, previousTitle.orEmpty(), match.title) +
             (if (existing.size > 1 && previous?.externalId != match.externalId) stringResource(Res.string.metadata_all_languages) else "") +
             if (changesCover) coverRemoval else ""
         val link: suspend () -> Unit = {
@@ -408,9 +434,9 @@ private fun Sources(
             clear()
             actions.scroll.scrollTo(0)
         }
-        val action = stringResource(if (previous == null) Res.string.metadata_link else Res.string.metadata_replace)
+        val action = stringResource(if (previousTitle == null) Res.string.metadata_link else Res.string.metadata_replace)
         StitchOutlinedButton({
-            if (previous == null) actions.run(task = link)
+            if (previousTitle == null) actions.run(task = link)
             else actions.confirmation = Confirmation(prompt, Res.string.metadata_replace, link)
         }, Modifier.testTag("metadataLink-" + match.externalId).forCandidate(action, match), enabled = idle && previous != match) {
             Text(action)

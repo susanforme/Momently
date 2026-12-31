@@ -14,6 +14,7 @@ import app.momently.media.GameOwnership
 import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.PlatformActivity
+import app.momently.media.ProviderId
 import app.momently.media.PlatformActivitySource
 import app.momently.media.PlatformInterval
 import app.momently.media.StoreGame
@@ -86,6 +87,14 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
             } else {
                 check(links.deleteGameRelation(source, target, type.name).value == 1L) { "Game link changed" }
             }
+            // Removing a DLC/edition role must not silently turn it into a duplicate of the base.
+            if (type != GameRelationType.OTHER_PLATFORM) checkGameIdentity(source)
+        }
+    }
+
+    private fun checkGameIdentity(id: String) {
+        for (row in db.workIdentityQueries.identities("GAME", id).executeAsList()) {
+            db.checkIdentity(MediaKind.GAME, id, ProviderId.valueOf(row.provider), row.external_id)
         }
     }
 
@@ -155,6 +164,7 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
             ).value
             check(count == 1L) { "Game no longer exists" }
             source?.let { db.attachInitialSource(MediaKind.GAME, key, it) }
+            if (id != null) checkGameIdentity(key)
         }
         key
     }

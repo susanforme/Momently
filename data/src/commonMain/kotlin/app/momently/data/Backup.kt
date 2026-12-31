@@ -1,6 +1,11 @@
 package app.momently.data
 
+import app.momently.data.vault.JournalMerge
+import app.momently.data.vault.suggestedWorkMatches
 import app.momently.db.MomentlyDatabase
+import app.momently.media.FileMergePlan
+import app.momently.media.FileMergeReview
+import app.momently.media.MatchPolicy
 import app.momently.media.BackupSummary
 import app.momently.media.EpisodeCandidate
 import app.momently.media.GameFact
@@ -21,6 +26,7 @@ import app.momently.media.LibraryNotEmptyException
 import app.momently.media.MAX_BACKUP_BYTES
 import app.momently.media.MediaKind
 import app.momently.media.MediaRef
+import app.momently.media.VaultChange
 import app.momently.media.VaultChanged
 import app.momently.media.VaultConflict
 import app.momently.media.VaultRecovery
@@ -128,7 +134,7 @@ internal class SqlLibraryBackup(
         val journal = readSnapshot(false, null, MAX_VERSION_BYTES)
         val selected = if (refs == null) journal else journal.selection(refs)
         val records = selected.copy(
-            version = ARTWORK_VERSION, steamApps = emptyList(),
+            version = ARTWORK_VERSION, steamApps = if (artwork) emptyList() else selected.steamApps,
             artwork = if (artwork) database.portableArtwork(files, refs, MAX_VERSION_BYTES, embedFiles = false)
                 else PortableArtwork(emptyList(), emptyList()),
         ).withGameMetadata(database)
@@ -174,6 +180,9 @@ internal class SqlLibraryBackup(
                 movieDetails = backupMovieDetails(::MovieInfoRow).executeAsList(),
                 movieEditions = backupMovieEditions(::EditionRow).executeAsList(),
                 movieWatches = backupMovieWatches(::MovieWatchRow).executeAsList(),
+                workAliases = database.workIdentityQueries.workAliases(::WorkAliasRow).executeAsList(),
+                workIdentities = database.workIdentityQueries.workIdentities(::WorkIdentityRow).executeAsList()
+                    .filterNot { it.provider == "STEAM" },
                 gameAliases = database.journalGamesQueries.gameAliases(::GameAliasRow).executeAsList(),
                 // Full artwork archives already carry the validated Steam reference.
                 steamApps = if (includeArtwork) emptyList()
@@ -236,14 +245,62 @@ internal class SqlLibraryBackup(
         artworkWrites.withLock { restoreChecked(snapshot) }
     }
 
-    override suspend fun review(json: String): ImportReview = review(json, MAX_BACKUP_BYTES)
+    override suspend fun review(json: String): ImportReview = review(json, MAX_BACKUP_BYTES, allowMerge = true)
 
-    private suspend fun review(json: String, maxBytes: Int): ImportReview = withContext(Dispatchers.IO) {
-        val source = decode(json, maxBytes)
-        database.transactionWithResult { reviewSnapshot(source) }
+    private suspend fun review(json: String, maxBytes: Int, allowMerge: Boolean = false): ImportReview =
+        withContext(Dispatchers.IO) {
+            val source = decode(json, maxBytes)
+            database.transactionWithResult { reviewSnapshot(source, allowMerge) }
+        }
+
+    private suspend fun planMerge(source: Snapshot, policy: MatchPolicy): FileMergePlan = withContext(Dispatchers.IO) {
+        val expected = exportVersion(false)
+        // Portable backups keep Steam links with the artwork. The journal carries only their app IDs.
+        val journal = source.withoutGameMetadata().copy(
+            version = JOURNAL_VERSION, artwork = null,
+            steamApps = source.steamLinks().map { (game, app) -> SteamAppRow(game, app) },
+        )
+        journal.validate()
+        val incoming = Json.encodeToString(Snapshot.serializer(), journal)
+        val pairs = suggestedWorkMatches(expected, incoming, policy)
+        FileMergePlan(pairs) { chosen ->
+            withContext(Dispatchers.IO) {
+                if (exportVersion(false) != expected) throw ImportChangedException()
+                val merge = JournalMerge(expected, incoming, null, chosen)
+                val keys = merge.conflicts.map { it.key }.toSet()
+                val changes = merge.changes.filter { it.incoming }.ifEmpty {
+                    // With identical records, adopting a second device ID is the only local change.
+                    // In the shared namespace it appears as an outbound alias of our primary ID.
+                    if (keys.isEmpty() && merge.changes.any { it.field == "workAliases" || it.field == "gameAliases" }) {
+                        val before = decode(expected, MAX_VERSION_BYTES)
+                        val after = decode(merge.result(emptySet()).second, MAX_VERSION_BYTES)
+                        val titles = before.previewEntries(emptyMap()).associate { it.ref to it.title }
+                        val aliases = after.workAliases - before.workAliases.toSet()
+                        val games = after.gameAliases - before.gameAliases.toSet()
+                        aliases.map {
+                            val ref = MediaRef(MediaKind.valueOf(it.kind), it.mediaId)
+                            VaultChange(titles.getValue(ref), "workAliases", ref.id, it.alias, true)
+                        } + games.map {
+                            val ref = MediaRef(MediaKind.GAME, it.gameId)
+                            VaultChange(titles.getValue(ref), "gameAliases", ref.id, it.alias, true)
+                        }
+                    } else emptyList()
+                }
+                FileMergeReview(changes, merge.conflicts.toList()) { decisions ->
+                    val choices = decisions.toMap()
+                    require(choices.keys == keys)
+                    withContext(Dispatchers.IO) {
+                        val target = merge.result(choices.filterValues { it }.keys).second
+                        val summary = decode(target, MAX_VERSION_BYTES).summary(true)
+                        applyMerged(expected, target)
+                        summary
+                    }
+                }
+            }
+        }
     }
 
-    private fun reviewSnapshot(source: Snapshot): ImportReview {
+    private fun reviewSnapshot(source: Snapshot, allowMerge: Boolean = false): ImportReview {
         val conflicts = mutableMapOf<MediaRef, ImportConflict>()
         val append = !isEmpty()
         val delta = if (append) source.additions(database, conflicts) else source
@@ -259,6 +316,7 @@ internal class SqlLibraryBackup(
             summary = delta.summary(!append || delta.count > 0),
             skipped = if (append) source.count - delta.count else null,
             entries = entries,
+            merge = if (append && allowMerge) ({ policy -> planMerge(source, policy) }) else null,
             select = { refs ->
                 val picked = refs.toSet()
                 require(picked.isNotEmpty() && entries.count { it.ref in picked && it.conflict == null } == picked.size)
@@ -404,6 +462,10 @@ internal class SqlLibraryBackup(
         }
         snapshot.listens.forEach { backupQueries.restoreListen(it.id, it.songId, it.date, it.note, it.trashedAt) }
         snapshot.trash.forEach { managementQueries.trash(it.kind, it.mediaId, it.trashedAt) }
+        snapshot.workAliases.forEach { workIdentityQueries.saveWorkAlias(it.kind, it.mediaId, it.alias) }
+        snapshot.workIdentities.forEach {
+            workIdentityQueries.saveWorkIdentity(it.kind, it.mediaId, it.provider, it.externalId)
+        }
         snapshot.tags.forEach { managementQueries.addTag(it.kind, it.mediaId, it.tag) }
     }
 }
@@ -481,9 +543,15 @@ private fun MomentlyDatabase.applyUpdates(old: Snapshot, target: Snapshot): Snap
                 row.customTitle, row.id,
             )
         },
+        workAliases = workAliases.newRows(old.workAliases, { it.kind + "/" + it.alias }),
+        workIdentities = workIdentities.newValues(old.workIdentities) {
+            enrichmentQueries.deleteLink(it.kind, it.mediaId, it.provider)
+            workIdentityQueries.forgetIdentity(it.kind, it.mediaId, it.provider)
+        },
         gameAliases = gameAliases.newRows(old.gameAliases, GameAliasRow::alias),
         steamApps = steamApps.newValues(old.steamApps) {
             enrichmentQueries.deleteLink("GAME", it.gameId, GamePage.Steam.provider.name)
+            workIdentityQueries.forgetIdentity("GAME", it.gameId, "STEAM")
         },
         sessions = sessions.newRows(old.sessions, SessionRow::id) { prev, row ->
             require(prev.gameId == row.gameId)
@@ -623,6 +691,8 @@ private data class Snapshot(
     val movieWatches: List<MovieWatchRow>,
     val movieEditions: List<EditionRow> = emptyList(),
     val games: List<GameRow>,
+    val workAliases: List<WorkAliasRow> = emptyList(),
+    val workIdentities: List<WorkIdentityRow> = emptyList(),
     val gameAliases: List<GameAliasRow> = emptyList(),
     val steamApps: List<SteamAppRow> = emptyList(),
     val sessions: List<SessionRow>,
@@ -658,7 +728,7 @@ private data class Snapshot(
         movieWatches.size + sessions.size + episodeWatches.size + listens.size + albumListens.size,
         canRestore,
         artwork?.covers?.count { it.original != null } ?: 0,
-        artwork?.links?.size ?: steamApps.size,
+        workIdentities.size + steamLinks().size,
         artwork?.covers?.any { it.original != null && it.sha256 == null } == true,
         artistProfiles.size, albumProfiles.size,
     )
@@ -736,7 +806,7 @@ private data class Snapshot(
         }
         gameAliases.ids { it.alias }
         gameAliases.forEach { require(it.alias !in gameIds && it.gameId in gameIds) }
-        require(steamApps.isEmpty() || artwork == null)
+        require(steamApps.isEmpty() || artwork?.links.isNullOrEmpty())
         steamApps.requireUnique { it.gameId }
         steamApps.forEach {
             require(it.gameId in gameIds && GamePage.Steam.resolve(it.appId)?.externalId == it.appId)
@@ -889,6 +959,23 @@ private data class Snapshot(
             validateDate(it.date)
         }
         val owners = mapOf("MOVIE" to movieIds, "GAME" to gameIds, "SERIES" to seriesIds, "MUSIC" to songIds)
+        workAliases.requireUnique { it.kind to it.alias }
+        workAliases.forEach {
+            require(it.kind != "GAME" && it.mediaId in owners[it.kind].orEmpty())
+            require(it.alias.isNotBlank() && '\u0000' !in it.alias && it.alias !in owners.getValue(it.kind))
+        }
+        val slots = workIdentities.requireUnique { it.slot }
+        val ids = workIdentities.associate { it.slot to it.externalId }
+        workIdentities.forEach {
+            require(it.mediaId in owners[it.kind].orEmpty() && it.provider != "STEAM")
+            it.validate()
+        }
+        artwork?.links?.forEach {
+            val slot = Triple(it.kind, it.owner, it.provider)
+            require(it.provider == "STEAM" || slot in slots && ids[slot] == it.id)
+        }
+        val claims = mutableSetOf<ScopedIdentity>()
+        forEachIdentity { _, claim -> require(claims.add(claim)) }
         artwork?.validate(owners, requireDigest = version == ARTWORK_VERSION)
         trash.requireUnique { it.kind to it.mediaId }
         trash.forEach { require(it.mediaId in owners[it.kind].orEmpty() && it.trashedAt > 0) }
@@ -897,8 +984,23 @@ private data class Snapshot(
     }
 }
 
+private fun Snapshot.forEachIdentity(includeHoldings: Boolean = false, visit: (String, ScopedIdentity) -> Unit) {
+    val editions = games.associateBy { it.id }
+    val roles = relations.filter { it.type != "OTHER_PLATFORM" }.groupBy({ it.sourceId }, { it.type })
+    fun claim(kind: String, owner: String, provider: String, id: String) {
+        val game = if (kind == "GAME") editions.getValue(owner) else null
+        visit(owner, scopedIdentity(kind, provider, id, game?.platform, game?.edition, roles[game?.id]?.roleKey()))
+    }
+    workIdentities.forEach { claim(it.kind, it.mediaId, it.provider, it.externalId) }
+    val pages = steamLinks()
+    pages.forEach { (owner, id) -> claim("GAME", owner, "STEAM", id) }
+    if (includeHoldings) for (game in games) {
+        if (game.id !in pages) game.steamAppId(null)?.let { claim("GAME", game.id, "STEAM", it) }
+    }
+}
+
 private fun Snapshot.steamLinks(): Map<String, String> =
-    artwork?.links?.filter { it.kind == "GAME" && it.provider == GamePage.Steam.provider.name }
+    artwork?.links?.takeIf { it.isNotEmpty() }?.filter { it.kind == "GAME" && it.provider == GamePage.Steam.provider.name }
         ?.associate { it.owner to it.id } ?: steamApps.associate { it.gameId to it.appId }
 
 // Only export names with a single unambiguous owner in this file. A lookup started
@@ -959,10 +1061,15 @@ private fun Snapshot.additions(
 ): Snapshot {
     val keys = db.importKeysQueries.localKeys { kind, id -> kind to id }.executeAsList().toHashSet()
     db.journalGamesQueries.gameAliases().executeAsList().forEach { keys += "GAME" to it.alias_id }
+    db.workIdentityQueries.workAliases().executeAsList().forEach { keys += it.media_kind to it.alias_id }
     val skipped = mutableSetOf<Pair<String, String>>()
+    val claims = db.workIdentityQueries.scopedIdentities(::scopedIdentity).executeAsList().toHashSet()
+    forEachIdentity(includeHoldings = true) { owner, claim -> if (claim in claims) skipped += claim.kind to owner }
+    gameAliases.forEach { if ("GAME" to it.alias in keys) skipped += "GAME" to it.gameId }
+    workAliases.forEach { if (it.kind to it.alias in keys) skipped += it.kind to it.mediaId }
     if (conflicts != null) {
         fun markExisting(kind: MediaKind, id: String) {
-            if (kind.name to id in keys) conflicts[MediaRef(kind, id)] = ImportConflict.ENTRY
+            if (kind.name to id in keys || kind.name to id in skipped) conflicts[MediaRef(kind, id)] = ImportConflict.ENTRY
         }
         movies.forEach { markExisting(MediaKind.MOVIE, it.id) }
         games.forEach { markExisting(MediaKind.GAME, it.id) }
@@ -974,10 +1081,13 @@ private fun Snapshot.additions(
     val localCuts = db.backupQueries.backupMovieEditions().executeAsList().mapTo(mutableSetOf()) { it.id }
     movieEditions.forEach { if (it.id in localCuts) skipped += "MOVIE" to it.movieId }
     movieWatches.forEach { if ("viewing" to it.id in keys) skipped += "MOVIE" to it.movieId }
+    if (games.any { it.clientProgress.isNotEmpty() }) {
+        val progress = db.clientProgressQueries.allRecords().executeAsList().mapTo(mutableSetOf()) { it.identity }
+        games.forEach { if (it.clientProgress.any { record -> record.identity in progress }) skipped += "GAME" to it.id }
+    }
     val owned = db.holdingsByGame().values.flatten().mapTo(mutableSetOf()) { it.item.key }
     games.forEach { if (it.holdings.any { h -> h.item.key in owned }) skipped += "GAME" to it.id }
     sessions.forEach { if ("session" to it.id in keys) skipped += "GAME" to it.gameId }
-    gameAliases.forEach { if ("GAME" to it.alias in keys) skipped += "GAME" to it.gameId }
     listens.forEach { if ("listen" to it.id in keys) skipped += "MUSIC" to it.songId }
     val shows = seasons.associate { it.id to it.seriesId }
     val parents = episodes.associate { it.id to shows.getValue(it.seasonId) }
@@ -1115,6 +1225,8 @@ private fun Snapshot.filtered(include: (String, String) -> Boolean): Snapshot {
         movieEditions = movieEditions.filter { include("MOVIE", it.movieId) },
         movieWatches = movieWatches.filter { include("MOVIE", it.movieId) },
         games = games.filter { include("GAME", it.id) },
+        workAliases = workAliases.filter { include(it.kind, it.mediaId) },
+        workIdentities = workIdentities.filter { include(it.kind, it.mediaId) },
         gameAliases = gameAliases.filter { include("GAME", it.gameId) },
         steamApps = steamApps.filter { include("GAME", it.gameId) },
         relations = relations.filter { include("GAME", it.sourceId) && include("GAME", it.targetId) },

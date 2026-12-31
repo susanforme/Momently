@@ -2,6 +2,7 @@ package app.momently.data.vault
 
 import app.momently.data.MANUAL_BACKLOG
 import app.momently.media.GameStatus
+import app.momently.media.MediaRef
 import app.momently.media.VaultChange
 import app.momently.media.VaultConflict
 import kotlinx.serialization.json.*
@@ -10,7 +11,7 @@ private fun JsonObject.text(field: String) = get(field)?.jsonPrimitive?.contentO
 
 private val persistent = setOf(
     "movies", "games", "series", "songs", "seasons", "episodes", "albums", "artists",
-    "movieWatches", "episodeWatches", "sessions", "listens", "episodeSources", "gameAliases",
+    "movieWatches", "episodeWatches", "sessions", "listens", "episodeSources", "gameAliases", "workAliases",
     "artistProfiles", "albumProfiles", "albumListens", "movieEditions",
 )
 
@@ -32,6 +33,8 @@ private fun key(table: String, row: JsonObject): List<String> {
         "tags" -> fields("kind", "mediaId", "tag")
         "trash" -> fields("kind", "mediaId")
         "gameAliases" -> fields("alias")
+        "workAliases" -> fields("kind", "alias")
+        "workIdentities" -> fields("kind", "mediaId", "provider")
         "steamApps" -> fields("gameId")
         else -> fields("id")
     }
@@ -199,10 +202,12 @@ private fun dateChoices(local: JsonObject, remote: JsonObject, base: JsonObject?
     }
 }
 
-internal class JournalMerge(local: String, remote: String?, base: String?) {
+internal class JournalMerge(
+    local: String, remote: String?, base: String?, matches: Map<MediaRef, MediaRef> = emptyMap(),
+) {
     private fun parse(text: String) = JsonObject(Json.parseToJsonElement(text).jsonObject - "customFields")
     private val theirs = remote?.let(::parse) ?: JsonObject(emptyMap())
-    private val identities = JournalIdentities(parse(local), theirs, base?.let(::parse))
+    private val identities = JournalIdentities(parse(local), theirs, base?.let(::parse), matches)
     private val ours = distinguishCuts(identities.normalizedLocal, theirs)
     private val before = identities.normalizedBase
     private val trash = JournalTrash(ours, theirs, before)
@@ -251,7 +256,8 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
             value.text("position")?.let { append(" #").append(it) }
         }
         field == "steamApps" && value is JsonObject -> value.text("appId")
-        field == "gameAliases" && value is JsonObject -> value.text("alias")
+        field == "workIdentities" && value is JsonObject -> value.text("provider") + " · " + value.text("externalId")
+        field in setOf("gameAliases", "workAliases") && value is JsonObject -> value.text("alias")
         field == "relations" && value is JsonObject -> listOfNotNull(
             titles[value.text("sourceId")], value.text("type"), titles[value.text("targetId")],
         ).joinToString(" → ")
@@ -347,7 +353,7 @@ internal class JournalMerge(local: String, remote: String?, base: String?) {
                     l == r -> l
                     // Treat relationships as a unit to prevent synthetic pairs or invalid credit order.
                     l is JsonObject && r is JsonObject && table !in setOf(
-                        "relations", "tracks", "releases", "episodeSources", "episodeMappings", "steamApps",
+                        "relations", "tracks", "releases", "episodeSources", "episodeMappings", "steamApps", "workIdentities", "workAliases",
                     ) -> {
                         val origin = b as? JsonObject
                         buildJsonObject {

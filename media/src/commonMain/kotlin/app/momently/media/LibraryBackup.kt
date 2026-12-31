@@ -34,12 +34,38 @@ data class ImportEntry(
     val conflict: ImportConflict?,
 )
 
+/** Candidate matches require an affirmative choice. Keys are incoming refs, values are local refs. */
+class WorkPairPlan<T>(
+    val pairs: List<WorkPair>,
+    private val compare: suspend (Map<MediaRef, MediaRef>) -> T,
+) {
+    private val allowed = pairs.map {
+        MediaRef(it.second.kind, it.second.id) to MediaRef(it.first.kind, it.first.id)
+    }.toSet()
+
+    suspend fun review(matches: Map<MediaRef, MediaRef>): T {
+        val chosen = matches.toMap()
+        require(chosen.values.toSet().size == chosen.size && chosen.all { it.toPair() in allowed })
+        return compare(chosen)
+    }
+}
+
+typealias FileMergePlan = WorkPairPlan<FileMergeReview>
+
+/** Each conflict needs a decision. True accepts the file value, false preserves the local value. */
+class FileMergeReview(
+    val changes: List<VaultChange>,
+    val conflicts: List<VaultConflict>,
+    val confirm: suspend (Map<String, Boolean>) -> BackupSummary,
+)
+
 /** A non-null skipped count denotes an append plan. Its action owns the exact contents reviewed. */
 class ImportReview(
     val summary: BackupSummary,
     val skipped: Int? = null,
     val entries: List<ImportEntry> = emptyList(),
     val select: (suspend (Set<MediaRef>) -> ImportReview)? = null,
+    val merge: (suspend (MatchPolicy) -> FileMergePlan)? = null,
     val confirm: suspend () -> BackupSummary,
 )
 

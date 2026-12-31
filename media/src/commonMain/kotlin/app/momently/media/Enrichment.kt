@@ -128,6 +128,12 @@ data class CandidateOwner(val id: String, val externalId: String, val trashed: B
 class AlreadyLinked : Exception()
 
 interface EnrichmentStore {
+    fun identities(ref: MediaRef): Flow<Map<ProviderId, String>> = kotlinx.coroutines.flow.flowOf(emptyMap())
+    suspend fun gameRoles(): Map<String, Set<String>> = emptyMap()
+    suspend fun matchIdentities(): Map<MediaRef, Map<ProviderId, String>> = workIdentities()
+    /** Local comparison only. Never serialize catalog snapshots as portable identity fields. */
+    suspend fun workMetadata(): Map<MediaRef, List<MetadataCandidate>> = emptyMap()
+    suspend fun workIdentities(): Map<MediaRef, Map<ProviderId, String>> = emptyMap()
     /** Unexpired local running times in minutes. A series value is an episode estimate. */
     val screenRuntimes: Flow<Map<MediaRef, Int>> get() = kotlinx.coroutines.flow.flowOf(emptyMap())
 
@@ -154,3 +160,5 @@ interface EnrichmentStore {
     suspend fun artworkUsage(verifyOriginals: Boolean = false): ArtworkUsage
     suspend fun clearCache()
 }
+
+class WorkIdentityConflict : IllegalArgumentException("Conflicting work identities")

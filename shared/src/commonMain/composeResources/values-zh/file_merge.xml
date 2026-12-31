@@ -1,0 +1,24 @@
+<resources>
+    <string name="file_merge_title">跨设备合并</string>
+    <string name="file_merge_hint">按记录 ID 或已确认的资料源 ID 匹配作品。你可以核对相似作品，逐项选择冲突字段。仅合并记录，图片和缓存仍保留在原设备。</string>
+    <string name="file_merge_review">预览合并结果</string>
+    <string name="file_merge_confirm">确认合并到本机</string>
+    <string name="file_merge_unchanged">文件中没有需要合并的新记录或字段变更。</string>
+    <string name="file_merge_warning">已匹配的作品会保留本机编号。仅更新本机记录，原文件保持不变。合并后无法整批撤销。</string>
+    <string name="file_merge_busy">正在合并记录…</string>
+    <string name="file_merge_complete">合并后的媒体库</string>
+    <string name="file_merge_error">无法合并所选记录，请检查备份后重试。</string>
+    <string name="file_merge_conflict">标识冲突，指向了不同的作品。请核对两台设备上的资料源关联后再合并。</string>
+    <string name="file_merge_external">资料源 ID</string>
+    <string name="file_merge_identity">关联作品 ID</string>
+    <string name="file_merge_file">文件</string>
+    <string name="file_merge_use_file">采用文件内容</string>
+    <string name="file_merge_incoming">文件带来的变更</string>
+    <string name="file_merge_return">返回作品匹配</string>
+    <string name="work_pairs_title">相似作品 · 已选择 %1$d / %2$d 对</string>
+    <string name="work_pairs_hint">只勾选你确认是同一作品的配对，每部作品只能匹配一次。未配对的作品将分别保留。下一步可预览变更。</string>
+    <string name="work_pairs_likely">高度相似</string>
+    <string name="work_pairs_possible">可能相似</string>
+    <string name="work_pairs_incoming">传入</string>
+    <string name="file_merge_append_title">仅追加新作品</string>
+</resources>

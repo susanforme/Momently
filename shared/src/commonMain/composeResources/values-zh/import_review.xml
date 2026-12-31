@@ -7,7 +7,7 @@
     <string name="import_query">搜索标题、年份、平台或艺人</string>
     <string name="import_conflicts">只看跳过项</string>
     <string name="import_visible">选中可导入的结果（%1$d）</string>
-    <string name="import_entry">已跳过 · 本机已有此作品编号，含回收站。</string>
+    <string name="import_entry">已跳过 · 本机已有此作品或资料源编号，含回收站。</string>
     <string name="import_child">已跳过 · 本机已有同一条记录、季或集的编号。</string>
     <string name="import_music">已跳过 · 本机艺人或专辑编号指向其他资料。</string>
     <string name="import_review">预览所选作品（%1$d）</string>

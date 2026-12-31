@@ -1,0 +1,6 @@
+-- Local comparison only. An expired catalog snapshot must not contribute to a match.
+workMetadata:
+SELECT media_kind, media_id, provider, external_id, title, language, source_url, screen_info
+FROM metadata_link
+WHERE provider <> 'TMDB' OR screen_expires > ?
+ORDER BY media_kind, media_id, provider, language;

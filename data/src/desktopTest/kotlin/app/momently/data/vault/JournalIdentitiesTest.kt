@@ -19,6 +19,7 @@ class JournalIdentitiesTest {
           "credits":[{"songId":"song","artistId":"$prefix-guest","order":1}],
           "tracks":[{"songId":"song","albumId":"$prefix-primary"}],
           "releases":[{"songId":"song","albumId":"$prefix-second"}],
+          "series":[{"id":"series","title":"Show"}],
           "seasons":[{"id":"$prefix-season","seriesId":"series","number":0}],
           "episodes":[{"id":"$prefix-episode","seasonId":"$prefix-season","number":1}],
           "seasonDetails":[{"seasonId":"$prefix-season","expectedEpisodes":4}],
@@ -42,7 +43,7 @@ class JournalIdentitiesTest {
         assertEquals(remote, keys.normalizedBase)
         assertEquals(local, keys.forLocal(remote))
         // Names are exact, and a season/album has a parent. No fuzzy match across scopes.
-        val different = document("other").replaceText("Singer", "singer").replaceText("series\"", "other-show\"")
+        val different = document("other").replaceText("Singer", "singer").replaceText(":\"series\"", ":\"other-show\"")
             .replaceText("watch", "other-watch")
         val separate = JournalIdentities(different, remote, null)
         assertEquals(different, separate.forLocal(separate.normalizedLocal))

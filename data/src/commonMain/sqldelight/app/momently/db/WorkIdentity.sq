@@ -1,0 +1,133 @@
+-- Stable public identifiers outlive expiring metadata and can travel without their payloads.
+CREATE TABLE work_identity (
+    media_kind TEXT NOT NULL,
+    media_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    PRIMARY KEY(media_kind, media_id, provider)
+);
+
+CREATE INDEX work_identity_lookup ON work_identity(media_kind, provider, external_id);
+
+CREATE TABLE work_alias (
+    media_kind TEXT NOT NULL,
+    media_id TEXT NOT NULL,
+    alias_id TEXT NOT NULL,
+    PRIMARY KEY(media_kind, alias_id),
+    CHECK(alias_id <> media_id)
+);
+
+-- Unlinking a page leaves the independent account holdings intact. Only an
+-- unambiguous public product ID can supply a missing Steam reference.
+CREATE INDEX work_product ON game_holding(store, external_id, game_id);
+
+CREATE VIEW work_lookup AS
+SELECT media_kind, media_id, provider, external_id FROM work_identity
+UNION ALL
+SELECT DISTINCT 'GAME', h.game_id, 'STEAM', h.external_id
+FROM game_holding h
+WHERE h.store = 'STEAM' AND NOT EXISTS (
+    SELECT 1 FROM work_identity i
+    WHERE i.media_kind = 'GAME' AND i.media_id = h.game_id AND i.provider = 'STEAM'
+)
+AND NOT EXISTS (
+    SELECT 1 FROM game_holding other
+    WHERE other.game_id = h.game_id AND other.store = h.store AND other.external_id <> h.external_id
+);
+
+-- Use a deterministic role set even if multiple edges point to different base games.
+CREATE VIEW game_identity_scope AS
+SELECT g.id, g.platform, g.edition,
+    CASE WHEN EXISTS (SELECT 1 FROM game_relation r WHERE r.source_id = g.id AND r.relation = 'DLC_OF')
+         THEN 'DLC_OF,' ELSE '' END ||
+    CASE WHEN EXISTS (SELECT 1 FROM game_relation r WHERE r.source_id = g.id AND r.relation = 'EDITION_OF')
+         THEN 'EDITION_OF,' ELSE '' END ||
+    CASE WHEN EXISTS (SELECT 1 FROM game_relation r WHERE r.source_id = g.id AND r.relation = 'REMAKE_OF')
+         THEN 'REMAKE_OF,' ELSE '' END AS roles
+FROM game_entry g;
+
+CREATE TRIGGER remember_work_identity AFTER INSERT ON metadata_link
+BEGIN
+    INSERT OR REPLACE INTO work_identity(media_kind, media_id, provider, external_id)
+    VALUES (new.media_kind, new.media_id, new.provider, new.external_id);
+END;
+
+CREATE TRIGGER check_work_identity BEFORE INSERT ON work_identity
+WHEN EXISTS (
+    SELECT 1 FROM work_identity i
+    WHERE i.media_kind = new.media_kind AND i.provider = new.provider
+      AND i.external_id = new.external_id AND i.media_id <> new.media_id
+      AND (new.media_kind <> 'GAME' OR EXISTS (
+          SELECT 1 FROM game_identity_scope a JOIN game_identity_scope b
+          ON a.platform = b.platform COLLATE NOCASE AND a.edition = b.edition COLLATE NOCASE
+          WHERE a.id = new.media_id AND b.id = i.media_id AND a.roles = b.roles
+      ))
+)
+BEGIN
+    SELECT RAISE(ABORT, 'Duplicate work identity');
+END;
+
+CREATE TRIGGER check_game_identity BEFORE UPDATE OF platform, edition ON game_entry
+WHEN EXISTS (
+    SELECT 1 FROM work_identity a JOIN work_identity b
+      ON a.media_kind = b.media_kind AND a.provider = b.provider AND a.external_id = b.external_id
+    JOIN game_identity_scope g ON g.id = b.media_id
+    JOIN game_identity_scope current_game ON current_game.id = a.media_id AND current_game.roles = g.roles
+    WHERE a.media_kind = 'GAME' AND a.media_id = new.id AND g.id <> new.id
+      AND g.platform = new.platform COLLATE NOCASE AND g.edition = new.edition COLLATE NOCASE
+)
+BEGIN
+    SELECT RAISE(ABORT, 'Duplicate game edition');
+END;
+
+CREATE TRIGGER forget_movie_identity AFTER DELETE ON movie
+BEGIN
+    DELETE FROM work_identity WHERE media_kind = 'MOVIE' AND media_id = old.id;
+    DELETE FROM work_alias WHERE media_kind = 'MOVIE' AND media_id = old.id;
+END;
+
+CREATE TRIGGER forget_game_entry_identity AFTER DELETE ON game_entry
+BEGIN
+    DELETE FROM work_identity WHERE media_kind = 'GAME' AND media_id = old.id;
+    DELETE FROM work_alias WHERE media_kind = 'GAME' AND media_id = old.id;
+END;
+
+CREATE TRIGGER forget_tv_series_identity AFTER DELETE ON tv_series
+BEGIN
+    DELETE FROM work_identity WHERE media_kind = 'SERIES' AND media_id = old.id;
+    DELETE FROM work_alias WHERE media_kind = 'SERIES' AND media_id = old.id;
+END;
+
+CREATE TRIGGER forget_music_song_identity AFTER DELETE ON music_song
+BEGIN
+    DELETE FROM work_identity WHERE media_kind = 'MUSIC' AND media_id = old.id;
+    DELETE FROM work_alias WHERE media_kind = 'MUSIC' AND media_id = old.id;
+END;
+
+workIdentities:
+SELECT media_kind, media_id, provider, external_id FROM work_identity ORDER BY media_kind, media_id, provider;
+
+workAliases:
+SELECT media_kind, media_id, alias_id FROM work_alias ORDER BY media_kind, alias_id;
+
+saveWorkAlias:
+INSERT INTO work_alias(media_kind, media_id, alias_id) VALUES (?, ?, ?);
+
+saveWorkIdentity:
+INSERT OR REPLACE INTO work_identity(media_kind, media_id, provider, external_id) VALUES (?, ?, ?, ?);
+
+forgetIdentity:
+DELETE FROM work_identity WHERE media_kind = ? AND media_id = ? AND provider = ?;
+
+clearTmdbIdentities:
+DELETE FROM work_identity WHERE provider = 'TMDB';
+
+scopedIdentities:
+SELECT i.media_kind, i.provider, i.external_id, g.platform, g.edition, g.roles
+FROM work_lookup i LEFT JOIN game_identity_scope g ON i.media_kind = 'GAME' AND i.media_id = g.id;
+
+identities:
+SELECT provider, external_id FROM work_identity WHERE media_kind = ? AND media_id = ? ORDER BY provider;
+
+matchIdentities:
+SELECT media_kind, media_id, provider, external_id FROM work_lookup;

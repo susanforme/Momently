@@ -215,7 +215,9 @@ class EnrichmentTest {
             enrichment.setArtwork(movie, inspectArtwork(bytes))
             enrichment.link(game, wiki)
             enrichment.setArtwork(game, remote)
-            assertFalse(backup.exportJson().contains("Q42"))
+            val records = backup.exportJson()
+            assertTrue("Q42" in records)
+            assertFalse(wiki.sourceUrl in records)
             Triple(movie, game, backup.exportJson(includeArtwork = true))
         }
         val destination = path.resolveSibling("restored.db")
@@ -341,8 +343,9 @@ class EnrichmentTest {
             assertFailsWith<AlreadyLinked> { movies.addMovie("Other", null, null, null, film) }
             assertFailsWith<IllegalArgumentException> { this.series.addSeries(SeriesDraft("Wrong"), film) }
             val exported = backup.exportJson(includeArtwork = true)
-            assertFalse("Remote synopsis" in exported || "tmdb.org" in exported || "TMDB" in exported)
-            assertEquals(0, backup.preview(exported).sources)
+            assertFalse("Remote synopsis" in exported || "tmdb.org" in exported)
+            assertTrue("TMDB" in exported)
+            assertEquals(2, backup.preview(exported).sources)
             movie to series
         }
         db.useLibrary {
@@ -363,7 +366,10 @@ class EnrichmentTest {
             assertTrue(enrichment.links(movie).first().isEmpty())
             assertContentEquals(poster.bytes, enrichment.artwork(movie).first()?.bytes)
             assertEquals(1, enrichment.links(series).first().size)
+            assertEquals("42", enrichment.identities(movie).first()[ProviderId.TMDB])
+            assertFailsWith<AlreadyLinked> { movies.addMovie("Renamed", null, null, null, film) }
             enrichment.clearTmdb()
+            assertTrue(enrichment.workIdentities().isEmpty())
             assertNull(enrichment.artwork(movie).first())
             assertTrue(enrichment.links(series).first().isEmpty())
             assertEquals(ArtworkSource.FILE, enrichment.artwork(series).first()?.source)

@@ -23,6 +23,7 @@ import app.momently.media.ProviderId
 import app.momently.media.Movie
 import app.momently.media.MovieInfo
 import app.momently.media.MovieLibrary
+import app.momently.media.WorkKey
 import app.momently.media.WatchDraft
 import app.momently.media.isValidEventDate
 import app.momently.resources.*
@@ -107,6 +108,10 @@ internal fun MovieEditor(
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val matching = if (showMetadata && movies.isNotEmpty()) {
+        duplicateContext(source, if (isNew) null else movie?.id)
+    } else null
+    var movieDuplicate by remember { mutableStateOf<DuplicateEntry?>(null) }
     val showWatch = mode == Editor.Watch || editingWatch
     val date = if (!showWatch || unknown) null else runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
     val score = parseRating(rating.trim())
@@ -145,6 +150,7 @@ internal fun MovieEditor(
     fun dismiss() {
         when {
             saving -> return
+            movieDuplicate != null -> movieDuplicate = null
             duplicate || discard -> { duplicate = false; discard = false }
             dirty -> discard = true
             else -> onDismiss()
@@ -152,17 +158,26 @@ internal fun MovieEditor(
     }
 
     fun save() {
-        if (saving) return
+        if (saving || matching?.ready == false) return
         validated = true
         if (badTitle || badYear || badRating || badDate || invalidFirstDay || badPremiere || yearConflict) return
-        val sameMovie = showMetadata && (isNew || title.trim() != initialTitle) && movies.any {
-            (isNew || it.id != movie?.id) && it.title.equals(title.trim(), ignoreCase = true)
+        if (matching != null && (isNew || title.trim() != initialTitle || year != initialYear ||
+                originalTitle != initialInfo.originalTitle || premiereDate != initialInfo.premiereDate ||
+                directors != initialInfo.directors)) {
+            val key = WorkKey(MediaKind.MOVIE, title, aliases = setOf(originalTitle),
+                year = year.toIntOrNull() ?: premiereDate?.year, creator = directors)
+            val match = duplicateMovie(movies, key, matching)
+            if (match != null && match != movieDuplicate) {
+                movieDuplicate = match
+                return
+            }
         }
+        movieDuplicate = null
         val changedSlot = mode == Editor.Watch || date != original?.date || edition != original?.editionId
         val sameDay = showWatch && changedSlot && date != null && movie?.watches?.any {
             it.id != original?.id && it.date == date && it.editionId == edition
         } == true
-        if ((sameMovie || sameDay) && !duplicate) {
+        if (sameDay && !duplicate) {
             duplicate = true
             return
         }
@@ -216,23 +231,24 @@ internal fun MovieEditor(
     else Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding()
     EditorSurface(::dismiss, frame, movie = isNew) {
         val scroll = rememberScrollState()
-        if (discard || duplicate) {
+        val match = movieDuplicate
+        if (match != null) DuplicateConfirmation(match, ::dismiss, ::save)
+        else if (discard || duplicate) {
             DraftDecision(
                 stringResource(when {
                     discard -> Res.string.confirm_discard
-                    isNew -> Res.string.confirm_duplicate
-                    mode == Editor.Metadata -> Res.string.same_title
                     editingWatch -> Res.string.movie_repeat_edit
                     else -> Res.string.repeat_watch
                 }),
                 stringResource(when {
                     discard -> Res.string.discard
-                    mode == Editor.Metadata || editingWatch -> Res.string.save_local
+                    editingWatch -> Res.string.save_local
                     else -> Res.string.save_anyway
                 }),
                 edit = ::dismiss, confirm = if (discard) onDismiss else ::save,
             )
-        } else MovieForm(isNew, scroll, saving, !saving && !badPremiere && !yearConflict, ::dismiss, ::save) {
+        } else MovieForm(isNew, scroll, saving, !saving && matching?.ready != false && !badPremiere && !yearConflict,
+            ::dismiss, ::save) {
             if (!isNew) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (movie != null && !isNew) MovieArt(movie, Modifier.width(48.dp))
                 Column(Modifier.weight(1f)) {

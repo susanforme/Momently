@@ -61,7 +61,7 @@ internal class JournalTrash(local: JsonObject, remote: JsonObject, base: JsonObj
                     "albumProfiles", "albumListens" -> own("ALBUM", row.id("albumId"))
                     "songs" -> own("MUSIC", row.id("id"))
                     "musicDetails", "listens", "credits", "tracks", "releases" -> own("MUSIC", row.id("songId"))
-                    "tags" -> own(row.id("kind"), row.id("mediaId"))
+                    "tags", "workIdentities" -> own(row.id("kind"), row.id("mediaId"))
                 }
             }
         }

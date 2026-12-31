@@ -2,12 +2,23 @@ package app.momently
 
 import app.momently.media.VaultChanged
 import app.momently.media.VaultReview
+import app.momently.media.WorkIdentityConflict
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VaultWatchTest {
+    @Test
+    fun conflictingIdentifiersInvalidatePendingChoicesInsteadOfRetryingOffline() = runTest {
+        var expired = false
+        watchVaultReview({ throw WorkIdentityConflict() }, { error("Online") }) {
+            assertNull(it)
+            expired = true
+        }
+        assertTrue(expired)
+    }
+
     @Test
     fun checksImmediatelyThenBacksOffUntilRecoveryAndStopsAtANewRevision() = runTest {
         val times = mutableListOf<Long>()

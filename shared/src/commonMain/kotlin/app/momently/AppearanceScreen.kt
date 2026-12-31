@@ -25,6 +25,7 @@ internal fun AppearanceScreen(
     backup: () -> Unit,
     artwork: EnrichmentStore? = null,
     management: LibraryManagement? = null,
+    openMatching: (() -> Unit)? = null,
 ) {
     val state = checkNotNull(LocalAppearance.current)
     val organize = LocalOrganize.current
@@ -74,6 +75,11 @@ internal fun AppearanceScreen(
             })) {
                 if (!compact && home != null) ArchiveLocation(home.backup)
                 BackupManagementRow(compact) { openBackup() }
+                if (openMatching != null) {
+                    HorizontalDivider()
+                    SettingsEntry(stringResource(Res.string.work_match_title), "appearanceMatching",
+                        state.matching.policy.mode.matchLabel(), click = openMatching)
+                }
             }
             if (home != null) SettingsSection(Res.string.home_sources_title, action = {
                 if (compact) Text("+ " + stringResource(Res.string.stitch_settings_add),

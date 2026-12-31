@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import app.momently.media.VaultChange
+import app.momently.media.VaultConflict
 import app.momently.media.VaultReview
 import app.momently.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -32,6 +33,21 @@ internal fun VaultChanges(
         Text(stringResource(Res.string.vault_no_changes))
     }
     val conflicts = review.conflicts
+    ConflictChoices(conflicts, choices, idle)
+    val resolved = choices.size == conflicts.size
+    val remote = choices.filterValues { it }.keys.toSet()
+    val description = changes + "\n" + stringResource(Res.string.vault_sync_warning, remote.size)
+    Text(stringResource(Res.string.vault_review_info))
+    StitchButton({ apply(description, remote) }, Modifier.testTag("vaultApply"), enabled = idle && resolved) {
+        Text(stringResource(Res.string.vault_sync_apply))
+    }
+    StitchTextButton(skip, Modifier.testTag("vaultSkip"), enabled = idle) { Text(stringResource(Res.string.vault_skip)) }
+}
+
+@Composable
+internal fun ConflictChoices(
+    conflicts: List<VaultConflict>, choices: MutableMap<String, Boolean>, idle: Boolean, file: Boolean = false,
+) {
     if (conflicts.isNotEmpty()) {
         Text(stringResource(Res.string.vault_conflicts, choices.size, conflicts.size),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
@@ -44,7 +60,11 @@ internal fun VaultChanges(
                         Text(caption, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                         for (remote in listOf(false, true)) {
                             val selected = choices[conflict.key] == remote
-                            val label = stringResource(if (remote) Res.string.vault_theirs else Res.string.vault_mine)
+                            val label = stringResource(when {
+                                !remote -> Res.string.vault_mine
+                                file -> Res.string.file_merge_use_file
+                                else -> Res.string.vault_theirs
+                            })
                             val value = vaultFieldValue(conflict.field, if (remote) conflict.remote else conflict.local)
                             val tag = if (remote) "vaultRemote-" else "vaultLocal-"
                             Row(Modifier.fillMaxWidth().testTag(tag + index)
@@ -64,22 +84,18 @@ internal fun VaultChanges(
             }
         }
     }
-    val resolved = choices.size == conflicts.size
-    val remote = choices.filterValues { it }.keys.toSet()
-    val description = changes + "\n" + stringResource(Res.string.vault_sync_warning, remote.size)
-    Text(stringResource(Res.string.vault_review_info))
-    StitchButton({ apply(description, remote) }, Modifier.testTag("vaultApply"), enabled = idle && resolved) {
-        Text(stringResource(Res.string.vault_sync_apply))
-    }
-    StitchTextButton(skip, Modifier.testTag("vaultSkip"), enabled = idle) { Text(stringResource(Res.string.vault_skip)) }
 }
 
 @Composable
-private fun ChangeList(changes: List<VaultChange>, incoming: Boolean) {
-    val title = stringResource(if (incoming) Res.string.vault_incoming else Res.string.vault_outgoing)
+internal fun ChangeList(changes: List<VaultChange>, incoming: Boolean, file: Boolean = false) {
+    val title = stringResource(when {
+        file -> Res.string.file_merge_incoming
+        incoming -> Res.string.vault_incoming
+        else -> Res.string.vault_outgoing
+    })
     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     val here = stringResource(Res.string.vault_here)
-    val there = stringResource(Res.string.vault_there)
+    val there = stringResource(if (file) Res.string.file_merge_file else Res.string.vault_there)
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)
         .testTag(if (incoming) "vaultIncoming" else "vaultOutgoing"),
         verticalArrangement = Arrangement.spacedBy(Gap)) {
@@ -148,6 +164,8 @@ internal fun vaultFieldLabel(name: String): String {
         "musicDetails" -> Res.string.vault_song_info
         "credits" -> Res.string.music_guests
         "listens" -> Res.string.music_history
+        "workIdentities", "externalId" -> Res.string.file_merge_external
+        "workAliases", "identity" -> Res.string.file_merge_identity
         "gameAliases" -> Res.string.vault_game_alias
         "steamApps" -> Res.string.vault_steam_app
         "holdings" -> Res.string.vault_store_totals

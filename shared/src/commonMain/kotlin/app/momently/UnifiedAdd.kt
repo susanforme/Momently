@@ -432,7 +432,10 @@ internal fun UnifiedAdd(
                                 StitchTextButton({ waiting = false; partial = true }) { Text(stringResource(Res.string.add_skip)) }
                             }
                             confirming -> key(chosen, manual) {
-                                CompositionLocalProvider(LocalAddDraft provides draft) {
+                                CompositionLocalProvider(
+                                    LocalAddDraft provides draft,
+                                    LocalOpenDuplicate provides { id -> open(id); dismiss() },
+                                ) {
                                     editor({ id ->
                                         receipt?.added(MediaRef(kind, id))
                                         onCreated(id)

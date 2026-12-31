@@ -31,6 +31,56 @@ class DuplicateEntryTest {
     }
 
     @Test
+    fun editingExcludesSelfAndOnlySuppressesTextPrompts() {
+        val movie = Movie("existing", "星际穿越", 2014, null, emptyList(),
+            details = MovieInfo(originalTitle = "Interstellar"))
+        val draft = WorkKey(MediaKind.MOVIE, "Inter stellar", year = 2014)
+        val entries = listOf(movie)
+        val normal = DuplicateContext()
+        assertNotNull(duplicateMovie(entries, draft, normal))
+        assertNull(duplicateMovie(entries, draft.copy(year = 2017), normal))
+        assertNull(duplicateMovie(entries, draft, normal.copy(editedId = movie.id)))
+        val quiet = DuplicateContext(policy = MatchPolicy(ask = false))
+        assertNull(duplicateMovie(entries, draft, quiet))
+        val identity = quiet.copy(
+            external = mapOf(MediaRef(MediaKind.MOVIE, movie.id) to mapOf(ProviderId.TMDB to "157336")),
+            source = MetadataCandidate(ProviderId.TMDB, "157336", "Another title", "", "en", ""),
+        )
+        assertTrue(assertNotNull(duplicateMovie(entries, draft.copy(title = "Another title"), identity)).blocked)
+    }
+
+    @Test
+    fun openingExistingMovieFromAliasPromptDoesNotSaveTheDraft() {
+        val folder = Files.createTempDirectory("momently-duplicate-movie")
+        val library = openMediaLibrary(folder.resolve("library.db"))
+        try {
+            val id = runBlocking {
+                library.movies.addMovie("星际穿越", 2014, null, null, details = MovieInfo(originalTitle = "Interstellar"))
+            }
+            runComposeUiTest {
+                setContent { App(library, NoDocuments) }
+                fun await(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                await("addMovie").performClick()
+                await("addManual").performClick()
+                await("movieTitle").performTextInput("Inter stellar")
+                await("movieYear").performTextInput("2014")
+                await("save").performScrollTo().performClick()
+                await("duplicateOpen-" + id).performScrollTo().performClick()
+                await("movieHeading").assertTextContains("星际穿越")
+            }
+            assertEquals(id, runBlocking { library.movies.entries.first().single().id })
+        } finally {
+            library.close()
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun returningToTheDraftPreservesInputAndOnlyExplicitKeepCreatesAnotherItem() {
         val folder = Files.createTempDirectory("momently-duplicate")
         val library = openMediaLibrary(folder.resolve("library.db"))

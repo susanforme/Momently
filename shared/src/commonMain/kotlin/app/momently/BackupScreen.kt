@@ -28,6 +28,9 @@ import app.momently.data.exportComplete
 import app.momently.data.reviewComplete
 import app.momently.media.VaultLocked
 import app.momently.media.BackupSummary
+import app.momently.media.FileMergePlan
+import app.momently.media.FileMergeReview
+import app.momently.media.WorkIdentityConflict
 import app.momently.media.ImportChangedException
 import app.momently.media.ImportReview
 import app.momently.media.LibraryBackup
@@ -55,6 +58,9 @@ private enum class Operation(val label: StringResource, val error: StringResourc
     Open(Res.string.backup_reading, Res.string.backup_open_failed),
     Unlock(Res.string.protection_opening, Res.string.protection_failed),
     Choose(Res.string.import_checking, Res.string.backup_open_failed),
+    Match(Res.string.import_checking, Res.string.file_merge_error),
+    Compare(Res.string.import_checking, Res.string.file_merge_error),
+    Merge(Res.string.file_merge_busy, Res.string.file_merge_error),
     Restore(Res.string.backup_restoring, Res.string.backup_restore_failed),
 }
 
@@ -75,6 +81,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     var selected by remember(backup, choosing) { mutableStateOf(emptySet<MediaRef>()) }
     var preview by remember(backup) { mutableStateOf<ImportReview?>(null) }
     var fullPreview by remember(backup) { mutableStateOf<ImportReview?>(null) }
+    val policy = currentMatchPolicy
+    var mergePlan by remember(backup) { mutableStateOf<FileMergePlan?>(null) }
+    var mergeReview by remember(backup) { mutableStateOf<FileMergeReview?>(null) }
+    var merged by remember(backup) { mutableStateOf(false) }
     var reviewing by remember(backup) { mutableStateOf(false) }
     var restored by remember(backup) { mutableStateOf<BackupSummary?>(null) }
     var busy by remember { mutableStateOf<Operation?>(null) }
@@ -107,6 +117,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             sealedFile = null
             encrypted = true
             error = null
+        } else if (mergePlan != null) {
+            if (mergeReview == null || mergePlan?.pairs.isNullOrEmpty()) mergePlan = null
+            mergeReview = null
+            error = null
         } else if (reviewing) {
             reviewing = false
             error = null
@@ -123,7 +137,10 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
         } else onBack()
     }
 
-    fun start(operation: Operation, subset: Set<MediaRef> = emptySet(), password: String? = null) {
+    fun start(
+        operation: Operation, subset: Set<MediaRef> = emptySet(), password: String? = null,
+        matches: Map<MediaRef, MediaRef> = emptyMap(), decisions: Map<String, Boolean> = emptyMap(),
+    ) {
         if (busy != null) return
         val envelope = sealedFile
         val approved = preview
@@ -201,6 +218,17 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         preview = picked
                         reviewing = false
                     }
+                    Operation.Match -> {
+                        val plan = checkNotNull(approved?.merge)(policy)
+                        if (plan.pairs.isEmpty()) mergeReview = plan.review(emptyMap())
+                        mergePlan = plan
+                    }
+                    Operation.Compare -> mergeReview = checkNotNull(mergePlan).review(matches)
+                    Operation.Merge -> {
+                        restored = checkNotNull(mergeReview).confirm(decisions)
+                        merged = true
+                        preview = null
+                    }
                     Operation.Restore -> {
                         restored = checkNotNull(approved).confirm()
                         preview = null
@@ -218,6 +246,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             } catch (_: LibraryNotEmptyException) {
                 preview = null
                 error = Res.string.backup_blocked
+            } catch (_: WorkIdentityConflict) {
+                error = Res.string.file_merge_conflict
             } catch (_: IllegalArgumentException) {
                 if (operation == Operation.ReadArchive && archive != null) {
                     error = Res.string.protection_failed
@@ -237,6 +267,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                 }
             } finally {
                 if (preview == null) {
+                    mergeReview = null
+                    mergePlan = null
                     reviewing = false
                     fullPreview = null
                 }
@@ -274,6 +306,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     if (LocalNavigationEventDispatcherOwner.current != null) {
         NavigationBackHandler(state = rememberNavigationEventState(BackupPage), onBackCompleted = ::back)
     }
+    val plan = mergePlan
+    val comparison = mergeReview
     val pending = preview
     val result = restored
     val idle = archive == null && busy == null && sealedFile == null && exporting == null
@@ -352,12 +386,15 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
     Column(screen.verticalScroll(scroll)) {
         SettingsDetailHeader(
             stringResource(when {
+                merged -> Res.string.file_merge_complete
                 result != null -> Res.string.backup_restored
+                plan != null -> Res.string.file_merge_title
                 pending != null -> Res.string.backup_preview
                 else -> Res.string.backup_title
             }),
             stringResource(when {
-                reviewing || fullPreview != null -> Res.string.import_return
+                comparison != null && !plan?.pairs.isNullOrEmpty() -> Res.string.file_merge_return
+                plan != null || reviewing || fullPreview != null -> Res.string.import_return
                 pending != null -> Res.string.backup_cancel
                 choosing && result == null -> Res.string.selection_cancel
                 else -> Res.string.backup_back
@@ -381,10 +418,23 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             if (!idle) BusyBar(Modifier.fillMaxWidth())
             when {
                 result != null -> Summary(result, "backupResult")
+                comparison != null -> FileMergeChanges(comparison, idle,
+                    confirm = { start(Operation.Merge, decisions = it) }, cancel = ::back)
+                plan != null -> WorkPairPicker(plan.pairs, idle,
+                    submit = { start(Operation.Compare, matches = it) }, cancel = ::back)
                 pending != null && reviewing -> ImportPicker(fullPreview ?: pending, idle) {
                     start(Operation.Choose, it)
                 }
                 pending != null -> {
+                    if (pending.merge != null) {
+                        SectionTitle(Res.string.file_merge_title)
+                        Text(stringResource(Res.string.file_merge_hint))
+                        StitchButton({ start(Operation.Match) }, Modifier.testTag("backupMerge"), enabled = idle) {
+                            Text(stringResource(Res.string.file_merge_review))
+                        }
+                        HorizontalDivider()
+                        SectionTitle(Res.string.file_merge_append_title)
+                    }
                     if (pending.entries.isNotEmpty()) {
                         if (fullPreview != null) Text(stringResource(Res.string.import_partial),
                             Modifier.testTag("importPartial").semantics { liveRegion = LiveRegionMode.Polite })
@@ -410,7 +460,8 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
                         Text(
                             stringResource(if (append) Res.string.backup_no_additions else Res.string.backup_blocked),
                             Modifier.testTag("backupBlocked"),
-                            color = MaterialTheme.colorScheme.error,
+                            color = if (pending.merge != null) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.error,
                         )
                     }
                 }

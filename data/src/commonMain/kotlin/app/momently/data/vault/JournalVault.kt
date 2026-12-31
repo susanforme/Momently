@@ -144,7 +144,10 @@ internal class JournalVault(
         library.reviewPersonalFields(open(settings).read(version.id))
     }
 
-    override suspend fun sync(settings: VaultSettings): VaultReview = exclusive { preview(settings) }
+    override suspend fun sync(settings: VaultSettings): VaultReview = sync(settings, MatchPolicy())
+
+    override suspend fun sync(settings: VaultSettings, policy: MatchPolicy): VaultReview =
+        exclusive { preview(settings, policy) }
 
     override suspend fun reviewOriginals(settings: VaultSettings): VaultReview = exclusive {
         require(settings.encrypted)
@@ -202,15 +205,17 @@ internal class JournalVault(
         SavedDestination(unlock(schedule), schedule.sealed)
     }
 
-    override suspend fun syncSaved(destination: VaultDestination): VaultReview = exclusive {
+    override suspend fun syncSaved(destination: VaultDestination): VaultReview = syncSaved(destination, MatchPolicy())
+
+    override suspend fun syncSaved(destination: VaultDestination, policy: MatchPolicy): VaultReview = exclusive {
         val schedule = currentSchedule()
         if (destination !is SavedDestination || destination.sealed != schedule.sealed) throw VaultChanged()
-        preview(unlock(schedule).settings(), schedule.sealed)
+        preview(unlock(schedule).settings(), policy, schedule.sealed)
     }
 
     // Replacing or disabling the plan invalidates pending reviews. Background runs update
     // timestamps only, so they cannot redirect a review or unnecessarily invalidate it.
-    private suspend fun preview(settings: VaultSettings, sealed: String? = null): VaultReview {
+    private suspend fun preview(settings: VaultSettings, policy: MatchPolicy, sealed: String? = null): VaultReview {
         val versions = open(settings, "sync")
         val anchor = "anchors/" + versions.namespace
         val mark = home.state.read(anchor)
@@ -220,43 +225,58 @@ internal class JournalVault(
         val base = mark?.decodeToString()?.let {
             if (it == versions.current) remote else versions.read(it).let(library::cleanJournal)
         }
-        val merge = JournalMerge(local, remote, base)
-        val incoming = merge.changes.count { it.incoming }
-        return VaultReview(
-            merge.changes.size - incoming, incoming, merge.conflicts.toList(), merge.changes.toList(),
-            refresh = {
+        fun compare(matches: Map<MediaRef, MediaRef>, matching: WorkPairPlan<VaultReview>?): VaultReview {
+            val merge = JournalMerge(local, remote, base, matches)
+            val incoming = merge.changes.count { it.incoming }
+            return VaultReview(
+                merge.changes.size - incoming, incoming, merge.conflicts.toList(), merge.changes.toList(),
+                matching = matching,
+                refresh = {
+                    exclusive {
+                        if (sealed != null && currentSchedule().sealed != sealed) throw VaultChanged()
+                        if (versions.versionChanged() || !mark.contentEquals(home.state.read(anchor))) {
+                            preview(settings, policy, sealed)
+                        } else null
+                    }
+                },
+            ) { keys ->
+                val selected = keys.toSet()
                 exclusive {
-                    if (sealed != null && currentSchedule().sealed != sealed) throw VaultChanged()
-                    if (versions.versionChanged() || !mark.contentEquals(home.state.read(anchor))) {
-                        preview(settings, sealed)
-                    } else null
+                    suspend fun checkLocal() {
+                        if (sealed != null && currentSchedule().sealed != sealed) throw VaultChanged()
+                        if (!mark.contentEquals(home.state.read(anchor)) || library.exportVersion(false) != local)
+                            throw VaultChanged()
+                    }
+                    checkLocal()
+                    val (shared, target) = merge.result(selected)
+                    val clean = library.cleanJournal(shared)
+                    library.cleanJournal(target)
+                    val onlyPull = matches.isEmpty() && remote != null && incoming == merge.changes.size &&
+                        selected.size == merge.conflicts.size
+                    val id = if (onlyPull) {
+                        versions.verify()
+                        checkNotNull(versions.current)
+                    } else {
+                        versions.publish(clean, false) { checkLocal() }.id
+                    }
+                    // The CAS winner published the union. A racing local edit still aborts the local
+                    // transaction. Never advance the shared ancestor until both operations succeeded.
+                    library.applyMerged(local, target)
+                    home.state.write(anchor, id.encodeToByteArray(), mark)
                 }
-            },
-        ) { keys ->
-            val selected = keys.toSet()
-            exclusive {
-                suspend fun checkLocal() {
-                    if (sealed != null && currentSchedule().sealed != sealed) throw VaultChanged()
-                    if (!mark.contentEquals(home.state.read(anchor)) || library.exportVersion(false) != local)
-                        throw VaultChanged()
-                }
-                checkLocal()
-                val (shared, target) = merge.result(selected)
-                val clean = library.cleanJournal(shared)
-                library.cleanJournal(target)
-                val onlyPull = remote != null && incoming == merge.changes.size && selected.size == merge.conflicts.size
-                val id = if (onlyPull) {
-                    versions.verify()
-                    checkNotNull(versions.current)
-                } else {
-                    versions.publish(clean, false) { checkLocal() }.id
-                }
-                // The CAS winner published the union. A racing local edit still aborts the local
-                // transaction. Never advance the shared ancestor until both operations succeeded.
-                library.applyMerged(local, target)
-                home.state.write(anchor, id.encodeToByteArray(), mark)
             }
         }
+
+        val pairs = if (remote == null) emptyList() else suggestedWorkMatches(local, remote, policy)
+        val matching = if (pairs.isEmpty()) null else WorkPairPlan(pairs) { choices ->
+            exclusive {
+                if (sealed != null && currentSchedule().sealed != sealed) throw VaultChanged()
+                if (versions.versionChanged() || !mark.contentEquals(home.state.read(anchor)) ||
+                    library.exportVersion(false) != local) throw VaultChanged()
+                compare(choices, null)
+            }
+        }
+        return compare(emptyMap(), matching)
     }
 
     private val keyId = home.id

@@ -37,7 +37,7 @@ ORDER BY s.title COLLATE NOCASE, s.id LIMIT :maxRows;
 
 trackIdentities:
 SELECT song_id, recording_mbid FROM server_music WHERE recording_mbid IS NOT NULL
-UNION SELECT media_id, external_id FROM metadata_link WHERE media_kind = 'MUSIC' AND provider = 'MUSICBRAINZ';
+UNION SELECT media_id, external_id FROM work_identity WHERE media_kind = 'MUSIC' AND provider = 'MUSICBRAINZ';
 
 artistBindings:
 SELECT DISTINCT artist_remote FROM server_music WHERE profile_id = ? AND artist = ? AND artist_remote IS NOT NULL;

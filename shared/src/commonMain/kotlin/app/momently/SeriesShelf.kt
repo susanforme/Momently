@@ -328,6 +328,8 @@ internal fun SeriesEditor(
 ) {
     val add = LocalAddDraft.current
     val source = rememberDraftSource(add?.source)
+    val matching = duplicateContext(source.value, entry?.id, known.isEmpty())
+    val candidates = if (entry == null) known else remember(library) { library.entries }.collectAsState(emptyList()).value
     val original = entry?.details ?: SeriesDraft(add?.title.orEmpty())
     val initialRating = original.rating?.let(::ratingText).orEmpty()
     var name by rememberSaveable { mutableStateOf(original.title) }
@@ -338,9 +340,11 @@ internal fun SeriesEditor(
     EntryDialog(
         title = stringResource(if (entry == null) Res.string.series_add else Res.string.series_edit),
         dirty = original != draft || rating != initialRating || source.value != add?.source,
-        valid = name.isNotBlank() && (rating.isBlank() || draft.rating != null),
+        valid = matching.ready && name.isNotBlank() && (rating.isBlank() || draft.rating != null),
         onDismiss = dismiss,
-        findDuplicate = { duplicateSeries(known, name) },
+        findDuplicate = {
+            if (entry != null && name == original.title) null else duplicateSeries(candidates, name, matching)
+        },
         onSave = {
             if (entry == null) created(library.addSeries(draft, source.value))
             else library.editSeries(entry.id, draft)

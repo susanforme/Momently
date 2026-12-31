@@ -1,5 +1,6 @@
 package app.momently.data.vault
 
+import app.momently.media.MediaRef
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,16 +13,18 @@ import kotlinx.serialization.json.longOrNull
  * Match immutable catalog keys and unambiguous store editions. Titles and activity IDs never
  * identify duplicate works. A previously accepted game alias survives relinking and renaming.
  */
-internal class JournalIdentities(val local: JsonObject, remote: JsonObject, base: JsonObject?) {
+internal class JournalIdentities(
+    val local: JsonObject, remote: JsonObject, base: JsonObject?, matches: Map<MediaRef, MediaRef> = emptyMap(),
+) {
     val normalizedLocal: JsonObject
     val normalizedBase: JsonObject?
     private val localIds: JournalIds
 
     init {
-        val keys = JournalKeys(GameIndex(remote), listOfNotNull(remote, local, base))
+        val keys = JournalKeys(remote, listOfNotNull(remote, local, base))
         // The first document that names an identity wins. Unpublished local additions stay local.
         remote.remap(keys.index(remote))
-        val ids = keys.index(local)
+        val ids = keys.index(local, matches)
         normalizedLocal = local.remap(ids)
         normalizedBase = base?.let { it.remap(keys.index(it)) }
         localIds = ids.inverse()
@@ -74,7 +77,7 @@ private data class StoreEdition(
 
 // Match only one-to-one candidates across documents. Multiple copies in one library are
 // intentional until the user decides otherwise. A variant is never matched to its base.
-private class GameIndex(doc: JsonObject) {
+internal class GameIndex(doc: JsonObject) {
     private val games = doc.rows("games").associateBy { it.text("id") }
     private val aliases = doc.rows("gameAliases").groupBy({ it.text("gameId") }, { it.text("alias") })
     private val owner = buildMap {
@@ -95,8 +98,8 @@ private class GameIndex(doc: JsonObject) {
             }
             // Multiple accounts may agree about a product. Contradictory links are ambiguous.
             val product = (claims + listOfNotNull(pages[id])).distinct().singleOrNull() ?: return@mapNotNull null
-            StoreEdition(product, game.getValue("platform").jsonPrimitive.content,
-                game.getValue("edition").jsonPrimitive.content, roles[id].orEmpty().toSet()) to id
+            StoreEdition(product, game.getValue("platform").jsonPrimitive.content.trim().lowercase(),
+                game.getValue("edition").jsonPrimitive.content.trim().lowercase(), roles[id].orEmpty().toSet()) to id
         }
         editions = candidates.groupBy({ it.first }, { it.second }).mapNotNull { (key, values) ->
             values.singleOrNull()?.let { key to it }
@@ -127,7 +130,9 @@ private sealed interface CatalogKey {
     data class Legacy(val name: String, val artist: String? = null) : CatalogKey
 }
 
-private class JournalKeys(private val remoteGames: GameIndex, private val documents: List<JsonObject>) {
+private class JournalKeys(remote: JsonObject, private val documents: List<JsonObject>) {
+    private val remoteGames = GameIndex(remote)
+    private val remoteWorks = WorkIndex(remote)
     private fun profiles(table: String, field: String) =
         documents.flatMap { doc -> doc.rows(table).map { it.text(field) } }.toSet()
     private val artistProfiles = profiles("artistProfiles", "artistId")
@@ -153,7 +158,10 @@ private class JournalKeys(private val remoteGames: GameIndex, private val docume
         }
     }
 
-    fun index(doc: JsonObject): JournalIds {
+    fun index(doc: JsonObject, chosen: Map<MediaRef, MediaRef> = emptyMap()): JournalIds {
+        val works = WorkIndex(doc).align(remoteWorks, GameIndex(doc).match(remoteGames), chosen)
+        val gameIds = works.getValue("GAME")
+        val seriesIds = works.getValue("SERIES")
         val artistIds = artists.index(doc.rows("artists")) {
             val id = it.text("id")
             if (id in artistProfiles) CatalogKey.Profile(id) else CatalogKey.Legacy(it.text("name"))
@@ -164,14 +172,14 @@ private class JournalKeys(private val remoteGames: GameIndex, private val docume
             if (id in albumProfiles) CatalogKey.Profile(id) else CatalogKey.Legacy(it.text("title"), artist)
         }
         val seasonRows = doc.rows("seasons")
-        val seasonIds = seasons.index(seasonRows) { it.text("seriesId") to it.number() }
+        val seasonIds = seasons.index(seasonRows) { seriesIds.resolve(it.text("seriesId")) to it.number() }
         val episodeRows = doc.rows("episodes")
         val episodeIds = episodes.index(episodeRows) { seasonIds.resolve(it.text("seasonId")) to it.number() }
 
         // A TVmaze source contradicting either direction of a number match needs manual review.
         val sources = doc.rows("episodeSources")
         if (sources.isNotEmpty()) {
-            val shows = seasonRows.associate { it.text("id") to it.text("seriesId") }
+            val shows = seasonRows.associate { it.text("id") to seriesIds.resolve(it.text("seriesId")) }
             val parents = episodeRows.associate { it.text("id") to shows.resolve(it.text("seasonId")) }
             val seen = mutableSetOf<String>()
             for (source in sources) {
@@ -182,10 +190,9 @@ private class JournalKeys(private val remoteGames: GameIndex, private val docume
                 require(sourceEpisodes.getOrPut(parents.resolve(id) to origin.second) { canonical } == canonical)
             }
         }
-        checkOwners(doc, "movieEditions", "movieId")
-        checkOwners(doc, "movieWatches", "movieId")
+        checkOwners(doc, "movieEditions", "movieId", works.getValue("MOVIE"))
+        checkOwners(doc, "movieWatches", "movieId", works.getValue("MOVIE"))
         checkOwners(doc, "episodeWatches", "episodeId", episodeIds)
-        val gameIds = GameIndex(doc).match(remoteGames)
         for (game in doc.rows("games")) {
             val owner = gameIds.resolve(game.text("id"))
             for (holding in game.rows("holdings")) {
@@ -193,9 +200,9 @@ private class JournalKeys(private val remoteGames: GameIndex, private val docume
             }
         }
         checkOwners(doc, "sessions", "gameId", gameIds)
-        checkOwners(doc, "listens", "songId")
+        checkOwners(doc, "listens", "songId", works.getValue("MUSIC"))
         checkOwners(doc, "albumListens", "albumId", albumIds)
-        return JournalIds(artistIds, albumIds, seasonIds, episodeIds, gameIds)
+        return JournalIds(artistIds, albumIds, seasonIds, episodeIds, works)
     }
 }
 
@@ -204,24 +211,30 @@ private class JournalIds(
     val albums: Map<String, String>,
     val seasons: Map<String, String>,
     val episodes: Map<String, String>,
-    val games: Map<String, String>,
+    val works: Map<String, Map<String, String>>,
     val toLocal: Boolean = false,
 ) {
+    val games get() = works.getValue("GAME")
+    val films get() = works.getValue("MOVIE")
+    val series get() = works.getValue("SERIES")
+    val songs get() = works.getValue("MUSIC")
+
     fun inverse(): JournalIds {
         fun Map<String, String>.invert() = entries.associate { it.value to it.key }
-        return JournalIds(artists.invert(), albums.invert(), seasons.invert(), episodes.invert(), games.invert(), toLocal = true)
+        return JournalIds(artists.invert(), albums.invert(), seasons.invert(), episodes.invert(),
+            works.mapValues { it.value.invert() }, toLocal = true)
     }
 }
 
 private fun JsonObject.remap(ids: JournalIds): JsonObject {
     val result = toMutableMap()
-    fun rewrite(table: String, vararg columns: Pair<String, Map<String, String>>, gamesOnly: Boolean = false) {
+    fun rewrite(table: String, vararg columns: Pair<String, Map<String, String>>, typed: Boolean = false) {
         if (table !in this) return
         var changed = false
         val rows = rows(table).map { row ->
-            if (gamesOnly && row.text("kind") != "GAME") return@map row
+            val fields = if (typed) arrayOf("mediaId" to ids.works.getValue(row.text("kind"))) else columns
             var mapped = row
-            for ((column, aliases) in columns) {
+            for ((column, aliases) in fields) {
                 val value = row.text(column)
                 // A newly downloaded identity has no local alias yet.
                 val replacement = if (ids.toLocal) aliases[value] ?: value else aliases.resolve(value)
@@ -238,30 +251,44 @@ private fun JsonObject.remap(ids: JournalIds): JsonObject {
     rewrite("sessions", "gameId" to ids.games)
     rewrite("steamApps", "gameId" to ids.games)
     rewrite("relations", "sourceId" to ids.games, "targetId" to ids.games)
-    rewrite("tags", "mediaId" to ids.games, gamesOnly = true)
-    rewrite("trash", "mediaId" to ids.games, gamesOnly = true)
-    // Swapping a primary ID with one of its aliases preserves the complete identity set.
-    if (ids.games.any { it.key != it.value }) {
-        val aliases = rows("gameAliases").groupBy { it.text("gameId") }
-        val mapped = rows("games").flatMap { row ->
+    for (table in listOf("tags", "trash", "workIdentities")) rewrite(table, typed = true)
+    // Swap a primary ID with its aliases, preserving every previous device ID.
+    for (isGame in listOf(false, true)) {
+        val table = if (isGame) "gameAliases" else "workAliases"
+        val owner = if (isGame) "gameId" else "mediaId"
+        val kinds = workTables.filterKeys { (it == "GAME") == isGame }
+        if (kinds.keys.none { kind -> ids.works.getValue(kind).any { it.key != it.value } }) continue
+        val aliases = rows(table).groupBy { (if (isGame) "GAME" else it.text("kind")) to it.text(owner) }
+        val mapped = mutableListOf<JsonObject>()
+        for ((kind, entries) in kinds) for (row in rows(entries)) {
             val id = row.text("id")
-            val newId = ids.games[id] ?: id
-            (aliases[id].orEmpty().map { it.text("alias") } + id).filter { it != newId }.map { alias ->
-                JsonObject(mapOf("gameId" to JsonPrimitive(newId), "alias" to JsonPrimitive(alias)))
+            val newId = ids.works.getValue(kind)[id] ?: id
+            for (alias in aliases[kind to id].orEmpty().map { it.text("alias") } + id) {
+                if (alias == newId) continue
+                mapped += JsonObject(buildMap {
+                    if (!isGame) put("kind", JsonPrimitive(kind))
+                    put(owner, JsonPrimitive(newId))
+                    put("alias", JsonPrimitive(alias))
+                })
             }
         }
-        result["gameAliases"] = JsonArray(mapped)
+        result[table] = JsonArray(mapped)
     }
+    rewrite("movies", "id" to ids.films)
+    for (table in listOf("movieDetails", "movieEditions", "movieWatches")) rewrite(table, "movieId" to ids.films)
+    rewrite("series", "id" to ids.series)
+    rewrite("musicDetails", "songId" to ids.songs)
+    rewrite("listens", "songId" to ids.songs)
     rewrite("artists", "id" to ids.artists)
     rewrite("albums", "id" to ids.albums, "artistId" to ids.artists)
     rewrite("artistProfiles", "artistId" to ids.artists)
     rewrite("albumProfiles", "albumId" to ids.albums)
     rewrite("albumListens", "albumId" to ids.albums)
-    rewrite("songs", "artistId" to ids.artists)
-    rewrite("credits", "artistId" to ids.artists)
-    rewrite("tracks", "albumId" to ids.albums)
-    rewrite("releases", "albumId" to ids.albums)
-    rewrite("seasons", "id" to ids.seasons)
+    rewrite("songs", "id" to ids.songs, "artistId" to ids.artists)
+    rewrite("credits", "songId" to ids.songs, "artistId" to ids.artists)
+    rewrite("tracks", "songId" to ids.songs, "albumId" to ids.albums)
+    rewrite("releases", "songId" to ids.songs, "albumId" to ids.albums)
+    rewrite("seasons", "seriesId" to ids.series, "id" to ids.seasons)
     rewrite("episodes", "id" to ids.episodes, "seasonId" to ids.seasons)
     rewrite("seasonDetails", "seasonId" to ids.seasons)
     rewrite("episodeDetails", "episodeId" to ids.episodes)
@@ -274,7 +301,8 @@ private fun JsonObject.remap(ids: JournalIds): JsonObject {
                 val id = it.jsonPrimitive.content
                 if (ids.toLocal) ids.episodes[id] ?: id else ids.episodes.resolve(id)
             }.sorted()
-            JsonObject(row + ("episodeIds" to JsonArray(targets.map { JsonPrimitive(it) })))
+            val series = row.text("seriesId")
+            JsonObject(row + ("seriesId" to JsonPrimitive(ids.series[series] ?: series)) + ("episodeIds" to JsonArray(targets.map { JsonPrimitive(it) })))
         })
     }
     return JsonObject(result)

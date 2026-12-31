@@ -149,12 +149,15 @@ class SearchIndexTest {
         for (term in listOf("Other", "Director", "Remote", "42")) assertEquals(setOf(id), ids(term), term)
         for (term in listOf("hiddenposter", "scoreTenths", "themoviedb.org")) assertTrue(ids(term).isEmpty(), term)
         enrichment.link(ref, film.copy(description = "Updated"))
+        assertEquals(film.screen, enrichment.workMetadata()[ref]?.single()?.screen)
         assertTrue(ids("Remote").isEmpty())
         assertEquals(setOf(id), ids("updated"))
         // Simulate a restore which bypasses the driver's write notifications.
         DriverManager.getConnection("jdbc:sqlite:$path").use { connection ->
             connection.createStatement().use { it.executeUpdate("UPDATE metadata_link SET screen_expires = 1") }
         }
+        assertFalse(ref in enrichment.workMetadata())
+        assertEquals("42", enrichment.matchIdentities()[ref]?.get(ProviderId.TMDB))
         rebuildSearchIndex()
         assertTrue(ids("Updated").isEmpty())
         enrichment.link(ref, film.copy(description = "Fresh"))

@@ -45,6 +45,7 @@ internal expect fun rememberAppearanceStore(): AppearanceStore
 internal class AppearanceState(internal val store: AppearanceStore) {
     val data = DataPreferences(store)
     val records = RecordDisplay(store)
+    val matching = MatchPreferences(store)
     private fun saved(key: String) = runCatching { store.read(key) }.getOrNull()
 
     var mode by mutableStateOf(AppearanceMode.parse(saved(AppearanceKey)))

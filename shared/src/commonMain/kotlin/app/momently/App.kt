@@ -24,7 +24,7 @@ import app.momently.media.MediaKind
 import app.momently.media.MediaLibrary
 
 internal enum class ShellPage { Library, Stats, Settings }
-private enum class Utility { Backup, Servers, Manage, ManageAll }
+private enum class Utility { Backup, Servers, Manage, ManageAll, Matching }
 private object ShellBack : NavigationEventInfo()
 
 internal val LocalShellCompact = compositionLocalOf { false }
@@ -179,7 +179,11 @@ fun App(
                                                     Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }
                                                     Utility.Backup -> BackupScreen(library.backup, files) { utility = null }
                                                     Utility.ManageAll -> ManagementScreen(library.management, null) { utility = null }
-                                                    else -> GameWorkspace { AppearanceScreen(::back, openServers, openBackup, library.enrichment, management = library.management) }
+                                                    Utility.Matching -> WorkMatchSettings(library, { search.preview(it) }) { utility = null }
+                                                    else -> GameWorkspace {
+                                                        AppearanceScreen(::back, openServers, openBackup, library.enrichment,
+                                                            management = library.management, openMatching = { utility = Utility.Matching })
+                                                    }
                                                 }
                                                 ShellPage.Stats -> ActivityStats(
                                                     library, statsPeriod, { statsPeriod = it },

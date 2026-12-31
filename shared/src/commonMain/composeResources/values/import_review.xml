@@ -7,7 +7,7 @@
     <string name="import_query">Search by title, year, platform or artist</string>
     <string name="import_conflicts">Only skipped entries</string>
     <string name="import_visible">Select available results (%1$d)</string>
-    <string name="import_entry">Skipped · This ID already exists locally, including in Trash.</string>
+    <string name="import_entry">Skipped · This work or source ID already exists locally, including in Trash.</string>
     <string name="import_child">Skipped · An event, season or episode ID already exists locally.</string>
     <string name="import_music">Skipped · An artist or album ID belongs to another identity.</string>
     <string name="import_review">Preview selection (%1$d)</string>

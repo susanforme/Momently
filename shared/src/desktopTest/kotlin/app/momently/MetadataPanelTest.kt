@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -106,6 +107,55 @@ class MetadataPanelTest {
             val bytes = ByteArrayOutputStream()
             ImageIO.write(BufferedImage(12, 18, BufferedImage.TYPE_INT_RGB), "png", bytes)
             return Artwork(source, url, 12, 18, bytes.toByteArray())
+        }
+    }
+
+    @Test
+    fun restoredIdentityWithoutSnapshotIsVisibleAndUnlinksOnlyAfterConfirmation() {
+        val folder = Files.createTempDirectory("metadata-identity")
+        val source = openMediaLibrary(folder.resolve("source.db"))
+        val target = openMediaLibrary(folder.resolve("target.db"))
+        try {
+            val service = FixtureService()
+            val ref = runBlocking {
+                val page = MetadataCandidate(ProviderId.TMDB, "783", "Film", "", "en-US",
+                    "https://www.themoviedb.org/movie/783", screen = ScreenInfo(complete = true))
+                val id = source.movies.addMovie("Private", 2010, null, null, page)
+                target.backup.restore(source.backup.exportJson(includeArtwork = false))
+                MediaRef(MediaKind.MOVIE, id)
+            }
+            val store = target.enrichment
+            assertTrue(runBlocking { store.links(ref).first().isEmpty() })
+            assertEquals("783", runBlocking { store.identities(ref).first()[ProviderId.TMDB] })
+            runComposeUiTest {
+                setContent {
+                    MomentlyTheme { Column { MetadataPanel(ref, "Private", store, service) { null } } }
+                }
+                fun await(tag: String): SemanticsNodeInteraction {
+                    waitUntil(conditionDescription = tag, timeoutMillis = 10_000) {
+                        onAllNodes(hasTestTag(tag) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    return onNodeWithTag(tag)
+                }
+                await("metadataOpen").performClick()
+                await("metadataQuery")
+                onNodeWithTag("metadataIdOnly-TMDB").assertExists()
+                await("metadataUnlink-783").performScrollTo().performClick()
+                await("metadataCancel").performClick()
+                assertEquals("783", runBlocking { store.identities(ref).first()[ProviderId.TMDB] })
+                await("metadataUnlink-783").performScrollTo().performClick()
+                await("metadataConfirm").performClick()
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodesWithTag("metadataIdOnly-TMDB").fetchSemanticsNodes().isEmpty()
+                }
+                assertTrue(runBlocking { store.identities(ref).first().isEmpty() })
+                assertEquals(ref.id, runBlocking { target.movies.entries.first().single().id })
+                assertEquals(0, service.searches)
+            }
+        } finally {
+            source.close()
+            target.close()
+            folder.toFile().deleteRecursively()
         }
     }
 

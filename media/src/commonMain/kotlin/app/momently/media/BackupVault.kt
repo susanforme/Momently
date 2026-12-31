@@ -47,6 +47,7 @@ class VaultReview(
     val changes: List<VaultChange> = emptyList(),
     /** Read-only check bound to this exact destination. Null result means the version is unchanged. */
     val refresh: (suspend () -> VaultReview?)? = null,
+    val matching: WorkPairPlan<VaultReview>? = null,
     val confirm: suspend (remoteKeys: Set<String>) -> Unit,
 )
 
@@ -62,8 +63,10 @@ interface BackupVault {
     suspend fun restore(settings: VaultSettings, version: VaultVersion): ImportReview
     suspend fun recover(settings: VaultSettings, version: VaultVersion): VaultRecovery
     suspend fun sync(settings: VaultSettings): VaultReview
+    suspend fun sync(settings: VaultSettings, policy: MatchPolicy): VaultReview = sync(settings)
     suspend fun savedDestination(): VaultDestination
     suspend fun syncSaved(destination: VaultDestination): VaultReview
+    suspend fun syncSaved(destination: VaultDestination, policy: MatchPolicy): VaultReview = syncSaved(destination)
     suspend fun schedule(settings: VaultSettings, hours: Int)
     suspend fun scheduleLocal(settings: VaultSettings, hours: Int, keepRecent: Int): Unit = throw VaultUnavailable()
     suspend fun updateLocalSchedule(expected: VaultSchedule, hours: Int, keepRecent: Int): Unit = throw VaultUnavailable()

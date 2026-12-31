@@ -1,6 +1,6 @@
 <resources>
     <string name="duplicate_title">Check for duplicates</string>
-    <string name="duplicate_summary">Library entries with the same details · %1$d</string>
+    <string name="duplicate_summary">Potential matches in this library · %1$d</string>
     <string name="duplicate_value">%1$s · %2$s</string>
     <string name="duplicate_platform">Platform</string>
     <string name="duplicate_edition">Edition</string>
@@ -9,5 +9,9 @@
     <string name="duplicate_track">Track</string>
     <string name="duplicate_unset">Unspecified</string>
     <string name="duplicate_separate">A new entry will have its own history. To log another session, viewing or listen, use the existing entry.</string>
-    <string name="duplicate_keep">Keep both</string>
+    <string name="duplicate_keep">Keep both entries</string>
+    <string name="duplicate_open">Discard draft and open %1$s</string>
+    <string name="duplicate_linked">This online ID is already linked to an existing entry.</string>
+    <string name="duplicate_conflicting">The online IDs disagree. Check the sources before keeping both entries.</string>
+    <string name="duplicate_more">Show more matches (%1$d remaining)</string>
 </resources>

@@ -136,6 +136,8 @@ class SteamJournalTest {
         } finally {
             restored.close()
         }
+        assertFailsWith<AlreadyLinked> { a.enrichment.link(held, steam) }
+        a.games.saveGame(held.id, a.games.games.first().single { it.id == held.id }.details.copy(edition = "Other"))
         a.enrichment.link(held, steam)
         assertFalse("steamTitles" in a.backup.exportSelection(setOf(held), false))
     }
@@ -200,7 +202,11 @@ class SteamJournalTest {
         val dlc = phone.add(draft)
         val base = phone.games.saveGame(null, GameDraft("Base"))
         phone.games.addRelation(GameRelation(dlc.id, base, GameRelationType.DLC_OF))
-        repeat(2) { phone.add(draft.copy(platform = "Deck")) }
+        phone.add(draft.copy(platform = "Deck"))
+        // An explicitly linked copy of this edition is already present. Keep manual copies separate.
+        val manual = phone.games.saveGame(null, draft.copy(platform = "Deck"))
+        assertFailsWith<AlreadyLinked> { phone.enrichment.link(MediaRef(MediaKind.GAME, manual), steam) }
+        phone.games.saveGame(null, draft.copy(platform = "Deck"))
         pc.sync(settings)
         phone.sync(settings)
         pc.sync(settings)

@@ -17,11 +17,7 @@ internal fun MomentlyDatabase.attachInitialSource(kind: MediaKind, owner: String
         }
         val link = PortableLink(kind.name, owner, provider.name, externalId, title, description, language, sourceUrl, imageUrl)
         link.validate()
-        val existing = enrichmentQueries.candidateOwners(kind.name, provider.name, listOf(externalId)).executeAsList()
-        if (existing.any { kind != MediaKind.GAME ||
-                enrichmentQueries.sameGameEdition(owner, it.media_id).executeAsOneOrNull() != null }) {
-            throw AlreadyLinked()
-        }
+        checkIdentity(kind, owner, provider, externalId)
         enrichmentQueries.saveLink(
             kind.name, owner, provider.name, externalId, title, description, language, sourceUrl, imageUrl,
         )
@@ -47,5 +43,13 @@ internal fun MomentlyDatabase.saveScreen(kind: MediaKind, owner: String, match: 
                 .executeAsList().any { it.media_id != owner }) throw AlreadyLinked()
         enrichmentQueries.saveScreen(kind.name, owner, externalId, title, description, language,
             sourceUrl, imageUrl, info.encode(), artworkNow() + SCREEN_CACHE_MS)
+    }
+}
+
+internal fun MomentlyDatabase.checkIdentity(kind: MediaKind, owner: String, provider: ProviderId, externalId: String) {
+    val existing = enrichmentQueries.candidateOwners(kind.name, provider.name, listOf(externalId)).executeAsList()
+    if (existing.any { it.media_id != owner && (kind != MediaKind.GAME ||
+            enrichmentQueries.sameGameEdition(owner, it.media_id).executeAsOneOrNull() != null) }) {
+        throw AlreadyLinked()
     }
 }

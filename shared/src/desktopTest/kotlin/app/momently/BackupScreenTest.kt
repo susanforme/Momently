@@ -8,6 +8,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import app.momently.media.FileMergePlan
+import app.momently.media.FileMergeReview
+import app.momently.media.VaultConflict
+import app.momently.media.WorkKey
+import app.momently.media.WorkMatch
+import app.momently.media.WorkPair
 import app.momently.media.ImportConflict
 import app.momently.media.ImportEntry
 import app.momently.media.MediaRef
@@ -55,6 +61,43 @@ class BackupScreenTest {
             restored.add(json)
             return summary
         }
+    }
+
+    @Test
+    fun fileMergeRequiresMatchingReviewAndAnExplicitDecisionForEveryConflict() = runComposeUiTest {
+        val local = WorkKey(MediaKind.MOVIE, "Sea", "a", year = 2001)
+        val incoming = local.copy(id = "b")
+        val pairs = listOf(WorkPair(local, incoming, WorkMatch.LIKELY),
+            WorkPair(local.copy(id = "c"), incoming, WorkMatch.POSSIBLE))
+        val summary = BackupSummary(1, 0, 0, 0, 2, true)
+        var committed = false
+        val backup = object : LibraryBackup by Snapshot(empty = false) {
+            override suspend fun review(json: String) = ImportReview(summary, 1, merge = {
+                FileMergePlan(pairs) { matches ->
+                    assertEquals(mapOf(MediaRef(MediaKind.MOVIE, "b") to MediaRef(MediaKind.MOVIE, "a")), matches)
+                    FileMergeReview(emptyList(), listOf(VaultConflict("k", "Sea", "rating", "5", "6"))) { choices ->
+                        assertEquals(mapOf("k" to true), choices)
+                        committed = true
+                        summary
+                    }
+                }
+            }) { error("Unexpected append") }
+        }
+        val files = Document().apply { contents = "backup" }
+        setContent { MomentlyTheme { Box(Modifier.width(340.dp)) { BackupScreen(backup, files) {} } } }
+        fun tap(tag: String) = onNodeWithTag(tag).performScrollTo().performClick()
+        tap("backupOpen")
+        tap("backupMerge")
+        onNodeWithTag("workPair-0").assertIsOff()
+        tap("workPair-0")
+        onNodeWithTag("workPair-1").assertIsNotEnabled()
+        tap("workPairsReview")
+        onNodeWithTag("backupMergeConfirm").assertIsNotEnabled()
+        tap("vaultRemote-0")
+        assertFalse(committed)
+        tap("backupMergeConfirm")
+        onNodeWithTag("backupResult").assertExists()
+        assertTrue(committed)
     }
 
     @Test

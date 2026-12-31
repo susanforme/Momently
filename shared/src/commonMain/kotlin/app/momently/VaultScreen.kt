@@ -122,6 +122,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
     var trial by remember { mutableStateOf<TrialResult?>(null) }
     var archive by remember { mutableStateOf<RetentionArchive?>(null) }
     var created by remember { mutableStateOf<VaultVersion?>(null) }
+    val policy = currentMatchPolicy
     val notify by rememberUpdatedState(LocalVaultSchedule.current)
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -162,6 +163,8 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                     versions = null
                     refresh++
                 }
+            } catch (_: WorkIdentityConflict) {
+                failure = Res.string.file_merge_conflict
             } catch (_: VaultLocked) {
                 failure = Res.string.vault_locked
             } catch (_: VaultUnavailable) {
@@ -279,7 +282,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                             val saved = vault.savedDestination()
                             prompt = VaultPrompt(VaultAction.Connect, explanation, saved) {
                                 launchVault {
-                                    review = SyncPreview(vault.syncSaved(saved), saved)
+                                    review = SyncPreview(vault.syncSaved(saved, policy), saved)
                                 }
                             }
                         }
@@ -318,7 +321,20 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                             val check = comparison.review.refresh
                             if (check != null) VaultWatch(comparison.review, check, idle, ::replacePreview)
                             key(comparison) {
-                                VaultChanges(comparison.review, idle, ::up) { description, remote ->
+                                val matching = comparison.review.matching
+                                if (matching != null) {
+                                    WorkPairPicker(matching.pairs, idle, submit = { matches ->
+                                        if (review !== comparison) return@WorkPairPicker
+                                        launchVault {
+                                            try {
+                                                review = SyncPreview(matching.review(matches), comparison.destination)
+                                            } catch (changed: VaultChanged) {
+                                                review = null
+                                                throw changed
+                                            }
+                                        }
+                                    }, cancel = ::up)
+                                } else VaultChanges(comparison.review, idle, ::up) { description, remote ->
                                     if (review !== comparison) return@VaultChanges
                                     prompt = VaultPrompt(VaultAction.Merge, "$destination\n$description") {
                                         if (review !== comparison) return@VaultPrompt
@@ -494,7 +510,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
                                 launchVault {
                                     val settings = form.settings()
                                     val destination = VaultDestination(settings.target, settings.location, settings.encrypted)
-                                    review = SyncPreview(vault.sync(settings), destination)
+                                    review = SyncPreview(vault.sync(settings, policy), destination)
                                 }
                             },
                             originals = (vault as? OriginalExchange)?.let { exchange ->
