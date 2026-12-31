@@ -5,8 +5,8 @@ data class MediaLink(val kind: MediaKind, val provider: ProviderId, val id: Stri
     companion object {
         private val number = Regex("[1-9][0-9]{0,17}")
         private val recordingId = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
-        private val scheme = Regex("""(?:^|\s)[A-Za-z][A-Za-z0-9+.-]*:(?:\S|$)""")
-        private val unsafeScheme = Regex("""(?:^|\s)(?:javascript|data|file|mailto|https?|ftp|steam|vbscript)\s*:""",
+        private val scheme = Regex("""(?:^|\s)[A-Za-z][A-Za-z0-9+.-]*:(?=\S*[/#?=])""")
+        private val unsafeScheme = Regex("""(?:^|\s)(?:javascript|data|file|mailto|https?|ftp|steam|vbscript|tel|sms|magnet|urn)\s*:""",
             RegexOption.IGNORE_CASE)
         private val domain = Regex("""[\p{L}0-9-][.。．｡](?:[\p{L}]{2,63}|xn--[A-Za-z0-9-]+)(?:[^\p{L}0-9-]|$)""")
         private val ipv4 = Regex("""(?:[0-9]{1,3}\.){3}[0-9]{1,3}""")

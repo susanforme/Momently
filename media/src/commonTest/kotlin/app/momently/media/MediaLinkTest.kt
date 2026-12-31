@@ -74,7 +74,7 @@ class MediaLinkTest {
     }
 
     @Test fun plainTitlesRemainSearchable() {
-        for (input in listOf("Dune: Part Two", "Portal 2", "Mr. Robot", "星际穿越", "暗黑", "S.T.A.L.K.E.R.", "AC/DC", "620")) {
+        for (input in listOf("Dune: Part Two", "Re:Zero", "NieR:Automata", "Portal 2", "Mr. Robot", "星际穿越", "暗黑", "S.T.A.L.K.E.R.", "AC/DC", "620")) {
             assertFalse(MediaLink.looksLikeLink(input), input)
             assertNull(MediaLink.parse(input), input)
         }
