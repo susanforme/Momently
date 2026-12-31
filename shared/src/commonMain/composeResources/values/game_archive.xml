@@ -3,7 +3,6 @@
     <string name="archive_intro">Game overview</string>
     <string name="archive_expand">Show more</string>
     <string name="archive_collapse">Show less</string>
-    <string name="archive_matched">Matched on %1$s</string>
     <string name="archive_total">Total playtime</string>
     <string name="archive_platforms">Platforms</string>
     <string name="archive_platform_count">%1$d</string>

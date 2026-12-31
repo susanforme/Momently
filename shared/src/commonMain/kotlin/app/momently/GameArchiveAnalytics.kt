@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.momently.resources.*
@@ -90,14 +91,14 @@ private fun PlatformChart(archive: GameArchive, stacked: Boolean, modifier: Modi
         if (item.minutes > 0) shades[index % shades.size] else colors.surfaceContainerHighest
     }
     val ratios = platforms.map { if (it.minutes > 0 && total > 0) it.minutes.toDouble() / total else 0.0 }
-    BoardCard(modifier.testTag("gameAnalysisPlatforms")) {
+    BoardCard(modifier.testTag("gameAnalysisPlatforms"), shape = PanelShape) {
         BoardHeading(stringResource(Res.string.analysis_platforms))
         Spacer(Modifier.weight(1f))
         FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (stacked) 1 else 2,
             itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(if (stacked) Modifier.fillMaxWidth() else Modifier, contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(if (stacked) 116.dp else 128.dp).padding(10.dp)) {
+                Canvas(Modifier.size(116.dp).padding(10.dp)) {
                     val stroke = Stroke(size.minDimension * .15f)
                     drawCircle(colors.surfaceContainerLow, style = stroke)
                     var start = -90f
@@ -109,7 +110,7 @@ private fun PlatformChart(archive: GameArchive, stacked: Boolean, modifier: Modi
                 }
                 val text = mediaDuration(total.takeIf { it > 0 }, DurationStyle.Compact)
                 if (text.length <= 9 && layoutFontScale <= 1.25f) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(Res.string.overview_total), style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant)
                 }
@@ -129,7 +130,7 @@ private fun PlatformChart(archive: GameArchive, stacked: Boolean, modifier: Modi
                             itemVerticalAlignment = Alignment.CenterVertically) {
                             Text(item.name.ifBlank { stringResource(Res.string.stats_unknown_platform) },
                                 Modifier.padding(end = 6.dp), style = MaterialTheme.typography.bodySmall)
-                            Text(label, style = MaterialTheme.typography.labelMedium,
+                            Text(label, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
                                 color = if (ratio > 0) colors.onSurface else colors.onSurfaceVariant)
                         }
                     }

@@ -1,7 +1,6 @@
 <resources>
     <string name="archive_platform_records">多平台游玩记录</string>
     <string name="archive_platform_short">多平台记录</string>
-    <string name="archive_platform_explain">跨平台时长按独立来源累加，不重复统计</string>
     <string name="archive_platform_add">添加平台记录</string>
     <string name="archive_platform_add_short">添加平台</string>
     <string name="archive_platform_manage">管理平台关联</string>

@@ -28,7 +28,7 @@ internal fun ArchiveTrendChart(today: LocalDate, stats: ArchiveSessionStats, wid
     val bars = remember(today, stats, trend) { stats.buckets(today, trend) }
     var selected by remember(bars) { mutableIntStateOf(bars.lastIndex) }
     val colors = MaterialTheme.colorScheme
-    BoardCard(modifier.testTag("gameAnalysisTrend")) {
+    BoardCard(modifier.testTag("gameAnalysisTrend"), shape = PanelShape) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             BoardHeading(stringResource(Res.string.analysis_trend))
@@ -90,7 +90,7 @@ internal fun ArchiveTrendChart(today: LocalDate, stats: ArchiveSessionStats, wid
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.height(28.dp * layoutFontScale), contentAlignment = Alignment.Center) {
                         if (active && peak > 0) Text(mediaDuration(bucket.minutes, DurationStyle.Compact),
-                            Modifier.background(colors.surfaceContainer, MaterialTheme.shapes.extraSmall).padding(2.dp),
+                            Modifier.background(colors.surfaceContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall)
                     }
                     Box(Modifier.height(height).fillMaxWidth().padding(horizontal = 5.dp), contentAlignment = Alignment.BottomCenter) {
@@ -100,7 +100,7 @@ internal fun ArchiveTrendChart(today: LocalDate, stats: ArchiveSessionStats, wid
                                 current -> colors.onSurface
                                 active -> colors.outline
                                 else -> colors.surfaceContainerHighest
-                            }, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+                            }, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)))
                     }
                     HorizontalDivider()
                     Text(tick, style = MaterialTheme.typography.labelSmall, color = if (current || active) colors.onSurface else colors.onSurfaceVariant)
@@ -127,7 +127,7 @@ internal fun ArchiveCalendar(today: LocalDate, stats: ArchiveSessionStats, width
     val cellWidth = ((width - 64.dp) / weeks).coerceAtLeast(if (compact) 48.dp else 16.dp)
     val cellHeight = if (compact) 48.dp else 18.dp
     val square = RoundedCornerShape(2.dp)
-    BoardCard(Modifier.fillMaxWidth().testTag("gameAnalysisCalendar")) {
+    BoardCard(Modifier.fillMaxWidth().testTag("gameAnalysisCalendar"), shape = PanelShape) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BoardHeading(stringResource(Res.string.analysis_calendar))

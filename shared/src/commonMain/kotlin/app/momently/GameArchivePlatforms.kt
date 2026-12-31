@@ -1,5 +1,6 @@
 package app.momently
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -17,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import app.momently.media.Game
 import app.momently.media.GameHolding
 import app.momently.media.GameSession
-import app.momently.media.GameStore
 import app.momently.resources.*
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -45,19 +45,15 @@ internal fun GameArchivePlatforms(
     Column(Modifier.fillMaxWidth().testTag("gamePlatforms"), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (compact) Res.string.archive_platform_short else Res.string.archive_platform_records),
-                    Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                if (!compact) Text(stringResource(Res.string.archive_platform_explain),
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
+            Text(stringResource(if (compact) Res.string.archive_platform_short else Res.string.archive_platform_records),
+                Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             val addLabel: @Composable RowScope.() -> Unit = {
                 StitchIcon(Glyph.Plus, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(if (compact) Res.string.archive_platform_add_short else Res.string.archive_platform_add),
                     style = MaterialTheme.typography.labelSmall)
             }
-            if (compact) StitchTextButton(add, Modifier.testTag("gamePlatformAdd"), contentPadding = PaddingValues(0.dp),
+            if (compact) StitchTextButton(add, Modifier.testTag("gamePlatformAdd").archiveActionSize(), contentPadding = PaddingValues(0.dp),
                 content = addLabel)
             else StitchOutlinedButton(add, Modifier.testTag("gamePlatformAdd").archiveActionSize(), shape = PanelShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), content = addLabel)
@@ -75,8 +71,11 @@ internal fun GameArchivePlatforms(
         }
         if (archive.games.any { it.storeMinutes != null && it.manualMinutes > 0 })
             Text(stringResource(Res.string.store_overlap), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        PlatformSessions(archive, selected, current, expanded, { expanded = !expanded }, { filter = null },
-            log, editSession, removeSession)
+        Column(Modifier.padding(top = if (compact) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+            PlatformSessions(archive, selected, current, expanded, { expanded = !expanded }, { filter = null },
+                log, editSession, removeSession)
+        }
     }
 }
 
@@ -150,20 +149,18 @@ private fun PlatformIdentity(row: ArchivePlatform, name: String) {
     val compact = LocalShellCompact.current
     val single = row.games.singleOrNull()
     val imported = row.holdings.isNotEmpty()
-    val steam = row.holdings.firstOrNull()?.item?.takeIf { it.store == GameStore.STEAM }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically) {
             Text(if (compact) shortPlatform(name) else name, style = MaterialTheme.typography.titleMedium)
             if (single == null) {
                 PlatformBadge(stringResource(Res.string.archive_platform_editions, row.games.size))
             } else {
                 if (!compact) {
-                    if (imported) PlatformBadge(stringResource(Res.string.archive_platform_owned))
-                    else single.details.ownership?.let { PlatformBadge(it.label()) }
+                    if (imported) PlatformBadge(stringResource(Res.string.archive_platform_owned), owned = true)
+                    else single.details.ownership?.let { PlatformBadge(it.label(), owned = true) }
                 }
                 PlatformBadge(stringResource(if (imported) Res.string.archive_platform_imported else Res.string.archive_platform_manual))
-                if (steam != null && !compact) PlatformBadge("AppID " + steam.externalId)
             }
         }
         if (single != null) EditionDetails(single, name, row.holdings, showEdition = true)
@@ -190,24 +187,27 @@ private fun EditionDetails(game: Game, name: String, holdings: List<GameHolding>
         if (!showEdition || compact) {
             if (imported) stringResource(Res.string.archive_platform_owned) else info.ownership?.label()
         } else null,
-        if (game.sessions.isNotEmpty()) stringResource(Res.string.v2_game_sessions, game.sessions.size) else null,
+        if (game.sessions.isNotEmpty()) stringResource(
+            if (compact) Res.string.analysis_sessions_count else Res.string.v2_game_sessions, game.sessions.size,
+        ) else null,
         if (info.priorMinutes > 0) stringResource(Res.string.game_prior_display, mediaDuration(info.priorMinutes.toLong())) else null,
         if (single != null && single.item.minutes == null) mediaDuration(null) else null,
-        if (!showEdition && single?.item?.store == GameStore.STEAM) "AppID " + single.item.externalId else null,
     )
     if (details.isNotEmpty()) PlatformDetail(details.joinToString(" · "))
     if (single == null) holdings.forEach { holding ->
         val item = holding.item
-        val id = if (item.store == GameStore.STEAM && !showEdition) "AppID " + item.externalId else null
-        PlatformDetail(listOfNotNull(account(holding), id, mediaDuration(item.minutes)).joinToString(" · "))
+        PlatformDetail(listOf(account(holding), mediaDuration(item.minutes)).joinToString(" · "))
     }
 }
 
 @Composable
-private fun PlatformBadge(text: String) {
-    Surface(shape = RoundedCornerShape(4.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Text(text, Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun PlatformBadge(text: String, owned: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(4.dp),
+        border = if (owned) BorderStroke(1.dp, colors.outlineVariant) else null,
+        color = if (owned) colors.surfaceContainer else colors.surfaceContainerLow) {
+        Text(text, Modifier.padding(horizontal = if (LocalShellCompact.current) 6.dp else 8.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall, color = if (owned) colors.onSurface else colors.onSurfaceVariant)
     }
 }
 
@@ -292,19 +292,30 @@ private fun PlatformSessions(
     }
     val sessions = remember(archive, owners) { archive.sessions.filter { it.id in owners } }
     val minutes = remember(sessions) { sessions.sumOf { it.minutes.toLong() } }
+    val sessionPlatform = selected ?: remember(archive, sessions) {
+        val active = sessions.mapTo(mutableSetOf()) { owners.getValue(it.id).id }
+        archive.platforms.singleOrNull { row -> row.games.any { it.id in active } }
+    }
     var limit by rememberSaveable(selected?.name) { mutableIntStateOf(3) }
     val state = stringResource(if (expanded) Res.string.record_expanded else Res.string.record_collapsed)
     val compact = LocalShellCompact.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).testTag("gameHistory").semantics { stateDescription = state }
-            .clickable(role = Role.Button, onClick = toggle).heightIn(min = if (compact) 48.dp else 32.dp),
+            .clickable(role = Role.Button, onClick = toggle).heightIn(min = 32.dp),
             contentAlignment = Alignment.CenterStart) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (compact) Res.string.archive_platform_recent else Res.string.archive_platform_history),
                     style = MaterialTheme.typography.titleMedium)
-                if (selected != null && selected.name.isNotBlank()) PlatformDetail(selected.name)
-                Text(sessions.size.toString(), style = MaterialTheme.typography.labelMedium)
-                if (minutes > 0) PlatformDetail(mediaDuration(minutes, if (compact) DurationStyle.Compact else DurationStyle.Standard))
+                val platform = sessionPlatform?.name.orEmpty()
+                val style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!compact && platform.isNotBlank()) Text("$platform ·", style = style)
+                Text(sessions.size.toString(), style = style)
+                if (minutes > 0) {
+                    val total = mediaDuration(minutes, if (compact) DurationStyle.Compact else DurationStyle.Standard)
+                    Text("· $total", style = style)
+                }
                 StitchIcon(Glyph.ChevronRight, Modifier.size(16.dp).rotate(if (expanded) 90f else 0f))
             }
         }
@@ -318,7 +329,7 @@ private fun PlatformSessions(
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(Res.string.archive_platform_new_session), style = MaterialTheme.typography.labelSmall)
             }
-            if (compact) StitchTextButton(start, Modifier.testTag("gameSessionAdd"),
+            if (compact) StitchTextButton(start, Modifier.testTag("gameSessionAdd").archiveActionSize(),
                 contentPadding = PaddingValues(horizontal = 8.dp), content = label)
             else StitchOutlinedButton(start, Modifier.testTag("gameSessionAdd").archiveActionSize(), shape = PanelShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), content = label)
@@ -351,7 +362,7 @@ private fun PlatformSessions(
             key(session.id) {
                 val owner = owners.getValue(session.id)
                 if (index > 0) HorizontalDivider()
-                val source = if (games.size > 1) {
+                val source = if (games.size > 1 && (compact || sessionPlatform?.games?.size != 1)) {
                     listOf(owner.storeLabels().ifBlank { owner.details.platform }, owner.details.edition)
                         .filter { it.isNotBlank() }.joinToString(" · ")
                 } else ""
@@ -383,7 +394,7 @@ private fun SessionLine(session: GameSession, source: String, edit: () -> Unit, 
                 if (!compact && session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text(if (compact) mediaDuration(session.minutes.toLong(), DurationStyle.Compact) else duration,
+        Text(mediaDuration(session.minutes.toLong(), if (compact) DurationStyle.Compact else DurationStyle.Standard),
             Modifier.padding(horizontal = if (compact) 4.dp else 8.dp),
             style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
         StitchIconButton(edit, Modifier.testTag("gameSessionEdit").semantics { contentDescription = editLabel }) {

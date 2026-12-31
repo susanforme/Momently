@@ -1,9 +1,18 @@
 <resources>
-    <string name="store_legendary">Import Epic file</string>
+    <string name="store_legendary">Import Legendary JSON</string>
     <string name="store_epic_folder">Import from a local file or folder</string>
     <string name="shot_drop_pick">Drop or choose originals</string>
     <string name="store_apply_batch">Import selected (%1$d)</string>
     <string name="import_installed">Installed only</string>
     <string name="import_saved">Key saved</string>
     <string name="import_needs_key">Personal API key</string>
+    <string name="import_connected">Connected</string>
+    <string name="import_with_time">%1$d games · includes playtime</string>
+    <string name="import_reselect">Change folder</string>
+    <string name="import_add">Add to library</string>
+    <string name="import_snapshot">Update snapshot</string>
+    <string name="import_owned_only">Ownership only</string>
+    <string name="import_verify">Review manually</string>
+    <string name="import_select_row">Select this game</string>
+    <string name="import_review_skipped">Skipped %1$d for review</string>
 </resources>

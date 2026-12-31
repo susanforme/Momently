@@ -59,12 +59,14 @@ internal fun GameArchivePersonalMedia(library: ScreenshotLibrary, gameId: String
                     Modifier.testTag("gamePersonalImageCount"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
             }
-            StitchOutlinedButton({ gallery(null) }, Modifier.testTag("gamePersonalGallery").gameToolLauncher(), enabled = !busy,
+            StitchOutlinedButton({ gallery(null) }, Modifier.testTag("gamePersonalGallery").gameToolLauncher()
+                .then(if (LocalShellCompact.current || layoutFontScale > 1f) Modifier else Modifier.height(32.dp)), enabled = !busy,
                 shape = PanelShape, contentPadding = PaddingValues(horizontal = 12.dp)) {
                 val empty = shots.isNullOrEmpty()
                 StitchIcon(if (empty) Glyph.Plus else Glyph.Grid, Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(stringResource(if (empty) Res.string.personal_game_add else Res.string.personal_game_manage))
+                Text(stringResource(if (empty) Res.string.personal_game_add else Res.string.personal_game_manage),
+                    style = MaterialTheme.typography.labelSmall)
             }
         }
         if (failed && removing == null) Text(stringResource(Res.string.shot_failed), color = MaterialTheme.colorScheme.error)

@@ -9,7 +9,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
@@ -37,7 +36,6 @@ internal fun ArchiveHeader(
     val links by remember(store, ref) { store.links(ref).catch { emit(emptyList()) } }.collectAsState(emptyList())
     val facts = snapshots.filter { it.appliesTo(details) }
     val score = facts.find { it.field == GameFact.SCORE }
-    val source = score?.identity ?: facts.firstOrNull()?.identity
     val linked = links.firstOrNull { it.description.isNotBlank() } ?: links.firstOrNull()
     val original = (facts.map { it.originalTitle } + links.filter { it.description.isNotBlank() }.map { it.title } +
         game.holdings.map { it.item.title }).firstOrNull { it.isNotBlank() && !it.equals(details.title, true) }
@@ -45,8 +43,6 @@ internal fun ArchiveHeader(
     val overview = facts.find { it.field == GameFact.OVERVIEW }?.value ?: linked?.description.orEmpty()
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
-    val uri = LocalUriHandler.current
-    var failed by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = if (compact) 4.dp else 8.dp)) {
         val wide = !compact && maxWidth >= 830.dp * layoutFontScale
         val tiny = maxWidth < 330.dp * layoutFontScale
@@ -57,26 +53,19 @@ internal fun ArchiveHeader(
                     .aspectRatio(if (wide) 160f / 220 else 2f / 3).clip(PanelShape)
                     .then(if (gallery == null) Modifier else Modifier.testTag("gameGallery").gameToolLauncher()
                         .clickable(onClickLabel = pictures, role = Role.Button) { gallery(null) }))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
                         if (!compact) Text(title, style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
                         ArchiveBadge(details.status.label(), selected = true)
                         details.releaseDate?.let { ArchiveBadge(it.year.toString()) }
-                        val credit = source?.credit ?: linked?.provider?.label
-                        val url = source?.page ?: linked?.sourceUrl
-                        if (credit != null && url != null && (!compact || source != null)) {
-                            ArchiveBadge(if (compact) credit else stringResource(Res.string.archive_matched, credit),
-                                Modifier.clickable { failed = runCatching { uri.openUri(url) }.isFailure })
-                        }
                         if (score != null) {
                             val label = stringResource(Res.string.archive_external_score)
                             ArchiveBadge(score.value + " / 10", Modifier.testTag("gameExternalScore")
                                 .semantics(mergeDescendants = true) { contentDescription = label + " · " + score.identity.credit + " · " + score.value }, star = true)
                         }
                     }
-                    if (failed) Text(stringResource(Res.string.metadata_browse_failed), color = colors.error)
                     if (aliases.isNotEmpty()) Text(aliases.joinToString(" · "), Modifier.testTag("gameOtherTitles"),
                         style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
@@ -86,7 +75,7 @@ internal fun ArchiveHeader(
                         }
                     if (credits.isNotEmpty()) Text(credits.joinToString("   ·   "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     if (overview.isNotBlank()) {
-                        if (wide) Spacer(Modifier.height(4.dp))
+                        if (!compact) Spacer(Modifier.height(4.dp))
                         ArchiveIntro(overview)
                     }
                     if (wide) {
@@ -111,7 +100,8 @@ private fun ArchiveBadge(value: String, modifier: Modifier = Modifier, selected:
                 StitchIcon(Glyph.Star, Modifier.size(14.dp), colors.secondary)
                 Spacer(Modifier.width(4.dp))
             }
-            Text(value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
+            Text(value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium,
+                fontFamily = if (selected) null else FontFamily.Monospace)
         }
     }
 }
@@ -121,7 +111,7 @@ private fun ArchiveIntro(text: String) {
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     var overflow by remember(text) { mutableStateOf(false) }
     Column {
-        Text(text, Modifier.testTag("gameOverview"), style = if (LocalShellCompact.current) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+        Text(text, Modifier.testTag("gameOverview"), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow })
@@ -164,8 +154,8 @@ private fun ArchiveMetrics(archive: GameArchive, wide: Boolean) {
                                 Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                             }
                             if (i == 2) {
-                                Text(value, Modifier.testTag(tags[i]), fontFamily = FontFamily.Monospace,
-                                    style = MaterialTheme.typography.labelMedium)
+                                Text(value, Modifier.testTag(tags[i]).padding(top = if (compact) 2.dp else 6.dp),
+                                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
                             } else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 itemVerticalAlignment = Alignment.CenterVertically) {
                                 Text(value, Modifier.testTag(tags[i]), fontWeight = FontWeight.Bold,
@@ -175,10 +165,11 @@ private fun ArchiveMetrics(archive: GameArchive, wide: Boolean) {
                                     val percentage = (if (change > 0) "+" else "") + change + "%"
                                     val description = stringResource(Res.string.game_form_month_change, percentage)
                                     Text(percentage, Modifier.testTag("gameMonthChange")
-                                        .background(colors.surfaceContainer, RoundedCornerShape(4.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .then(if (compact) Modifier else Modifier.background(colors.surfaceContainer, RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp))
                                         .semantics { contentDescription = description },
-                                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall,
+                                        color = if (compact) colors.onSurfaceVariant else colors.onSurface)
                                 }
                             }
                         }

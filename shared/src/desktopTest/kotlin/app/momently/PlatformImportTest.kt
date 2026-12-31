@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import app.momently.data.openMediaLibrary
 import app.momently.data.providers.OnlineMetadata
 import app.momently.media.*
@@ -117,6 +118,21 @@ class PlatformImportTest {
             assertEquals(game, runBlocking { library.games.games.first().single().holdings.single().item })
             val json = runBlocking { library.backup.exportJson() }
             assertFalse(challenge in json || "temporary-key" in json)
+        }
+    }
+
+    @Test fun reviewingAPlaytimeRegressionOnlySelectsItUntilBatchConfirmation() {
+        val game = StoreGame(GameStore.STEAM, "76561198000000001", "42", "Lagoon", 120)
+        loginSheet(attempt = { _, _ -> StoreBatch(listOf(game.copy(minutes = 90))) }) { library ->
+            runBlocking { library.games.confirmStoreGames(library.games.previewStoreGames(listOf(game))) }
+            ready("storeSignIn").performScrollTo().performClick()
+            ready("storeRow-42").assertIsOff()
+            ready("storeConfirm").assertIsNotEnabled()
+            ready("storeInspect-42").performClick()
+            ready("storeInspectSelect").performClick()
+            ready("storeRow-42").assertIsOn()
+            ready("storeConfirm").assertIsEnabled()
+            assertEquals(game, runBlocking { library.games.games.first().single().holdings.single().item })
         }
     }
 
@@ -317,6 +333,43 @@ class PlatformImportTest {
             assertEquals(1, steam.skipped)
         } finally {
             service.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun folderReviewShowsTheRealDirectoryAndCancellingReselectionKeepsThePreview() {
+        val dir = Files.createTempDirectory("momently-epic-preview")
+        val library = openMediaLibrary(dir.resolve("sample.db"))
+        var picks = 0
+        val files = object : BackupFiles by NoDocuments, StoreFolderPicker {
+            override val epicImport = LocalStoreImport(
+                Res.string.store_heroic_title, Res.string.store_heroic_help, Res.string.store_heroic_failure,
+            ) { fail("Unexpected Heroic import") }
+            override suspend fun pickFolder(store: GameStore, read: suspend (String) -> StoreBatch): StoreFolderResult? {
+                assertEquals(GameStore.EPIC, store)
+                return if (++picks == 1) StoreFolderResult(read(manifest), "/games/MyEpic") else null
+            }
+        }
+        try {
+            runDesktopComposeUiTest(1280, 900) {
+                setContent {
+                    WithMetadata(library.enrichment, files) { GameShelf(library.games, library.management, null) }
+                }
+                ready("platformImport").performClick()
+                ready("storeShortcut-EPIC").performClick()
+                ready("storeRow-ns:one").assertIsOn().assert(hasText("仅持有记录") or hasText("Ownership only"))
+                onNodeWithTag("storeDirectory", useUnmergedTree = true).assertTextContains("/games/MyEpic")
+                ready("storeRow-ns:one").performClick()
+                ready("storeShortcut-EPIC").performClick()
+                waitUntil(timeoutMillis = 5_000) { picks == 2 }
+                onNodeWithTag("storeDirectory", useUnmergedTree = true).assertTextContains("/games/MyEpic")
+                ready("storeRow-ns:one").assertIsOff()
+                ready("storeBack").performClick()
+                onNodeWithTag("storeDirectory", useUnmergedTree = true).assertDoesNotExist()
+                assertTrue(runBlocking { library.games.games.first().isEmpty() })
+            }
+        } finally {
+            library.close()
             dir.toFile().deleteRecursively()
         }
     }

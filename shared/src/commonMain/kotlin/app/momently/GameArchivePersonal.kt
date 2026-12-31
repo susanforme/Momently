@@ -13,6 +13,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
@@ -63,9 +64,9 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
                                 Modifier.weight(1f).testTag("gamePersonalRating"),
                                 style = if (rating == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.headlineMedium)
                             StitchOutlinedButton({ open(PersonalField.Rating, rating?.let(::ratingText).orEmpty()) },
-                                Modifier.testTag("gamePersonalAdjust"), shape = PanelShape,
+                                Modifier.testTag("gamePersonalAdjust").personalAction(), shape = MaterialTheme.shapes.small,
                                 contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                Text(stringResource(Res.string.personal_game_adjust))
+                                Text(stringResource(Res.string.personal_game_adjust), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -90,14 +91,14 @@ internal fun GameArchivePersonal(library: GameLibrary, game: Game, gallery: ((Sc
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.personal_game_notes), Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                    StitchTextButton(editNotes, Modifier.testTag("gamePersonalEditNotes")) {
+                    StitchTextButton(editNotes, Modifier.testTag("gamePersonalEditNotes").personalAction(),
+                        contentPadding = PaddingValues(0.dp)) {
                         StitchIcon(Glyph.Edit, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.personal_game_edit_notes))
+                        Text(stringResource(Res.string.personal_game_edit_notes), style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = colors.surfaceContainerLow,
-                    border = BorderStroke(1.dp, colors.outlineVariant)) {
+                Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = colors.surfaceContainerLow) {
                     Text(info.notes.ifBlank { stringResource(Res.string.personal_game_empty_notes) },
                         Modifier.clickable(role = Role.Button, onClick = editNotes).padding(12.dp).testTag("gamePersonalNotes"),
                         style = MaterialTheme.typography.bodyMedium,
@@ -124,11 +125,14 @@ private fun PersonalItem(modifier: Modifier, field: PersonalField, content: @Com
 }
 
 @Composable
+private fun Modifier.personalAction() = if (LocalShellCompact.current || layoutFontScale > 1f) this else height(28.dp)
+
+@Composable
 private fun StatusOptions(value: GameStatus, tag: String, select: (GameStatus) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         GameStatus.entries.forEach { status ->
-            ChoiceChip(value == status, { select(status) }, { Text(status.label()) },
-                Modifier.testTag("$tag-${status.name}"), shape = PanelShape,
+            ChoiceChip(value == status, { select(status) }, { Text(status.label(), style = MaterialTheme.typography.labelSmall) },
+                Modifier.testTag("$tag-${status.name}").personalAction(),
                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary)
         }
@@ -139,17 +143,27 @@ private fun StatusOptions(value: GameStatus, tag: String, select: (GameStatus) -
 private fun PersonalDate(value: LocalDate?, field: PersonalField, tag: String, edit: (String) -> Unit) {
     val label = stringResource(field.title)
     val date = value?.toString() ?: stringResource(Res.string.personal_game_no_date)
-    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (LocalShellCompact.current) 1 else 2) {
-        StitchOutlinedButton({ edit(value?.toString().orEmpty()) }, Modifier.weight(1f).testTag(tag)
-            .semantics { contentDescription = "$label · $date" }, shape = PanelShape,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(date, Modifier.weight(1f))
-            StitchIcon(Glyph.Calendar, Modifier.size(16.dp))
+    val colors = MaterialTheme.colorScheme
+    val compact = LocalShellCompact.current
+    val today = field == PersonalField.Finished && value == null
+    Surface(shape = PanelShape, color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
+            maxItemsInEachRow = if (compact) 1 else 2) {
+            Row(Modifier.weight(1f).testTag(tag).semantics { contentDescription = "$label · $date" }
+                .clickable(role = Role.Button) { edit(value?.toString().orEmpty()) }
+                .heightIn(min = if (compact) 48.dp else 36.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(date, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    fontFamily = if (value != null) FontFamily.Monospace else null,
+                    color = if (value == null) colors.onSurfaceVariant else colors.onSurface)
+                if (!today) StitchIcon(Glyph.Calendar, Modifier.size(16.dp), colors.onSurfaceVariant)
+            }
+            if (today) StitchTextButton({
+                edit(Clock.System.todayIn(TimeZone.currentSystemDefault()).toString())
+            }, Modifier.testTag("gamePersonalToday").personalAction(), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Text(stringResource(Res.string.personal_game_today), style = MaterialTheme.typography.labelSmall)
+            }
         }
-        if (field == PersonalField.Finished && value == null) StitchTextButton({
-            edit(Clock.System.todayIn(TimeZone.currentSystemDefault()).toString())
-        }, Modifier.testTag("gamePersonalToday")) { Text(stringResource(Res.string.personal_game_today)) }
     }
 }
 

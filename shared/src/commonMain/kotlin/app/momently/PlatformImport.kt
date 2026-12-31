@@ -3,7 +3,8 @@ package app.momently
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -23,6 +24,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.momently.media.*
 import app.momently.resources.*
@@ -42,9 +44,12 @@ class LocalStoreImport internal constructor(
     val pick: suspend (String) -> StoreBatch?,
 )
 
+// The selected path lives only in the current preview and never enters a holding or a backup.
+class StoreFolderResult internal constructor(val batch: StoreBatch, val path: String)
+
 internal interface StoreFolderPicker {
     val epicImport: LocalStoreImport
-    suspend fun pickFolder(store: GameStore, read: suspend (String) -> StoreBatch): StoreBatch?
+    suspend fun pickFolder(store: GameStore, read: suspend (String) -> StoreBatch): StoreFolderResult?
 }
 
 internal val GameStore.label get() = if (this == GameStore.STEAM) "Steam" else "Epic Games"
@@ -83,7 +88,10 @@ internal fun StoreEntry(library: GameLibrary, open: (String) -> Unit) {
     HorizontalDivider()
 }
 
-private data class Preview(val rows: List<StorePreview>, val skipped: Int, val onlineSteam: Boolean)
+private data class Preview(
+    val rows: List<StorePreview>, val skipped: Int, val onlineSteam: Boolean, val folder: String?,
+    val savedSteamSession: Boolean,
+)
 
 internal class StoreSignInOption(
     val summary: StringResource,
@@ -161,13 +169,15 @@ private fun StoreSheet(
             finally { committing = false; busy = false }
         }
     }
-    suspend fun preview(batch: StoreBatch?, onlineSteam: Boolean = false) {
+    suspend fun preview(
+        batch: StoreBatch?, onlineSteam: Boolean = false, folder: String? = null, savedSteamSession: Boolean = false,
+    ) {
         batch ?: return
         secret.clearText()
         keep = false
         val rows = library.previewStoreGames(batch.games)
         currentCoroutineContext().ensureActive()
-        review = Preview(rows, batch.skipped + batch.games.size - rows.size, onlineSteam)
+        review = Preview(rows, batch.skipped + batch.games.size - rows.size, onlineSteam, folder, savedSteamSession)
     }
     fun signIn(sync: Boolean, remember: Boolean) {
         val target = store
@@ -187,7 +197,9 @@ private fun StoreSheet(
                 }
                 ensureActive()
                 attempt.qr = null
-                if (batch.games.isEmpty()) failure = Res.string.store_sign_in_empty else preview(batch, onlineSteam = target == GameStore.STEAM)
+                if (batch.games.isEmpty()) failure = Res.string.store_sign_in_empty
+                else preview(batch, onlineSteam = target == GameStore.STEAM,
+                    savedSteamSession = target == GameStore.STEAM && (sync || remember))
             } catch (error: Exception) {
                 // A provider timeout may itself be a CancellationException. Only a cancelled
                 // screen/request should suppress the retry instructions.
@@ -210,12 +222,35 @@ private fun StoreSheet(
     val accountFocus = remember { FocusRequester() }
     fun openEpic(folder: Boolean) = action {
         val alias = epicLabel.trim()
-        val batch = if (folder && files is StoreFolderPicker) {
-            files.pickFolder(GameStore.EPIC) { service.readStoreFile(GameStore.EPIC, alias, it) }
-        } else files.open()?.let { service.readStoreFile(GameStore.EPIC, alias, it) }
-        if (batch != null) {
-            preview(batch)
-            store = GameStore.EPIC
+        if (folder && files is StoreFolderPicker) {
+            val selection = files.pickFolder(GameStore.EPIC) { service.readStoreFile(GameStore.EPIC, alias, it) }
+                ?: return@action
+            preview(selection.batch, folder = selection.path)
+        } else {
+            val text = files.open() ?: return@action
+            preview(service.readStoreFile(GameStore.EPIC, alias, text))
+        }
+        store = GameStore.EPIC
+    }
+    val canUseKey = saved != null && steamId.trim() == saved && secret.text.isBlank() &&
+        (review?.onlineSteam != true || review?.rows?.firstOrNull()?.item?.accountId == saved)
+    fun shortcut(option: GameStore) {
+        if (option == GameStore.EPIC) openEpic(files is StoreFolderPicker)
+        else if (review?.savedSteamSession == true) {
+            review = null
+            signIn(sync = true, remember = false)
+        } else if (saved != null && canUseKey) {
+            action {
+                preview(service.steamGames(saved, "", false, language), onlineSteam = true)
+                store = GameStore.STEAM
+            }
+        } else {
+            // A temporary sign-in never authorizes a background refresh.
+            val inReview = review != null
+            review = null
+            failure = null
+            store = GameStore.STEAM
+            if (!inReview) accountFocus.requestFocus()
         }
     }
     fun back() {
@@ -255,7 +290,7 @@ private fun StoreSheet(
                         else -> Res.string.metadata_close
                     }),
                     ::back, Modifier.testTag("storeBack"), enabled = !committing,
-                    action = if (attempt != null || compact || review != null || result != null) null else ({
+                    action = if (attempt != null || compact || result != null) null else ({
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingsAction(stringResource(Res.string.store_legendary),
                                 "storeLegendary", Glyph.Download, enabled = !busy) {
@@ -276,7 +311,8 @@ private fun StoreSheet(
                     val plan = review
                     val ids = result
                     if (!compact && !scrollReview && plan != null) {
-                        StoreChoices(store, saved != null, !busy, service::signInOption, files is StoreFolderPicker, plan.rows.size) { option ->
+                        StoreChoices(store, canUseKey, !busy, service::signInOption,
+                            files is StoreFolderPicker, plan, ::shortcut) { option ->
                             back()
                             store = option
                         }
@@ -298,19 +334,8 @@ private fun StoreSheet(
                         }
                         else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp)) {
-                            StoreChoices(store, saved == steamId.trim() && secret.text.isBlank(),
-                                !busy, service::signInOption, files is StoreFolderPicker, shortcut = { option ->
-                                if (option == GameStore.EPIC) openEpic(files is StoreFolderPicker)
-                                else if (saved != null && steamId.trim() == saved && secret.text.isBlank()) {
-                                    action {
-                                        preview(service.steamGames(saved, "", false, language), onlineSteam = true)
-                                        store = GameStore.STEAM
-                                    }
-                                } else {
-                                    store = GameStore.STEAM
-                                    accountFocus.requestFocus()
-                                }
-                            }) {
+                            StoreChoices(store, canUseKey,
+                                !busy, service::signInOption, files is StoreFolderPicker, shortcut = ::shortcut) {
                                 keep = false
                                 store = it
                                 failure = null
@@ -330,14 +355,12 @@ private fun StoreSheet(
                                     }
                                     Text(stringResource(if (steam) Res.string.store_steam else Res.string.store_epic),
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    OutlinedTextField(if (steam) steamId else epicLabel, {
+                                    StitchTextField(if (steam) steamId else epicLabel, {
                                         if (steam) {
                                             if (it != steamId) { keep = false; secret.clearText() }
                                             steamId = it.take(150)
                                         } else epicLabel = it.take(64)
                                     }, Modifier.fillMaxWidth().focusRequester(accountFocus).testTag("storeAccount"), enabled = !busy, singleLine = true,
-                                        shape = PanelShape, colors = stitchFieldColors().copy(
-                                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                                         label = { Text(stringResource(if (steam) Res.string.store_id else Res.string.store_alias)) })
                                     if (steam) {
                                         val label = stringResource(Res.string.store_key)
@@ -359,7 +382,8 @@ private fun StoreSheet(
                                             }
                                         }
                                         if (secret.text.isNotBlank()) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                            .toggleable(keep, !busy, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically) {
+                                            .toggleable(keep, !busy, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             StitchCheckbox(keep, null, enabled = !busy)
                                             Text(stringResource(Res.string.store_save))
                                         }
@@ -395,7 +419,9 @@ private fun StoreSheet(
                                         }
                                         if (files is StoreFolderPicker) SettingsAction(stringResource(Res.string.store_folder),
                                             "storeFolder", Glyph.Search, enabled = !busy) {
-                                            action { preview(files.pickFolder(store, ::read)) }
+                                            action {
+                                                files.pickFolder(store, ::read)?.let { preview(it.batch, folder = it.path) }
+                                            }
                                         }
                                     }
                                 }
@@ -473,7 +499,8 @@ private fun StoreSignInActions(
     if (configured) {
         Text(stringResource(option.help), style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("storeRememberSignIn")
-            .toggleable(keep, idle, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically) {
+            .toggleable(keep, idle, Role.Checkbox) { keep = it }, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StitchCheckbox(keep, null, enabled = idle)
             Text(stringResource(Res.string.store_session_remember))
         }
@@ -550,18 +577,26 @@ private fun ColumnScope.StoreBody(
 @Composable
 private fun StoreChoices(
     selected: GameStore, saved: Boolean, idle: Boolean, signIn: (GameStore) -> StoreSignInOption?,
-    folders: Boolean, count: Int? = null,
-    shortcut: ((GameStore) -> Unit)? = null, choose: (GameStore) -> Unit,
+    folders: Boolean, plan: Preview? = null,
+    shortcut: (GameStore) -> Unit, choose: (GameStore) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         GameStore.entries.forEach { option ->
             val current = option == selected
+            val preview = plan.takeIf { current }
+            val steam = option == GameStore.STEAM
+            val status = when {
+                steam && preview?.onlineSteam == true -> Res.string.import_connected
+                steam && saved -> Res.string.import_saved
+                !steam && preview?.folder != null -> Res.string.import_installed
+                else -> null
+            }
             Surface(Modifier.weight(1f).fillMaxHeight().testTag("store" + option.name)
                 .selectable(current, enabled = idle, role = Role.RadioButton) { if (!current) choose(option) },
                 shape = PanelShape, color = colors.surfaceContainerLowest,
-                border = BorderStroke(1.dp, if (current) colors.primary else colors.outlineVariant)) {
+                border = BorderStroke(1.dp, if (current && plan == null) colors.primary else colors.outlineVariant)) {
                 Column(Modifier.padding(if (compact) 10.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!compact) Box(Modifier.size(36.dp).background(colors.surfaceContainerLow, PanelShape),
@@ -573,43 +608,52 @@ private fun StoreChoices(
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 Text(option.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                if (current) StitchIcon(Glyph.Check, Modifier.size(16.dp))
+                                if (current && plan == null) StitchIcon(Glyph.Check, Modifier.size(16.dp))
                             }
-                            val login = signIn(option)
-                            Text(stringResource(when {
-                                option == GameStore.STEAM && saved -> Res.string.v2_game_prepared
-                                login != null -> login.summary
-                                option == GameStore.EPIC && folders -> Res.string.store_epic_folder
-                                option == GameStore.EPIC -> Res.string.v2_game_epic
-                                else -> Res.string.v2_game_account
-                            }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            val path = preview?.folder
+                            if (path != null) {
+                                Text(path, Modifier.testTag("storeDirectory"), style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            } else if (!steam && plan == null) {
+                                val summary = signIn(option)?.summary ?: if (folders) Res.string.store_epic_folder else Res.string.v2_game_epic
+                                Text(stringResource(summary), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                        }
+                        if (!compact && status != null) {
+                            Row(Modifier.background(if (steam) colors.surfaceContainerLow else colors.secondaryContainer,
+                                RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (steam) Box(Modifier.size(6.dp).background(colors.primary, RoundedCornerShape(50)))
+                                Text(stringResource(status), style = MaterialTheme.typography.labelSmall,
+                                    color = if (steam) colors.onSurface else colors.onSecondaryContainer)
+                            }
                         }
                     }
-                    if (!compact && shortcut != null) {
-                        val steam = option == GameStore.STEAM
+                    if (!compact) {
                         HorizontalDivider()
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                             itemVerticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(when {
-                                !steam && folders -> Res.string.import_installed
-                                !steam -> Res.string.v2_game_local
-                                saved -> Res.string.import_saved
-                                else -> Res.string.import_needs_key
-                            }), Modifier.weight(1f).widthIn(min = 90.dp), style = MaterialTheme.typography.labelSmall,
+                            val summary = when {
+                                preview != null -> stringResource(
+                                    if (steam && preview.rows.any { it.item.minutes != null }) Res.string.import_with_time
+                                    else Res.string.v2_game_rows, preview.rows.size)
+                                !steam && folders -> stringResource(Res.string.import_installed)
+                                !steam -> stringResource(Res.string.v2_game_local)
+                                saved -> stringResource(Res.string.v2_game_prepared)
+                                else -> stringResource(signIn(option)?.summary ?: Res.string.import_needs_key)
+                            }
+                            Text(summary, Modifier.weight(1f).widthIn(min = 90.dp), style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
                             SettingsAction(stringResource(when {
-                                steam && saved -> Res.string.store_check
+                                steam && (saved || preview?.savedSteamSession == true) -> Res.string.store_check
                                 steam -> Res.string.home_provider_configure
+                                preview?.folder != null -> Res.string.import_reselect
                                 folders -> Res.string.store_folder
                                 else -> Res.string.store_legendary
                             }), "storeShortcut-" + option.name, if (steam) Glyph.Refresh else Glyph.Download,
                                 filled = steam, enabled = idle) { shortcut(option) }
                         }
-                    }
-                    if (current && count != null) {
-                        HorizontalDivider()
-                        Text(stringResource(Res.string.v2_game_rows, count), style = MaterialTheme.typography.labelMedium,
-                            fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
                     }
                 }
             }
@@ -623,6 +667,7 @@ private fun ColumnScope.StoreReview(
 ) {
     val defaults = remember(plan) { plan.rows.filter { it.selectedByDefault }.toSet() }
     var selected by remember(plan) { mutableStateOf(defaults) }
+    var inspecting by remember(plan) { mutableStateOf<StorePreview?>(null) }
     val queryState = remember(plan) { TextFieldState() }
     val term = queryState.text.toString().trimStart()
     var filter by remember(plan) { mutableStateOf<StoreAction?>(null) }
@@ -642,7 +687,7 @@ private fun ColumnScope.StoreReview(
     val options = listOf(null to Res.string.filter_all, StoreAction.ADD to Res.string.store_add,
         StoreAction.UPDATE to Res.string.store_update, StoreAction.REVIEW to Res.string.v2_game_check,
         StoreAction.UNCHANGED to Res.string.store_same, StoreAction.TRASHED to Res.string.store_trash)
-    Column(if (scrollReview) Modifier else Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val tabs: @Composable () -> Unit = {
         ImportTabs {
             for ((type, label) in options) {
                 val count = if (type == null) plan.rows.size else counts[type] ?: 0
@@ -651,32 +696,40 @@ private fun ColumnScope.StoreReview(
                     filter == type, idle) { filter = type }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StitchSearch(queryState, stringResource(Res.string.store_search),
-                Modifier.weight(1f).testTag("storeFilterTerm"))
-            if (!compact) {
-                StitchTextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
-                StitchTextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
+    }
+    val actions: @Composable () -> Unit = {
+        StitchTextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
+        StitchTextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
+    }
+    Column(if (scrollReview) Modifier else Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val wide = !compact && maxWidth >= 850.dp * layoutFontScale
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!wide) tabs()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (wide) Box(Modifier.weight(1f).padding(end = 12.dp)) { tabs() }
+                    val field = if (wide) Modifier.width(220.dp) else Modifier.weight(1f)
+                    StitchSearch(queryState, stringResource(Res.string.store_search), field.testTag("storeFilterTerm"))
+                    if (!compact) actions()
+                }
+                if (compact) FlowRow { actions() }
             }
-        }
-        if (compact) FlowRow {
-            StitchTextButton({ selected = defaults }, enabled = idle) { Text(stringResource(Res.string.store_select)) }
-            StitchTextButton({ selected = emptySet() }, enabled = idle) { Text(stringResource(Res.string.selection_clear)) }
         }
         if (plan.skipped > 0) Text(stringResource(Res.string.store_summary, counts[StoreAction.ADD] ?: 0,
             counts[StoreAction.UPDATE] ?: 0, counts[StoreAction.UNCHANGED] ?: 0, counts[StoreAction.REVIEW] ?: 0,
             plan.skipped + (counts[StoreAction.TRASHED] ?: 0)), style = MaterialTheme.typography.bodySmall)
-        val listSize = if (scrollReview) Modifier.height(256.dp) else Modifier.weight(1f)
+        val listSize = if (scrollReview) Modifier.height(256.dp) else Modifier.weight(1f, fill = false)
         LazyColumn(listSize.fillMaxWidth().testTag("storeRows")
             .clip(PanelShape).border(1.dp, colors.outlineVariant, PanelShape)) {
             if (visible.isEmpty()) item { Text(stringResource(Res.string.shelf_no_results), Modifier.padding(16.dp)) }
-            items(visible, key = { it.item.externalId }) { row ->
+            itemsIndexed(visible, key = { _, row -> row.item.externalId }) { index, row ->
+                if (index > 0) HorizontalDivider()
                 val checked = row in selected
                 val appId = row.item.externalId
                 // Only visible online import rows get optional labels. Never alter the reviewed batch.
                 if (plan.onlineSteam && row.item.store == GameStore.STEAM && enabled.isNotEmpty() &&
                     language.startsWith("zh", true) && row.action != StoreAction.TRASHED && appId !in aliases) {
-                    LaunchedEffect(lookup, appId, language, enabled) {
+                    LaunchedEffect(lookup, plan, appId, language, enabled) {
                         kotlinx.coroutines.delay(300)
                         try {
                             aliases[appId] = lookup.load(appId, language, ProviderId.WIKIDATA in enabled)
@@ -685,56 +738,64 @@ private fun ColumnScope.StoreReview(
                         catch (_: Exception) { aliases[appId] = emptyList() }
                     }
                 }
+                val review = row.action == StoreAction.REVIEW
                 Row(Modifier.fillMaxWidth().testTag("storeRow-" + row.item.externalId)
+                    .then(if (review) Modifier.background(colors.errorContainer.copy(alpha = .2f)) else Modifier)
                     .toggleable(checked, idle && row.canConfirm, Role.Checkbox) {
                         selected = if (it) selected + row else selected - row
                     }.heightIn(min = 60.dp).padding(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StitchCheckbox(checked, null, enabled = idle && row.canConfirm)
                     if (!compact) {
-                        val frame = Modifier.size(44.dp, 64.dp).clip(MaterialTheme.shapes.small)
+                        val frame = Modifier.size(44.dp, 64.dp).clip(RoundedCornerShape(4.dp))
                         val id = row.gameId
                         if (id != null) MediaArtwork(MediaRef(MediaKind.GAME, id), row.item.title, frame)
                         else ArtworkFallback(MediaKind.GAME, row.item.title, frame)
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text((aliases[appId].orEmpty() + listOfNotNull(row.localTitle, row.item.title)).distinct().joinToString(" / "),
-                            style = MaterialTheme.typography.titleMedium)
-                        val before = row.previousMinutes ?: row.manualMinutes.takeIf { it > 0 }
-                        val after = row.item.minutes ?: row.previousMinutes
-                        val amount = if (before != null && before != after) {
-                            mediaDuration(before, DurationStyle.Exact) + " → " + mediaDuration(after, DurationStyle.Exact)
-                        } else mediaDuration(after)
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ArchivePlatformLogo(row.item.store.label, Modifier.size(16.dp))
-                            val identity = if (row.item.store == GameStore.STEAM) "AppID " + row.item.externalId
-                                else row.item.externalId
-                            Text(identity, Modifier.background(colors.surfaceContainerLow, MaterialTheme.shapes.small)
-                                .padding(horizontal = 6.dp, vertical = 2.dp), maxLines = 2,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant)
-                        }
-                        Text(row.item.store.label + " · " + amount,
-                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        if (row.action == StoreAction.REVIEW) Text(stringResource(if (row.ambiguous)
-                            Res.string.store_ambiguous else Res.string.store_review), color = colors.secondary,
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text(stringResource(when (row.action) {
-                        StoreAction.ADD -> Res.string.store_add
-                        StoreAction.UPDATE -> Res.string.store_update
+                    StoreReviewDetails(row, aliases[appId].orEmpty(), plan.folder != null, Modifier.weight(1f))
+                    if (review) SettingsAction(stringResource(Res.string.sources_review),
+                        "storeInspect-" + appId, enabled = idle) { inspecting = row }
+                    else Text(stringResource(when (row.action) {
+                        StoreAction.ADD -> Res.string.import_add
+                        StoreAction.UPDATE -> Res.string.import_snapshot
                         StoreAction.UNCHANGED -> Res.string.store_same
                         StoreAction.TRASHED -> Res.string.store_trash
                         StoreAction.REVIEW -> Res.string.v2_game_check
                     }), Modifier.widthIn(max = if (compact) 76.dp else 180.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (row.action == StoreAction.REVIEW) colors.error else colors.onSurfaceVariant)
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant)
                 }
-                HorizontalDivider()
             }
         }
+    }
+    inspecting?.let { row ->
+        val checked = row in selected
+        val item = row.item
+        StitchAlertDialog(
+            onDismissRequest = { inspecting = null },
+            title = { Text(stringResource(Res.string.import_verify)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(listOfNotNull(row.localTitle, item.title).distinct().joinToString(" / "),
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(item.store.label + " · " + item.externalId, fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(snapshotLabel(row))
+                    Text(stringResource(if (row.ambiguous) Res.string.store_ambiguous else Res.string.store_review))
+                }
+            },
+            confirmButton = {
+                if (row.canConfirm) StitchButton({
+                    selected = if (checked) selected - row else selected + row
+                    inspecting = null
+                }, Modifier.testTag("storeInspectSelect"), enabled = idle) {
+                    Text(stringResource(if (checked) Res.string.selection_cancel else Res.string.import_select_row))
+                }
+            },
+            dismissButton = {
+                StitchTextButton({ inspecting = null }) { Text(stringResource(Res.string.metadata_close)) }
+            },
+        )
     }
     HorizontalDivider()
     val hidden = selected.size - visible.count { it in selected }
@@ -742,12 +803,64 @@ private fun ColumnScope.StoreReview(
         color = colors.tertiary)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         itemVerticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(Res.string.v2_game_selected, selected.size, selected.count { it.action == StoreAction.ADD },
-            selected.count { it.action == StoreAction.UPDATE }), style = MaterialTheme.typography.bodySmall)
+        val additions = selected.count { it.action == StoreAction.ADD }
+        val remaining = (counts[StoreAction.REVIEW] ?: 0) - selected.count { it.action == StoreAction.REVIEW }
+        val summary = stringResource(Res.string.v2_game_selected, selected.size, additions, selected.size - additions)
+        val skipped = if (remaining > 0) " · " + stringResource(Res.string.import_review_skipped, remaining) else ""
+        Text(summary + skipped, Modifier.weight(1f).widthIn(min = 140.dp),
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         StitchOutlinedButton(skip, enabled = idle, shape = PanelShape) { Text(stringResource(Res.string.v2_game_skip)) }
         StitchButton({ confirm(plan.rows.filter { it in selected }) }, Modifier.testTag("storeConfirm"),
             shape = PanelShape, enabled = idle && selected.isNotEmpty()) {
             Text(stringResource(Res.string.store_apply_batch, selected.size))
         }
+    }
+}
+
+@Composable
+private fun StoreReviewDetails(row: StorePreview, aliases: List<String>, folder: Boolean, modifier: Modifier) {
+    val item = row.item
+    val colors = MaterialTheme.colorScheme
+    val compact = LocalShellCompact.current
+    val review = row.action == StoreAction.REVIEW
+    val title = (aliases + listOfNotNull(row.localTitle, item.title)).distinct().joinToString(" / ")
+    val identity = when {
+        item.store == GameStore.STEAM -> "AppID " + item.externalId
+        folder -> stringResource(Res.string.v2_game_local)
+        else -> item.store.label
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.background(colors.surfaceContainerLow, RoundedCornerShape(4.dp))
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+                .semantics { contentDescription = item.store.label + " · " + item.externalId },
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                ArchivePlatformLogo(item.store.label, Modifier.size(14.dp))
+                Text(identity, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant)
+            }
+            if (review && !compact) {
+                Text(stringResource(Res.string.import_verify), Modifier.background(colors.errorContainer, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall,
+                    color = colors.onErrorContainer)
+            }
+        }
+        Text(snapshotLabel(row), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun snapshotLabel(row: StorePreview): String {
+    val item = row.item
+    val before = row.previousMinutes ?: row.manualMinutes.takeIf { it > 0 }
+    val after = item.minutes ?: row.previousMinutes
+    return when {
+        before != null && before != after && after != null ->
+            item.store.label + " " + mediaDuration(before, DurationStyle.Exact) + " → " + mediaDuration(after, DurationStyle.Exact)
+        after == null -> stringResource(Res.string.import_owned_only)
+        row.action == StoreAction.ADD -> mediaDuration(after) + " · " + GameStatus.BACKLOG.label()
+        else -> mediaDuration(after, DurationStyle.Exact)
     }
 }

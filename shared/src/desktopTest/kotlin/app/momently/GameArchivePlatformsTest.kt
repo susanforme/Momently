@@ -51,6 +51,7 @@ class GameArchivePlatformsTest {
         }
         fun click(tag: String) = onNodeWithTag(tag).performScrollTo().performClick()
         onNodeWithTag("gamePlatform-Steam").assertTextContains("3.0", substring = true)
+        onNodeWithText("AppID", substring = true, useUnmergedTree = true).assertDoesNotExist()
         onNodeWithText("…2811", substring = true, useUnmergedTree = true).assertExists()
         onNodeWithText("…0075", substring = true, useUnmergedTree = true).assertExists()
         onNodeWithText("account-", substring = true, useUnmergedTree = true).assertDoesNotExist()

@@ -11,11 +11,11 @@ import kotlinx.coroutines.*
 
 internal suspend fun selectStoreFolder(
     owner: Frame, store: GameStore, read: suspend (String) -> StoreBatch,
-): StoreBatch? {
+): StoreFolderResult? {
     val root = if (store == GameStore.EPIC) System.getenv("ProgramData")
         ?.let { Path.of(it, "Epic", "EpicGamesLauncher", "Data", "Manifests") } else null
     val folder = chooseStoreDirectory(owner, root) ?: return null
-    return readStoreFolder(folder, store, read)
+    return StoreFolderResult(readStoreFolder(folder, store, read), folder.toString())
 }
 
 // Suggest a directory only after a user requests the import. Never remember or scan it automatically.

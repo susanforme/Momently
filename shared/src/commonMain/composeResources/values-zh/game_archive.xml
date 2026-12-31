@@ -3,7 +3,6 @@
     <string name="archive_intro">游戏简介</string>
     <string name="archive_expand">展开简介</string>
     <string name="archive_collapse">收起简介</string>
-    <string name="archive_matched">%1$s 已匹配</string>
     <string name="archive_total">合计游玩时长</string>
     <string name="archive_platforms">关联平台</string>
     <string name="archive_platform_count">%1$d 个</string>

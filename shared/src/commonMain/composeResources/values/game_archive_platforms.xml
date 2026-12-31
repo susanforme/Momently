@@ -1,7 +1,6 @@
 <resources>
     <string name="archive_platform_records">Platform play records</string>
     <string name="archive_platform_short">Platforms</string>
-    <string name="archive_platform_explain">Only independent sources contribute to total playtime.</string>
     <string name="archive_platform_add">Add platform record</string>
     <string name="archive_platform_add_short">Add platform</string>
     <string name="archive_platform_manage">Manage linked platforms</string>
