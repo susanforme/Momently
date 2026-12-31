@@ -1,0 +1,76 @@
+CREATE TABLE steam_achievement_set (
+    game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    account TEXT NOT NULL,
+    app_id TEXT NOT NULL,
+    language TEXT NOT NULL,
+    checked_at INTEGER NOT NULL,
+    PRIMARY KEY(game_id, account, app_id)
+);
+
+CREATE TABLE steam_achievement (
+    game_id TEXT NOT NULL,
+    account TEXT NOT NULL,
+    app_id TEXT NOT NULL,
+    code TEXT NOT NULL,
+    label TEXT NOT NULL,
+    details TEXT NOT NULL,
+    hidden INTEGER NOT NULL,
+    icon TEXT,
+    locked_icon TEXT,
+    unlocked INTEGER NOT NULL,
+    unlocked_at INTEGER,
+    PRIMARY KEY(game_id, account, app_id, code),
+    FOREIGN KEY(game_id, account, app_id) REFERENCES steam_achievement_set(game_id, account, app_id) ON DELETE CASCADE
+);
+
+-- Small, size-limited CDN thumbnails are shared between games and accounts.
+CREATE TABLE steam_achievement_icon (
+    url TEXT NOT NULL PRIMARY KEY,
+    bytes BLOB NOT NULL
+);
+
+achievementTargets:
+SELECT g.id, CASE WHEN g.custom_title <> '' THEN g.custom_title ELSE g.title END AS title,
+       s.external_id, s.account_id
+FROM game_entry g JOIN (
+    SELECT game_id, external_id, account_id FROM game_holding WHERE store = 'STEAM'
+    UNION ALL
+    SELECT media_id AS game_id, external_id, '' AS account_id FROM metadata_link
+    WHERE media_kind = 'GAME' AND provider = 'STEAM'
+) s ON g.id = s.game_id
+WHERE NOT EXISTS (SELECT 1 FROM media_trash t WHERE t.media_kind = 'GAME' AND t.media_id = g.id)
+ORDER BY title, g.id, s.external_id, s.account_id;
+
+setsForGame:
+SELECT account, app_id, language, checked_at FROM steam_achievement_set
+WHERE game_id = ? ORDER BY account, app_id;
+
+allSets:
+SELECT game_id, account, app_id, language, checked_at FROM steam_achievement_set
+ORDER BY game_id, account, app_id;
+
+achievementItems:
+SELECT code, label, details, hidden, icon, locked_icon, unlocked, unlocked_at
+FROM steam_achievement WHERE game_id = ? AND account = ? AND app_id = ? ORDER BY code;
+
+addSet:
+INSERT INTO steam_achievement_set VALUES (?, ?, ?, ?, ?);
+
+updateSet:
+UPDATE steam_achievement_set SET language = ?, checked_at = ?
+WHERE game_id = ? AND account = ? AND app_id = ?;
+
+saveAchievement:
+INSERT OR REPLACE INTO steam_achievement VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+readIcon:
+SELECT bytes FROM steam_achievement_icon WHERE url = ?;
+
+saveIcon:
+INSERT OR IGNORE INTO steam_achievement_icon VALUES (?, ?);
+
+iconBytes:
+SELECT coalesce(sum(length(bytes)), 0) FROM steam_achievement_icon;
+
+clearIcons:
+DELETE FROM steam_achievement_icon;

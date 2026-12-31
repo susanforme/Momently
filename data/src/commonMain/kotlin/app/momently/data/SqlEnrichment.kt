@@ -35,6 +35,7 @@ internal class SqlEnrichment(
     override val screenshots = ScreenshotStore(database, files)
     val libraryMatches = LibraryMatchStore(database)
     val steamTitleStore = SteamTitleStore(database)
+    val achievements = AchievementStore(database)
     val coverBatch: CoverBatch = CoverBatch(database, files) { offer, image ->
         storeArtwork(offer.ref, image, ArtworkRole.COVER, offer)
     }
@@ -409,12 +410,14 @@ internal class SqlEnrichment(
             if (!current.local || current.file_key != key) return@mapNotNull null
             UnavailableOriginal(ref, row.title, role, row.trashed_at != null)
         }
-        usage.copy(unavailable = unavailable)
+        val iconBytes = database.steamAchievementsQueries.iconBytes().executeAsOne()
+        usage.copy(downloads = usage.downloads + iconBytes, unavailable = unavailable)
     }
 
     override suspend fun clearCache() = withContext(Dispatchers.IO) {
         artworkWrites.withLock {
             database.transaction {
+                database.steamAchievementsQueries.clearIcons()
                 queries.clearThumbnails()
                 database.screenshotsQueries.clearPreviews()
                 queries.clearCacheIndex()

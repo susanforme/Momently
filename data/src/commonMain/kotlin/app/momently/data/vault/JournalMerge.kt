@@ -40,8 +40,10 @@ private fun key(table: String, row: JsonObject): List<String> {
 private fun JsonObject.rows(table: String): Map<List<String>, JsonElement> {
     val rows = get(table)?.jsonArray?.map {
         val row = it.jsonObject
-        // Store translations are backup metadata. Only personal names take part in edits.
-        if (table == "games" && "steamTitles" in row) JsonObject(row - "steamTitles") else row
+        // Store metadata is recoverable from backups. Never relay player snapshots between accounts.
+        if (table == "games" && ("steamTitles" in row || "steamAchievements" in row)) {
+            JsonObject(row - "steamTitles" - "steamAchievements")
+        } else row
     }.orEmpty()
     if (table == "credits") return rows.groupBy { key(table, it) }.mapValues { JsonArray(it.value) }
     return rows.associateBy { key(table, it) }.also { require(it.size == rows.size) }

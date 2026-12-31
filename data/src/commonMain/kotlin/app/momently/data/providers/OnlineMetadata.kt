@@ -166,7 +166,7 @@ internal interface AdditionalStoreLogin {
 internal expect val additionalStoreLogin: AdditionalStoreLogin?
 
 /** Opening a local library does not initialize an HTTP engine or contact a provider. */
-class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService, PlatformLibrary {
+class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService, PlatformLibrary, AchievementSource {
     constructor(vault: TokenVault? = null) : this(vault, ::defaultClient)
 
     private val client = lazy(create)
@@ -292,6 +292,22 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
     }
 
     override suspend fun steamAccount() = vault?.steamLogin()?.first
+
+    override suspend fun achievementAccount() = steamAccount()
+
+    override suspend fun steamAchievements(
+        accountId: String, appId: String, language: String, key: String,
+        known: List<GameAchievement>, refreshSchema: Boolean,
+    ) = withContext(Dispatchers.Default) {
+        val secret = key.ifBlank {
+            if (vault == null) throw ProviderAccessException()
+            secure { steamLogin() }?.takeIf { it.first == accountId }?.second ?: throw ProviderAccessException()
+        }
+        fetchSteamAchievements(client.value, accountId, appId, language, secret, known, refreshSchema)
+    }
+
+    override suspend fun achievementIcon(appId: String, url: String) =
+        fetchSteamAchievementIcon(client.value, appId, url)
 
     override suspend fun forgetSteam() = checkNotNull(vault).removeSteamLogin()
 

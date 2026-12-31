@@ -4,6 +4,7 @@ import app.momently.db.MomentlyDatabase
 import app.momently.media.BackupSummary
 import app.momently.media.EpisodeCandidate
 import app.momently.media.GameFact
+import app.momently.media.GameAchievementSet
 import app.momently.media.GameFactOrigin
 import app.momently.media.GameHolding
 import app.momently.media.GameRelationType
@@ -130,7 +131,7 @@ internal class SqlLibraryBackup(
             version = ARTWORK_VERSION, steamApps = emptyList(),
             artwork = if (artwork) database.portableArtwork(files, refs, MAX_VERSION_BYTES, embedFiles = false)
                 else PortableArtwork(emptyList(), emptyList()),
-        ).withSteamTitles(database)
+        ).withSteamMetadata(database)
         records.validate()
         return Json.encodeToString(Snapshot.serializer(), records).also { it.checkSize(MAX_VERSION_BYTES) }
     }
@@ -158,7 +159,7 @@ internal class SqlLibraryBackup(
 
     private fun snapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
         database.transactionWithResult {
-            readSnapshot(includeArtwork, refs, maxBytes).withSteamTitles(database)
+            readSnapshot(includeArtwork, refs, maxBytes).withSteamMetadata(database)
         }
 
     private fun readSnapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
@@ -217,12 +218,12 @@ internal class SqlLibraryBackup(
         database.transaction {
             // Compare the exact journal reviewed, including insertion order and trash.
             val current = readSnapshot(false, null, MAX_VERSION_BYTES)
-            if (Json.encodeToString(Snapshot.serializer(), current.withSteamTitles(database)) != expected) {
+            if (Json.encodeToString(Snapshot.serializer(), current.withSteamMetadata(database)) != expected) {
                 throw ImportChangedException()
             }
-            val records = target.withoutSteamTitles()
+            val records = target.withoutSteamMetadata()
             if (current != records) insert(database.applyUpdates(current, records))
-            database.restoreSteamTitles(target)
+            database.restoreSteamMetadata(target)
         }
     }
 
@@ -292,7 +293,7 @@ internal class SqlLibraryBackup(
                 // A successful preview never authorizes overwriting intervening changes.
                 revalidate()
                 insert(snapshot)
-                database.restoreSteamTitles(snapshot)
+                database.restoreSteamMetadata(snapshot)
                 snapshot.artwork?.restore(database, files, staged)
                 importFiles(staged)
             }
@@ -738,6 +739,14 @@ private data class Snapshot(
         val steamLinks = steamLinks()
         val names = mutableMapOf<Pair<String, String>, String>()
         games.forEach {
+            if (it.steamAchievements.isNotEmpty()) {
+                val appId = requireNotNull(it.steamAppId(steamLinks[it.id]))
+                it.steamAchievements.requireUnique(GameAchievementSet::accountId)
+                for (set in it.steamAchievements) {
+                    require(set.appId == appId)
+                    set.validateIcons()
+                }
+            }
             if (it.steamTitles.isNotEmpty()) {
                 val appId = requireNotNull(it.steamAppId(steamLinks[it.id]))
                 it.steamTitles.requireUnique(SteamNameRow::language)
@@ -889,23 +898,36 @@ private fun Snapshot.steamLinks(): Map<String, String> =
 
 // Only export names with a single unambiguous owner in this file. A lookup started
 // from an abandoned draft may have already saved names in the same database.
-private fun Snapshot.withSteamTitles(db: MomentlyDatabase): Snapshot {
+private fun Snapshot.withSteamMetadata(db: MomentlyDatabase): Snapshot {
     if (games.isEmpty()) return this
     val names = db.steamTitlesQueries.allSteamTitles(::SteamNameRow).executeAsList().groupBy { it.appId }
-    if (names.isEmpty()) return this
+    val sets = db.steamAchievementsQueries.allSets().executeAsList().groupBy { it.game_id }
+    if (names.isEmpty() && sets.isEmpty()) return this
     val links = steamLinks()
     return copy(games = games.map { game ->
         val id = game.steamAppId(links[game.id]) ?: return@map game
-        game.copy(steamTitles = names[id].orEmpty())
+        val achievements = sets[game.id].orEmpty().filter { it.app_id == id }.map {
+            db.achievementSet(game.id, it.account, id, it.language, it.checked_at)
+        }
+        game.copy(steamTitles = names[id].orEmpty(), steamAchievements = achievements)
     })
 }
 
-private fun Snapshot.withoutSteamTitles(): Snapshot {
-    if (games.none { it.steamTitles.isNotEmpty() }) return this
-    return copy(games = games.map { it.copy(steamTitles = emptyList()) })
+private fun Snapshot.withoutSteamMetadata(): Snapshot {
+    if (games.none { it.steamTitles.isNotEmpty() || it.steamAchievements.isNotEmpty() }) return this
+    return copy(games = games.map { it.copy(steamTitles = emptyList(), steamAchievements = emptyList()) })
 }
 
-private fun MomentlyDatabase.restoreSteamTitles(snapshot: Snapshot) {
+private fun MomentlyDatabase.restoreSteamMetadata(snapshot: Snapshot) {
+    for (game in snapshot.games) {
+        if (game.steamAchievements.isEmpty()) continue
+        val local = steamAchievementsQueries.setsForGame(game.id).executeAsList()
+        for (set in game.steamAchievements) {
+            if (local.none { it.account == set.accountId && it.app_id == set.appId }) {
+                saveAchievements(game.id, null, set)
+            }
+        }
+    }
     if (snapshot.games.none { it.steamTitles.isNotEmpty() }) return
     val saved = steamTitlesQueries.allSteamTitles().executeAsList().mapTo(mutableSetOf()) { it.app_id to it.language }
     for (game in snapshot.games) {
@@ -1143,6 +1165,7 @@ private data class GameRow(
     val holdings: List<GameHolding> = emptyList(),
     val origins: List<GameFactOrigin> = emptyList(),
     val steamTitles: List<SteamNameRow> = emptyList(),
+    val steamAchievements: List<GameAchievementSet> = emptyList(),
 ) {
     val displayTitle: String get() = customTitle.ifBlank { title }
 
