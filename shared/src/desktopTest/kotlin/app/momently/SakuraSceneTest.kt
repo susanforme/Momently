@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -25,6 +26,29 @@ class SakuraSceneTest {
 
     @Test fun compactPagesShareTheScene() = checkPages(390, 844)
     @Test fun desktopPagesShareTheScene() = checkPages(1280, 900)
+
+    @Test fun desktopPaperBlendsIntoPage() = checkPaper(1280, 949, 644, 750)
+    @Test fun compactPaperBlendsIntoPage() = checkPaper(390, 844, 110, 655)
+
+    private fun checkPaper(width: Int, height: Int, treeLeft: Int, y: Int) = runDesktopComposeUiTest(width, height) {
+        val state = preferences().apply { select(AppearanceMode.Light) }
+        setContent {
+            CompositionLocalProvider(LocalAppearance provides state, LocalSystemReducedMotion provides true) {
+                MomentlyTheme(SakuraStyle) { PageSurface(Modifier.fillMaxSize()) {} }
+            }
+        }
+        for (mode in listOf(AppearanceMode.Light, AppearanceMode.Dark)) {
+            runOnIdle { state.select(mode) }
+            val pixels = onRoot().captureToImage().toPixelMap()
+            val background = SakuraStyle.colors(mode, false).background.toArgb()
+            // Cross the left edge in an unpainted patch below the canopy.
+            for (row in y until y + 10) {
+                for (x in treeLeft - 4 until treeLeft + 16) {
+                    assertEquals(background, pixels[x, row].toArgb(), "$mode at ($x, $row)")
+                }
+            }
+        }
+    }
 
     @Test fun motionStopsWithoutRemovingTheScene() = runDesktopComposeUiTest(390, 844) {
         mainClock.autoAdvance = false

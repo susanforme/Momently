@@ -30,7 +30,7 @@ import kotlin.random.Random
 
 private val Sway = CubicBezierEasing(.42f, 0f, .58f, 1f)
 
-// Remove the watercolor paper before screening the blossoms onto a dark background.
+// Tint the watercolor for dark backgrounds while preserving the PNG alpha channel.
 private val NightInk = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
     .35f, -1.15f, 0f, 0f, 204f,
     0f, -.55f, 0f, 0f, 140.25f,
