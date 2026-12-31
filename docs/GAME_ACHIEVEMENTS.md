@@ -2,7 +2,7 @@
 
 核对日期为 2026-12-31。这里的“跨库”指用户授权 Momently 从同一平台的多款第三方游戏中读取自己的成就，确认后保存在本机。目标覆盖 Windows、macOS、Linux、Android 和 iOS，无自建服务端，不替玩家解锁或修改平台进度。
 
-**建议先用 Steam 验证真实账号，再接 RetroAchievements。Epic 优先评估本地文件导入。** Xbox 有多游戏查询接口，但需要核实独立客户端授权。GOG、PSN、Nintendo Switch 和 Switch 2 暂不提供自动全库读取承诺。
+**推荐先支持本人已有的多平台成就文件，在线接入优先 RetroAchievements。** [社区实现与 Kotlin 文件解析验证](GAME_PLATFORM_RESEARCH.md)补充了 PSN 奖杯、Nintendo 游玩记录、Playnite 五表关联、Steam 与 GOG 本地统计、Xbox 样本及系统登录边界。除现有 Steam 功能外，这些属于调研与独立实验。
 
 下文将官方文档、社区代码和工程建议分开。核对仅访问公开资料与项目源码，未使用玩家账号、密钥、私有数据或合作方权限。能看到接口说明、能在官方应用中查看成就、第三方客户端获准批量保存数据，分别需要独立证据。
 
