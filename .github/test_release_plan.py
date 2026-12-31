@@ -40,6 +40,19 @@ class ReleasePlan(unittest.TestCase):
         self.assertEqual(plan(inputs(MODE="release"))["tag"], "v0.1.0")
         self.assertEqual(plan(inputs(MODE="draft"))["build"], "8")
 
+    def test_auto_selects_fixed_key_only_on_the_default_branch(self):
+        configured = dict(HAS_ANDROID_STORE="true", HAS_ANDROID_STORE_PASSWORD="true",
+                          HAS_ANDROID_ALIAS="true", HAS_ANDROID_KEY_PASSWORD="true")
+        self.assertEqual(plan(inputs("android"))["sign_android"], "false")
+        self.assertEqual(plan(inputs("android", **configured))["sign_android"], "true")
+        self.assertEqual(plan(inputs("android", GITHUB_REF_NAME="topic", **configured))["sign_android"], "false")
+        self.assertEqual(plan(inputs("linux", **configured))["sign_android"], "false")
+        self.assertEqual(plan(inputs("android", SIGN_ANDROID="true", **configured))["sign_android"], "true")
+        with self.assertRaises(ValueError):
+            plan(inputs("android", SIGN_ANDROID="true"))
+        with self.assertRaises(ValueError):
+            plan(inputs("android", HAS_ANDROID_STORE="true"))
+
     def test_assets_and_integrity(self):
         for signed in (True, False):
             with tempfile.TemporaryDirectory() as tmp:
@@ -51,12 +64,12 @@ class ReleasePlan(unittest.TestCase):
                     file.write_bytes(name.encode())
                 collect(matrix, signed, "v1.0.0", source, output)
                 lines = (output / "SHA256SUMS").read_text().splitlines()
-                self.assertEqual(len(lines), 10 if signed else 11)
+                self.assertEqual(len(lines), 10)
                 for line in lines:
                     digest, filename = line.split("  ")
                     self.assertIn("Momently-v1.0.0-", filename)
                     self.assertEqual(hashlib.sha256((output / filename).read_bytes()).hexdigest(), digest)
-                self.assertEqual((output / "Momently-v1.0.0-android-debug.apk").exists(), not signed)
+                self.assertFalse(list(output.glob("*-unsigned.apk")))
 
     def test_flat_single_target(self):
         for platform in ("linux", "ios", "android", "windows"):
@@ -67,7 +80,7 @@ class ReleasePlan(unittest.TestCase):
                     (source / name).write_bytes(b"package")
                 collect(matrix, False, "v1.0.0", source, output)
                 self.assertEqual(len((output / "SHA256SUMS").read_text().splitlines()),
-                                 6 if platform == "android" else 1)
+                                 5 if platform == "android" else 1)
 
     def test_select_native_macos_and_android_variants(self):
         for arch in ("x64", "arm64"):
@@ -75,15 +88,13 @@ class ReleasePlan(unittest.TestCase):
             self.assertEqual(matrix["include"][0]["runner"], "macos-15-intel" if arch == "x64" else "macos-15")
             self.assertEqual(list(assets(matrix, False)), [(f"macos-{arch}", f"Momently-macos-{arch}.dmg")])
         for signed in (True, False):
-            suffix = "" if signed else "-unsigned"
+            suffix = "" if signed else "-test-signed"
             for mode in ("universal", "split"):
                 matrix = plan(inputs("android", ANDROID_APKS=mode))["matrix"]
                 files = [name for _, name in assets(matrix, signed)]
                 self.assertEqual([f for f in files if f.endswith(".aab")], [f"Momently-android{suffix}.aab"])
                 variants = [""] if mode == "universal" else ["-armeabi-v7a", "-arm64-v8a", "-x86_64", "-x86"]
                 expected = [f"Momently-android{v}{suffix}.apk" for v in variants]
-                if not signed:
-                    expected.append("Momently-android-debug.apk")
                 self.assertCountEqual([f for f in files if f.endswith(".apk")], expected)
         for options in (dict(MACOS_ARCH="fat"), dict(ANDROID_APKS="../")):
             with self.assertRaises(ValueError):

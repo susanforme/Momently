@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 
 fail() { echo "Android packaging failed: $1" >&2; exit 1; }
-[[ $# == 1 && ( $1 == build || $1 == sign ) ]] || fail 'expected build or sign'
+[[ $# == 1 && ( $1 == build || $1 == sign || $1 == sign-test ) ]] || fail 'expected build, sign or sign-test'
 if [[ $1 == sign ]]; then
     encoded=${ANDROID_KEYSTORE_BASE64:?}
     store_pass=${ANDROID_KEYSTORE_PASSWORD:?}
@@ -41,7 +41,6 @@ for abi in "${variants[@]}"; do
     fi
 done
 aab=$out/bundle/release/androidApp-release.aab
-debug=$out/apk/debug/androidApp-debug.apk
 mkdir -p dist
 
 check_apk() {
@@ -51,9 +50,7 @@ check_apk() {
     grep -Fq "package: name='app.momently'" "$work/badging"
     grep -Fq "versionCode='$RELEASE_BUILD' versionName='$RELEASE_VERSION'" "$work/badging"
     python3 -B .github/check_package.py "$3" "$1"
-    if [[ $2 == debug ]]; then
-        grep -qx application-debuggable "$work/badging"
-    elif grep -qx application-debuggable "$work/badging"; then
+    if grep -qx application-debuggable "$work/badging"; then
         fail 'release APK is debuggable'
     fi
     if [[ $2 == unsigned ]]; then
@@ -78,17 +75,7 @@ check_bundle() {
 if [[ $1 == build ]]; then
     [[ ${RELEASE_VERSION:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'invalid version'
     [[ ${RELEASE_BUILD:-} =~ ^[1-9][0-9]{0,9}$ && $RELEASE_BUILD -le 2100000000 ]] || fail 'invalid version code'
-    tasks=(:androidApp:assembleRelease :androidApp:bundleRelease)
-    case "${ANDROID_SIGNING:-false}" in
-        true) ;;
-        false)
-            # A single installable debug build works on phones and emulators.
-            tasks+=(:androidApp:assembleDebug)
-            ;;
-        *) fail 'ANDROID_SIGNING must be true or false' ;;
-    esac
-    ./gradlew --max-workers=2 "${tasks[@]}"
-    if [[ ${ANDROID_SIGNING:-false} == false ]]; then check_apk "$debug" debug universal; fi
+    ./gradlew --max-workers=2 :androidApp:assembleRelease :androidApp:bundleRelease
     check_apk "$universal" unsigned universal
     if [[ ${variants[0]} != universal ]]; then
         mkdir -p "$out/momently-apks"
@@ -98,34 +85,37 @@ if [[ $1 == build ]]; then
         done
     fi
     check_bundle "$aab"
-    if [[ ${ANDROID_SIGNING:-false} == true ]]; then
-        sha256sum "${apks[@]}" "$aab" > "$out/momently-signing.sha256"
-        echo 'Release APKs and AAB checked. Waiting for the signing step.'
-        exit 0
-    fi
-    for i in "${!apks[@]}"; do
-        cp "${apks[i]}" "dist/${names[i]}-unsigned.apk"
-    done
-    cp "$aab" dist/Momently-android-unsigned.aab
-    cp "$debug" dist/Momently-android-debug.apk
-    echo 'Unsigned release APKs and AAB. Only the debug APK is installable for testing.'
+    sha256sum "${apks[@]}" "$aab" > "$out/momently-signing.sha256"
+    echo 'Release APKs and AAB checked. Waiting for the signing step.'
     exit 0
 fi
 
-# The signed APKs and Play bundle are built from exactly the checked release inputs.
+# Neither unsigned intermediates nor key material are ever placed in dist.
 sha256sum "${apks[@]}" "$aab" | cmp - "$out/momently-signing.sha256"
 check_bundle "$aab"
-printf '%s' "$encoded" | base64 --decode > "$work/keystore"
-unset encoded
+suffix=""
+if [[ $1 == sign-test ]]; then
+    suffix="-test-signed"
+    alias_name=momently-test
+    store_pass=$(openssl rand -hex 32)
+    key_pass=$store_pass
+    STORE_PASS="$store_pass" keytool -genkeypair -keystore "$work/keystore" -storetype PKCS12 \
+        -storepass:env STORE_PASS -alias "$alias_name" -keyalg RSA -keysize 3072 \
+        -validity 10000 -dname 'CN=Momently Test, O=Momently'
+    echo '::warning::Temporary Android signing key. These packages cannot update other builds.'
+else
+    printf '%s' "$encoded" | base64 --decode > "$work/keystore"
+    unset encoded
+fi
 for i in "${!apks[@]}"; do
     check_apk "${apks[i]}" unsigned "${variants[i]}"
-    output="$work/${names[i]}.apk"
+    output="$work/${names[i]}$suffix.apk"
     STORE_PASS="$store_pass" KEY_PASS="$key_pass" "$tools/apksigner" sign \
         --ks "$work/keystore" --ks-key-alias "$alias_name" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
         --v4-signing-enabled false --out "$output" "${apks[i]}" > "$work/apk.log" 2>&1 || fail 'APK signing'
     check_apk "$output" signed "${variants[i]}"
 done
-signed="$work/Momently-android"
+signed="$work/Momently-android$suffix"
 STORE_PASS="$store_pass" KEY_PASS="$key_pass" jarsigner \
     -keystore "$work/keystore" -storepass:env STORE_PASS -keypass:env KEY_PASS \
     -signedjar "$signed.aab" "$aab" "$alias_name" > "$work/bundle.log" 2>&1 || fail 'bundle signing'

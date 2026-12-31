@@ -45,6 +45,13 @@ def plan(env):
     signed = env["SIGN_ANDROID"] == "true"
     if signed and ("android" not in selected or env["GITHUB_REF_NAME"] != env["DEFAULT_BRANCH"]):
         raise ValueError("Android signing requires Android on the default branch")
+    if "android" in selected and env["GITHUB_REF_NAME"] == env["DEFAULT_BRANCH"]:
+        configured = [env.get(key) == "true" for key in (
+            "HAS_ANDROID_STORE", "HAS_ANDROID_STORE_PASSWORD", "HAS_ANDROID_ALIAS", "HAS_ANDROID_KEY_PASSWORD"
+        )]
+        if (signed or any(configured)) and not all(configured):
+            raise ValueError("Incomplete Android signing secrets. Configure all four before publishing.")
+        signed = all(configured)
     macos = env.get("MACOS_ARCH", "both")
     apks = env.get("ANDROID_APKS", "split")
     if macos not in ("both", "arm64", "x64") or apks not in ("split", "universal"):
@@ -58,19 +65,20 @@ def plan(env):
         if item["platform"] == "android":
             item["apks"] = apks
     tag = f"v{version}" + (f"-preview.{run}" if mode in ("prerelease", "artifacts") else "")
-    return {"matrix": {"include": items}, "version": version, "tag": tag, "build": str(run + 1)}
+    return {
+        "sign_android": str(signed).lower(), "matrix": {"include": items},
+        "version": version, "tag": tag, "build": str(run + 1),
+    }
 
 
 def assets(matrix, signed):
     for item in matrix["include"]:
         target = item["target"]
         if target == "android":
-            suffix = "" if signed else "-unsigned"
+            suffix = "" if signed else "-test-signed"
             variants = [f"-{abi}" for abi in ANDROID_ABIS] if item["apks"] == "split" else [""]
             names = [f"android{variant}{suffix}.apk" for variant in variants]
             names.append(f"android{suffix}.aab")
-            if not signed:
-                names.append("android-debug.apk")
         else:
             names = FILES[target]
         for name in names:

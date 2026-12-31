@@ -33,7 +33,7 @@ on:
         options: [both, arm64, x64]
         default: both
       android:
-        description: "Android · APK and AAB"
+        description: "Android · signed APK and AAB"
         type: boolean
         default: false
       android_apks:
@@ -46,7 +46,7 @@ on:
         type: boolean
         default: false
       sign_android:
-        description: "Use Android release signing secrets (default branch only)"
+        description: "Require a persistent Android key (auto-used on main when configured)"
         type: boolean
         default: false
 
@@ -62,6 +62,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       build: ${{ steps.plan.outputs.build }}
       tag: ${{ steps.plan.outputs.tag }}
+      sign_android: ${{ steps.plan.outputs.sign_android }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,6 +82,10 @@ jobs:
           ANDROID: ${{ inputs.android }}
           IOS: ${{ inputs.ios }}
           SIGN_ANDROID: ${{ inputs.sign_android }}
+          HAS_ANDROID_STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ANDROID_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
         run: |
           python3 -B -m unittest discover -s .github -p 'test_*.py'
           python3 .github/release_plan.py plan
@@ -143,7 +148,6 @@ jobs:
       - name: Build and verify Android binaries
         if: matrix.platform == 'android'
         env:
-          ANDROID_SIGNING: ${{ inputs.sign_android }}
           GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx5g
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"
@@ -158,13 +162,16 @@ jobs:
           retention-days: 30
           overwrite: true
       - name: Sign checked Android binaries
-        if: matrix.platform == 'android' && inputs.sign_android && github.ref_name == github.event.repository.default_branch
+        if: matrix.platform == 'android' && needs.plan.outputs.sign_android == 'true' && github.ref_name == github.event.repository.default_branch
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bash .github/package-android.sh sign
+      - name: Self-sign test packages without release secrets
+        if: matrix.platform == 'android' && needs.plan.outputs.sign_android == 'false'
+        run: bash .github/package-android.sh sign-test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binary-${{ matrix.target }}
@@ -192,7 +199,7 @@ jobs:
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           TAG: ${{ needs.plan.outputs.tag }}
-          SIGN_ANDROID: ${{ inputs.sign_android }}
+          SIGN_ANDROID: ${{ needs.plan.outputs.sign_android }}
         run: |
           python3 .github/release_plan.py collect
           cd bundle
@@ -256,8 +263,8 @@ jobs:
           notes="Built from $GITHUB_SHA · [Workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Verify downloads with SHA256SUMS."
           if compgen -G '*-android-arm64-v8a*.apk' >/dev/null; then notes+=" Choose the APK matching your Android ABI. Most recent phones use arm64-v8a."; fi
           if compgen -G '*.ipa' >/dev/null; then notes+=" The iOS IPA requires re-signing."; fi
-          if compgen -G '*-android-debug.apk' >/dev/null; then
-            notes+=" Android release APK and AAB are unsigned. Only the debug APK is installable for testing."
+          if compgen -G '*-android*-test-signed.apk' >/dev/null; then
+            notes+=" Test APKs are installable. The temporary certificate changes with each build. Back up before switching builds. Do not use the test AAB for Play uploads."
           fi
           if compgen -G '*.dmg' >/dev/null; then notes+=" macOS packages are not notarized."; fi
           if compgen -G '*.msi' >/dev/null; then notes+=" The Windows MSI is unsigned."; fi

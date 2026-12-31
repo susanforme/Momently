@@ -37,12 +37,18 @@ gh workflow run release.yml --ref main -f version=0.1.0 -f mode=artifacts -f and
 |Linux|x64 DEB|Debian 系发行版。包版本追加构建序号|
 |Windows|x64 MSI|未签名，可能触发 SmartScreen|
 |macOS|Intel 和 Apple Silicon 各一个 DMG，可单选|未公证。0.x 开发版的应用显示版本暂用 1.0.0，另设构建号|
-|Android|默认提供四种 ABI 的未签名 Release APK、一个 AAB 和一个通用 Debug APK|AAB 供分发工具使用。不同运行的调试密钥可能不同，升级前先导出数据，避免卸载导致本机记录丢失|
+|Android|默认提供四种 ABI 的已签名 Release APK 和一个签名 AAB|手机直接安装 APK。标记 `test-signed` 的附件使用单次构建密钥，换签前请先备份。|
 |iOS|设备用 arm64 未签名 IPA|需自行使用合适的证书、配置文件及权限重新签名。不能直接安装或作为模拟器包|
 
-Android 的 `android_apks=split` 为每个 ABI 生成可独立签名的完整 APK。多数新手机选 `arm64-v8a`，老款 32 位 ARM 设备选 `armeabi-v7a`，Intel 设备或模拟器按需选 `x86_64` 或 `x86`。可用 `adb shell getprop ro.product.cpu.abilist` 确认。想只保留一份直装包可选 `universal`。两种模式都只生成一个包含四种 ABI 的 AAB，由 Google Play 按设备分发。未签名时仅 Debug APK 可直接安装。
+Android 的 `android_apks=split` 为每个 ABI 生成可独立安装的完整 APK。多数新手机选 `arm64-v8a`，老款 32 位 ARM 设备选 `armeabi-v7a`，Intel 设备或模拟器按需选 `x86_64` 或 `x86`。可用 `adb shell getprop ro.product.cpu.abilist` 确认。想只保留一份直装包可选 `universal`。两种模式都只生成一个包含四种 ABI 的 AAB，由 Google Play 按设备分发。
 
-Android 如需正式签名，在受信任的默认分支上启用 `sign_android`，并预先配置 Actions secrets `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。使用同一长期密钥，不要提交到 Git。启用后只输出签名 APK 和 AAB，缺密钥或校验失败则任务失败。使用运行序号加一作为 versionCode，同一次重跑保持不变。正式发版前核对已有渠道的最大版本号。限制仓库写权限并保护发布分支，工作流里的分支判断不能代替 GitHub 的机密访问控制。
+### Android 签名与更新
+
+- 受信任的默认分支自动使用四项 Actions Secrets。配置 `ANDROID_KEYSTORE_BASE64`（密钥库文件经 Base64 编码）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。设置部分缺失、密码错误或校验失败会停止发布。正式分发请勾选 `sign_android` 强制使用固定证书。即使所有配置都缺失，这个选项也会阻止切换至临时证书。
+- 默认分支没有配置任何密钥且未勾选强制选项时，工作流为本次运行生成临时自签证书。其他分支只允许临时签名。每次运行的全部 ABI 和 AAB 共用同一份证书，文件名包含 `test-signed`，临时私钥随签名步骤结束清除。测试 AAB 不用于商店分发。
+- 同包名的覆盖安装要求签名一致且版本号不降低。临时证书跨构建变化，无法保证覆盖安装。更换证书前导出并核实备份，卸载会删除本机应用数据。要长期保留数据，请从第一次安装起就使用固定证书。版本号采用运行序号加一，同一次重跑保持不变。正式发布前核对已有渠道的最大版本号。
+- 仅向签名步骤提供密钥。将密钥库与密码存放在仓库外并安全备份，禁止放进 Git、缓存、构建日志或附件。限制仓库写权限并保护发布分支，分支判断不能替代 GitHub 的机密访问控制。
+- 发布前检查 APK 的应用 ID、版本号、架构、对齐、调试标记和签名，验证 AAB 的 JAR 签名。未签名中间文件留在构建目录中。
 
 ## 构建和体积验证
 
@@ -56,6 +62,7 @@ Android 如需正式签名，在受信任的默认分支上启用 `sign_android`
 export RELEASE_VERSION=0.1.0 RELEASE_BUILD=42
 TARGET=linux-x64 bash .github/package-desktop.sh
 ANDROID_APKS=split bash .github/package-android.sh build
+ANDROID_APKS=split bash .github/package-android.sh sign-test
 python3 -B -m unittest discover -s .github -p 'test_*.py'
 ```
 

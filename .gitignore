@@ -13,3 +13,9 @@ DerivedData/
 *.jks
 *.keystore
 .env
+*.p12
+*.pfx
+*.pass
+keystore.properties
+.momently-signing/
+/dist/
