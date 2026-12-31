@@ -89,7 +89,7 @@ fun App(
 
     WithMetadata(library.enrichment, files, vault, servers) {
         val receipt = remember(library) { AddReceipt() }
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        PageSurface(Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val windowWidth = maxWidth
                 val compact = windowWidth < 840.dp
@@ -161,7 +161,8 @@ fun App(
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             val blocked = search.visible || search.hit != null
                             val guard = if (blocked) Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false } else Modifier
-                            Column(Modifier.fillMaxSize().focusRequester(search.origin).focusGroup().then(guard)) {
+                            Column(Modifier.fillMaxSize().focusRequester(search.origin).focusGroup().then(guard)
+                                .behindPage(search.hit != null || compact && search.visible)) {
                                 Row(Modifier.weight(1f).fillMaxWidth()) {
                                     if (!compact) {
                                         ModalRail(overlay.close.takeIf { overlay.blocksRail }) {
@@ -172,7 +173,7 @@ fun App(
                                         }
                                     }
                                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                                        Box(Modifier.fillMaxSize()) {
+                                        Box(Modifier.fillMaxSize().readingSurface(page != ShellPage.Library)) {
                                             when (page) {
                                                 ShellPage.Settings -> when (utility) {
                                                     Utility.Servers -> ServerScreen(servers, serverPermissions) { utility = null }

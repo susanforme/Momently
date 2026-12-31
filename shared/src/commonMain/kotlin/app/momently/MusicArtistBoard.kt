@@ -34,7 +34,7 @@ internal fun MusicArtistBoard(
     val editions = remember(albums) {
         albums.groupBy { requireNotNull(it.album).artistId to it.title }.values.toList()
     }
-    Surface(Modifier.fillMaxSize().semantics { paneTitle = title }.testTag("artistBoard"), color = colors.surfaceContainerLowest) {
+    Surface(Modifier.fillMaxSize().readingSurface().semantics { paneTitle = title }.testTag("artistBoard"), color = pageColor()) {
         Column {
             BoardHeader(title, "musicDirectoryBack", close, showSearch = true) {
                 if (albums.isNotEmpty() || songs.isNotEmpty()) {

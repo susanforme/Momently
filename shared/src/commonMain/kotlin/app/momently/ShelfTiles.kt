@@ -56,7 +56,7 @@ private fun CaptionMeta(caption: ShelfCaption, grid: Boolean, music: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val spacing = if (music) Modifier.padding(top = 2.dp) else Modifier
     if (grid && layoutFontScale <= 1.25f && (caption.date != null || caption.rating != null)) {
-        PosterMeta(caption.date?.let { CollectionDate(it) }, caption.rating, spacing)
+        if (artworkScene() == null) PosterMeta(caption.date?.let { CollectionDate(it) }, caption.rating, spacing)
         return
     }
     FlowRow(
@@ -233,6 +233,9 @@ internal fun ShelfTile(
                 Box {
                     ShelfArtwork(ref, title, caption, Modifier.fillMaxWidth().aspectRatio(ref.ratio)
                         .shadow(if (raised) 6.dp else 2.dp, TileCorner).clip(TileCorner))
+                    if (!compact || ref.kind != MediaKind.GAME) artworkScene()?.let {
+                        ArtworkMeta(it, caption.date?.let { date -> CollectionDate(date) }, caption.rating, compact)
+                    }
                     if (compact || raised) caption.playTime?.let { duration ->
                         Surface(Modifier.align(Alignment.TopStart).padding(8.dp), shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = .94f)) {

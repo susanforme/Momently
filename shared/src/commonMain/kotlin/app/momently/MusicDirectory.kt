@@ -236,7 +236,7 @@ private fun DirectoryContent(
             true
         }) {
             val behind = if (nested) Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false } else Modifier
-            Box(Modifier.fillMaxSize().then(behind)) {
+            Box(Modifier.fillMaxSize().then(behind).behindPage(song == null && group != null)) {
                 if (view == MusicView.Albums) {
                     MusicAlbumShelf(index.albums, browsing, searchFocus, returning, groupTabs, albumId, { albumId = it }, { adding = true })
                 } else {

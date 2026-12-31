@@ -93,7 +93,7 @@ internal fun ShellRail(
     select: (MediaKind) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.width(192.dp).fillMaxHeight().background(colors.surface)) {
+    Row(Modifier.width(192.dp).fillMaxHeight().background(LocalThemeScene.current?.rail ?: colors.surface)) {
         Column(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp).selectableGroup(),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -134,10 +134,15 @@ private fun RailItem(icon: Glyph, label: String, active: Boolean, modifier: Modi
     val fill = when {
         pressed -> colors.surfaceContainerHigh
         focused -> colors.focusFill
-        active || hovered -> colors.surfaceContainerLow
+        active -> LocalThemeScene.current?.selected ?: colors.surfaceContainerLow
+        hovered -> colors.surfaceContainerLow
         else -> Color.Transparent
     }
-    val ink = if (active || hovered || focused) colors.onSurface else colors.onSurfaceVariant
+    val ink = when {
+        active -> LocalThemeScene.current?.accent ?: colors.onSurface
+        hovered || focused -> colors.onSurface
+        else -> colors.onSurfaceVariant
+    }
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(fill)
             .pointerHoverIcon(PointerIcon.Hand)
@@ -191,7 +196,7 @@ internal fun CategoryStrip(current: MediaKind, select: (MediaKind) -> Unit) {
                             Text(
                                 if (kind == MediaKind.SERIES) stringResource(Res.string.shell_tv) else kind.label(),
                                 style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                                color = if (active) colors.onSurface else colors.onSurfaceVariant,
+                                color = if (active) LocalThemeScene.current?.accent ?: colors.onSurface else colors.onSurfaceVariant,
                             )
                         }
                     }
@@ -219,7 +224,7 @@ internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val search = LocalLibrarySearch.current
     val enabled = LocalDetailNavigation.current?.enabled != false
-    Row(Modifier.fillMaxWidth().background(colors.surfaceContainerLowest).padding(horizontal = 12.dp).selectableGroup()) {
+    Row(Modifier.fillMaxWidth().background(LocalThemeScene.current?.footer ?: colors.surfaceContainerLowest).padding(horizontal = 12.dp).selectableGroup()) {
         for (page in ShellPage.entries) {
             // Search is an action over the current page, never a selected destination.
             if (page == ShellPage.Settings && search != null) {
@@ -236,7 +241,7 @@ internal fun BottomTabs(current: ShellPage, visit: (ShellPage) -> Unit) {
                 }
             }
             val active = current == page
-            val ink = if (active) colors.onSurface else colors.onSurfaceVariant
+            val ink = if (active) LocalThemeScene.current?.accent ?: colors.onSurface else colors.onSurfaceVariant
             val tag = page.tag
             Column(
                 Modifier.weight(1f).testTag(tag).selectable(active, enabled = enabled,

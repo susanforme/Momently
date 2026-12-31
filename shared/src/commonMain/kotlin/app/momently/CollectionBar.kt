@@ -1,6 +1,7 @@
 package app.momently
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -201,6 +202,7 @@ internal fun CollectionSearch(
     quickFilterCount: Int = filters.size,
 ) {
     val colors = MaterialTheme.colorScheme
+    val scene = LocalThemeScene.current
     val field = @Composable { modifier: Modifier ->
         var focused by remember { mutableStateOf(false) }
         val query = fieldState.text
@@ -208,7 +210,11 @@ internal fun CollectionSearch(
             fieldState, modifier
                 .focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag(searchTag)
                 .semantics { contentDescription = placeholder }
-                .clip(ControlShape).background(if (focused) colors.focusFill else colors.surfaceContainerLow),
+                .clip(ControlShape).then(
+                    if (scene == null) Modifier.background(if (focused) colors.focusFill else colors.surfaceContainerLow)
+                    else Modifier.background(colors.surfaceContainerLowest.copy(alpha = .85f))
+                        .border(1.dp, if (focused) scene.accent else colors.outlineVariant, ControlShape)
+                ),
             textStyle = (MaterialTheme.typography.bodyMedium).copy(color = colors.onSurface),
             cursorBrush = SolidColor(colors.primary), lineLimits = TextFieldLineLimits.SingleLine,
             decorator = { text ->
@@ -325,7 +331,12 @@ internal fun CollectionSearch(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (compact || maxWidth < 580.dp || layoutFontScale > 1.25f) {
-                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp)) {
+                val spacing = when {
+                    !compact -> 12.dp
+                    scene != null && !directFilters -> 2.dp
+                    else -> 4.dp
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
                     if (searchVisible) field(Modifier.fillMaxWidth())
                     filterControls(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxWidth < 350.dp * layoutFontScale)
                 }

@@ -310,8 +310,8 @@ internal fun ServerScreen(
             }
             LazyColumn(
                 Modifier.weight(1f).widthIn(max = contentWidth).fillMaxWidth().testTag("serverList")
-                    .background(if (page == Step.Index && !sources && LocalShellCompact.current)
-                        MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLowest),
+                    .background(pageColor(if (page == Step.Index && !sources && LocalShellCompact.current)
+                        MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLowest)),
                 state = list,
                 contentPadding = PaddingValues(if (LocalShellCompact.current) 16.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

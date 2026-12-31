@@ -118,7 +118,7 @@ internal fun ScreenshotGallery(
     GameToolPage(::back, blocked = state.busy) {
         val compact = LocalShellCompact.current
         Surface(Modifier.fillMaxSize().safeDrawingPadding().imePadding().testTag("shotGallery"),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            color = pageColor()) {
             Column {
                 val games = data?.getOrNull()?.first
                 val current = games?.find { it.id == state.game }

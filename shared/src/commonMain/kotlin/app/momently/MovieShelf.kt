@@ -128,7 +128,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                 onBackCompleted = close,
             )
         }
-        BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        BoxWithConstraints(Modifier.fillMaxSize().background(pageColor())
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || editor != null) return@onPreviewKeyEvent false
                 when {
@@ -149,7 +149,8 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             val empty = movies.isEmpty()
             val add = { editor = Editor.New }
             if (selected == null) Column(Modifier.fillMaxSize()) {
-                Column(Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
+                Column(Modifier.fillMaxWidth().background(toolbarColor(compact))
+                    .heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
                     .padding(start = margin, end = margin, top = if (compact) 6.dp else 16.dp,
                         bottom = if (compact && !empty) 4.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -177,7 +178,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                     EmptyMovieShelf(add)
                 } else {
                     if (filtered.isEmpty()) {
-                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
+                        Column(Modifier.weight(1f).fillMaxWidth().readingSurface().verticalScroll(rememberScrollState()).padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             StitchIcon(Glyph.Search, Modifier.size(30.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(stringResource(Res.string.no_match), Modifier.padding(top = 12.dp))
@@ -197,7 +198,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                             state = listState,
                             contentPadding = PaddingValues(horizontal = margin, vertical = if (grid) margin else 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (grid) 24.dp else 0.dp),
+                            verticalArrangement = posterSpacing(grid, compact, if (grid) 24.dp else 0.dp),
                         ) {
                             if (!grid && !compact) item(key = "head") { MovieTableHeader(dateWidth) }
                             items(filtered, key = { it.id }) { movie ->
@@ -213,7 +214,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                     }
                     if (compact) {
                         HorizontalDivider()
-                        Box(Modifier.padding(horizontal = margin, vertical = 8.dp)) {
+                        Box(Modifier.fillMaxWidth().background(toolbarColor(compact)).padding(horizontal = margin, vertical = 8.dp)) {
                             CollectionAdd(stringResource(Res.string.add_movie), "addMovie", add,
                                 Modifier.fillMaxWidth().heightIn(min = 44.dp))
                         }
@@ -223,8 +224,8 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             if (selected != null) key(selected.id) {
                 ShelfDetail(close, blocksRail = false)
                 Surface(
-                    Modifier.fillMaxSize().semantics { paneTitle = selected.title },
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    Modifier.fillMaxSize().readingSurface().semantics { paneTitle = selected.title },
+                    color = pageColor(),
                 ) {
                     MovieDetails(
                         movie = selected,

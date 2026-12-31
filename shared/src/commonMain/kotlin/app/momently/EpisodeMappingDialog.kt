@@ -126,9 +126,9 @@ internal fun EpisodeMappingDialog(
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val title = stringResource(Res.string.board_map_title, entry.details.title)
-        Surface(Modifier.widthIn(max = 1024.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .9f)
+        PageSurface(Modifier.widthIn(max = 1024.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .9f)
             .imePadding().testTag("mappingBoard").semantics { paneTitle = title }, shape = PanelShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            fullPage = compact) {
             Column {
                 val inlineOrders = !compact && layoutFontScale <= 1.15f
                 BoardHeader(title, "mappingBack", ::back) {

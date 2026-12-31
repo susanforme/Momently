@@ -42,7 +42,7 @@ internal fun AppearanceScreen(
     }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().testTag("appearance")
-        .background(if (compact) colors.surface else colors.surfaceContainerLowest)) {
+        .background(pageColor(if (compact) colors.surface else colors.surfaceContainerLowest))) {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .padding(horizontal = inset, vertical = if (compact) 3.dp else 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -64,8 +64,8 @@ internal fun DesktopSeriesDetail(entry: SeriesEntry, library: SeriesLibrary, clo
     var targetEpisode by rememberSaveable { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     ShelfDetail(close, blocksRail = false)
-    Surface(Modifier.fillMaxSize().testTag("seriesDetails").semantics { paneTitle = title },
-        color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    Surface(Modifier.fillMaxSize().readingSurface().testTag("seriesDetails").semantics { paneTitle = title },
+        color = pageColor()) {
         Column {
             DesktopDetailHeader(title, "entryBack", close, { editing = true }, "seriesEdit",
                 stringResource(if (next == null) Res.string.series_log else Res.string.series_detail_next),

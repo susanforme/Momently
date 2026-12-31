@@ -55,7 +55,7 @@ internal fun GameWorkspace(content: @Composable () -> Unit) {
     val guard = if (tool == null) Modifier else Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalGamePages provides pages) {
-            Box(Modifier.fillMaxSize().focusRequester(pages.origin).focusGroup().then(guard)) { content() }
+            Box(Modifier.fillMaxSize().focusRequester(pages.origin).focusGroup().then(guard).behindPage(tool != null)) { content() }
         }
         if (tool == null && pages.restoreFocus) LaunchedEffect(pages) {
             withFrameNanos { }
@@ -92,7 +92,9 @@ internal fun GameToolPage(
 ) {
     val host = LocalGamePages.current
     if (!embedded || host == null || LocalShellCompact.current) {
-        Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false), content = content)
+        Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            PageSurface(Modifier.fillMaxSize(), content = content)
+        }
         return
     }
     SettingsNavigationGuard(blocked)

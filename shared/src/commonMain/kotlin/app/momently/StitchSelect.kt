@@ -86,6 +86,7 @@ internal fun StitchSelect(
         settingsField -> MaterialTheme.shapes.small
         else -> MaterialTheme.shapes.large
     }
+    val themedPill = shelfPill && LocalThemeScene.current != null
     val ink = if (available) colors.onSurface else colors.onSurface.copy(alpha = .38f)
     val accent = if (available) colors.onSurfaceVariant else ink
     val fullWidth = field || settingsField
@@ -117,7 +118,7 @@ internal fun StitchSelect(
                 .pointerHoverIcon(if (available) PointerIcon.Hand else PointerIcon.Default)
                 .clickable(interaction, indication = null, enabled = available, role = Role.Button) { expanded = true }
                 // Keep a full touch target around the smaller visual pill.
-                .padding(vertical = if (compact && shelfPill) 8.dp else 0.dp)
+                .padding(vertical = if (!compact || !shelfPill) 0.dp else if (themedPill) 9.dp else 8.dp)
                 .clip(shape)
                 .background(when {
                     active && available -> colors.focusFill

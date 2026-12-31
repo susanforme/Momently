@@ -166,7 +166,7 @@ internal fun <T : Any> RecordShelf(
                 onBackCompleted = if (selected != null) close else closeSearch)
         }
         BoxWithConstraints(
-            Modifier.fillMaxSize().background(colors.surfaceContainerLowest).onPreviewKeyEvent { event ->
+            Modifier.fillMaxSize().background(pageColor()).onPreviewKeyEvent { event ->
                 when {
                     event.type != KeyEventType.KeyDown -> false
                     event.key == Key.Escape && selected != null -> {
@@ -198,7 +198,7 @@ internal fun <T : Any> RecordShelf(
             val toolbarScroll = rememberScrollState()
             if (selected == null || fullDetails == null) Column(Modifier.fillMaxSize().then(behind)) {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(toolbarScroll)
+                    Modifier.fillMaxWidth().background(toolbarColor(compact)).heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(toolbarScroll)
                         .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
                             bottom = if (!compact || empty) 16.dp else 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -237,7 +237,7 @@ internal fun <T : Any> RecordShelf(
                 HorizontalDivider()
                 if (filtered.isEmpty()) {
                     Column(
-                        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        Modifier.fillMaxWidth().weight(1f).readingSurface().verticalScroll(rememberScrollState())
                             .padding(start = gutter, top = gutter, end = gutter, bottom = importClearance),
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -263,7 +263,7 @@ internal fun <T : Any> RecordShelf(
                         state = state, contentPadding = PaddingValues(gutter, gutter, gutter, importClearance),
                         horizontalArrangement = Arrangement.spacedBy(if (kind == MediaKind.GAME && compact) 12.dp
                             else if (kind == MediaKind.GAME || compact) 16.dp else 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (!grid) 0.dp
+                        verticalArrangement = posterSpacing(grid, compact, if (!grid) 0.dp
                             else if (compact && kind != MediaKind.GAME) 16.dp else 24.dp),
                     ) {
                         items(filtered, key = id) { entry ->
@@ -280,7 +280,7 @@ internal fun <T : Any> RecordShelf(
                 }
                 if (compact && !empty && !floatingImport) {
                     HorizontalDivider()
-                    CollectionAdd(addLabel, "addEntry", onAdd, Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp))
+                    CollectionAdd(addLabel, "addEntry", onAdd, Modifier.fillMaxWidth().background(toolbarColor(compact)).padding(horizontal = gutter, vertical = 8.dp))
                 }
             }
             if (compact && platformImport != null && selected == null) {

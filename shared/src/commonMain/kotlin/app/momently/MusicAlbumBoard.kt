@@ -40,8 +40,8 @@ internal fun MusicAlbumBoard(
     var addingEdition by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var logging by rememberSaveable { mutableStateOf(false) }
-    Surface(Modifier.fillMaxSize().testTag("albumBoard").semantics { paneTitle = album.title },
-        color = colors.surfaceContainerLowest) {
+    Surface(Modifier.fillMaxSize().readingSurface().testTag("albumBoard").semantics { paneTitle = album.title },
+        color = pageColor()) {
         Column {
             BoardHeader(if (choosing) stringResource(Res.string.stitch_album_log_choose) else album.title,
                 "musicDirectoryBack", close) {

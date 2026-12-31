@@ -44,7 +44,7 @@ internal fun BackupHome(
     completed: Boolean, busy: Boolean, storage: Boolean, restoreStorageFocus: FocusRequester,
 ) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(modifier.background(colors.surfaceContainerLowest)) {
+    BoxWithConstraints(modifier.background(pageColor())) {
         val compact = LocalShellCompact.current || maxWidth < 600.dp
         val sticky = compact && maxHeight >= 320.dp * layoutFontScale
         val vault = actions.vault
@@ -79,7 +79,7 @@ internal fun BackupHome(
         Column(Modifier.fillMaxSize()) {
             if (sticky) header()
             Column(Modifier.fillMaxWidth().weight(1f)
-                .background(if (compact) colors.surface else colors.surfaceContainerLowest)
+                .background(pageColor(if (compact) colors.surface else colors.surfaceContainerLowest))
                 .verticalScroll(scroll)) {
                 if (!sticky) header()
                 val inset = if (compact) 16.dp else 24.dp

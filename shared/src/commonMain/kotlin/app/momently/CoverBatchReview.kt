@@ -130,7 +130,7 @@ internal fun CoverBatchReview(batch: CoverBatch, service: MetadataService, close
     }
     GameToolPage({ if (!state.running) close() }, blocked = state.running) {
         Surface(Modifier.fillMaxSize().safeDrawingPadding().testTag("coverReview"),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            color = pageColor()) {
             BoxWithConstraints {
                 val sticky = maxWidth >= 720.dp * layoutFontScale && maxHeight >= 480.dp * layoutFontScale
                 val inset = if (LocalShellCompact.current) 16.dp else 24.dp

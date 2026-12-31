@@ -277,8 +277,7 @@ private fun StoreSheet(
                     true
                 } else false
             },
-            shape = androidx.compose.ui.graphics.RectangleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            shape = androidx.compose.ui.graphics.RectangleShape, color = pageColor()) {
             val attempt = login
             Column {
                 SettingsDetailHeader(

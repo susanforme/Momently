@@ -91,7 +91,7 @@ internal fun MusicAlbumShelf(
     }
     // The album board owns the workspace until Back returns to this grid.
     if (selected != null && groups.any { it.id == selected }) return
-    BoxWithConstraints(Modifier.fillMaxSize().background(colors.surfaceContainerLowest)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(pageColor())) {
         val columns = when {
             !grid || compact && layoutFontScale > 1.5f && maxWidth < 400.dp -> 1
             compact -> if (maxWidth < 560.dp) 2 else 3
@@ -103,7 +103,7 @@ internal fun MusicAlbumShelf(
         // Reserve three 44 dp tabs plus the menu. Keep full-width controls for longer translations and larger fonts.
         val inlineTabs = compact && title.length <= 2 && maxWidth >= 390.dp && layoutFontScale <= 1f
         Column {
-            Column(Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
+            Column(Modifier.fillMaxWidth().background(toolbarColor(compact)).heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
                 .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
                     bottom = if (compact && groups.isNotEmpty()) 4.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -138,7 +138,7 @@ internal fun MusicAlbumShelf(
             }
             HorizontalDivider()
             if (visible.isEmpty()) {
-                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(gutter),
+                Column(Modifier.fillMaxWidth().weight(1f).readingSurface().verticalScroll(rememberScrollState()).padding(gutter),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                     StitchIcon(if (groups.isEmpty()) Glyph.Music else Glyph.Search, Modifier.size(36.dp), colors.onSurfaceVariant)
@@ -152,7 +152,7 @@ internal fun MusicAlbumShelf(
                     GridCells.Fixed(columns), Modifier.weight(1f).fillMaxWidth().testTag("albumCollection"),
                     state = state, contentPadding = PaddingValues(gutter),
                     horizontalArrangement = Arrangement.spacedBy(gutter),
-                    verticalArrangement = Arrangement.spacedBy(if (grid) gutter else 0.dp),
+                    verticalArrangement = posterSpacing(grid, compact, if (grid) gutter else 0.dp),
                 ) {
                     items(visible, key = { it.key }) { group ->
                         Column {
@@ -168,7 +168,7 @@ internal fun MusicAlbumShelf(
             }
             if (compact && groups.isNotEmpty()) {
                 HorizontalDivider()
-                CollectionAdd(label, "addEntry", add, Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp))
+                CollectionAdd(label, "addEntry", add, Modifier.fillMaxWidth().background(toolbarColor(compact)).padding(horizontal = gutter, vertical = 8.dp))
             }
         }
     }

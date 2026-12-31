@@ -365,8 +365,8 @@ internal fun UnifiedAdd(
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val frame = if (compact) Modifier.fillMaxSize() else Modifier.padding(24.dp).widthIn(max = 900.dp)
             .heightIn(max = 640.dp).fillMaxSize()
-        Surface(frame.safeDrawingPadding().imePadding().testTag("unifiedAdd"),
-            shape = RoundedCornerShape(if (compact) 0.dp else 16.dp), color = colors.surfaceContainerLowest,
+        PageSurface(frame.safeDrawingPadding().imePadding().testTag("unifiedAdd"),
+            shape = RoundedCornerShape(if (compact) 0.dp else 16.dp), fullPage = compact,
             border = if (compact) null else BorderStroke(1.dp, colors.outlineVariant)) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 12.dp else 20.dp, vertical = 6.dp),

@@ -28,6 +28,7 @@ internal class MomentlyStyle(
     val dark: ColorScheme,
     val shapes: Shapes,
     val typography: @Composable () -> Typography,
+    val scene: ((ColorScheme) -> ThemeScene)? = null,
 ) {
     fun colors(mode: AppearanceMode, systemDark: Boolean) =
         if (mode == AppearanceMode.Dark || mode == AppearanceMode.System && systemDark) dark else light
@@ -120,7 +121,10 @@ internal fun MomentlyTheme(style: MomentlyStyle? = null, content: @Composable ()
     val colors = selected.colors(appearance.mode, isSystemInDarkTheme())
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val reduced = LocalSystemReducedMotion.current == true || appearance.reducedMotion || scale?.scaleFactor == 0f
-    CompositionLocalProvider(LocalAppearance provides appearance, LocalReducedMotion provides reduced) {
+    val scene = remember(selected, colors) { selected.scene?.invoke(colors) }
+    CompositionLocalProvider(
+        LocalAppearance provides appearance, LocalReducedMotion provides reduced, LocalThemeScene provides scene,
+    ) {
         ProvideAppLanguage(appearance.uiLanguage.overrideTag) {
             MaterialTheme(
                 colorScheme = colors,

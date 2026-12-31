@@ -47,9 +47,9 @@ internal fun MovieVersionBoard(
     val title = stringResource(Res.string.board_movie, movie.title)
     val back = { if (!busy) close() }
     Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.widthIn(max = 1024.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .92f)
+        PageSurface(Modifier.widthIn(max = 1024.dp).fillMaxWidth().fillMaxHeight(if (compact) 1f else .92f)
             .testTag("movieVersionBoard").semantics { paneTitle = title }, shape = BoardShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+            fullPage = compact) {
             Column {
                 BoardHeader(title, "versionsBack", back) {
                     StitchButton({ edit(null) }, Modifier.then(if (compact || layoutFontScale > 1f) Modifier else Modifier.height(32.dp))

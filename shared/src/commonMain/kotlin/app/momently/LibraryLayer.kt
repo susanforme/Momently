@@ -123,7 +123,7 @@ internal fun BoxScope.SearchLayer(library: MediaLibrary, session: LibrarySearchS
             .heightIn(max = 580.dp)
     Surface(frame.testTag("searchLayer").semantics { paneTitle = label },
         shape = if (compact) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = if (compact) 0.dp else 6.dp,
+        color = if (compact) pageColor() else MaterialTheme.colorScheme.surfaceContainerLowest, shadowElevation = if (compact) 0.dp else 6.dp,
         border = if (compact) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         LibrarySearch(library, session)
     }

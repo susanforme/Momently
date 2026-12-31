@@ -1,11 +1,29 @@
 package app.momently
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 // Stitch Sakura keeps the same geometry and type ramp in both brightness modes.
 internal val SakuraStyle = MomentlyStyle(
+    scene = { colors ->
+        ThemeScene(
+            backdrop = { SakuraBackdrop(it) },
+            readingTint = colors.background.copy(alpha = .48f),
+            rail = colors.surfaceContainerLow.copy(alpha = .8f),
+            selected = colors.surfaceContainer,
+            accent = colors.primary,
+            toolbar = colors.background.copy(alpha = .75f),
+            compactToolbar = colors.background.copy(alpha = .85f),
+            footer = colors.surfaceContainerLowest.copy(alpha = .9f),
+            posterRows = StretchPosterRows,
+            artworkShade = Color(0xFF9C3E54),
+            artworkStar = Color(0xFFFDBFC8),
+        )
+    },
     light = lightColorScheme(
         primary = Color(0xFF9C3E54), onPrimary = Color.White,
         primaryContainer = Color(0xFFE87A90), onPrimaryContainer = Color(0xFF64132B),
@@ -52,3 +70,19 @@ internal val SakuraStyle = MomentlyStyle(
     shapes = StitchStyle.shapes,
     typography = StitchStyle.typography,
 )
+
+// CSS grid distributes spare height across the rows when all posters fit.
+private object StretchPosterRows : Arrangement.Vertical {
+    override val spacing = 24.dp
+
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        if (sizes.isEmpty()) return
+        val gap = spacing.roundToPx()
+        val extra = (totalSize - sizes.sum() - gap * (sizes.size - 1)).coerceAtLeast(0)
+        var y = 0
+        for (i in sizes.indices) {
+            outPositions[i] = y + extra * i / sizes.size
+            y += sizes[i] + gap
+        }
+    }
+}

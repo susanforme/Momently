@@ -75,8 +75,8 @@ internal fun GameDetailPage(
         sessionId = session?.id
     }
     ShelfDetail(close, blocksRail = false)
-    Surface(Modifier.fillMaxSize().testTag("gameDetails").semantics { paneTitle = title },
-        color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    Surface(Modifier.fillMaxSize().readingSurface().testTag("gameDetails").semantics { paneTitle = title },
+        color = pageColor()) {
         Column {
             ArchiveBar(game.id, title, close, { editing = game.id }, { log(game) }, tools)
             HorizontalDivider()
