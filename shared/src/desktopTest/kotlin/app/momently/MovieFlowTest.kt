@@ -40,8 +40,9 @@ class MovieFlowTest {
                 }
                 node("movieCard").performClick()
                 node("movieHistory").assertTextContains("4", substring = true)
-                onNodeWithTag("editWatch").assertDoesNotExist()
-                node("movieHistory").performScrollTo().performClick()
+                node("movieRecords").assertIsSelected()
+                onNodeWithTag("movieNewWatch").assertDoesNotExist()
+                node("logWatch").assertIsDisplayed()
                 node("editWatch").assertExists()
                 onNodeWithTag("movieWatch-$unknown").assertDoesNotExist()
                 node("movieMoreHistory").performScrollTo().performClick()

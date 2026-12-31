@@ -2,6 +2,7 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 
+private data class SeriesSource(val name: String, val mark: SourceMark, val title: String)
 private data class Viewing(val season: Int, val episode: SeriesEpisode, val watch: Watch)
 
 private fun episodeCode(season: Int, episode: Int) =
@@ -26,6 +28,7 @@ private fun episodeCode(season: Int, episode: Int) =
 
 @Composable
 internal fun DesktopSeriesDetail(entry: SeriesEntry, library: SeriesLibrary, close: () -> Unit) {
+    val compact = LocalShellCompact.current
     val ref = MediaRef(MediaKind.SERIES, entry.id)
     val store = LocalSources.current.store
     val links by remember(store, ref) { store.links(ref).catch { emit(emptyList()) } }.collectAsState(emptyList())
@@ -73,21 +76,24 @@ internal fun DesktopSeriesDetail(entry: SeriesEntry, library: SeriesLibrary, clo
                     targetEpisode = target.second
                 }, kind = MediaKind.SERIES, backModifier = Modifier.focusRequester(focus))
             Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                .verticalScroll(rememberScrollState())
+                .padding(if (compact) PaddingValues(16.dp, 16.dp, 16.dp, 96.dp) else PaddingValues(24.dp)),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
                 DesktopDetailHero(ref, title, status, entry.details.rating, facts?.date?.take(4)?.toIntOrNull() ?: premiere?.year,
-                    source?.provider == ProviderId.TMDB, facts?.original?.takeUnless { it == title },
-                    listOfNotNull(facts?.creators, facts?.genres).filter(String::isNotBlank).joinToString(" · "),
+                    facts?.original?.takeUnless { it == title },
+                    listOfNotNull(facts?.creators?.takeIf(String::isNotBlank)?.let {
+                        if (compact) stringResource(Res.string.tmdb_creators) + "  " + it else it
+                    }, facts?.genres).filter(String::isNotBlank).joinToString(" · "),
                     source?.description, listOf(
                         DetailMetric(Glyph.Check, stringResource(Res.string.series_detail_total),
                             stringResource(Res.string.series_detail_count, entry.watchedCount, entry.expectedCount?.toString() ?: "—")),
                         DetailMetric(Glyph.Series, stringResource(Res.string.series_detail_current), season),
                         DetailMetric(Glyph.Calendar, stringResource(Res.string.series_detail_latest),
-                            viewings.firstOrNull()?.watch?.date?.toString() ?: "—"),
+                            viewings.firstOrNull()?.watch?.date?.let { if (compact) CollectionDate(it) else it.toString() } ?: "—"),
                         DetailMetric(Glyph.Clock, stringResource(Res.string.series_detail_runtime),
                             facts?.minutes?.takeIf { it > 0 }?.let { mediaDuration(it.toLong(), DurationStyle.Exact) } ?: "—"),
-                    ), modifier = Modifier.padding(bottom = 8.dp))
-                DesktopDetailTabs(listOf(
+                    ), modifier = Modifier.padding(bottom = if (compact) 4.dp else 8.dp))
+                ScreenDetailTabs(listOf(
                     DetailTab(stringResource(Res.string.series_detail_episodes), Glyph.List, "seriesTabEpisodes"),
                     DetailTab(stringResource(Res.string.series_detail_history), Glyph.Clock, "seriesTabHistory"),
                     DetailTab(stringResource(Res.string.archive_personal), Glyph.Library, "seriesTabProfile"),
@@ -98,11 +104,13 @@ internal fun DesktopSeriesDetail(entry: SeriesEntry, library: SeriesLibrary, clo
                     else -> SeriesProfile(entry, viewings, status, caughtUp) { editing = true }
                 }
                 TmdbRecord(ref)
-                if (tab == 2) EntryMetadata(MediaKind.SERIES, entry.id, title)
+                if (tab == 2) CompositionLocalProvider(LocalMovieGallery provides true) {
+                    EntryMetadata(MediaKind.SERIES, entry.id, title)
+                }
             }
         }
     }
-    LaunchedEffect(entry.id) { focus.requestFocus() }
+    if (!compact) LaunchedEffect(entry.id) { focus.requestFocus() }
     if (editing) SeriesEditor(library, entry) { editing = false }
     if (targetEpisode > 0) EpisodeEditor(library, entry, targetSeason, targetEpisode) { targetEpisode = 0 }
 }
@@ -110,22 +118,27 @@ internal fun DesktopSeriesDetail(entry: SeriesEntry, library: SeriesLibrary, clo
 @Composable
 internal fun DesktopSeriesEpisode(season: Int, item: SeriesEpisode, record: () -> Unit, edit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val compact = LocalShellCompact.current
     val label = episodeCode(season, item.number)
     val latest = item.watches.mapNotNull { it.date }.maxOrNull()
     val action = stringResource(if (item.watched) Res.string.rewatch else Res.string.series_log)
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).testTag("seriesRecord-$season-" + item.number)
             .clickable(onClickLabel = action, role = Role.Button, onClick = record)
-            .padding(12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 12.dp).heightIn(min = 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
             // Opening the editor can add a rewatch, but cannot erase an existing observation.
-            StitchCheckbox(item.watched, onCheckedChange = null)
-            Text(label, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium,
+            Box(Modifier.size(16.dp).background(if (item.watched) colors.primary else colors.surfaceContainerLowest, CircleShape)
+                .border(1.dp, if (item.watched) colors.primary else colors.outline, CircleShape), contentAlignment = Alignment.Center) {
+                if (item.watched) StitchIcon(Glyph.Check, Modifier.size(13.dp), colors.onPrimary)
+            }
+            Text(label, fontFamily = FontFamily.Monospace, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant)
             Column(Modifier.weight(1f)) {
                 Text(item.title.ifBlank { stringResource(Res.string.episode_link_untitled) },
-                    style = MaterialTheme.typography.bodyMedium)
-                item.airedOn?.let { Text(stringResource(Res.string.episode_aired, it.toString()),
+                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+                item.airedOn?.let { Text(if (compact) it.toString() else stringResource(Res.string.episode_aired, it.toString()),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
             }
             Text(when {
@@ -150,8 +163,9 @@ private fun SeriesHistoryPage(
     val links = if (mappings == null) emptyList() else remember(entry.id, mappings) {
         mappings.observe(entry.id).catch { failed = true; emit(emptyList()) }
     }.collectAsState(emptyList()).value
+    val compact = LocalShellCompact.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(Res.string.series_detail_sources), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(if (compact) Res.string.series_mobile_sources else Res.string.series_detail_sources), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         if (!failed && mappings != null && entry.seasons.any { it.episodes.isNotEmpty() })
             MappingButton(entry, mappings, season, links)
     }
@@ -167,7 +181,10 @@ private fun SeriesHistoryPage(
             if (index > 0) HorizontalDivider()
             val code = episodeCode(number, item.number)
             val date = watch.date?.toString() ?: stringResource(Res.string.unknown_date)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("episodeWatch-" + watch.id),
+            if (compact) {
+                val caption = listOf(code, item.title, watch.note).filter(String::isNotBlank).joinToString(" · ")
+                CompactWatch("episodeWatch-" + watch.id, "episodeWatchEdit", caption, date, null) { correcting = watch.id }
+            } else Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("episodeWatch-" + watch.id),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(date, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
                 Text(code, style = MaterialTheme.typography.labelMedium,
@@ -198,19 +215,24 @@ private fun SeriesSourceRows(id: String, sources: List<MetadataCandidate>) {
         store.profiles.map { profiles ->
             profiles.flatMap { profile ->
                 store.bindings(profile.id).filter { it.ref == MediaRef(MediaKind.SERIES, id) }
-                    .map { profile.name + " · " + it.remoteTitle }
+                    .map { SeriesSource(profile.name, profile.kind.mark, it.remoteTitle) }
             }
         }.catch { failed = true; emit(emptyList()) }
     }.collectAsState(emptyList()).value
-    val rows = accounts + sources.map { it.provider.label + " " + it.externalId + " · " + it.title }
+    val rows = accounts + sources.map {
+        SeriesSource(it.provider.label, if (it.provider == ProviderId.TMDB) SourceMark.Tmdb else SourceMark.Database, it.title)
+    }.distinct()
     if (failed) Text(stringResource(Res.string.sources_failed), color = MaterialTheme.colorScheme.error)
+    if (!failed && rows.isEmpty()) Text(stringResource(Res.string.series_source_empty),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (rows.isNotEmpty()) ShelfRows {
-        rows.forEachIndexed { index, text ->
+        rows.forEachIndexed { index, source ->
             if (index > 0) HorizontalDivider()
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            if (LocalShellCompact.current) CompactSourceRow(source.name, source.mark, source.title)
+            else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StitchIcon(Glyph.Server, Modifier.size(18.dp))
-                Text(text, style = MaterialTheme.typography.bodyMedium)
+                SourceBadge(source.mark, compact = false)
+                Text(source.name + " · " + source.title, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -220,6 +242,21 @@ private fun SeriesSourceRows(id: String, sources: List<MetadataCandidate>) {
 private fun SeriesProfile(entry: SeriesEntry, viewings: List<Viewing>, status: String, caughtUp: Boolean, edit: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val details = entry.details
+    val regular = viewings.filter { it.season > 0 }.mapNotNull { it.watch.date }
+    if (LocalShellCompact.current) {
+        val editLabel = stringResource(Res.string.series_edit)
+        CompactProfile(stringResource(Res.string.series_detail_profile),
+            stringResource(Res.string.series_mobile_first) to (regular.lastOrNull()?.toString() ?: "—"),
+            stringResource(Res.string.series_mobile_last) to
+                (regular.firstOrNull()?.toString().takeIf { caughtUp } ?: status),
+            details.note, "seriesPersonalNotes", "seriesEditNotes", edit) {
+            CompactDetailSearch()
+            StitchIconButton(edit, Modifier.testTag("seriesEdit").semantics { contentDescription = editLabel }) {
+                StitchIcon(Glyph.Edit, Modifier.size(16.dp))
+            }
+        }
+        return
+    }
     Text(stringResource(Res.string.series_detail_profile), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -239,7 +276,6 @@ private fun SeriesProfile(entry: SeriesEntry, viewings: List<Viewing>, status: S
             }
         }
     }
-    val regular = viewings.filter { it.season > 0 }.mapNotNull { it.watch.date }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         for ((label, date) in listOf(Res.string.series_detail_first to regular.lastOrNull(),
             Res.string.series_detail_last to regular.firstOrNull().takeIf { caughtUp })) {
@@ -265,5 +301,4 @@ private fun SeriesProfile(entry: SeriesEntry, viewings: List<Viewing>, status: S
         .border(1.dp, colors.outlineVariant, PanelShape).padding(16.dp).testTag("seriesPersonalNotes"),
         style = MaterialTheme.typography.bodyMedium)
     HorizontalDivider()
-    Text(stringResource(Res.string.series_detail_media), style = MaterialTheme.typography.titleMedium)
 }

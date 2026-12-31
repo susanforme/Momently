@@ -193,9 +193,12 @@ internal fun <T : Any> RecordShelf(
                 maxWidth < 1088.dp -> 4
                 else -> 5
             }
-            Column(Modifier.fillMaxSize().then(behind)) {
+            // A full-page destination replaces its shelf. Keep scroll and filter state above
+            // this branch but release off-screen artwork, title requests and focus targets.
+            val toolbarScroll = rememberScrollState()
+            if (selected == null || fullDetails == null) Column(Modifier.fillMaxSize().then(behind)) {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
+                    Modifier.fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(toolbarScroll)
                         .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
                             bottom = if (!compact || empty) 16.dp else 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

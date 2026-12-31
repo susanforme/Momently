@@ -162,7 +162,7 @@ internal fun MovieAddFields(
                     Text(stringResource(Res.string.choose_status), style = MaterialTheme.typography.labelMedium)
                     MovieStatusChoice(watched, enabled, choose = choose)
                 }
-                MovieInput(rating, stringResource(Res.string.film_rating_optional), "0 – 10",
+                if (compact) MovieInput(rating, stringResource(Res.string.film_rating_optional), "0 – 10",
                     "movieRating", enabled, invalidRating, KeyboardType.Decimal,
                     if (stackStatus) Modifier.fillMaxWidth() else Modifier.weight(1f))
             }
@@ -231,6 +231,18 @@ internal fun MovieStatusChoice(watched: Boolean, enabled: Boolean, inDetails: Bo
 }
 
 @Composable
+internal fun DesktopMovieRating(rating: TextFieldState, enabled: Boolean, invalid: Boolean) {
+    HorizontalDivider()
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Res.string.my_rating), style = MaterialTheme.typography.labelMedium)
+        MovieInput(rating, "", stringResource(Res.string.shelf_unrated), "movieRating", enabled, invalid,
+            KeyboardType.Decimal, Modifier.width(144.dp * layoutFontScale))
+    }
+    HorizontalDivider()
+}
+
+@Composable
 private fun MovieInput(
     state: TextFieldState, label: String, hint: String, tag: String, enabled: Boolean, invalid: Boolean,
     keyboard: KeyboardType, container: Modifier, field: Modifier = Modifier,
@@ -244,7 +256,7 @@ private fun MovieInput(
     var focused by remember { mutableStateOf(false) }
     val outline = if (invalid) colors.error else colors.outlineVariant
     Column(container, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium,
+        if (label.isNotBlank()) Text(label, style = MaterialTheme.typography.labelMedium,
             color = if (numeric) colors.onSurfaceVariant else colors.onSurface)
         val name = if (rating) stringResource(Res.string.rating_range) else label
         BasicTextField(state, modifier = field.fillMaxWidth().testTag(tag).semantics { contentDescription = name }
@@ -256,7 +268,7 @@ private fun MovieInput(
                 keyboardType = keyboard, imeAction = if (rating) ImeAction.Done else ImeAction.Next,
             ),
             decorator = { input ->
-                Row(Modifier.heightIn(min = if (compact) 48.dp else 40.dp)
+                Row(Modifier.heightIn(min = if (compact) 48.dp else if (rating) 36.dp else 40.dp)
                     .padding(horizontal = if (rating && compact) 10.dp else 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (rating) StitchIcon(Glyph.Star, Modifier.size(if (compact) 16.dp else 18.dp), colors.secondary)

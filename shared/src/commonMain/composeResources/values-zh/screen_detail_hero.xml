@@ -1,5 +1,4 @@
 <resources>
     <string name="detail_back_series">返回剧集库</string>
-    <string name="detail_tmdb_matched">TMDB 已匹配</string>
     <string name="index_music_album">音乐专辑</string>
 </resources>

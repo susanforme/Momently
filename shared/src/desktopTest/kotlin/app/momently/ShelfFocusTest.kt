@@ -91,7 +91,10 @@ class ShelfFocusTest {
                         .assertTextEquals(movie.title).assertWidthIsAtLeast(120.dp)
                     onNodeWithTag("movieCard").performSemanticsAction(SemanticsActions.OnClick)
                     await("movieHeading").assertTextEquals(movie.title).assertWidthIsAtLeast(220.dp)
-                    onNodeWithTag("movieMore").assertIsDisplayed()
+                    onNodeWithTag("movieDetails").performScrollToKey("tabs")
+                    await("movieProfile").performScrollTo().performClick()
+                    onNodeWithTag("movieDetails").performScrollToKey("panel")
+                    await("movieMore").performScrollTo().assertIsDisplayed()
                     onNodeWithTag("movieBack").assertIsDisplayed()
                 }
             }

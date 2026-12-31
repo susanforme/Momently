@@ -274,7 +274,9 @@ internal fun MovieEditor(
                         validated && invalidFirstDay)
                     if (validated && invalidFirstDay) ErrorLabel(stringResource(Res.string.date_error), Modifier.testTag("firstViewingError"))
                 }
-                if (!watched || firstViewing == FirstViewing.Unknown) AddRecordHint(MediaKind.MOVIE, watched)
+                if (watched && firstViewing == FirstViewing.Unknown) AddRecordHint(MediaKind.MOVIE, true)
+                else if (compact && !watched) AddRecordHint(MediaKind.MOVIE)
+                if (!compact) DesktopMovieRating(ratingField, !saving, validated && badRating)
                 if (validated && badRating) ErrorLabel(stringResource(Res.string.rating_error), Modifier.testTag("movieRatingError"))
             } else if (showMetadata) {
                 OutlinedTextField(

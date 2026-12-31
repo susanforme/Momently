@@ -21,11 +21,13 @@ import kotlinx.coroutines.flow.catch
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun DesktopMoviePage(
+internal fun MovieDetailPage(
     movie: Movie, library: MovieLibrary, watches: List<Watch>, back: () -> Unit, edit: (Editor, String?) -> Unit,
     filteredOut: Boolean, clearFilters: () -> Unit, saving: Boolean, failed: Boolean,
     changeSeen: (Boolean) -> Unit, toggleFavorite: () -> Unit, review: () -> Unit,
 ) {
+    val compact = LocalShellCompact.current
+    val gutter = if (compact) 16.dp else 24.dp
     val ref = MediaRef(MediaKind.MOVIE, movie.id)
     val store = LocalSources.current.store
     val links by remember(store, ref) { store.links(ref).catch { emit(emptyList()) } }.collectAsState(emptyList())
@@ -40,24 +42,40 @@ internal fun DesktopMoviePage(
     var tab by rememberSaveable(movie.id) { mutableIntStateOf(0) }
     val log = { edit(Editor.Watch, null) }
     val colors = MaterialTheme.colorScheme
+    val moreActions: @Composable () -> Unit = {
+        Box {
+            val label = stringResource(Res.string.film_more)
+            StitchIconButton({ more = true }, Modifier.size(if (compact) 48.dp else 32.dp).testTag("movieMore").semantics { contentDescription = label }) {
+                StitchIcon(Glyph.More)
+            }
+            val search = LocalLibrarySearch.current
+            val showSearch = compact && LocalDesktopWindow.current == null && !LocalSearchPreview.current
+            StitchMenu(more, { more = false }) {
+                if (compact) {
+                    if (showSearch && search != null) StitchMenuItem({ Text(stringResource(Res.string.library_search)) },
+                        onClick = { more = false; search.show() }, leadingIcon = { StitchIcon(Glyph.Search) },
+                        modifier = Modifier.testTag("detailSearch"))
+                    StitchMenuItem({ Text(stringResource(Res.string.edit_movie)) },
+                        onClick = { more = false; edit(Editor.Metadata, null) }, leadingIcon = { StitchIcon(Glyph.Edit) },
+                        modifier = Modifier.testTag("editMovie"))
+                    StitchMenuItem({ Text(stringResource(Res.string.edit_rating)) },
+                        onClick = { more = false; edit(Editor.Rating, null) }, leadingIcon = { StitchIcon(Glyph.Star) },
+                        modifier = Modifier.testTag("editRating"))
+                }
+                StitchMenuItem({ Text(stringResource(if (movie.favorite) Res.string.favorite_remove else Res.string.favorite_add)) },
+                    onClick = { more = false; toggleFavorite() }, enabled = !saving, modifier = Modifier.testTag("favorite"),
+                    leadingIcon = { StitchIcon(Glyph.Heart) })
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         DesktopDetailHeader(movie.title, "movieBack", back, { edit(Editor.Metadata, null) }, "editMovie",
             stringResource(Res.string.movie_page_watch), "logWatch", log, !saving, backModifier = Modifier.focusRequester(backFocus)) {
-            Box {
-                val label = stringResource(Res.string.film_more)
-                StitchIconButton({ more = true }, Modifier.size(32.dp).testTag("movieMore").semantics { contentDescription = label }) {
-                    StitchIcon(Glyph.More)
-                }
-                StitchMenu(more, { more = false }) {
-                    StitchMenuItem({ Text(stringResource(if (movie.favorite) Res.string.favorite_remove else Res.string.favorite_add)) },
-                        onClick = { more = false; toggleFavorite() }, enabled = !saving, modifier = Modifier.testTag("favorite"),
-                        leadingIcon = { StitchIcon(Glyph.Heart) })
-                }
-            }
+            moreActions()
         }
-        LaunchedEffect(Unit) { backFocus.requestFocus() }
+        if (!compact) LaunchedEffect(Unit) { backFocus.requestFocus() }
         LazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxWidth().weight(1f).testTag("movieDetails"),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 80.dp)) {
+            contentPadding = PaddingValues(start = gutter, end = gutter, top = gutter, bottom = if (compact) 96.dp else 80.dp)) {
             item("summary") {
                 if (filteredOut) {
                     Text(stringResource(Res.string.filtered_out), Modifier.testTag("movieFilteredOut"))
@@ -67,12 +85,12 @@ internal fun DesktopMoviePage(
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.error)
                 val credit = listOfNotNull(
                     director.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.movie_directors) + "  " + it },
-                    info?.countries?.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.movie_page_region) + "  " + it },
-                    genres.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.movie_genres) + "  " + it },
+                    info?.countries?.takeIf { !compact && it.isNotBlank() }?.let { stringResource(Res.string.movie_page_region) + "  " + it },
+                    genres.takeIf { it.isNotBlank() }?.let { if (compact) it else stringResource(Res.string.movie_genres) + "  " + it },
                 ).joinToString(" · ")
                 DesktopDetailHero(ref, movie.title,
                     stringResource(if (movie.watched) Res.string.filter_watched else Res.string.filter_later),
-                    movie.rating, movie.year, source != null,
+                    movie.rating, movie.year,
                     facts.originalTitle.ifBlank { info?.original.orEmpty() }.takeIf { it != movie.title && it.isNotBlank() },
                     credit.takeIf { it.isNotBlank() }, facts.synopsis.ifBlank { source?.description.orEmpty() }.takeIf { it.isNotBlank() },
                     listOf(
@@ -81,22 +99,22 @@ internal fun DesktopMoviePage(
                         DetailMetric(Glyph.Clock, stringResource(Res.string.movie_page_runtime),
                             runtime?.let { stringResource(Res.string.duration_minutes, it.toString()) } ?: "—"),
                         DetailMetric(Glyph.Calendar, stringResource(Res.string.movie_page_latest),
-                            watches.firstOrNull()?.date?.toString() ?: "—"),
+                            watches.firstOrNull()?.date?.let { if (compact) CollectionDate(it) else it.toString() } ?: "—"),
                         DetailMetric(Glyph.Server, stringResource(Res.string.movie_page_local),
                             stringResource(Res.string.film_source_count, movie.editions.size)),
                     ))
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(gutter))
             }
             item("tabs") {
-                DesktopDetailTabs(listOf(
+                ScreenDetailTabs(listOf(
                     DetailTab(stringResource(Res.string.movie_page_records), Glyph.Movie, "movieRecords"),
                     DetailTab(stringResource(Res.string.movie_page_credits), Glyph.Library, "movieCredits"),
                     DetailTab(stringResource(Res.string.movie_page_profile), Glyph.Heart, "movieProfile"),
                 ), tab) { tab = it }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
             }
             item("panel") {
-                Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(gutter)) {
                     when (tab) {
                         0 -> {
                             MovieCuts(movie, library)
@@ -104,7 +122,14 @@ internal fun DesktopMoviePage(
                             MovieSourceReview(movie.id)
                         }
                         1 -> MovieCredits(movie, source, director)
-                        else -> DesktopMovieProfile(movie, watches, saving, changeSeen, edit, review)
+                        else -> if (compact) {
+                            val dated = watches.mapNotNull { it.date }
+                            CompactProfile(stringResource(Res.string.movie_page_personal),
+                                stringResource(Res.string.movie_page_first) to (dated.lastOrNull()?.toString() ?: "—"),
+                                stringResource(Res.string.movie_page_latest) to (dated.firstOrNull()?.toString() ?: "—"),
+                                movie.details.review, "filmReview", "editShortReview", review) { moreActions() }
+                            if (watches.isEmpty()) MovieStatusChoice(movie.watched, !saving, inDetails = true, choose = changeSeen)
+                        } else DesktopMovieProfile(movie, watches, saving, changeSeen, edit, review)
                     }
                 }
             }
@@ -138,12 +163,20 @@ private fun MovieCuts(movie: Movie, library: MovieLibrary) {
     var board by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MovieEdition?>(null) }
+    val compact = LocalShellCompact.current
     val store = LocalMovieSources.current
     val accounts = store?.let { remember(it) { it.profiles.catch { emit(emptyList()) } }.collectAsState(emptyList()).value }.orEmpty()
     val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        MoviePageHeading(stringResource(Res.string.movie_page_versions), stringResource(Res.string.movie_page_shared)) {
-            SettingsAction(stringResource(Res.string.movie_page_compare), "movieEditions", Glyph.Unfold) { board = true }
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+        MoviePageHeading(stringResource(Res.string.movie_page_versions)) {
+            if (compact) {
+                StitchTextButton({ board = true }, Modifier.testTag("movieEditions"),
+                    contentPadding = PaddingValues(4.dp)) {
+                    StitchIcon(Glyph.Unfold, Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(Res.string.movie_page_compare), style = MaterialTheme.typography.labelSmall)
+                }
+            } else SettingsAction(stringResource(Res.string.movie_page_compare), "movieEditions", Glyph.Unfold) { board = true }
         }
         ShelfRows {
             if (movie.editions.isEmpty()) {
@@ -157,7 +190,9 @@ private fun MovieCuts(movie: Movie, library: MovieLibrary) {
                 val cut = edition.details
                 val profile = accounts.find { it.id == cut.binding?.profileId }
                 if (index > 0) HorizontalDivider()
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                val records = movie.watches.filter { it.editionId == edition.id }
+                if (compact) CompactMovieEdition(edition, profile?.name, profile?.kind?.mark, records) { editing = edition }
+                else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(40.dp).background(colors.surfaceContainerLow, MovieCorner), contentAlignment = Alignment.Center) {
                         if (profile != null) SourceIcon(profile.kind.mark, 24.dp)
@@ -174,7 +209,6 @@ private fun MovieCuts(movie: Movie, library: MovieLibrary) {
                                 color = colors.onSurfaceVariant, fontFamily = FontFamily.Monospace)
                         }
                     }
-                    val records = movie.watches.filter { it.editionId == edition.id }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(stringResource(Res.string.record_viewings, records.size), style = MaterialTheme.typography.labelMedium)
                         records.mapNotNull { it.date }.maxOrNull()?.let {
@@ -205,11 +239,18 @@ private fun MovieLogs(movie: Movie, watches: List<Watch>, runtime: Int?, log: ()
     val total = remember(watches, cuts, runtime) {
         watches.mapNotNull(::minutes).takeIf { it.isNotEmpty() && it.size == watches.size }?.sumOf { it.toLong() }
     }
-    var limit by rememberSaveable { mutableIntStateOf(10) }
+    val compact = LocalShellCompact.current
+    var limit by rememberSaveable { mutableIntStateOf(if (compact) 3 else 10) }
     val colors = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
         val count = stringResource(Res.string.film_watch_count, watches.size)
-        MoviePageHeading(stringResource(Res.string.movie_page_history), action = {
+        if (compact) {
+            val duration = total?.let { stringResource(Res.string.duration_minutes, it.toString()) }
+            MoviePageHeading(stringResource(Res.string.movie_page_history)) {
+                Text(listOfNotNull(count, duration).joinToString(" · "), Modifier.testTag("movieHistory"),
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+            }
+        } else MoviePageHeading(stringResource(Res.string.movie_page_history), action = {
             SettingsAction(stringResource(Res.string.movie_page_add), "movieNewWatch", Glyph.Plus, click = log)
         }, subtitle = total?.let { stringResource(Res.string.movie_page_total, count, it.toString()) } ?: count,
             subtitleModifier = Modifier.testTag("movieHistory"))
@@ -217,7 +258,14 @@ private fun MovieLogs(movie: Movie, watches: List<Watch>, runtime: Int?, log: ()
             watches.take(limit).forEachIndexed { index, record ->
                 if (index > 0) HorizontalDivider()
                 val date = record.date?.toString() ?: stringResource(Res.string.unknown_date)
-                Row(Modifier.fillMaxWidth().testTag("movieWatch-" + record.id).padding(horizontal = 12.dp, vertical = 8.dp),
+                if (compact) {
+                    val caption = listOfNotNull(cuts[record.editionId]?.details?.name, record.note)
+                        .filter(String::isNotBlank).joinToString(" · ")
+                    CompactWatch("movieWatch-" + record.id, if (index == 0) "editWatch" else "editWatch-" + record.id,
+                        caption, date, minutes(record)?.let { stringResource(Res.string.duration_minutes, it.toString()) }) {
+                        edit(record.id)
+                    }
+                } else Row(Modifier.fillMaxWidth().testTag("movieWatch-" + record.id).padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(date, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
                         color = colors.onSurfaceVariant)

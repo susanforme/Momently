@@ -96,35 +96,11 @@ internal fun SeriesShelf(library: SeriesLibrary, request: OpenEntry?) {
                     }
                 }) { saved, close -> SeriesEditor(library, null, entries, saved, dismiss = close) }
         },
-        fullDetails = if (LocalShellCompact.current) null else { entry, _, close, _ ->
+        fullDetails = { entry, _, close, _ ->
             DesktopSeriesDetail(entry, library, close)
         },
-        detailFooter = { entry -> NextEpisode(entry, library) },
-        details = { entry, _, _ -> SeriesDetails(entry, library) },
+        details = { _, _, _ -> },
     )
-}
-
-@Composable
-private fun NextEpisode(entry: SeriesEntry, library: SeriesLibrary) {
-    val upcoming = entry.seasons.firstNotNullOfOrNull { section ->
-        if (section.number == 0) null else section.nextUnwatched?.let { section.number to it }
-    }
-    // Freeze the exact target while the editor is open, even if an import changes the next gap.
-    var season by rememberSaveable { mutableIntStateOf(0) }
-    var episode by rememberSaveable { mutableIntStateOf(0) }
-    if (upcoming != null) {
-        HorizontalDivider()
-        StitchButton({
-            season = upcoming.first
-            episode = upcoming.second
-        }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-            .heightIn(min = 48.dp).testTag("seriesNext"), shape = PanelShape) {
-            StitchIcon(Glyph.Check, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(Res.string.series_next, upcoming.first, upcoming.second))
-        }
-    }
-    if (episode != 0) EpisodeEditor(library, entry, season, episode) { episode = 0 }
 }
 
 internal fun SeriesEntry.displaySeason(selected: Int?): SeriesSeason? {
@@ -146,62 +122,19 @@ internal fun suggestedEpisode(show: SeriesEntry, selectedSeason: Int? = null): P
 internal fun episodeProgressLabel(minutes: Int): String =
     stringResource(Res.string.series_resume, mediaDuration(minutes.toLong(), DurationStyle.Exact))
 
-private data class EpisodeViewing(val season: Int, val episode: Int, val watch: Watch)
-
 @Composable
-private fun EpisodeHistory(
-    viewings: List<EpisodeViewing>, edit: (String) -> Unit,
-) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
-    ExperienceHistory(MediaKind.SERIES, viewings.size, "seriesHistory", expanded) { expanded = !expanded }
-    if (!expanded || viewings.isEmpty()) return
-    var limit by rememberSaveable { mutableIntStateOf(3) }
-    ShelfRows {
-        viewings.take(limit).forEachIndexed { index, (season, episode, watch) ->
-            key(watch.id) {
-                if (index > 0) HorizontalDivider()
-                val label = if (season == 0) stringResource(Res.string.series_special_label, episode)
-                    else stringResource(Res.string.series_label, season, episode)
-                val date = watch.date?.toString() ?: stringResource(Res.string.unknown_date)
-                val action = label + " · " + stringResource(Res.string.series_edit_watch_action, date)
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("episodeWatch-" + watch.id)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(date, style = MaterialTheme.typography.labelLarge)
-                            Text(label, style = MaterialTheme.typography.bodySmall)
-                        }
-                        StitchTextButton({ edit(watch.id) }, Modifier.heightIn(min = 48.dp)
-                            .testTag("episodeWatchEdit").semantics { contentDescription = action }) {
-                            Text(stringResource(Res.string.log_update))
-                        }
-                    }
-                    if (watch.note.isNotBlank()) Text(watch.note, Modifier.padding(bottom = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-        if (limit < viewings.size) StitchTextButton({ limit += 20 }, Modifier.testTag("seriesMoreHistory")) {
-            Text(stringResource(Res.string.record_more))
-        }
-    }
-}
-
-@Composable
-internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection: MutableState<Int?>? = null) {
-    val desktop = selection != null
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var correctingId by rememberSaveable { mutableStateOf<String?>(null) }
+internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection: MutableState<Int?>) {
+    val compact = LocalShellCompact.current
     var recording by rememberSaveable { mutableStateOf(false) }
     var seasonDetails by rememberSaveable { mutableStateOf(false) }
     var episodeDetails by rememberSaveable { mutableStateOf(false) }
     var creatingEpisode by rememberSaveable { mutableStateOf(false) }
     var season by rememberSaveable { mutableIntStateOf(1) }
     var episode by rememberSaveable { mutableIntStateOf(1) }
-    var openSeason by (selection ?: rememberSaveable { mutableStateOf<Int?>(null) })
+    var openSeason by selection
     var managing by remember { mutableStateOf(false) }
     var marksSaved by remember { mutableStateOf(false) }
     val group = entry.displaySeason(openSeason)
-    val details = entry.details
     val mappingStore = library.mappings
     var mappingError by remember(entry.id) { mutableStateOf(false) }
     val links = if (mappingStore == null) emptyList() else remember(mappingStore, entry.id) {
@@ -210,12 +143,6 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
     val byEpisode = remember(links) {
         links.flatMap { link -> link.localEpisodeIds.map { it to link.candidate } }
             .groupBy({ it.first }, { it.second })
-    }
-    val viewings = remember(entry.seasons, desktop) {
-        if (desktop) return@remember emptyList()
-        entry.seasons.flatMap { section ->
-            section.episodes.flatMap { item -> item.watches.map { EpisodeViewing(section.number, item.number, it) } }
-        }.sortedByDescending { it.watch.date }
     }
     val currentProgress: @Composable () -> Unit = {
         group?.episodes?.firstOrNull { it.progressMinutes > 0 }?.let { paused ->
@@ -226,27 +153,16 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (!desktop) currentProgress()
     val log = {
         val target = suggestedEpisode(entry, openSeason)
         season = target.first
         episode = target.second
         recording = true
     }
-    if (!desktop) {
-        ExperienceCard(MediaKind.SERIES, viewings.size, viewings.firstOrNull()?.watch?.date, "seriesLog", log)
-        EpisodeHistory(viewings) { correctingId = it }
-    }
-    correctingId?.let { id ->
-        viewings.firstOrNull { it.watch.id == id }?.let { (section, number, watch) ->
-            key(id) { EpisodeEditor(library, entry, section, number, watch) { correctingId = null } }
-        }
-    }
     if (mappingError) Text(stringResource(Res.string.emap_error), color = MaterialTheme.colorScheme.error)
     val tools: @Composable () -> Unit = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (desktop) StitchTextButton(log, Modifier.testTag("seriesLog")) { Text(stringResource(Res.string.series_log)) }
-            else StitchTextButton({ editing = true }, Modifier.testTag("seriesEdit")) { Text(stringResource(Res.string.series_edit)) }
+            StitchTextButton(log, Modifier.testTag("seriesLog")) { Text(stringResource(Res.string.series_log)) }
             StitchTextButton({ managing = true; marksSaved = false }, Modifier.testTag("seriesBatch")) {
                 Text(stringResource(Res.string.series_batch))
             }
@@ -267,7 +183,6 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
             }
         }
     }
-    if (!desktop) tools()
     if (seasonDetails) SeasonInfoDialog(library, entry, season, { seasonDetails = false }) { openSeason = it }
     if (episodeDetails) EpisodeInfoDialog(library, entry, season, episode, creatingEpisode,
         { episodeDetails = false }) { openSeason = it }
@@ -289,7 +204,7 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f, fill = desktop)) {
+                Box(Modifier.weight(1f)) {
                     LazyRow(
                         Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, PanelShape).padding(2.dp),
                         state = tabs,
@@ -302,8 +217,8 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
                             Surface(
                                 selected = selected, onClick = { openSeason = option.number },
                                 modifier = Modifier.testTag("season-" + option.number)
-                                    .then(if (desktop && layoutFontScale <= 1f) Modifier.height(24.dp)
-                                        else Modifier.heightIn(min = 44.dp)),
+                                    .then(if (!compact && layoutFontScale <= 1f) Modifier.height(24.dp)
+                                        else Modifier.heightIn(min = 48.dp)),
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (selected) MaterialTheme.colorScheme.surfaceContainerLowest
                                     else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -320,7 +235,7 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
                 }
                 if (fraction != null) {
                     val percent = (fraction * 100).toInt().toString() + "%"
-                    val progress = if (desktop && group.number > 0)
+                    val progress = if (!compact && group.number > 0)
                         stringResource(Res.string.series_detail_progress, group.number, percent) else percent
                     Text(progress, style = MaterialTheme.typography.labelMedium,
                         fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -335,11 +250,11 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
                 itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(group.expectedEpisodes?.let {
+                if (fraction == null || group.episodes.size != group.expectedEpisodes) Text(group.expectedEpisodes?.let {
                     stringResource(Res.string.season_summary, watched, group.episodes.size, it)
                 } ?: stringResource(Res.string.season_unknown, watched, group.episodes.size),
                     Modifier.testTag("seasonSummary"), style = MaterialTheme.typography.bodySmall)
-                if (desktop) currentProgress()
+                currentProgress()
             }
             if (group.expectedEpisodes != null && fraction == null) {
                 Text(stringResource(Res.string.season_outdated), color = MaterialTheme.colorScheme.error)
@@ -351,53 +266,18 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
                 if (index > 0) HorizontalDivider()
                 val label = if (group.number == 0) stringResource(Res.string.series_special_label, item.number)
                 else stringResource(Res.string.series_label, group.number, item.number)
-                if (desktop) {
-                    DesktopSeriesEpisode(group.number, item, record = {
-                        season = group.number
-                        episode = item.number
-                        recording = true
-                    }, edit = {
-                        season = group.number
-                        episode = item.number
-                        creatingEpisode = false
-                        episodeDetails = true
-                    })
-                } else {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StitchTextButton({
-                            season = group.number
-                            episode = item.number
-                            recording = true
-                        }, Modifier.weight(1f).heightIn(min = 48.dp).testTag("seriesRecord-${group.number}-${item.number}")) {
-                            StitchIcon(if (item.watched) Glyph.Check else Glyph.Play, Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(label, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
-                                if (item.title.isNotEmpty()) Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                                if (item.watched) Text(stringResource(Res.string.rewatch), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        if (!item.watched && item.progressMinutes == 0) {
-                            Text(stringResource(Res.string.series_unplayed), style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        val edit = stringResource(Res.string.episode_edit_label, label)
-                        StitchIconButton({
-                            season = group.number
-                            episode = item.number
-                            creatingEpisode = false
-                            episodeDetails = true
-                        }, Modifier.testTag("episodeDetails-${group.number}-${item.number}").semantics { contentDescription = edit }) {
-                            StitchIcon(Glyph.Edit, Modifier.size(16.dp))
-                        }
-                    }
-                    item.airedOn?.let { Text(stringResource(Res.string.episode_aired, it.toString()),
-                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
+                DesktopSeriesEpisode(group.number, item, record = {
+                    season = group.number
+                    episode = item.number
+                    recording = true
+                }, edit = {
+                    season = group.number
+                    episode = item.number
+                    creatingEpisode = false
+                    episodeDetails = true
+                })
                 item.origin?.let { TvMazeEpisodeCredit(it) }
                 if (mappingStore != null) byEpisode[item.id].orEmpty().forEach { MappingFacts(mappingStore, it) }
-                if (!desktop && item.progressMinutes > 0) Text(episodeProgressLabel(item.progressMinutes),
-                    Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 if (item.seenWithoutHistory && item.watches.isEmpty()) {
                     key(item.id) { ImportedMark(label) { library.clearSeenFlag(item.id) } }
                 }
@@ -407,13 +287,7 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
             StitchTextButton({ limit += 20 }, Modifier.testTag("moreEpisodes")) { Text(stringResource(Res.string.series_more)) }
         }
     }
-    if (desktop) tools()
-    if (editing) SeriesEditor(library, entry) { editing = false }
-    if (!desktop && details.note.isNotBlank()) {
-        Text(stringResource(Res.string.series_note), style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(details.note, style = MaterialTheme.typography.bodyMedium)
-    }
+    tools()
     if (recording) EpisodeEditor(library, entry, season, episode) { recording = false }
 }
 

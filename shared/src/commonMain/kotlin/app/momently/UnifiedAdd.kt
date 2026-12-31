@@ -104,6 +104,7 @@ internal fun AddForm(
 ) {
     val compact = LocalShellCompact.current
     val gutter = if (compact) 16.dp else 24.dp
+    val moviePreview = !compact && draft.kind == MediaKind.MOVIE && draft.source != null
     // A cancelled switch must never be replayed by a later cancel action.
     SideEffect { draft.afterClose = null }
     val colors = MaterialTheme.colorScheme
@@ -116,21 +117,34 @@ internal fun AddForm(
                 .fillMaxWidth().padding(gutter), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 draft.source?.let { source ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        CandidateImage(draft.kind, source, Modifier.width(if (compact) 80.dp else 96.dp).aspectRatio(if (draft.kind == MediaKind.MUSIC) 1f else .7f).clip(PanelShape))
+                        CandidateImage(draft.kind, source, Modifier.width(if (compact || moviePreview) 80.dp else 96.dp).aspectRatio(when { moviePreview -> 2f / 3f; draft.kind == MediaKind.MUSIC -> 1f; else -> .7f }).clip(PanelShape))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             val handler = LocalUriHandler.current
                             var unavailable by remember { mutableStateOf(false) }
                             val label = stringResource(Res.string.metadata_source, source.provider.label)
-                            Text(stringResource(Res.string.add_note, source.provider.label), style = MaterialTheme.typography.labelSmall,
-                                color = colors.primary, modifier = Modifier.testTag("entrySource")
-                                    .clickable(onClickLabel = label) {
-                                        unavailable = runCatching {
-                                            require(source.sourceUrl.startsWith("https://"))
-                                            handler.openUri(source.sourceUrl)
-                                        }.isFailure
-                                    })
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                val badge = if (moviePreview) Modifier.background(colors.surfaceContainerLow,
+                                    MaterialTheme.shapes.extraSmall).padding(horizontal = 8.dp, vertical = 2.dp) else Modifier
+                                Text(if (moviePreview) source.provider.label else stringResource(Res.string.add_note, source.provider.label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (moviePreview) colors.onSurfaceVariant else colors.primary,
+                                    modifier = Modifier.weight(1f, fill = false).testTag("entrySource")
+                                        .clickable(onClickLabel = label) {
+                                            unavailable = runCatching {
+                                                require(source.sourceUrl.startsWith("https://"))
+                                                handler.openUri(source.sourceUrl)
+                                            }.isFailure
+                                        }.then(badge))
+                                if (moviePreview) StitchTextButton(cancel, Modifier.testTag("addBack"), enabled = !saving) {
+                                    StitchIcon(Glyph.Back, Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(Res.string.add_back), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                             if (unavailable) Hint(Res.string.metadata_browse_failed)
-                            Text(source.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+                            Text(source.title, style = if (moviePreview) MaterialTheme.typography.headlineLarge
+                                else MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                             if (source.provider == ProviderId.TMDB) ScreenSummary(source)
                             val info = draft.facts
                             val caption = listOfNotNull(info.originalTitles.firstOrNull(), info.dates.minOrNull()?.year?.toString(),
@@ -139,17 +153,24 @@ internal fun AddForm(
                             if (info.genres.isNotEmpty()) Text(info.genres.joinToString(" / "), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (draft.facts.directors.isNotEmpty()) {
-                        Text(stringResource(Res.string.movie_directors) + "  " + draft.facts.directors.joinToString(),
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (source.description.isNotBlank()) {
-                        var more by remember { mutableStateOf(false) }
-                        Text(source.description, Modifier.clickable { more = !more }, maxLines = if (more) Int.MAX_VALUE else 4,
-                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    if (draft.facts.directors.isNotEmpty() || source.description.isNotBlank()) {
+                        val panel = if (moviePreview) Modifier.fillMaxWidth().background(colors.surfaceContainerLow, PanelShape)
+                            .padding(14.dp) else Modifier
+                        Column(panel, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (draft.facts.directors.isNotEmpty()) {
+                                Text(stringResource(Res.string.movie_directors) + "  " + draft.facts.directors.joinToString(),
+                                    style = if (moviePreview) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium)
+                            }
+                            if (source.description.isNotBlank()) {
+                                var more by remember { mutableStateOf(false) }
+                                Text(source.description, Modifier.clickable { more = !more }, maxLines = if (more) Int.MAX_VALUE else 4,
+                                    overflow = TextOverflow.Ellipsis, style = if (moviePreview) MaterialTheme.typography.bodySmall
+                                    else MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                            }
+                        }
                     }
                     if (draft.partial) Text(stringResource(Res.string.add_partial), style = MaterialTheme.typography.bodySmall)
-                    HorizontalDivider()
+                    if (!moviePreview) HorizontalDivider()
                 }
                 content()
                 if (draft.kind != MediaKind.MOVIE) AddRecordHint(draft.kind)
@@ -157,7 +178,7 @@ internal fun AddForm(
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                if (!compact || draft.source == null) StitchOutlinedButton(cancel, Modifier.testTag("cancelEntry").heightIn(min = 48.dp), enabled = !saving, shape = PanelShape) {
+                if (!moviePreview && (!compact || draft.source == null)) StitchOutlinedButton(cancel, Modifier.testTag("cancelEntry").heightIn(min = 48.dp), enabled = !saving, shape = PanelShape) {
                     Text(stringResource(Res.string.cancel_label))
                 }
                 StitchButton(save, (if (compact) Modifier.weight(1f) else Modifier).testTag(tag).heightIn(min = 48.dp),
@@ -351,12 +372,26 @@ internal fun UnifiedAdd(
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 12.dp else 20.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    if (compact || settings || confirming) StitchIconButton(::back, Modifier.testTag("addBack")) {
+                    if (compact || settings || confirming && (kind != MediaKind.MOVIE || chosen == null || waiting)) StitchIconButton(::back, Modifier.testTag("addBack")) {
                         val description = stringResource(if (confirming) Res.string.add_back else Res.string.server_up)
                         StitchIcon(Glyph.Back, Modifier.semantics { contentDescription = description })
                     }
-                    Text(stringResource(if (settings) Res.string.add_setup else label), Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge)
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(if (settings) Res.string.add_setup else label), Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge)
+                        if (!compact && !settings && kind == MediaKind.MOVIE && chosen != null && chosen.provider in providers) {
+                            Row(Modifier.weight(1f, fill = false)
+                                .background(colors.surfaceContainerLow, MaterialTheme.shapes.small)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.size(6.dp).background(colors.primary, androidx.compose.foundation.shape.CircleShape))
+                                Text(chosen.provider.label + " · " + stringResource(Res.string.add_source_ready), Modifier.testTag("addActiveProvider"),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
                     if (!settings && !confirming && data != null) {
                         val action = stringResource(Res.string.add_source_hint)
                         StitchTextButton(::configure, Modifier.testTag("addSettings").semantics { contentDescription = action }) {

@@ -42,7 +42,7 @@ class ManualDraftFlowTest {
                 await("draftKeepEditing").assertIsFocused().performKeyInput { pressKey(Key.Escape) }
                 await("movieTitle").assertTextContains("North")
                 click("save")
-                click("logWatch")
+                await("logWatch").assertIsDisplayed().performClick()
                 await("watchNote").performTextInput("Festival matinee")
                 click("cancelEntry")
                 await("draftKeepEditing").assertIsFocused().performClick()
@@ -50,11 +50,11 @@ class ManualDraftFlowTest {
                 click("cancelEntry")
                 click("draftConfirm")
                 onNodeWithTag("watchNote").assertDoesNotExist()
-                await("movieDetails").performScrollToNode(hasTestTag("movieBack"))
-                await("movieBack").performClick()
+                await("movieDetails").performScrollToKey("panel")
+                await("movieBack").assertIsDisplayed().performClick()
                 await("movieCard").performClick()
                 await("movieHistory").assertTextContains("0", substring = true)
-                click("logWatch")
+                await("logWatch").assertIsDisplayed().performClick()
                 await("watchNote").assert(!hasText("Festival matinee"))
                 click("cancelEntry")
             }

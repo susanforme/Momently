@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -20,9 +21,11 @@ import kotlinx.coroutines.flow.combine
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-private fun MovieColumns(columns: Int, count: Int, gap: Int = 12, item: @Composable (Int) -> Unit) {
+private fun MovieColumns(columns: Int, count: Int, gap: Int = 12, compactCards: Boolean = false, item: @Composable (Int) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val perRow = (maxWidth / (224.dp * layoutFontScale)).toInt().coerceIn(1, columns)
+        val perRow = if (LocalShellCompact.current && compactCards) {
+            if (maxWidth >= 280.dp * layoutFontScale) 2 else 1
+        } else (maxWidth / (224.dp * layoutFontScale)).toInt().coerceIn(1, columns)
         Column(verticalArrangement = Arrangement.spacedBy(gap.dp)) {
             for (start in 0 until count step perRow) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
@@ -39,6 +42,7 @@ private fun MovieColumns(columns: Int, count: Int, gap: Int = 12, item: @Composa
 @Composable
 internal fun MovieCredits(movie: Movie, source: MetadataCandidate?, director: String) {
     val colors = MaterialTheme.colorScheme
+    val compact = LocalShellCompact.current
     val info = source?.screen
     val cast = movie.details.cast.ifBlank { info?.cast.orEmpty() }
     val people = remember(director, cast) {
@@ -47,18 +51,18 @@ internal fun MovieCredits(movie: Movie, source: MetadataCandidate?, director: St
         names(director).map { it to Res.string.movie_directors } + names(cast).map { it to Res.string.movie_cast }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        MoviePageHeading(stringResource(Res.string.movie_page_people), stringResource(Res.string.movie_page_people_hint))
+        MoviePageHeading(stringResource(Res.string.movie_page_people))
         if (people.isEmpty()) Text(stringResource(Res.string.movie_page_no_people), style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant)
-        else MovieColumns(3, people.size) { index ->
+        else MovieColumns(3, people.size, if (compact) 8 else 12, compactCards = true) { index ->
             val (name, role) = people[index]
             ShelfRows {
-                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).background(colors.surfaceContainerLow, CircleShape),
+                    Box(Modifier.size(if (compact) 36.dp else 40.dp).background(colors.surfaceContainerLow, CircleShape),
                         contentAlignment = Alignment.Center) { Text(name.take(1), style = MaterialTheme.typography.titleMedium) }
                     Column(Modifier.weight(1f)) {
-                        Text(name, style = MaterialTheme.typography.labelLarge)
+                        Text(name, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge)
                         Text(stringResource(role), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
@@ -70,7 +74,7 @@ internal fun MovieCredits(movie: Movie, source: MetadataCandidate?, director: St
             MoviePageHeading(stringResource(Res.string.movie_page_release))
             val facts = listOf(
                 stringResource(Res.string.movie_premiere) to (movie.details.premiereDate?.toString() ?: info?.date.orEmpty()),
-                stringResource(Res.string.movie_page_tmdb) to source?.let { "tmdb:" + it.externalId }.orEmpty(),
+                stringResource(Res.string.movie_page_edition) to movie.listEdition()?.name.orEmpty(),
                 stringResource(Res.string.movie_page_region) to info?.countries.orEmpty(),
                 stringResource(Res.string.movie_page_language) to info?.language.orEmpty(),
             )
@@ -166,18 +170,28 @@ internal fun DesktopMovieGallery(ref: MediaRef, open: () -> Unit) {
             }
         }.catch { emit(emptyList()) }
     }.collectAsState(emptyList())
-    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        MoviePageHeading(stringResource(Res.string.movie_page_pictures),
-            stringResource(Res.string.movie_page_picture_count, pictures.size)) {
-            SettingsAction(stringResource(Res.string.movie_page_upload), "artworkOpen", Glyph.Plus, click = open)
+    val compact = LocalShellCompact.current
+    val heading = stringResource(Res.string.movie_page_pictures)
+    val upload = stringResource(Res.string.movie_page_upload)
+    Column(Modifier.padding(top = if (compact) 0.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+        if (compact) MoviePageHeading("$heading (${pictures.size})") {
+            StitchTextButton(open, Modifier.testTag("artworkOpen"), contentPadding = PaddingValues(4.dp)) {
+                StitchIcon(Glyph.Download, Modifier.size(15.dp).rotate(180f))
+                Spacer(Modifier.width(4.dp))
+                Text(upload, style = MaterialTheme.typography.labelSmall)
+            }
+        } else MoviePageHeading(heading, stringResource(Res.string.movie_page_picture_count, pictures.size)) {
+            SettingsAction(upload, "artworkOpen", Glyph.Plus, click = open)
         }
-        MovieColumns(3, pictures.size) { index ->
+        MovieColumns(3, pictures.size, if (compact) 8 else 12, compactCards = true) { index ->
             val (role, picture) = pictures[index]
             val label = stringResource(role.labelResource)
             ShelfRows {
                 CoverImage(picture, label, Modifier.fillMaxWidth().aspectRatio(16f / 9)
                     .background(colors.surfaceContainerLow))
-                Text(label, Modifier.padding(12.dp), style = MaterialTheme.typography.labelLarge,
+                Text(label, Modifier.padding(if (compact) 8.dp else 12.dp),
+                    style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

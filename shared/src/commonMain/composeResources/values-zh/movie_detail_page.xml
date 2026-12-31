@@ -9,16 +9,13 @@
     <string name="movie_page_credits">演职员与资料</string>
     <string name="movie_page_profile">个人档案</string>
     <string name="movie_page_versions">本地媒体版本</string>
-    <string name="movie_page_shared">多版本文件共用同一条电影档案与观影记录</string>
     <string name="movie_page_compare">核对多版本</string>
     <string name="movie_page_history">观影记录</string>
     <string name="movie_page_add">新增观影</string>
     <string name="movie_page_total">共 %1$s · 累计 %2$s 分钟</string>
     <string name="movie_page_people">主创与演员</string>
-    <string name="movie_page_people_hint">仅作信息展示，不单独建档</string>
     <string name="movie_page_no_people">暂无演职员资料，可编辑资料或关联元数据来源。</string>
     <string name="movie_page_release">发行信息</string>
-    <string name="movie_page_tmdb">TMDB 编号</string>
     <string name="movie_page_language">原始语言</string>
     <string name="movie_page_personal">个人观影档案</string>
     <string name="movie_page_first">首次观看日期</string>
@@ -28,4 +25,5 @@
     <string name="movie_page_picture_count">共 %1$d 项</string>
     <string name="movie_page_upload">上传图片</string>
     <string name="movie_page_today">设为今天</string>
+    <string name="movie_page_edition">观影版本</string>
 </resources>

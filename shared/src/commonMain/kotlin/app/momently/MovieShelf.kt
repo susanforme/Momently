@@ -1,11 +1,9 @@
 package app.momently
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,11 +11,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -153,8 +148,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             val dateWidth = (maxWidth - 652.dp).coerceIn(100.dp, 180.dp)
             val empty = movies.isEmpty()
             val add = { editor = Editor.New }
-            val behind = if (selected == null) Modifier else Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false }
-            if (compact || selected == null) Column(Modifier.fillMaxSize().then(behind)) {
+            if (selected == null) Column(Modifier.fillMaxSize()) {
                 Column(Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
                     .padding(start = margin, end = margin, top = if (compact) 6.dp else 16.dp,
                         bottom = if (compact && !empty) 4.dp else 16.dp),
@@ -227,24 +221,14 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                 }
             }
             if (selected != null) key(selected.id) {
-                ShelfDetail(close, blocksRail = compact)
-                if (compact) {
-                    val backLabel = stringResource(Res.string.back_library)
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .45f))
-                        .clickable(interactionSource = null, indication = null, onClickLabel = backLabel, onClick = close))
-                }
-                val panel = if (compact) Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * .88f)
-                    else Modifier.fillMaxSize()
+                ShelfDetail(close, blocksRail = false)
                 Surface(
-                    panel.semantics { paneTitle = selected.title },
+                    Modifier.fillMaxSize().semantics { paneTitle = selected.title },
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    shape = if (compact) RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp) else RoundedCornerShape(0.dp),
-                    shadowElevation = if (compact) 16.dp else 0.dp,
                 ) {
                     MovieDetails(
                         movie = selected,
                         library = library,
-                        compact = compact,
                         onBack = close,
                         filteredOut = filtered.none { it.id == selected.id },
                         clearFilters = ::reset,

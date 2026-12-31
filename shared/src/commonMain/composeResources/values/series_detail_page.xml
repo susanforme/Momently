@@ -15,5 +15,8 @@
     <string name="series_detail_first">First recorded viewing</string>
     <string name="series_detail_last">Last viewing when caught up</string>
     <string name="series_detail_notes">Review and notes</string>
-    <string name="series_detail_media">Stills and custom artwork</string>
+    <string name="series_mobile_first">Started watching</string>
+    <string name="series_mobile_last">Caught up</string>
+    <string name="series_mobile_sources">Media sources</string>
+    <string name="series_source_empty">No linked media sources.</string>
 </resources>

@@ -1,5 +1,4 @@
 <resources>
     <string name="detail_back_series">Back to series</string>
-    <string name="detail_tmdb_matched">TMDB matched</string>
     <string name="index_music_album">Music album</string>
 </resources>

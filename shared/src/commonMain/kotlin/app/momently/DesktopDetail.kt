@@ -38,6 +38,12 @@ internal fun DesktopDetailHeader(
     backModifier: Modifier = Modifier, extra: @Composable RowScope.() -> Unit = {},
 ) {
     val back = stringResource(if (kind == MediaKind.MOVIE) Res.string.back_library else Res.string.detail_back_series)
+    if (LocalShellCompact.current) {
+        val movie = kind == MediaKind.MOVIE
+        CompactScreenBar(title, back, backTag, backModifier, onBack, action, actionTag,
+            if (movie) Glyph.Plus else Glyph.Check, enabled, onAction, movie)
+        return
+    }
     FlowRow(Modifier.fillMaxWidth().padding(start = 18.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.weight(1f).widthIn(min = 140.dp).align(Alignment.CenterVertically),
@@ -89,10 +95,14 @@ internal fun DesktopDetailTabs(tabs: List<DetailTab>, selected: Int, onSelect: (
 
 @Composable
 internal fun DesktopDetailHero(
-    ref: MediaRef, title: String, status: String, rating: Int?, year: Int?, matched: Boolean,
+    ref: MediaRef, title: String, status: String, rating: Int?, year: Int?,
     original: String?, credit: String?, overview: String?, metrics: List<DetailMetric>, modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    if (LocalShellCompact.current) {
+        CompactScreenHero(ref, title, status, rating, year, original, credit, overview, metrics, modifier)
+        return
+    }
     val type = MaterialTheme.typography
     val muted = colors.onSurfaceVariant
     val shape = MaterialTheme.shapes.large
@@ -111,8 +121,6 @@ internal fun DesktopDetailHero(
                             .border(1.dp, colors.outlineVariant, CircleShape).padding(horizontal = 10.dp, vertical = 2.dp),
                         style = type.labelSmall)
                     year?.let { Text(it.toString(), badge, style = type.labelMedium, fontFamily = FontFamily.Monospace) }
-                    if (matched) Text(stringResource(Res.string.detail_tmdb_matched), badge, color = muted,
-                        style = type.labelMedium, fontFamily = FontFamily.Monospace)
                     rating?.let {
                         Row(badge, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             CollectionScore(it)

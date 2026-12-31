@@ -15,5 +15,8 @@
     <string name="series_detail_first">首次观看日期</string>
     <string name="series_detail_last">追平时最近观看日期</string>
     <string name="series_detail_notes">个人短评与笔记</string>
-    <string name="series_detail_media">剧照与自定义图片</string>
+    <string name="series_mobile_first">开始追剧</string>
+    <string name="series_mobile_last">追平日期</string>
+    <string name="series_mobile_sources">媒体数据源</string>
+    <string name="series_source_empty">暂未关联媒体数据源。</string>
 </resources>

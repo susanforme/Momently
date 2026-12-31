@@ -26,21 +26,6 @@ internal fun EditionChoice(movie: Movie, selected: String?, enabled: Boolean, ch
 }
 
 @Composable
-internal fun MovieEditions(movie: Movie, library: MovieLibrary) = key(movie.id) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<MovieEdition?>(null) }
-    MovieDetailRow(stringResource(Res.string.film_editions), movie.editions.size.toString(),
-        "movieEditions", expanded) { expanded = !expanded }
-    if (expanded) MovieVersionBoard(movie, library, { expanded = false }) { expected ->
-        if (expected == null) adding = true else editing = expected
-    }
-    if (adding || editing != null) {
-        EditionDialog(movie, library, editing) { adding = false; editing = null }
-    }
-}
-
-@Composable
 internal fun EditionDialog(movie: Movie, library: MovieLibrary, expected: MovieEdition?, dismiss: () -> Unit) {
     val old = expected?.details
     var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }

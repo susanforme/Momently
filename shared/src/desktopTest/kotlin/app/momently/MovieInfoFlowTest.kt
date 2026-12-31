@@ -52,14 +52,16 @@ class MovieInfoFlowTest {
                 enter("movieSynopsis", "A crossing in winter.")
                 enter("movieReview", "First impression")
                 save()
+                await("movieRecords").assertIsSelected()
+                await("movieProfile").performScrollTo().performClick().assertIsSelected()
                 await("filmReview").assertTextContains("First impression")
                 await("editShortReview").performScrollTo().performClick()
-                enter("shortReview", "Updated from drawer")
+                enter("shortReview", "Updated from profile")
                 await("saveShortReview").performClick()
                 waitUntil(timeoutMillis = 10_000) {
-                    onAllNodes(hasTestTag("filmReview") and hasText("Updated from drawer")).fetchSemanticsNodes().isNotEmpty()
+                    onAllNodes(hasTestTag("filmReview") and hasText("Updated from profile")).fetchSemanticsNodes().isNotEmpty()
                 }
-                await("movieMore").performClick()
+                await("movieMore").performScrollTo().performClick()
                 await("editMovie").performClick()
                 await("movieYear").assertTextContains("2024")
                 await("movieInfoToggle").performScrollTo().performClick()
@@ -69,7 +71,7 @@ class MovieInfoFlowTest {
                 waitUntil(timeoutMillis = 10_000) {
                     onAllNodes(hasTestTag("filmReview") and hasText("Revised review")).fetchSemanticsNodes().isNotEmpty()
                 }
-                onNodeWithTag("movieDetails").performScrollToNode(hasTestTag("filmSynopsis"))
+                onNodeWithTag("movieDetails").performScrollToKey("summary")
                 onNodeWithTag("filmSynopsis").assertTextContains("A crossing in winter.")
             }
             val film = runBlocking { library.movies.entries.first().single() }
