@@ -125,16 +125,18 @@ class EnrichmentTest {
     }
 
     @Test
-    fun exceeding32MiBEvictsLeastRecentlyReadRemoteBytes() = withDatabase { path ->
+    fun exceeding32MiBRetainsAllSavedDownloadsUntilManualCleanup() = withDatabase { path ->
         path.useLibrary {
             val refs = List(7) { MediaRef(MediaKind.MOVIE, movies.addMovie("Movie $it", null, null, null)) }
             val large = remote.copy(bytes = ByteArray(MAX_ARTWORK_BYTES) { it.toByte() })
             refs.take(6).forEach { enrichment.setArtwork(it, large) }
             assertContentEquals(large.bytes, enrichment.artwork(refs[0]).first()?.bytes)
             enrichment.setArtwork(refs.last(), large)
-            assertEquals(remote.copy(bytes = null), enrichment.artwork(refs[1]).first())
+            assertContentEquals(large.bytes, enrichment.artwork(refs[1]).first()?.bytes)
             assertContentEquals(large.bytes, enrichment.artwork(refs[0]).first()?.bytes)
             assertContentEquals(large.bytes, enrichment.artwork(refs.last()).first()?.bytes)
+            enrichment.clearCache()
+            for (ref in refs) assertEquals(remote.copy(bytes = null), enrichment.artwork(ref).first())
         }
     }
 
@@ -182,7 +184,7 @@ class EnrichmentTest {
             assertTrue(thumbs.listFiles().isNullOrEmpty())
             assertContentEquals(file.bytes, originals.listFiles()!!.single().readBytes())
             enrichment.setArtwork(ref, remote)
-            assertTrue(originals.listFiles().isNullOrEmpty())
+            assertTrue(originals.listFiles()!!.none { it.isFile })
             assertContentEquals(preview, enrichment.thumbnail(ref) { preview }.first()?.bytes)
             enrichment.clearCache()
             assertNull(enrichment.thumbnail(ref) { error("Cannot render evicted cover") }.first())
@@ -196,7 +198,7 @@ class EnrichmentTest {
         path.useLibrary {
             val ref = MediaRef(MediaKind.MOVIE, movies.addMovie("Test", null, null, null))
             enrichment.setArtwork(ref, file)
-            Files.writeString(path.resolveSibling("library.db.cache"), "Not a directory")
+            Files.writeString(path.resolveSibling("library.db.originals/saved-images"), "Not a directory")
             assertFailsWith<java.io.IOException> { enrichment.setArtwork(ref, remote) }
             assertContentEquals(file.bytes, enrichment.artwork(ref).first()?.bytes)
         }
@@ -270,7 +272,9 @@ class EnrichmentTest {
             enrichment.setArtwork(ref, remote, ArtworkRole.BACKDROP)
             enrichment.thumbnail(ref) { bytes }.first()
             assertEquals(ArtworkUsage(1_200_017, 3, bytes.size.toLong()), enrichment.artworkUsage())
-            path.resolveSibling("library.db.cache/downloads").toFile().deleteRecursively()
+            path.resolveSibling("library.db.cache").toFile().deleteRecursively()
+            assertEquals(3L, enrichment.artworkUsage().downloads)
+            path.resolveSibling("library.db.originals/saved-images").toFile().deleteRecursively()
             assertEquals(0L, enrichment.artworkUsage().downloads)
             enrichment.clearCache()
             assertEquals(ArtworkUsage(1_200_017, 0, 0), enrichment.artworkUsage())
@@ -357,9 +361,10 @@ class EnrichmentTest {
         }
         db.useLibrary {
             assertTrue(enrichment.links(movie).first().isEmpty())
-            assertNull(enrichment.artwork(movie).first())
+            assertContentEquals(poster.bytes, enrichment.artwork(movie).first()?.bytes)
             assertEquals(1, enrichment.links(series).first().size)
             enrichment.clearTmdb()
+            assertNull(enrichment.artwork(movie).first())
             assertTrue(enrichment.links(series).first().isEmpty())
             assertEquals(ArtworkSource.FILE, enrichment.artwork(series).first()?.source)
             assertEquals("My movie", movies.entries.first().single().title)

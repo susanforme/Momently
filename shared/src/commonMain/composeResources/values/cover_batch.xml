@@ -1,6 +1,6 @@
 <resources>
     <string name="fill_covers">Fill missing covers</string>
-    <string name="fill_help">This scan stays on your device. Download a preview or confirm selected covers to contact their linked sources. Existing artwork is protected. Downloaded images use temporary cache only.</string>
+    <string name="fill_help">This scan stays on your device. Download a preview or confirm selected covers to contact their linked sources. Existing artwork is protected. Saved covers stay on this device until you clear them in Settings.</string>
     <string name="fill_empty">No missing covers found.</string>
     <string name="fill_scan">Scan again</string>
     <string name="fill_not_linked">Use Match library sources for movies, series and games, or link a source in the entry details.</string>

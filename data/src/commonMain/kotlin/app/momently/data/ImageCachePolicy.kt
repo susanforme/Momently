@@ -12,11 +12,12 @@ internal class DownloadedImage(val bytes: ByteArray, val expiresAt: Long)
 
 // This client has no conditional revalidation or untransformed-only display path.
 // Decline responses requiring either, even when offline storage was requested.
-internal fun imageExpiry(headers: Headers, now: Long = artworkNow()): Long {
+internal fun imageExpiry(headers: Headers, now: Long = artworkNow(), retainOffline: Boolean = false): Long {
     val directives = headers.getAll(HttpHeaders.CacheControl).orEmpty()
         .flatMap { it.split(',') }.map { it.trim().lowercase() }
     fun String.name() = substringBefore('=').trim()
     require(directives.none { it.name() in setOf("no-store", "no-cache", "no-transform") })
+    if (retainOffline) require(directives.none { it.name() == "must-revalidate" })
     val ages = directives.filter { it.name() == "max-age" }
     require(ages.size <= 1)
     fun seconds(input: String): Long {

@@ -30,7 +30,7 @@ WHERE media_kind = ? AND media_id = ? AND provider = ? AND external_id = ? AND l
 
 -- Scan identities and references only. Never materialize original files or user notes.
 coverOptions:
-SELECT m.kind, m.id, m.title, a.art_source, a.url, a.file_key, c.expires_at,
+SELECT m.kind, m.id, m.title, a.art_source, a.url, a.file_key,
        l.provider, l.external_id, l.image_url, l.screen_expires, l.language,
        h.external_id AS epic_id, h.icon_url AS epic_image, hidden.media_id AS hidden_id
 FROM (
@@ -45,7 +45,6 @@ FROM (
     UNION ALL SELECT 'MUSIC', id, title FROM music_song WHERE :kind = ''
 ) m
 LEFT JOIN artwork a ON m.kind = a.media_kind AND m.id = a.media_id AND a.role = 'COVER'
-LEFT JOIN artwork_cache c ON c.file_key = a.file_key
 LEFT JOIN metadata_link l ON m.kind = l.media_kind AND m.id = l.media_id
 LEFT JOIN game_holding h ON m.kind = 'GAME' AND h.game_id = m.id AND h.store = 'EPIC' AND h.icon_url IS NOT NULL
 LEFT JOIN hidden_auto_cover hidden ON hidden.media_kind = m.kind AND hidden.media_id = m.id

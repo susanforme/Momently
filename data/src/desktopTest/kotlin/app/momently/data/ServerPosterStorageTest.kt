@@ -48,9 +48,10 @@ class ServerPosterStorageTest {
     }
 
     private fun Path.cacheCount(): Long {
-        val cache = resolveSibling("$fileName.cache")
-        if (!Files.exists(cache)) return 0
-        return Files.walk(cache).use { stream -> stream.filter { Files.isRegularFile(it) }.count() }
+        val folders = listOf(resolveSibling("$fileName.cache"), resolveSibling("$fileName.originals/saved-images"))
+        return folders.filter { Files.exists(it) }.sumOf { directory ->
+            Files.walk(directory).use { stream -> stream.filter { Files.isRegularFile(it) }.count() }
+        }
     }
 
     @Test
@@ -101,7 +102,7 @@ class ServerPosterStorageTest {
             val row = importFilm(home)
             enrichment.setArtwork(row.ref, row.poster())
             enrichment.thumbnail(row.ref) { image(6).bytes!! }.first()
-            val downloads = path.resolveSibling("library.db.cache/downloads")
+            val downloads = path.resolveSibling("library.db.originals/saved-images")
             val key = Files.list(downloads).use { it.findFirst().get() }
             // A non-empty directory cannot be deleted, even by a privileged test runner.
             Files.delete(key)

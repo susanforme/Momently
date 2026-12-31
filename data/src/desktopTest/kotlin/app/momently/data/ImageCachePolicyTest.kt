@@ -9,12 +9,19 @@ import java.sql.DriverManager
 import javax.imageio.ImageIO
 import kotlin.test.*
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
 
 class ImageCachePolicyTest {
+    @Test
+    fun pinnedDownloadsMustBeFreshAndAllowReuseOffline() {
+        for (directive in listOf("public, must-revalidate", "no-cache", "no-store", "max-age=0")) {
+            assertFails { imageExpiry(headersOf("Cache-Control", directive), retainOffline = true) }
+        }
+        val now = artworkNow()
+        assertEquals(now + 60_000, imageExpiry(headersOf("Cache-Control", "public, max-age=60"), now, true))
+    }
+
     @Test
     fun deadlinesRespectAgeExpiryAndLocalCap() {
         val now = 1445412480000L
@@ -33,18 +40,20 @@ class ImageCachePolicyTest {
     }
 
     @Test
-    fun anOpenViewStopsShowingExpiredBytesWithoutRefetching() = runBlocking {
+    fun aSavedImageOutlivesThePreviewDeadline() = runBlocking {
         val folder = Files.createTempDirectory("expiry")
         val library = openMediaLibrary(folder.resolve("test.db"))
         try {
             val ref = MediaRef(MediaKind.MOVIE, library.movies.addMovie("Film", null, null, null))
             val image = Artwork(ArtworkSource.URL, "https://example.org/title.png", 1, 1, byteArrayOf(1))
             val store = library.enrichment
-            store.setArtwork(ref, image.copy(expiresAtMillis = artworkNow() + 1500))
-            val events = withTimeout(10_000) { store.artwork(ref).take(2).toList() }
-            assertNotNull(events.first()?.bytes)
-            assertNull(events.last()?.bytes)
-            assertEquals(image.url, events.last()?.url)
+            val deadline = artworkNow() + 1500
+            store.setArtwork(ref, image.copy(expiresAtMillis = deadline))
+            delay((deadline - artworkNow()).coerceAtLeast(0) + 20)
+            assertContentEquals(image.bytes, store.artwork(ref).first()?.bytes)
+            store.clearCache()
+            assertNull(store.artwork(ref).first()?.bytes)
+            assertEquals(image.url, store.artwork(ref).first()?.url)
             assertEquals(0L, store.artworkUsage().downloads)
         } finally {
             library.close()
@@ -53,7 +62,7 @@ class ImageCachePolicyTest {
     }
 
     @Test
-    fun reopenExpiresBothSizesAndStaleConsentCannotReplaceAnOriginal() = runBlocking {
+    fun reopenRetainsBothSizesAndStaleConsentCannotReplaceAnOriginal() = runBlocking {
         val folder = Files.createTempDirectory("expiry")
         val path = folder.resolve("test.db")
         try {
@@ -81,8 +90,10 @@ class ImageCachePolicyTest {
             val reopened = openMediaLibrary(path)
             try {
                 val store = reopened.enrichment
+                assertEquals(ArtworkUsage(bytes.size.toLong(), bytes.size.toLong(), bytes.size.toLong()), store.artworkUsage())
+                assertContentEquals(bytes, store.thumbnail(ref) { error("Already rendered") }.first()?.bytes)
+                store.clearCache()
                 assertEquals(ArtworkUsage(bytes.size.toLong(), 0, 0), store.artworkUsage())
-                assertNull(store.thumbnail(ref) { error("Never render expired artwork") }.first())
                 assertEquals(image.url, store.artwork(ref).first()?.url)
                 assertContentEquals(bytes, store.artwork(ref, ArtworkRole.LOGO).first()?.bytes)
             } finally {

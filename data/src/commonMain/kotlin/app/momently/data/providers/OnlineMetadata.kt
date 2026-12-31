@@ -42,9 +42,10 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
     override suspend fun get(url: String, parameters: Map<String, String>): String =
         fetch(url, parameters, MAX_METADATA_BYTES, image = false).decodeToString(throwOnInvalidSequence = true)
 
-    suspend fun cover(url: String, archive: Boolean = false): DownloadedImage {
+    suspend fun cover(url: String, archive: Boolean = false, retainOffline: Boolean = false): DownloadedImage {
         var deadline = 0L
-        val bytes = fetch(url, emptyMap(), MAX_ARTWORK_BYTES, image = true, archive = archive) { deadline = it }
+        val bytes = fetch(url, emptyMap(), MAX_ARTWORK_BYTES, image = true, archive = archive,
+            retainOffline = retainOffline) { deadline = it }
         return DownloadedImage(bytes, deadline)
     }
 
@@ -89,7 +90,7 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
         var address = url
         repeat(4) {
             try {
-                return cover(address, archive = true)
+                return cover(address, archive = true, retainOffline = true)
             } catch (redirect: ArchiveRedirect) {
                 require(redirect.location.length <= 1024 && allowed.matches(redirect.location))
                 address = redirect.location
@@ -100,7 +101,7 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
 
     private suspend fun fetch(
         url: String, params: Map<String, String>, limit: Int, image: Boolean, archive: Boolean = false, bearer: String? = null,
-        expires: (Long) -> Unit = {},
+        retainOffline: Boolean = false, expires: (Long) -> Unit = {},
     ): ByteArray {
         require(Url(url).protocol == URLProtocol.HTTPS)
         return client.prepareGet(url) {
@@ -119,7 +120,7 @@ internal class ProviderTransport(private val client: HttpClient) : MetadataHttp 
             if (image) {
                 require(type == ContentType.Image.JPEG || type == ContentType.Image.PNG)
                 val deadline = try {
-                    imageExpiry(response.headers)
+                    imageExpiry(response.headers, retainOffline = retainOffline)
                 } catch (_: Exception) {
                     throw ImageCacheDenied()
                 }
@@ -344,7 +345,8 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
 
     override suspend fun download(source: ArtworkSource, url: String): Artwork = withContext(Dispatchers.Default) {
         val address = checkedCoverUrl(source, url)
-        val image = if (source == ArtworkSource.COVER_ART_ARCHIVE) transport.releaseCover(address) else transport.cover(address)
+        val image = if (source == ArtworkSource.COVER_ART_ARCHIVE) transport.releaseCover(address) else
+            transport.cover(address, retainOffline = true)
         inspectArtwork(image.bytes, source, address).copy(expiresAtMillis = image.expiresAt)
     }
 

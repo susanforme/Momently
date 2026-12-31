@@ -80,12 +80,14 @@ INSERT OR REPLACE INTO metadata_link
 VALUES (?, ?, 'TMDB', ?, ?, ?, ?, ?, ?, ?, ?);
 
 expiredScreens:
-SELECT l.media_kind, l.media_id, a.file_key FROM metadata_link l
-LEFT JOIN artwork a ON a.media_kind = l.media_kind AND a.media_id = l.media_id AND a.art_source = 'TMDB'
-WHERE l.provider = 'TMDB' AND (l.screen_expires IS NULL OR l.screen_expires <= ?);
+SELECT media_kind, media_id FROM metadata_link
+WHERE provider = 'TMDB' AND (screen_expires IS NULL OR screen_expires <= ?);
 
-deleteScreenCover:
-DELETE FROM artwork WHERE media_kind = ? AND media_id = ? AND art_source = 'TMDB';
+tmdbCoverKeys:
+SELECT file_key FROM artwork WHERE art_source = 'TMDB' AND file_key IS NOT NULL;
+
+deleteScreenCovers:
+DELETE FROM artwork WHERE art_source = 'TMDB';
 
 deleteLink:
 DELETE FROM metadata_link WHERE media_kind = ? AND media_id = ? AND provider = ?;
@@ -125,28 +127,21 @@ DELETE FROM pending_original WHERE media_kind = ? AND media_id = ?;
 saveCacheEntry:
 INSERT INTO artwork_cache(file_key, byte_count, expires_at) VALUES (?, ?, ?);
 
-cacheDeadline:
-SELECT expires_at FROM artwork_cache WHERE file_key = ?;
+legacyDownloads:
+SELECT file_key, byte_count FROM artwork_cache WHERE expires_at <> ?;
 
-expiredDownloads:
-SELECT file_key FROM artwork_cache WHERE expires_at <= ?;
+retainDownload:
+UPDATE artwork_cache SET expires_at = ? WHERE file_key = ?;
 
 missingDownloads:
 SELECT file_key FROM artwork WHERE art_source <> 'FILE' AND file_key IS NOT NULL
 AND NOT EXISTS (SELECT 1 FROM artwork_cache c WHERE c.file_key = artwork.file_key);
 
-touchCacheEntry:
-UPDATE artwork_cache SET access_sequence = (SELECT MAX(access_sequence) + 1 FROM artwork_cache)
-WHERE file_key = (SELECT file_key FROM artwork WHERE media_kind = ? AND media_id = ? AND role = ?);
-
-cachedCovers:
-SELECT file_key, byte_count FROM artwork_cache ORDER BY access_sequence DESC;
+cachedCoverKeys:
+SELECT file_key FROM artwork_cache;
 
 evictRemote:
 UPDATE artwork SET file_key = NULL WHERE file_key = ? AND art_source <> 'FILE';
-
-evictCacheEntry:
-DELETE FROM artwork_cache WHERE file_key = ?;
 
 clearRemoteKeys:
 UPDATE artwork SET file_key = NULL WHERE art_source <> 'FILE';
@@ -161,8 +156,12 @@ touchThumbnail:
 UPDATE thumbnail_cache SET access_sequence = (SELECT MAX(access_sequence) + 1 FROM thumbnail_cache)
 WHERE file_key = ?;
 
-cachedThumbnails:
-SELECT file_key, byte_count FROM thumbnail_cache ORDER BY access_sequence DESC;
+cachedThumbnailKeys:
+SELECT file_key FROM thumbnail_cache;
+
+evictableThumbnails:
+SELECT t.file_key, t.byte_count FROM thumbnail_cache t JOIN artwork a ON a.file_key = t.file_key
+WHERE a.art_source = 'FILE' ORDER BY t.access_sequence DESC;
 
 evictThumbnail:
 DELETE FROM thumbnail_cache WHERE file_key = ?;

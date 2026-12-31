@@ -18,8 +18,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okio.IOException
 
-private const val CACHE_BYTES = 32L * 1024 * 1024
 private const val THUMBNAIL_BYTES = 64L * 1024 * 1024
+private const val RETAIN_UNTIL_CLEARED = Long.MAX_VALUE
 internal val artworkWrites = Mutex()
 private val Cover.local get() = art_source == ArtworkSource.FILE.name
 private fun String.provider() = when (this) {
@@ -42,6 +42,12 @@ internal class SqlEnrichment(
 
     init {
         purgeExpired()
+        // The original download directory was OS-reclaimable. Move each indexed file once.
+        for (entry in queries.legacyDownloads(RETAIN_UNTIL_CLEARED).executeAsList()) {
+            if (files.retainDownload(entry.file_key, entry.byte_count)) {
+                queries.retainDownload(RETAIN_UNTIL_CLEARED, entry.file_key)
+            }
+        }
 
         // Each legacy import commits independently. A failed file write leaves the source intact.
         for ((kind, id) in queries.pendingOriginals().executeAsList()) {
@@ -222,46 +228,27 @@ internal class SqlEnrichment(
     private fun purgeExpired(clearScreens: Boolean = false) {
         val keys = database.transactionWithResult {
             val screens = queries.expiredScreens(if (clearScreens) Long.MAX_VALUE else artworkNow()).executeAsList()
+            // An expired metadata snapshot does not revoke a saved poster. Explicit
+            // disconnection must also remove posters whose snapshots already expired.
+            val removed = if (clearScreens) {
+                queries.tmdbCoverKeys().executeAsList().filterNotNull().also { queries.deleteScreenCovers() }
+            } else emptyList()
             for (row in screens) {
-                queries.deleteScreenCover(row.media_kind, row.media_id)
                 queries.deleteLink(row.media_kind, row.media_id, ProviderId.TMDB.name)
             }
-            val expired = queries.expiredDownloads(artworkNow()).executeAsList() +
-                queries.missingDownloads().executeAsList().filterNotNull()
-            for (key in expired) {
+            val missing = queries.missingDownloads().executeAsList().filterNotNull()
+            for (key in missing) {
                 queries.evictThumbnail(key)
-                queries.evictCacheEntry(key)
                 queries.evictRemote(key)
             }
-            expired + screens.mapNotNull { it.file_key }
+            missing + removed
         }
         for (key in keys) files.remove(false, key)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun observe(ref: MediaRef, role: ArtworkRole = ArtworkRole.COVER) = selected(ref, role).asFlow()
-        .onStart {
-            // Even an UPDATE matching no rows takes a SQLite write lock. Serialize LRU
-            // touches with the read-then-write transaction that installs a poster.
-            artworkWrites.withLock { queries.touchCacheEntry(ref.kind.name, ref.id, role.name) }
-        }
         .map { it.executeAsOneOrNull() }
         .distinctUntilChanged()
-        .transformLatest { row ->
-            val key = row?.file_key
-            if (row == null || key == null || row.local) {
-                emit(row)
-                return@transformLatest
-            }
-            val deadline = queries.cacheDeadline(key).executeAsOneOrNull() ?: 0L
-            if (deadline > artworkNow()) {
-                emit(row)
-                delay((deadline - artworkNow()).coerceAtLeast(0))
-            }
-            artworkWrites.withLock { purgeExpired() }
-            val current = selected(ref, role).executeAsOneOrNull()
-            if (current?.file_key == null) emit(current)
-        }.distinctUntilChanged()
 
     private fun Cover.load(): Artwork {
         val linkedId = if (art_source == "COVER_ART_ARCHIVE")
@@ -276,13 +263,13 @@ internal class SqlEnrichment(
         observe(ref).map { row ->
             val key = row?.file_key ?: return@map null
             artworkWrites.withLock {
-                if (!row.fresh(key) || selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
+                if (selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
                 val cached = if (refresh) null else files.read(row.local, key, preview = true)?.let {
                     try { inspectArtwork(it) } catch (_: IllegalArgumentException) { null }
                 }
                 if (cached != null && maxOf(cached.width, cached.height) <= 480) {
                     if (queries.touchThumbnail(key).value == 0L) {
-                        indexThumbnail(key, checkNotNull(cached.bytes).size)
+                        indexThumbnail(key, checkNotNull(cached.bytes).size, row.local)
                     }
                     return@map cached
                 }
@@ -293,10 +280,10 @@ internal class SqlEnrichment(
             val thumbnail = inspectArtwork(bytes)
             require(maxOf(thumbnail.width, thumbnail.height) <= 480)
             artworkWrites.withLock {
-                if (!row.fresh(key) || selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
+                if (selected(ref).executeAsOneOrNull()?.file_key != key) return@map null
                 try {
                     files.saveThumbnail(key, bytes)
-                    indexThumbnail(key, bytes.size)
+                    indexThumbnail(key, bytes.size, row.local)
                 } catch (_: IOException) {
                     // Rendering may succeed even when there is no space to cache the result.
                 }
@@ -304,15 +291,16 @@ internal class SqlEnrichment(
             thumbnail
         }.flowOn(Dispatchers.IO)
 
-    private fun indexThumbnail(key: String, size: Int) {
+    private fun indexThumbnail(key: String, size: Int, local: Boolean) {
         try {
             queries.saveThumbnail(key, size.toLong())
         } catch (failure: Throwable) {
             files.discardThumbnail(key)
             throw failure
         }
+        if (!local) return
         var total = 0L
-        for (item in queries.cachedThumbnails().executeAsList()) {
+        for (item in queries.evictableThumbnails().executeAsList()) {
             total += item.byte_count
             if (total > THUMBNAIL_BYTES) {
                 queries.evictThumbnail(item.file_key)
@@ -320,9 +308,6 @@ internal class SqlEnrichment(
             }
         }
     }
-
-    private fun Cover.fresh(key: String): Boolean =
-        local || (queries.cacheDeadline(key).executeAsOneOrNull() ?: 0L) > artworkNow()
 
     override suspend fun setArtwork(ref: MediaRef, artwork: Artwork, role: ArtworkRole) =
         storeArtwork(ref, artwork, role, null)
@@ -342,9 +327,7 @@ internal class SqlEnrichment(
         if (local || server) require(artwork.url == null)
         else require(artwork.url?.startsWith("https://", ignoreCase = true) == true)
         artworkWrites.withLock {
-            val now = artworkNow()
-            val deadline = minOf(artwork.expiresAtMillis ?: Long.MAX_VALUE, now + MAX_CACHE_MILLIS)
-            if (!local) require(deadline > now)
+            if (!local) require((artwork.expiresAtMillis ?: Long.MAX_VALUE) > artworkNow())
             val key = files.save(local, bytes)
             val retired = mutableListOf<Pair<Boolean, String>>()
             try {
@@ -382,18 +365,7 @@ internal class SqlEnrichment(
                     if (local) {
                         database.recordOriginal(key, bytes)
                     } else {
-                        queries.saveCacheEntry(key, bytes.size.toLong(), deadline)
-                        var total = 0L
-                        for (row in queries.cachedCovers().executeAsList()) {
-                            val expired = row.file_key
-                            total += row.byte_count
-                            if (total > CACHE_BYTES) {
-                                queries.evictThumbnail(expired)
-                                queries.evictCacheEntry(expired)
-                                queries.evictRemote(expired)
-                                retired += false to expired
-                            }
-                        }
+                        queries.saveCacheEntry(key, bytes.size.toLong(), RETAIN_UNTIL_CLEARED)
                     }
                 }
             } catch (failure: Throwable) {
@@ -417,8 +389,8 @@ internal class SqlEnrichment(
             val sizes = files.originalSizes()
             val usage = files.usage(
                 sizes.values.sum() + screenshots.originalBytes(),
-                queries.cachedCovers().executeAsList().mapTo(mutableSetOf()) { it.file_key },
-                queries.cachedThumbnails().executeAsList().mapTo(mutableSetOf()) { it.file_key } +
+                queries.cachedCoverKeys().executeAsList().toSet(),
+                queries.cachedThumbnailKeys().executeAsList().toSet() +
                     database.screenshotsQueries.cachedPreviews().executeAsList().map { it.file_key },
             )
             Triple(usage, sizes, queries.importedOriginals().executeAsList())

@@ -46,7 +46,7 @@ class CoverRequest internal constructor(val allowPreview: Boolean, val wikiId: S
 
 val EnrichmentStore.coverBatch: CoverBatch? get() = (this as? SqlEnrichment)?.coverBatch
 
-/** This path can fill the bounded download cache only. It never imports an original. */
+/** This path can cache downloads only. It never imports an original. */
 class CoverBatch internal constructor(
     private val db: MomentlyDatabase,
     private val files: ArtworkFiles,
@@ -108,7 +108,7 @@ class CoverBatch internal constructor(
                 return@mapNotNull CoverOffer(owner, first.title, null, CoverIssue.Protected, null, null, null)
             }
             val key = first.file_key
-            if (key != null && (first.expires_at ?: 0L) > now && files.hasDownload(key)) return@mapNotNull null
+            if (key != null && files.hasDownload(key)) return@mapNotNull null
             // Epic has a holding identity, not a metadata page. Use only its reviewed CDN reference.
             val epic = first.epic_image
             if (epic != null && isEpicArtwork(epic) && (first.art_source == ArtworkSource.EPIC.name ||

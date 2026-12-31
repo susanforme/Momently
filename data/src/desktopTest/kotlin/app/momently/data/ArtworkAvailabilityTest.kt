@@ -161,10 +161,16 @@ class ArtworkAvailabilityTest {
         val linkedFile = Files.write(Files.createDirectory(outside.resolve("downloads")).resolve(key), bytes)
         if (!cache.linkTo(outside)) return@withFolder
         assertNull(files.read(false, key))
-        assertFailsWith<IOException> { files.save(false, bytes) }
         files.remove(false, key)
         assertFailsWith<IOException> { files.clearCache() }
         assertContentEquals(bytes, Files.readAllBytes(linkedFile))
+        Files.delete(cache)
+        if (!originals.resolve("saved-images").linkTo(originals)) return@withFolder
+        assertNull(files.read(false, key))
+        assertFalse(files.hasDownload(key))
+        assertFailsWith<IOException> { files.save(false, bytes) }
+        files.remove(false, key)
+        assertFailsWith<IOException> { files.clearCache() }
         assertContentEquals(bytes, Files.readAllBytes(original))
     }
 }

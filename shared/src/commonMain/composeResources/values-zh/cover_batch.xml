@@ -1,6 +1,6 @@
 <resources>
     <string name="fill_covers">批量补图</string>
-    <string name="fill_help">扫描只在本机进行。下载预览或确认勾选项时，才会访问已关联的图片来源。保留已有封面，下载的图片仅临时缓存。</string>
+    <string name="fill_help">扫描只在本机进行。下载预览或确认勾选项时，才会访问已关联的图片来源。保留已有封面，确认下载的图片会保留在本机，可在设置中手动清除。</string>
     <string name="fill_empty">没有缺失的封面。</string>
     <string name="fill_scan">重新扫描</string>
     <string name="fill_not_linked">可用「批量匹配资料源」为电影、剧集和游戏查找来源，或在作品详情中手动关联。</string>

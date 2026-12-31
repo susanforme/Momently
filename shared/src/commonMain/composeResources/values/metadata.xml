@@ -4,7 +4,7 @@
     <string name="metadata_cover">Cover</string>
     <string name="metadata_close">Close</string>
     <string name="metadata_offline">Saved offline</string>
-    <string name="metadata_missing">Download expired or unavailable</string>
+    <string name="metadata_missing">Downloaded image unavailable on this device</string>
     <string name="metadata_load_error">Cannot read sources or artwork. Retry</string>
     <string name="metadata_link_error">Could not update this entry. Try again.</string>
     <string name="metadata_busy">This service is busy. Try again later.</string>
@@ -47,7 +47,7 @@
     <string name="metadata_remove">Remove image</string>
     <string name="metadata_remove_prompt">Remove the image for “%1$s” (%2$s) from %3$s? This removes the copy in Momently only. This cannot be undone.</string>
     <string name="metadata_clear">Clear image cache</string>
-    <string name="metadata_clear_prompt">Clear downloads and thumbnails across all collections? Original imports and links stay on this device. Remote images must be downloaded again.</string>
+    <string name="metadata_clear_prompt">Clear downloaded images and thumbnails from all sources? This includes saved covers and server posters. Game names, original imports, screenshots and links will stay on this device.</string>
     <string name="metadata_cleared">Image cache cleared.</string>
     <string name="metadata_linked_cover_removal">This will also remove the cover from this source.</string>
     <string name="metadata_games_info">FreeToGame covers free PC and browser games. Search downloads the public catalog and matches English titles locally.</string>

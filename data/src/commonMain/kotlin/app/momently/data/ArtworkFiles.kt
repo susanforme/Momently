@@ -13,15 +13,17 @@ internal class ArtworkFiles(originals: String, cache: String) {
     private val fs = FileSystem.SYSTEM
     internal val library = originals.toPath()
     private val cacheRoot = cache.toPath()
-    private val downloads = cacheRoot / "downloads"
+    private val legacyDownloads = cacheRoot / "downloads"
     private val previews = cacheRoot / "thumbs-480-v1"
+    // Keep saved images out of OS-reclaimable cache storage, separate from user originals.
+    private val retained = library / "saved-images"
 
     private fun Path.asset(key: String): Path = this / Uuid.parse(key).toString()
 
     // Check app-managed directories separately. A link in the middle of a path would
     // otherwise be followed even when metadata for its final component is safe.
     private fun directoryExists(folder: Path): Boolean {
-        val root = if (folder == library) library else cacheRoot
+        val root = if (folder == library || folder == retained) library else cacheRoot
         fun directory(path: Path): Boolean {
             val info = fs.metadataOrNull(path) ?: return false
             if (info.symlinkTarget != null || !info.isDirectory) throw IOException("Invalid artwork directory")
@@ -57,21 +59,38 @@ internal class ArtworkFiles(originals: String, cache: String) {
 
     fun save(local: Boolean, bytes: ByteArray): String {
         val key = Uuid.random().toString()
-        write(if (local) library else downloads, key, bytes)
+        write(if (local) library else retained, key, bytes)
         return key
+    }
+
+    fun retainDownload(key: String, size: Long): Boolean {
+        val bytes = readFile(legacyDownloads, key) ?: return readFile(retained, key)?.size?.toLong() == size
+        if (bytes.size.toLong() != size) return false
+        return try {
+            write(retained, key, bytes)
+            discard(legacyDownloads.asset(key))
+            true
+        } catch (_: IOException) {
+            // Leave the old download readable and retry on the next open.
+            false
+        }
     }
 
     fun saveThumbnail(key: String, bytes: ByteArray) = write(previews, key, bytes)
 
-    private fun path(local: Boolean, key: String) = (if (local) library else downloads).asset(key)
+    private fun path(local: Boolean, key: String) = (if (local) library else retained).asset(key)
 
-    fun hasDownload(key: String): Boolean =
-        directoryExists(downloads) && (regularSize(downloads.asset(key)) ?: 0L) in 1L..MAX_ARTWORK_BYTES
+    fun hasDownload(key: String): Boolean {
+        fun exists(folder: Path) =
+            directoryExists(folder) && (regularSize(folder.asset(key)) ?: 0L) in 1L..MAX_ARTWORK_BYTES
+        return try { exists(retained) || exists(legacyDownloads) } catch (_: IOException) { false }
+    }
 
     fun readThumbnail(key: String): ByteArray? = readFile(previews, key)
 
     fun read(local: Boolean, key: String, preview: Boolean = false): ByteArray? =
-        readFile(if (local) library else downloads, key, preview)
+        if (local) readFile(library, key, preview)
+        else readFile(retained, key, preview) ?: readFile(legacyDownloads, key, preview)
 
     private fun readFile(folder: Path, key: String, preview: Boolean = false): ByteArray? {
         return try {
@@ -102,6 +121,7 @@ internal class ArtworkFiles(originals: String, cache: String) {
     fun remove(local: Boolean, key: String) {
         discardThumbnail(key)
         discard(path(local, key))
+        if (!local) discard(legacyDownloads.asset(key))
     }
 
     private fun entries(folder: Path): List<Path> {
@@ -112,6 +132,7 @@ internal class ArtworkFiles(originals: String, cache: String) {
         val originals = try { entries(library) } catch (_: IOException) { return emptyMap() }
         return buildMap {
             for (entry in originals) {
+                if (entry == retained) continue
                 val size = try { regularSize(entry) } catch (_: IOException) { null }
                 if (size != null) put(entry.name, size)
             }
@@ -126,16 +147,30 @@ internal class ArtworkFiles(originals: String, cache: String) {
             if (!regular || entry.name !in keys) pending = true
             if (regular) metadata.size ?: 0L else 0L
         }
-        return ArtworkUsage(originalBytes, size(downloads, downloadKeys), size(previews, previewKeys), pending)
+        // A missing or linked originals root must still allow reporting unavailable imports.
+        val readable = try { directoryExists(library) } catch (_: IOException) {
+            pending = true
+            false
+        }
+        val savedBytes = if (readable) size(retained, downloadKeys) else 0L
+        val downloaded = size(legacyDownloads, downloadKeys) + savedBytes
+        return ArtworkUsage(originalBytes, downloaded, size(previews, previewKeys), pending)
     }
 
     fun clearCache() {
-        // Try both directories even when one is inaccessible. Never follow a directory link.
+        // Try all directories even when one is inaccessible. Never follow a directory link.
         var failed = false
-        for (folder in listOf(downloads, previews)) {
+        for (folder in listOf(legacyDownloads, previews, retained)) {
             try {
                 for (entry in entries(folder)) {
                     try {
+                        if (folder == retained) {
+                            val key = entry.name.removePrefix(".").removeSuffix(".partial")
+                            if (runCatching { Uuid.parse(key).toString() }.getOrNull() != key) {
+                                failed = true
+                                continue
+                            }
+                        }
                         if (!directoryExists(folder) || fs.metadataOrNull(entry)?.symlinkTarget != null) {
                             failed = true
                             continue

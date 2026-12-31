@@ -356,7 +356,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
                 if (image) {
                     if (type != ContentType.Image.JPEG && type != ContentType.Image.PNG) fail()
                     val deadline = try {
-                        imageExpiry(response.headers)
+                        imageExpiry(response.headers, retainOffline = true)
                     } catch (_: Exception) {
                         fail(ServerError.RESPONSE)
                     }

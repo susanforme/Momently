@@ -12,6 +12,7 @@ import io.ktor.http.headersOf
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
+import java.sql.DriverManager
 import javax.imageio.ImageIO
 import kotlin.test.*
 import kotlinx.coroutines.flow.first
@@ -63,6 +64,59 @@ class GameStoreArtworkTest {
         enrichment.unlink(offer.ref, ProviderId.STEAM)
         assertNull(enrichment.artwork(offer.ref).first())
         assertFailsWith<CoverChanged> { batch.cache(offer, image) }
+    }
+
+    @Test fun oldSteamDownloadsMoveOutOfReclaimableStorageAndStayUntilExplicitCleanup() = runBlocking {
+        val root = Files.createTempDirectory("steam-artwork")
+        val database = root.resolve("library.db")
+        val saved = root.resolve("library.db.originals/saved-images")
+        val cache = root.resolve("library.db.cache")
+        suspend fun <T> open(block: suspend MediaLibrary.() -> T): T {
+            val library = openMediaLibrary(database)
+            return try { library.block() } finally { library.close() }
+        }
+        try {
+            val ref = open {
+                val ref = MediaRef(MediaKind.GAME, games.saveGame(null, GameDraft("Portal 2")))
+                enrichment.link(ref, checkNotNull(GamePage.Steam.resolve("620")))
+                val image = inspectArtwork(jpeg, ArtworkSource.STEAM, steam)
+                assertFailsWith<IllegalArgumentException> {
+                    enrichment.setArtwork(ref, image.copy(expiresAtMillis = 1))
+                }
+                enrichment.setArtwork(ref, image.copy(expiresAtMillis = artworkNow() + 60_000))
+                assertContentEquals(jpeg, enrichment.thumbnail(ref) { jpeg }.first()?.bytes)
+                ref
+            }
+            // Recreate a legacy, indexed download with a finite cache deadline.
+            val file = Files.list(saved).use { it.findFirst().get() }
+            val legacy = Files.createDirectories(cache.resolve("downloads")).resolve(file.fileName)
+            Files.move(file, legacy)
+            DriverManager.getConnection("jdbc:sqlite:$database").use { connection ->
+                connection.createStatement().use {
+                    it.executeUpdate("UPDATE artwork_cache SET expires_at = ${artworkNow() + 60_000}")
+                }
+            }
+            open {
+                assertContentEquals(jpeg, Files.readAllBytes(file))
+                assertFalse(Files.exists(legacy))
+                assertContentEquals(jpeg, enrichment.thumbnail(ref) { error("Existing preview") }.first()?.bytes)
+                assertEquals(ArtworkUsage(0, jpeg.size.toLong(), jpeg.size.toLong()), enrichment.artworkUsage())
+                assertFalse(backup.exportJson(includeArtwork = true).contains("steamstatic.com"))
+            }
+            cache.toFile().deleteRecursively()
+            open {
+                assertContentEquals(jpeg, enrichment.artwork(ref).first()?.bytes)
+                assertTrue(checkNotNull(enrichment.coverBatch).scan().isEmpty())
+                assertContentEquals(jpeg, enrichment.thumbnail(ref) { checkNotNull(it.bytes) }.first()?.bytes)
+                enrichment.clearCache()
+                assertFalse(Files.exists(file))
+                assertNull(enrichment.artwork(ref).first()?.bytes)
+                assertEquals(ArtworkUsage(0, 0, 0), enrichment.artworkUsage())
+                assertEquals(steam, checkNotNull(enrichment.coverBatch).scan().single().address)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
     }
 
     @Test fun aSteamRelinkInvalidatesTheOldImageAndProtectsAnInterveningManualCover() = libraryTest { batch, service ->
