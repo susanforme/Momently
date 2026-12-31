@@ -41,8 +41,8 @@ private fun JsonObject.rows(table: String): Map<List<String>, JsonElement> {
     val rows = get(table)?.jsonArray?.map {
         val row = it.jsonObject
         // Store metadata is recoverable from backups. Never relay player snapshots between accounts.
-        if (table == "games" && ("steamTitles" in row || "steamAchievements" in row)) {
-            JsonObject(row - "steamTitles" - "steamAchievements")
+        if (table == "games" && ("steamTitles" in row || "steamAchievements" in row || "clientProgress" in row)) {
+            JsonObject(row - "steamTitles" - "steamAchievements" - "clientProgress")
         } else row
     }.orEmpty()
     if (table == "credits") return rows.groupBy { key(table, it) }.mapValues { JsonArray(it.value) }

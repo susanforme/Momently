@@ -53,11 +53,12 @@ data class Game(
     val details: GameDraft,
     val sessions: List<GameSession>,
     val holdings: List<GameHolding> = emptyList(),
+    val consoleMinutes: Long? = null,
 ) {
     val manualMinutes: Long = details.priorMinutes + sessions.sumOf { it.minutes.toLong() }
     // A dated local note may describe play already counted by the store.
     val storeMinutes: Long? = holdings.mapNotNull { it.item.minutes }.takeIf { it.isNotEmpty() }?.sum()
-    val totalMinutes: Long = storeMinutes ?: manualMinutes
+    val totalMinutes: Long = storeMinutes ?: consoleMinutes ?: manualMinutes
 
     fun matches(query: String): Boolean = with(details) {
         val term = query.trim()

@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS client_progress (
+    identity TEXT NOT NULL PRIMARY KEY,
+    game_id TEXT NOT NULL REFERENCES game_entry(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL,
+    total_minutes INTEGER,
+    payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS client_progress_game ON client_progress(game_id);

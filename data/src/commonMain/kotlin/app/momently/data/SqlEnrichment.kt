@@ -36,6 +36,7 @@ internal class SqlEnrichment(
     val libraryMatches = LibraryMatchStore(database)
     val steamTitleStore = SteamTitleStore(database)
     val achievements = AchievementStore(database)
+    val clientProgress = ClientProgressStore(database)
     val coverBatch: CoverBatch = CoverBatch(database, files) { offer, image ->
         storeArtwork(offer.ref, image, ArtworkRole.COVER, offer)
     }

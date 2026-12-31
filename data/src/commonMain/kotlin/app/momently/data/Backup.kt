@@ -131,7 +131,7 @@ internal class SqlLibraryBackup(
             version = ARTWORK_VERSION, steamApps = emptyList(),
             artwork = if (artwork) database.portableArtwork(files, refs, MAX_VERSION_BYTES, embedFiles = false)
                 else PortableArtwork(emptyList(), emptyList()),
-        ).withSteamMetadata(database)
+        ).withGameMetadata(database)
         records.validate()
         return Json.encodeToString(Snapshot.serializer(), records).also { it.checkSize(MAX_VERSION_BYTES) }
     }
@@ -159,7 +159,7 @@ internal class SqlLibraryBackup(
 
     private fun snapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
         database.transactionWithResult {
-            readSnapshot(includeArtwork, refs, maxBytes).withSteamMetadata(database)
+            readSnapshot(includeArtwork, refs, maxBytes).withGameMetadata(database)
         }
 
     private fun readSnapshot(includeArtwork: Boolean, refs: Set<MediaRef>?, maxBytes: Int): Snapshot =
@@ -218,12 +218,12 @@ internal class SqlLibraryBackup(
         database.transaction {
             // Compare the exact journal reviewed, including insertion order and trash.
             val current = readSnapshot(false, null, MAX_VERSION_BYTES)
-            if (Json.encodeToString(Snapshot.serializer(), current.withSteamMetadata(database)) != expected) {
+            if (Json.encodeToString(Snapshot.serializer(), current.withGameMetadata(database)) != expected) {
                 throw ImportChangedException()
             }
-            val records = target.withoutSteamMetadata()
+            val records = target.withoutGameMetadata()
             if (current != records) insert(database.applyUpdates(current, records))
-            database.restoreSteamMetadata(target)
+            database.restoreGameMetadata(target)
         }
     }
 
@@ -293,7 +293,7 @@ internal class SqlLibraryBackup(
                 // A successful preview never authorizes overwriting intervening changes.
                 revalidate()
                 insert(snapshot)
-                database.restoreSteamMetadata(snapshot)
+                database.restoreGameMetadata(snapshot)
                 snapshot.artwork?.restore(database, files, staged)
                 importFiles(staged)
             }
@@ -729,6 +729,11 @@ private data class Snapshot(
 
         val gameIds = games.ids { it.id }
         games.flatMap { it.holdings }.requireUnique { it.item.key }
+        games.flatMap { it.clientProgress }.requireUnique { it.identity }
+        games.forEach { game ->
+            game.clientProgress.forEach { it.validate() }
+            require(game.clientProgress.count { it.platform == PlatformSource.SWITCH } <= 1)
+        }
         gameAliases.ids { it.alias }
         gameAliases.forEach { require(it.alias !in gameIds && it.gameId in gameIds) }
         require(steamApps.isEmpty() || artwork == null)
@@ -898,28 +903,36 @@ private fun Snapshot.steamLinks(): Map<String, String> =
 
 // Only export names with a single unambiguous owner in this file. A lookup started
 // from an abandoned draft may have already saved names in the same database.
-private fun Snapshot.withSteamMetadata(db: MomentlyDatabase): Snapshot {
+private fun Snapshot.withGameMetadata(db: MomentlyDatabase): Snapshot {
     if (games.isEmpty()) return this
     val names = db.steamTitlesQueries.allSteamTitles(::SteamNameRow).executeAsList().groupBy { it.appId }
     val sets = db.steamAchievementsQueries.allSets().executeAsList().groupBy { it.game_id }
-    if (names.isEmpty() && sets.isEmpty()) return this
+    val progress = db.clientProgressQueries.allRecords().executeAsList().groupBy { it.game_id }
+    if (names.isEmpty() && sets.isEmpty() && progress.isEmpty()) return this
     val links = steamLinks()
     return copy(games = games.map { game ->
-        val id = game.steamAppId(links[game.id]) ?: return@map game
+        val entry = game.copy(clientProgress = progress[game.id].orEmpty().map { decodeProgress(it.payload) })
+        val id = game.steamAppId(links[game.id]) ?: return@map entry
         val achievements = sets[game.id].orEmpty().filter { it.app_id == id }.map {
             db.achievementSet(game.id, it.account, id, it.language, it.checked_at)
         }
-        game.copy(steamTitles = names[id].orEmpty(), steamAchievements = achievements)
+        entry.copy(steamTitles = names[id].orEmpty(), steamAchievements = achievements)
     })
 }
 
-private fun Snapshot.withoutSteamMetadata(): Snapshot {
-    if (games.none { it.steamTitles.isNotEmpty() || it.steamAchievements.isNotEmpty() }) return this
-    return copy(games = games.map { it.copy(steamTitles = emptyList(), steamAchievements = emptyList()) })
+private fun Snapshot.withoutGameMetadata(): Snapshot {
+    if (games.none { it.steamTitles.isNotEmpty() || it.steamAchievements.isNotEmpty() || it.clientProgress.isNotEmpty() }) return this
+    return copy(games = games.map { it.copy(steamTitles = emptyList(), steamAchievements = emptyList(), clientProgress = emptyList()) })
 }
 
-private fun MomentlyDatabase.restoreSteamMetadata(snapshot: Snapshot) {
+private fun MomentlyDatabase.restoreGameMetadata(snapshot: Snapshot) {
+    val records = clientProgressQueries.allRecords().executeAsList().associateBy { it.identity }
     for (game in snapshot.games) {
+        for (item in game.clientProgress) {
+            val prior = records[item.identity]
+            if (prior == null) writeProgress(game.id, item)
+            else require(prior.game_id == game.id)
+        }
         if (game.steamAchievements.isEmpty()) continue
         val local = steamAchievementsQueries.setsForGame(game.id).executeAsList()
         for (set in game.steamAchievements) {
@@ -1166,6 +1179,7 @@ private data class GameRow(
     val origins: List<GameFactOrigin> = emptyList(),
     val steamTitles: List<SteamNameRow> = emptyList(),
     val steamAchievements: List<GameAchievementSet> = emptyList(),
+    val clientProgress: List<PlatformSnapshot> = emptyList(),
 ) {
     val displayTitle: String get() = customTitle.ifBlank { title }
 

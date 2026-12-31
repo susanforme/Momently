@@ -38,7 +38,7 @@ internal fun MomentlyDatabase.insertHolding(gameId: String, holding: GameHolding
 
 // Use the same work entry on independent devices importing the same storefront product.
 // Hardware, account names and localized titles do not participate in the identifier.
-private fun StoreGame.entryId() = "store-" + "momently:$store:$externalId".encodeUtf8().sha256().hex()
+internal fun StoreGame.entryId() = "store-" + "momently:$store:$externalId".encodeUtf8().sha256().hex()
 
 /** Read once per batch, including inactive owners. A private or missing listing never implies deletion. */
 internal fun MomentlyDatabase.previewHoldings(items: List<StoreGame>): List<StorePreview> {

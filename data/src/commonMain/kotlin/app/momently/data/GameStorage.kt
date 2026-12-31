@@ -15,6 +15,7 @@ import app.momently.media.MediaKind
 import app.momently.media.MetadataCandidate
 import app.momently.media.PlatformActivity
 import app.momently.media.PlatformActivitySource
+import app.momently.media.PlatformInterval
 import app.momently.media.StoreGame
 import app.momently.media.StorePreview
 import app.momently.media.isValidEventDate
@@ -29,11 +30,20 @@ import kotlin.uuid.Uuid
 
 internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, PlatformActivitySource {
     // Lifetime counters have no event date. The activity timeline already reads manual sessions.
-    override val platformActivity = db.gameHoldingsQueries.storeActivity { game, store, total ->
+    private val stores = db.gameHoldingsQueries.storeActivity { game, store, total ->
         val label = if (store == "STEAM") "Steam" else "Epic Games"
         PlatformActivity(game, label, emptyList(), total)
     }.asFlow().mapToList(Dispatchers.IO)
 
+    private val console = db.clientProgressQueries.activity { identity, game, payload ->
+        val snapshot = decodeProgress(payload)
+        val intervals = snapshot.days.mapNotNull { (day, minutes) ->
+            if (minutes <= 0L) null else PlatformInterval("switch-$identity-$day", LocalDate.parse(day), minutes.toInt())
+        }
+        PlatformActivity(game, snapshot.platform.label, intervals, snapshot.minutes)
+    }.asFlow().mapToList(Dispatchers.IO)
+
+    override val platformActivity = stores.combine(console) { store, local -> store + local }
     override val catalog = SqlGameCatalogStore(db)
     private val queries = db.gamesQueries
 
@@ -88,8 +98,11 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
     }
 
     // Observe both sets of tables but read them in one snapshot, avoiding a session × account join.
-    override val games = queries.gameList().asFlow().combine(db.gameHoldingsQueries.allHoldings().asFlow()) { list, _ ->
-        val (rows, holdings) = db.transactionWithResult { list.executeAsList() to db.holdingsByGame() }
+    override val games = combine(queries.gameList().asFlow(), db.gameHoldingsQueries.allHoldings().asFlow(),
+        db.clientProgressQueries.counters().asFlow()) { list, _, counters ->
+        val (rows, holdings, minutes) = db.transactionWithResult {
+            Triple(list.executeAsList(), db.holdingsByGame(), counters.executeAsList().associate { it.game_id to it.minutes })
+        }
         rows.groupBy { it.gameId }.values.map { group ->
             val item = group.first()
             val accounts = holdings[item.gameId].orEmpty()
@@ -117,7 +130,7 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
                     GameSession(id, LocalDate.parse(checkNotNull(row.played_on)), checkNotNull(row.minutes).toInt(),
                         row.sessionNote.orEmpty(), row.started_at?.let { LocalTime.parse(it) })
                 }
-            }, accounts)
+            }, accounts, minutes[item.gameId])
         }
     }.flowOn(Dispatchers.IO)
 
