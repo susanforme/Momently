@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import app.momently.data.DownloadedImage
+import app.momently.data.PlatformSnapshot
 import app.momently.data.imageExpiry
 import app.momently.data.privateHttpClient
 import app.momently.media.*
@@ -161,6 +162,8 @@ internal interface AdditionalStoreLogin {
     val configured: Boolean
     suspend fun login(client: HttpClient, save: suspend (StoreSession) -> Unit): StoreBatch
     suspend fun sync(client: HttpClient, session: StoreSession): StoreBatch
+    suspend fun achievements(client: HttpClient, session: StoreSession, language: String): List<PlatformSnapshot> =
+        throw StoreSignInUnavailableException()
 }
 
 internal expect val additionalStoreLogin: AdditionalStoreLogin?
@@ -289,6 +292,13 @@ class OnlineMetadata internal constructor(private val vault: TokenVault?, create
             secure { removeStoreSessionIfCurrent(store, session) }
             throw StoreSessionExpiredException()
         }
+    }
+
+    suspend fun epicAchievements(language: String): List<PlatformSnapshot> {
+        val provider = additionalStoreLogin?.takeIf { it.store == GameStore.EPIC }
+            ?: throw StoreSignInUnavailableException()
+        val session = secure { storeSession(GameStore.EPIC) } ?: throw StoreSessionExpiredException()
+        return provider.achievements(client.value, session, language)
     }
 
     override suspend fun steamAccount() = vault?.steamLogin()?.first

@@ -25,6 +25,12 @@ internal object EpicSignIn : AdditionalStoreLogin {
     override suspend fun login(client: HttpClient, save: suspend (StoreSession) -> Unit) =
         loginEpic(client, clientId, secret, ::authorizeEpic, save)
 
+    override suspend fun achievements(client: HttpClient, session: StoreSession, language: String) = epicRequest(client) {
+        if (session.expiresAt <= Clock.System.now().epochSeconds) throw StoreSessionExpiredException()
+        val owned = readEpicLibrary(client, session)
+        readEpicAwards(client, session, owned.games, language)
+    }
+
     override suspend fun sync(client: HttpClient, session: StoreSession) = epicRequest(client) {
         readEpicLibrary(client, session)
     }
@@ -71,6 +77,8 @@ private suspend fun <T> epicRequest(client: HttpClient, work: suspend () -> T): 
     withContext(Dispatchers.IO) { work() }
 } catch (cancelled: CancellationException) {
     throw cancelled
+} catch (expired: StoreSessionExpiredException) {
+    throw expired
 } catch (missing: StoreSignInUnavailableException) {
     throw missing
 } catch (closed: StoreSignInCancelledException) {
