@@ -736,7 +736,9 @@ private data class Snapshot(
             it.completedOn?.let(::validateDate)
             require(it.startedOn == null || it.completedOn == null || it.startedOn <= it.completedOn)
             it.ownership?.let { name -> GameOwnership.valueOf(name) }
-            require(it.priorMinutes in 0L..Int.MAX_VALUE && GameStatus.entries.any { status -> status.name == it.status })
+            require(it.priorMinutes in 0L..Int.MAX_VALUE)
+            // Device merges can remap a store entry to an existing local UUID.
+            require(it.status == MANUAL_BACKLOG || GameStatus.entries.any { status -> status.name == it.status })
         }
         relations.requireUnique { minOf(it.sourceId, it.targetId) to maxOf(it.sourceId, it.targetId) }
         relations.forEach {

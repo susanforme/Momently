@@ -4,6 +4,7 @@ import app.momently.data.providers.epicGames
 import kotlinx.serialization.json.*
 import app.momently.media.*
 import java.nio.file.Files
+import java.sql.DriverManager
 import kotlin.test.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -25,6 +26,90 @@ class GameHoldingsTest {
             val reopened = openMediaLibrary(path)
             try { assertEquals(before, reopened.games.games.first()) }
             finally { reopened.close() }
+        } finally { dir.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun confirmedStorePlaytimeSetsPlayingWithoutInventingSessions() = libraryTest {
+        val zero = steam.copy(externalId = "43", minutes = 0)
+        val unknown = steam.copy(externalId = "44", minutes = null)
+        val batch = listOf(steam, zero, unknown, epic)
+        val preview = games.previewStoreGames(batch)
+        assertEquals(listOf(GameStatus.PLAYING, GameStatus.BACKLOG, GameStatus.BACKLOG, GameStatus.PLAYING),
+            preview.map { it.item.initialStatus })
+        assertTrue(games.games.first().isEmpty())
+        val (playedId, zeroId, unknownId, epicId) = games.confirmStoreGames(preview)
+        suspend fun matching(status: SearchStatus) = search("", SearchFilter(statuses = setOf(status)))
+            .first().map { it.id }.toSet()
+        assertEquals(setOf(playedId, epicId), matching(SearchStatus.GAME_PLAYING))
+        assertEquals(setOf(zeroId, unknownId), matching(SearchStatus.GAME_BACKLOG))
+        val idle = games.games.first().single { it.id == zeroId }
+        games.saveGame(zeroId, idle.details.copy(notes = "Keep this"))
+        val update = games.previewStoreGames(listOf(zero.copy(minutes = 1), unknown.copy(minutes = 25)))
+        assertEquals(setOf(playedId, epicId), matching(SearchStatus.GAME_PLAYING))
+        games.confirmStoreGames(update.take(1))
+        assertEquals(setOf(playedId, zeroId, epicId), matching(SearchStatus.GAME_PLAYING))
+        assertEquals(setOf(unknownId), matching(SearchStatus.GAME_BACKLOG))
+        val records = games.games.first()
+        assertEquals("Keep this", records.single { it.id == zeroId }.details.notes)
+        assertTrue(records.all { it.sessions.isEmpty() && it.details.startedOn == null })
+    }
+
+    @Test
+    fun manualStatusIncludingAResetToBacklogWinsOverLaterSteamSyncAndRestores() = libraryTest {
+        val id = games.confirmStoreGames(games.previewStoreGames(listOf(steam))).single()
+        var minutes = requireNotNull(steam.minutes)
+        for (status in listOf(GameStatus.PAUSED, GameStatus.COMPLETED, GameStatus.DROPPED, GameStatus.BACKLOG)) {
+            val draft = games.games.first().single().details.copy(status = status, notes = "Personal review", rating = 17)
+            games.saveGame(id, draft)
+            games.confirmStoreGames(games.previewStoreGames(listOf(steam.copy(minutes = ++minutes))))
+            assertEquals(draft, games.games.first().single().details)
+            assertEquals(status.name, backup.exportSpreadsheetRows().single().status)
+        }
+        val filter = SearchFilter(statuses = setOf(SearchStatus.GAME_BACKLOG))
+        assertEquals(id, search("", filter).first().single().id)
+        val dir = Files.createTempDirectory("momently-backlog-copy")
+        val copy = openMediaLibrary(dir.resolve("copy.db"))
+        try {
+            copy.backup.restore(backup.exportJson())
+            copy.games.confirmStoreGames(copy.games.previewStoreGames(listOf(steam.copy(minutes = ++minutes))))
+            assertEquals(GameStatus.BACKLOG, copy.games.games.first().single().details.status)
+            assertEquals(id, copy.search("", filter).first().single().id)
+        } finally {
+            copy.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun olderConfirmedSteamCountersAreVisibleWithoutWritingOnRead() = runTest {
+        val dir = Files.createTempDirectory("momently-old-steam")
+        val path = dir.resolve("library.db")
+        try {
+            val first = openMediaLibrary(path)
+            try {
+                first.games.confirmStoreGames(first.games.previewStoreGames(listOf(steam)))
+            } finally { first.close() }
+            DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+                db.createStatement().use { it.executeUpdate("UPDATE game_entry SET play_status = 'BACKLOG'") }
+            }
+            val reopened = openMediaLibrary(path)
+            try {
+                val game = reopened.games.games.first().single()
+                assertEquals(GameStatus.PLAYING, game.details.status)
+                val filter = SearchFilter(statuses = setOf(SearchStatus.GAME_PLAYING))
+                assertEquals(game.id, reopened.search("", filter).first().single().id)
+                assertEquals("PLAYING", reopened.backup.exportSpreadsheetRows().single().status)
+                assertEquals(StoreAction.UNCHANGED, reopened.games.previewStoreGames(listOf(steam)).single().action)
+            } finally { reopened.close() }
+            DriverManager.getConnection("jdbc:sqlite:$path").use { db ->
+                db.createStatement().use { statement ->
+                    statement.executeQuery("SELECT play_status FROM game_entry").use { rows ->
+                        assertTrue(rows.next())
+                        assertEquals("BACKLOG", rows.getString(1))
+                    }
+                }
+            }
         } finally { dir.toFile().deleteRecursively() }
     }
 

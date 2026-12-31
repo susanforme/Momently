@@ -3,6 +3,7 @@ package app.momently.data
 import app.momently.db.MomentlyDatabase
 import app.momently.media.GameHolding
 import app.momently.media.GamePage
+import app.momently.media.GameStatus
 import app.momently.media.GameStore
 import app.momently.media.ImportChangedException
 import app.momently.media.MediaKind
@@ -11,6 +12,15 @@ import app.momently.media.StoreGame
 import app.momently.media.StorePreview
 import kotlin.time.Clock
 import okio.ByteString.Companion.encodeUtf8
+
+// Persist this distinction with the status itself so manual resets also survive journal merges.
+internal const val MANUAL_BACKLOG = "MANUAL_BACKLOG"
+
+internal fun gameStatus(stored: String, playedOnStore: Boolean): GameStatus = when {
+    stored == MANUAL_BACKLOG -> GameStatus.BACKLOG
+    stored == GameStatus.BACKLOG.name && playedOnStore -> GameStatus.PLAYING
+    else -> GameStatus.valueOf(stored)
+}
 
 internal val StoreGame.key get() = Triple(store, accountId, externalId)
 private val StoreGame.product get() = store to externalId
@@ -89,11 +99,15 @@ internal fun MomentlyDatabase.confirmHoldings(selected: List<StorePreview>): Lis
     return selected.map { row ->
         val item = row.item.snapshot(row.previous?.item)
         val id = row.gameId ?: item.entryId()
-        if (row.gameId == null && created.add(id)) {
-            gamesQueries.insertGame(item.title, "", "", "BACKLOG", 0, null, 0, "", "", "", "", null, null, null, "", null, id)
+        val inserting = row.gameId == null && created.add(id)
+        if (inserting) {
+            gamesQueries.insertGame(item.title, "", "", item.initialStatus.name, 0, null, 0, "", "", "", "", null, null, null, "", null, id)
             if (item.store == GameStore.STEAM) {
                 attachInitialSource(MediaKind.GAME, id, requireNotNull(GamePage.Steam.resolve(item.externalId)))
             }
+        }
+        if (!inserting && item.initialStatus == GameStatus.PLAYING && id.startsWith("store-")) {
+            gameHoldingsQueries.promoteStoreBacklog(id)
         }
         if (row.previous == null) {
             insertHolding(id, GameHolding(item, now))

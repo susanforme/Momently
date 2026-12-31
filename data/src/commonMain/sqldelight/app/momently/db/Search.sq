@@ -31,7 +31,13 @@ FROM (
     SELECT 'GAME', g.id, g.title, g.rating, g.favorite, CAST(substr(g.release_date, 1, 4) AS INTEGER),
            g.platform, g.edition, g.notes || char(10) || g.developer || char(10) || g.publisher ||
              char(10) || g.genre || char(10) || COALESCE(g.release_date, ''),
-           'GAME_' || g.play_status, 0,
+           'GAME_' || CASE
+             WHEN g.play_status = 'MANUAL_BACKLOG' THEN 'BACKLOG'
+             WHEN g.play_status = 'BACKLOG' AND g.id LIKE 'store-%' AND EXISTS (
+                 SELECT 1 FROM game_holding h WHERE h.game_id = g.id AND h.total_minutes > 0
+             ) THEN 'PLAYING'
+             ELSE g.play_status
+           END, 0,
            (SELECT max(gs.played_on) FROM game_session gs WHERE gs.game_id = g.id AND gs.trashed_at IS NULL),
            NULL, NULL,
            (SELECT group_concat(gs.played_on) FROM game_session gs WHERE gs.game_id = g.id AND gs.trashed_at IS NULL)

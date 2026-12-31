@@ -45,3 +45,15 @@ ORDER BY h.game_id, h.store;
 
 hasEpicArtwork:
 SELECT EXISTS(SELECT 1 FROM game_holding WHERE game_id = ? AND store = 'EPIC' AND icon_url = ?) AS present;
+
+-- Only store-created entries have a default status inferred from confirmed platform counters.
+promoteStoreBacklog:
+UPDATE game_entry SET play_status = 'PLAYING'
+WHERE id = ? AND id LIKE 'store-%' AND play_status = 'BACKLOG';
+
+-- An explicit change back to the backlog must survive later platform updates.
+hasGameProgress:
+SELECT EXISTS (
+    SELECT 1 FROM game_entry g JOIN game_holding h ON h.game_id = g.id
+    WHERE g.id = ? AND (g.play_status <> 'BACKLOG' OR h.total_minutes > 0)
+) AS present;

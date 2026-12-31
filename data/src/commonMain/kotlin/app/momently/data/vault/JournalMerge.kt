@@ -1,5 +1,7 @@
 package app.momently.data.vault
 
+import app.momently.data.MANUAL_BACKLOG
+import app.momently.media.GameStatus
 import app.momently.media.VaultChange
 import app.momently.media.VaultConflict
 import kotlinx.serialization.json.*
@@ -43,7 +45,11 @@ private fun JsonObject.rows(table: String): Map<List<String>, JsonElement> {
 
 private fun display(value: JsonElement?, field: String): String? = when (value) {
     null, JsonNull -> null
-    is JsonPrimitive -> if (field == "rating") value.intOrNull?.let { (it / 2.0).toString() } else value.content
+    is JsonPrimitive -> when {
+        field == "rating" -> value.intOrNull?.let { (it / 2.0).toString() }
+        field == "status" && value.content == MANUAL_BACKLOG -> GameStatus.BACKLOG.name
+        else -> value.content
+    }
     is JsonObject -> listOf("title", "tag", "name", "date", "number", "type", "trashedAt")
         .firstNotNullOfOrNull(value::text) ?: value.toString().take(500)
     else -> value.toString().take(500)

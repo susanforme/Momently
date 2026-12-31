@@ -92,11 +92,13 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
         val (rows, holdings) = db.transactionWithResult { list.executeAsList() to db.holdingsByGame() }
         rows.groupBy { it.gameId }.values.map { group ->
             val item = group.first()
+            val accounts = holdings[item.gameId].orEmpty()
             val details = GameDraft(
                 title = item.title,
                 platform = item.platform,
                 edition = item.edition,
-                status = GameStatus.valueOf(item.play_status),
+                status = gameStatus(item.play_status, item.gameId.startsWith("store-") &&
+                    accounts.any { it.item.initialStatus == GameStatus.PLAYING }),
                 priorMinutes = item.prior_minutes.toInt(),
                 rating = item.rating?.toInt(),
                 favorite = item.favorite == 1L,
@@ -114,7 +116,7 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
                     GameSession(id, LocalDate.parse(checkNotNull(row.played_on)), checkNotNull(row.minutes).toInt(),
                         row.sessionNote.orEmpty(), row.started_at?.let { LocalTime.parse(it) })
                 }
-            }, holdings[item.gameId].orEmpty())
+            }, accounts)
         }
     }.flowOn(Dispatchers.IO)
 
@@ -127,8 +129,10 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
         val key = id ?: Uuid.random().toString()
         queries.transaction {
             val save = if (id == null) queries::insertGame else queries::editGame
+            val status = if (game.status == GameStatus.BACKLOG && key.startsWith("store-") &&
+                db.gameHoldingsQueries.hasGameProgress(key).executeAsOne()) MANUAL_BACKLOG else game.status.name
             val count = save(
-                game.title.trim(), game.platform.trim(), game.edition.trim(), game.status.name,
+                game.title.trim(), game.platform.trim(), game.edition.trim(), status,
                 game.priorMinutes.toLong(), game.rating?.toLong(), if (game.favorite) 1L else 0L,
                 game.notes, game.developer.trim(), game.publisher.trim(), game.genre.trim(),
                 game.releaseDate?.toString(), game.startedOn?.toString(), game.completedOn?.toString(),

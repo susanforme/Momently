@@ -16,6 +16,10 @@ data class StoreGame(
     val minutes: Long? = null,
     val iconUrl: String? = null,
 ) {
+    /** A positive store counter indicates activity, never a dated session or completion. */
+    val initialStatus: GameStatus
+        get() = if ((minutes ?: 0L) > 0) GameStatus.PLAYING else GameStatus.BACKLOG
+
     init {
         require(accountId.isNotBlank() && accountId == accountId.trim() && accountId.length <= 256)
         require(title.isNotBlank() && title.length <= 1024)
