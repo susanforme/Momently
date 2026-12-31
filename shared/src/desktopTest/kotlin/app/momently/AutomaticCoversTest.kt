@@ -10,6 +10,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.momently.data.openMediaLibrary
+import app.momently.data.providers.SteamPosterSource
+import app.momently.data.providers.steamCover
 import app.momently.media.*
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -224,5 +226,49 @@ class AutomaticCoversTest {
             root.toFile().deleteRecursively()
         }
         Unit
+    }
+
+    @Test fun existingSteamPosterFollowsMetadataLanguageWithoutChangingInterfaceLanguage() {
+        val root = Files.createTempDirectory("localized-steam")
+        val library = openMediaLibrary(root.resolve("library.db"))
+        val images = Images()
+        val standard = checkNotNull(steamCover("620"))
+        val localized = standard.replace(".jpg", "_schinese.jpg")
+        val api = object : MetadataService by images, SteamPosterSource {
+            override suspend fun chinesePoster(appId: String) = localized
+        }
+        val sources = EntrySources(library.enrichment, api, NoDocuments)
+        val settings = AppearanceState(Preferences().apply {
+            write("language.ui", "en")
+            write("language.metadata", "zh")
+        })
+        try {
+            val store = library.enrichment
+            val ref = runBlocking {
+                val id = library.games.saveGame(null, GameDraft("Game"), GamePage.Steam.resolve("620"))
+                MediaRef(MediaKind.GAME, id).also {
+                    store.setArtwork(it, inspectArtwork(images.bytes, ArtworkSource.STEAM, standard))
+                }
+            }
+            runDesktopComposeUiTest(360, 160) {
+                setContent {
+                    CompositionLocalProvider(LocalSources provides sources, LocalAppearance provides settings) {
+                        MomentlyTheme { MediaArtwork(ref, "Game", Modifier.size(80.dp, 120.dp)) }
+                    }
+                }
+                fun awaitUrl(url: String) = waitUntil(timeoutMillis = 10_000) {
+                    runBlocking { store.artwork(ref).first()?.url == url }
+                }
+                awaitUrl(localized)
+                runOnIdle { settings.selectMetadataLanguage(LanguageChoice.English) }
+                awaitUrl(standard)
+                runOnIdle { settings.selectMetadataLanguage(LanguageChoice.Chinese) }
+                awaitUrl(localized)
+            }
+            assertEquals(listOf(ArtworkSource.STEAM), images.calls.toList())
+        } finally {
+            library.close()
+            root.toFile().deleteRecursively()
+        }
     }
 }

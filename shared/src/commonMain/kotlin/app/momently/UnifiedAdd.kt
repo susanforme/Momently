@@ -24,6 +24,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.momently.media.*
 import app.momently.data.providers.steamCover
+import app.momently.data.providers.steamPreview
 import app.momently.resources.*
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
@@ -211,11 +212,12 @@ private fun CandidateImage(kind: MediaKind, source: MetadataCandidate, modifier:
     val service = LocalSources.current.service
     // A changing URL must clear the previous bitmap immediately, even for the same catalog ID.
     // Keep only a small preview for the lifetime of the result. No library writes or disk cache.
-    val image by key(service, origin, source.externalId, url) {
+    val language = preferredMetadataLanguage()
+    val image by key(service, origin, source.externalId, url, language) {
         produceState<ImageBitmap?>(null) {
             try {
                 val (bitmap, deadline) = candidateSlots.withPermit {
-                    val art = service.download(origin, url)
+                    val art = if (steam) service.steamPreview(source.externalId, language) else service.download(origin, url)
                     art.thumbnail() to art.expiresAtMillis
                 }
                 val remaining = deadline?.minus(Clock.System.now().toEpochMilliseconds())

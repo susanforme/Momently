@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS steam_poster_variant (
+    game_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    file_key TEXT NOT NULL UNIQUE,
+    PRIMARY KEY(game_id, url)
+);

@@ -3,7 +3,7 @@ package app.momently.data
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.momently.db.Artwork as Cover
-import app.momently.data.providers.steamCover
+import app.momently.data.providers.isSteamCover
 import app.momently.db.MomentlyDatabase
 import app.momently.media.*
 import kotlinx.coroutines.Dispatchers
@@ -373,7 +373,7 @@ internal class SqlEnrichment(
                         val candidate = requireNotNull(linked(ref, provider))
                         when (provider) {
                             ProviderId.MUSICBRAINZ -> require(candidate.externalId == artwork.linkedId)
-                            ProviderId.STEAM -> require(steamCover(candidate.externalId) == artwork.url)
+                            ProviderId.STEAM -> require(isSteamCover(candidate.externalId, requireNotNull(artwork.url)))
                             else -> require(candidate.imageUrl == artwork.url)
                         }
                     }
@@ -424,7 +424,7 @@ internal class SqlEnrichment(
             val sizes = files.originalSizes()
             val usage = files.usage(
                 sizes.values.sum() + screenshots.originalBytes(),
-                queries.cachedCoverKeys().executeAsList().toSet(),
+                queries.cachedCoverKeys().executeAsList().toSet() + database.steamPostersQueries.allKeys().executeAsList(),
                 queries.cachedThumbnailKeys().executeAsList().toSet() +
                     database.screenshotsQueries.cachedPreviews().executeAsList().map { it.file_key },
             )
@@ -454,6 +454,7 @@ internal class SqlEnrichment(
                 achievements.art.generation.value++
                 database.steamArtQueries.pauseDownloads()
                 database.steamAchievementsQueries.clearIcons()
+                database.steamPostersQueries.clearVariants()
                 queries.clearThumbnails()
                 database.screenshotsQueries.clearPreviews()
                 queries.clearCacheIndex()

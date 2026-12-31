@@ -94,3 +94,20 @@ internal fun missingCover(sources: EntrySources, ref: MediaRef): ImageBitmap? {
         }.value
     }
 }
+
+@Composable
+internal fun LocalizeSteamPoster(sources: EntrySources, ref: MediaRef, bitmap: ImageBitmap?) {
+    if (LocalSearchPreview.current) return
+    val data = LocalAppearance.current?.data ?: return
+    val language = preferredMetadataLanguage()
+    val batch = sources.store.coverBatch ?: return
+    val online = data.autoCovers && ProviderId.STEAM in data[MediaKind.GAME]
+    LaunchedEffect(sources, ref, language, online, bitmap) {
+        delay(200)
+        optionalCover {
+            sources.covers.fetch(ref) {
+                batch.localizeSteam(ref, language, sources.service.takeIf { online }) { CoverDecoder().decode(it) }
+            }
+        }
+    }
+}

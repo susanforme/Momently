@@ -3,7 +3,14 @@ package app.momently.data
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.momently.data.providers.checkedCoverUrl
+import app.momently.data.providers.SteamPosterSource
+import app.momently.data.providers.chineseSteamCover
+import app.momently.data.providers.isSteamCover
 import app.momently.data.providers.steamCover
+import app.momently.data.providers.steamLanguage
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import app.momently.db.MomentlyDatabase
 import app.momently.media.*
 import kotlinx.coroutines.Dispatchers
@@ -124,7 +131,9 @@ class CoverBatch internal constructor(
                     ProviderId.FREETOGAME if owner.kind == MediaKind.GAME -> ArtworkSource.FREETOGAME
                     else -> null
                 }
-                val address = if (source == ArtworkSource.STEAM) link.external_id?.let(::steamCover) else link.image_url
+                val address = if (source == ArtworkSource.STEAM) link.external_id?.let { app ->
+                    link.url?.takeIf { isSteamCover(app, it) } ?: steamCover(app)
+                } else link.image_url
                 val issue = when {
                     provider == null -> CoverIssue.NotLinked
                     source == null -> CoverIssue.Unsupported
@@ -177,5 +186,56 @@ class CoverBatch internal constructor(
         require(!offer.requiresPermission || permission)
         verify(offer, image)
         commit(offer, image)
+    }
+
+    /** Switch only linked Steam covers. Both versions stay available offline until cache cleanup. */
+    suspend fun localizeSteam(
+        ref: MediaRef, language: String, service: MetadataService?, verify: suspend (Artwork) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        if (ref.kind != MediaKind.GAME) return@withContext
+        val art = db.enrichmentQueries
+        val variants = db.steamPostersQueries
+        fun active() = art.selectedArtwork("GAME", ref.id, "COVER").executeAsOneOrNull()
+        fun currentId() = db.steamTitlesQueries.gameSteamIds(ref.id).executeAsList().singleOrNull()
+        val old = active()?.takeIf { it.art_source == "STEAM" } ?: return@withContext
+        val oldUrl = old.url ?: return@withContext
+        val oldKey = old.file_key ?: return@withContext
+        val id = currentId() ?: return@withContext
+        if (!isSteamCover(id, oldUrl)) return@withContext
+        val chinese = steamLanguage(language) == "schinese"
+        val url = (if (chinese) chineseSteamCover(id) else steamCover(id)) ?: return@withContext
+        if (url == oldUrl) return@withContext
+        val cached = variants.alternate(ref.id, url).executeAsOneOrNull()
+        val bytes = cached?.let { files.read(false, it) }
+        val poster = if (bytes != null) inspectArtwork(bytes, ArtworkSource.STEAM, url) else {
+            if (service == null) return@withContext
+            if (chinese && (service as? SteamPosterSource)?.chinesePoster(id) != url) return@withContext
+            val image = service.download(ArtworkSource.STEAM, url)
+            require(image.source == ArtworkSource.STEAM && image.url == url)
+            if ((image.expiresAtMillis ?: 0L) <= artworkNow()) throw ImageCacheDenied()
+            inspectArtwork(requireNotNull(image.bytes), ArtworkSource.STEAM, url)
+        }
+        verify(poster)
+        val data = requireNotNull(poster.bytes)
+        artworkWrites.withLock {
+            currentCoroutineContext().ensureActive()
+            if (active() != old || currentId() != id) return@withLock
+            val key = if (bytes != null) requireNotNull(cached) else files.save(false, data)
+            try {
+                db.transaction {
+                    if (active() != old || currentId() != id) throw CoverChanged()
+                    variants.forget(ref.id, url)
+                    variants.retain(ref.id, oldUrl, oldKey)
+                    art.deleteArtwork("GAME", ref.id, "COVER")
+                    art.saveArtwork("GAME", ref.id, "COVER", "STEAM", url, poster.width.toLong(),
+                        poster.height.toLong(), key, null, null)
+                    art.saveCacheEntry(key, data.size.toLong(), Long.MAX_VALUE)
+                }
+            } catch (failure: Throwable) {
+                if (bytes == null) files.remove(false, key)
+                throw failure
+            }
+            files.discardThumbnail(oldKey)
+        }
     }
 }

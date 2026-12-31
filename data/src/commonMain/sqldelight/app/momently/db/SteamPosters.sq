@@ -1,0 +1,21 @@
+CREATE TABLE steam_poster_variant (
+    game_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    file_key TEXT NOT NULL UNIQUE,
+    PRIMARY KEY(game_id, url)
+);
+
+alternate:
+SELECT file_key FROM steam_poster_variant WHERE game_id = ? AND url = ?;
+
+retain:
+INSERT OR REPLACE INTO steam_poster_variant VALUES (?, ?, ?);
+
+forget:
+DELETE FROM steam_poster_variant WHERE game_id = ? AND url = ?;
+
+allKeys:
+SELECT file_key FROM steam_poster_variant;
+
+clearVariants:
+DELETE FROM steam_poster_variant;

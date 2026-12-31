@@ -7,6 +7,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import app.momently.data.DownloadedImage
 import app.momently.data.PlatformSnapshot
+import app.momently.data.SteamIconSource
 import app.momently.data.imageExpiry
 import app.momently.data.privateHttpClient
 import app.momently.media.*
@@ -149,7 +150,7 @@ internal fun checkedCoverUrl(source: ArtworkSource, input: String): String {
     require(host.matches(Regex("[a-z0-9-]+(?:[.][a-z0-9-]+)*[.][a-z]{2,}")))
     require(!host.endsWith(".local") && !host.endsWith(".localhost") && !host.endsWith(".internal"))
     if (source == ArtworkSource.TMDB) require(tmdbPoster.matches(address))
-    if (source == ArtworkSource.STEAM) require(steamCover(address.substringBeforeLast('/').substringAfterLast('/')) == address)
+    if (source == ArtworkSource.STEAM) require(isSteamCover(address.substringBeforeLast('/').substringAfterLast('/'), address))
     if (source == ArtworkSource.EPIC) require(isEpicArtwork(address))
     if (source == ArtworkSource.TVMAZE) require(host == "static.tvmaze.com")
     if (source == ArtworkSource.FREETOGAME) require(gameThumbnail.matches(address))
@@ -169,12 +170,14 @@ internal interface AdditionalStoreLogin {
 internal expect val additionalStoreLogin: AdditionalStoreLogin?
 
 /** Opening a local library does not initialize an HTTP engine or contact a provider. */
-class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService, PlatformLibrary, AchievementSource, app.momently.data.SteamIconSource {
+class OnlineMetadata internal constructor(private val vault: TokenVault?, create: () -> HttpClient) : MetadataService, PlatformLibrary, AchievementSource, SteamIconSource, SteamPosterSource {
     constructor(vault: TokenVault? = null) : this(vault, ::defaultClient)
 
     private val client = lazy(create)
     private val tmdb by lazy { TmdbProvider(transport) { vault?.tmdbToken() ?: throw ProviderAccessException() } }
     private val transport by lazy { ProviderTransport(client.value) }
+    private val posters by lazy { SteamPosters(transport) }
+    override suspend fun chinesePoster(appId: String) = posters.chinese(appId)
     private val providers by lazy {
         listOf(
             tmdb,

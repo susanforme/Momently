@@ -74,3 +74,9 @@
 - [OpenXbox 公开响应样本](https://github.com/OpenXbox/xbox-webapi-python/tree/672f34f256f18640d387147867950234fc2e140f/tests/data/responses)中 achievements_360_all、achievements_360_earned、achievements_one_details 共 17 行，4 项检查通过。未解锁条目里可以出现 2002 年或公元 1 年的占位日期，必须先看 unlocked 或 progressState。
 
 上述验证仅覆盖文件字段，不代表已获得平台授权、完成真实账号登录或跑过五端。
+
+## Steam 海报语言核对
+
+对 `IStoreBrowseService/GetItems/v1/` 的公开查询传入 AppID、`context.language`、`context.country_code` 和 `data_request.include_assets`，读取匹配 AppID 的 `assets.library_capsule`。在中国区和美国区分别请求 `schinese` 和 `english`，AppID 2358720 的中文结果均为 `library_600x900_schinese.jpg`，英文结果均为 `library_600x900.jpg`。同批的 620、413150、1245620、1086940、1145360 在这四组请求中均只给出通用竖图。样本说明语言可以改变封面，不能据此推断所有地区的所有作品都有相同可用性。
+
+仅接受对应 AppID 在指定 Steam CDN 上的标准竖图和简体中文竖图文件名。核对结果在进程中最多复用 12 小时，已下载的两个版本独立保存在本机。版本切换在事务中复核原封面和关联关系。手动清理会同时清除两个版本。该公开接口的可用性和字段可能变化，缺少有效结果时不猜测其他图片网址。

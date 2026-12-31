@@ -1,6 +1,8 @@
 package app.momently.data
 
 import app.momently.data.providers.OnlineMetadata
+import app.momently.data.providers.SteamPosterSource
+import app.momently.data.providers.SteamPosters
 import app.momently.data.providers.checkedCoverUrl
 import app.momently.data.providers.parseStoreFile
 import app.momently.media.*
@@ -170,6 +172,87 @@ class GameStoreArtworkTest {
             "$epic?key=private", epic.replace("https:", "http:")).forEach {
             assertFailsWith<IllegalArgumentException> { checkedCoverUrl(ArtworkSource.EPIC, it) }
             assertFailsWith<IllegalArgumentException> { StoreGame(GameStore.EPIC, "a", "ns:item", "Game", iconUrl = it) }
+        }
+    }
+
+    @Test fun posterLanguagePrefersTheStoreCapsuleAndKeepsBothFilesAcrossRestart() = runBlocking {
+        val root = Files.createTempDirectory("steam-languages")
+        val path = root.resolve("library.db")
+        val chinese = steam.replace(".jpg", "_schinese.jpg")
+        var lookups = 0
+        var images = 0
+        val api = OnlineMetadata(null) {
+            HttpClient(MockEngine { request ->
+                assertNull(request.headers[HttpHeaders.Authorization])
+                assertNull(request.headers["x-webapi-key"])
+                if (request.url.host == "api.steampowered.com") {
+                    val input = request.url.parameters["input_json"].orEmpty()
+                    assertTrue(input.contains("\"language\":\"schinese\""))
+                    assertTrue(input.contains("\"appid\":620"))
+                    lookups++
+                    respond("""{"response":{"store_items":[{"appid":620,"success":1,
+                        "assets":{"library_capsule":"library_600x900_schinese.jpg"}}]}}""",
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                } else {
+                    assertEquals(chinese, request.url.toString())
+                    images++
+                    respond(jpeg, headers = headersOf(HttpHeaders.ContentType, "image/jpeg"))
+                }
+            })
+        }
+        try {
+            val db = openMediaLibrary(path)
+            val ref = try {
+                val id = db.games.saveGame(null, GameDraft("Example"), GamePage.Steam.resolve("620"))
+                val ref = MediaRef(MediaKind.GAME, id)
+                db.enrichment.setArtwork(ref, inspectArtwork(jpeg, ArtworkSource.STEAM, steam))
+                val batch = checkNotNull(db.enrichment.coverBatch)
+                batch.localizeSteam(ref, "en", api) { fail("Already in English") }
+                batch.localizeSteam(ref, "zh-Hans", api) { assertEquals(chinese, it.url) }
+                assertEquals(chinese, db.enrichment.artwork(ref).first()?.url)
+                assertEquals(chinese, api.chinesePoster("620"))
+                assertEquals(1, lookups)
+                assertEquals(1, images)
+                ref
+            } finally { db.close() }
+            val reopened = openMediaLibrary(path)
+            try {
+                val store = reopened.enrichment
+                val batch = checkNotNull(store.coverBatch)
+                for ((locale, url) in listOf("en" to steam, "zh-CN" to chinese)) {
+                    batch.localizeSteam(ref, locale, null) { assertContentEquals(jpeg, it.bytes) }
+                    assertEquals(url, store.artwork(ref).first()?.url)
+                    assertEquals(jpeg.size * 2L, store.artworkUsage().downloads)
+                }
+                store.clearCache()
+                assertEquals(0L, store.artworkUsage().downloads)
+                assertEquals(chinese, batch.scan().single().address)
+            } finally { reopened.close() }
+        } finally { api.close(); root.toFile().deleteRecursively() }
+    }
+
+    @Test fun manualCoverSelectedWhileLocalizingAlwaysWins() = libraryTest { batch, service ->
+        val id = games.saveGame(null, GameDraft("Example"), GamePage.Steam.resolve("620"))
+        val ref = MediaRef(MediaKind.GAME, id)
+        val chinese = steam.replace(".jpg", "_schinese.jpg")
+        enrichment.setArtwork(ref, inspectArtwork(jpeg, ArtworkSource.STEAM, steam))
+        val online = object : MetadataService by service, SteamPosterSource {
+            override suspend fun chinesePoster(appId: String) = chinese
+            override suspend fun download(source: ArtworkSource, url: String) =
+                inspectArtwork(jpeg, source, url).copy(expiresAtMillis = Long.MAX_VALUE)
+        }
+        batch.localizeSteam(ref, "zh", online) { enrichment.setArtwork(ref, inspectArtwork(jpeg)) }
+        assertEquals(ArtworkSource.FILE, enrichment.artwork(ref).first()?.source)
+        batch.localizeSteam(ref, "zh", online) { fail("Manual artwork is protected") }
+    }
+
+    @Test fun ignoresAnotherAppAndUntrustedOrMissingLocalizedCapsules() = runBlocking {
+        for ((id, file) in listOf(621 to "library_600x900_schinese.jpg", 620 to "library_600x900.jpg",
+            620 to "https://example.org/library_600x900_schinese.jpg")) {
+            val posters = SteamPosters { _, _ ->
+                """{"response":{"store_items":[{"appid":$id,"success":1,"assets":{"library_capsule":"$file"}}]}}"""
+            }
+            assertNull(posters.chinese("620"))
         }
     }
 }

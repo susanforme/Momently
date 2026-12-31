@@ -184,6 +184,9 @@ internal fun MediaArtwork(ref: MediaRef, title: String, modifier: Modifier, auto
             value = null
         }
     }
+    if (automatic && ref.kind == MediaKind.GAME && bitmap != null) {
+        LocalizeSteamPoster(sources, ref, bitmap)
+    }
     val cover = bitmap ?: if (automatic && missing) missingCover(sources, ref) else null
     if (cover == null) ArtworkFallback(ref.kind, title, modifier)
     else Image(cover, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
