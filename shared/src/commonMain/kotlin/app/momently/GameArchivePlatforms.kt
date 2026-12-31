@@ -394,7 +394,10 @@ private fun SessionLine(session: GameSession, source: String, edit: () -> Unit, 
                 if (!compact && session.note.isNotBlank()) Text(session.note, style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text(mediaDuration(session.minutes.toLong(), if (compact) DurationStyle.Compact else DurationStyle.Standard),
+        // A tenth of an hour is six minutes. Never round away part of a single session.
+        val displayTime = if (session.minutes % 6 != 0) duration else
+            mediaDuration(session.minutes.toLong(), if (compact) DurationStyle.Compact else DurationStyle.Standard)
+        Text(displayTime,
             Modifier.padding(horizontal = if (compact) 4.dp else 8.dp),
             style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
         StitchIconButton(edit, Modifier.testTag("gameSessionEdit").semantics { contentDescription = editLabel }) {

@@ -283,7 +283,10 @@ private fun DirectoryContent(
                     }
                     returning.Fallback(searchFocus, false) { key -> group.songs.any { "directorySong-" + it.id == key } }
                     MusicAlbumBoard(library, group, editions, people, entries, returning, choosingTrack, ::back,
-                        { addingTo = group.id }, { albumId = it }, {
+                        { addingTo = group.id }, { id ->
+                            // A save can finish before the album flow emits the new edition.
+                            if (releases.any { it.id == id }) albumId = id else createdAlbum = id
+                        }, {
                             if (!choosingTrack && group.songs.size == 1) logging = group.songs.single().id
                             else choosingTrack = !choosingTrack
                         }) {
