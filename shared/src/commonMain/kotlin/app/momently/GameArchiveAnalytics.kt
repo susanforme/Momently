@@ -52,7 +52,7 @@ private fun AnalysisSummary(archive: GameArchive, stats: ArchiveSessionStats, wi
     val metrics = listOfNotNull(
         Triple(Res.string.analysis_time, if (archive.totalMinutes > 0) mediaDuration(archive.totalMinutes)
             else stringResource(Res.string.analysis_unplayed), "Time"),
-        if (stats.days.isNotEmpty()) Triple(Res.string.analysis_sessions,
+        if (archive.sessions.isNotEmpty()) Triple(Res.string.analysis_sessions,
             stringResource(Res.string.analysis_sessions_count, archive.sessions.size), "Sessions") else null,
         if (stats.days.isNotEmpty()) Triple(Res.string.analysis_days,
             stringResource(Res.string.analysis_days_count, stats.days.size), "Days") else null,
@@ -73,11 +73,11 @@ private fun AnalysisSummary(archive: GameArchive, stats: ArchiveSessionStats, wi
             }
         }
     }
-    if (stats.days.isEmpty() && archive.games.any { it.details.priorMinutes > 0 || it.storeMinutes != null }) {
+    if (stats.days.isEmpty() && archive.games.any { it.details.priorMinutes > 0 || it.storeMinutes != null || it.consoleMinutes != null }) {
         Text(stringResource(Res.string.archive_undated), style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant)
     }
-    if (!stats.complete && stats.days.isNotEmpty()) Text(stringResource(Res.string.analysis_partial), Modifier.testTag("gameAnalysisPartial"),
+    if (!stats.complete && stats.days.isNotEmpty()) Text(stringResource(if (archive.games.any { it.consoleDays.isNotEmpty() }) Res.string.client_analysis else Res.string.analysis_partial), Modifier.testTag("gameAnalysisPartial"),
         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 }
 

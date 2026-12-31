@@ -77,8 +77,11 @@ internal fun gameLedger(games: List<Game>, links: List<GameRelation>, sources: L
                 return MediaHit(MediaKind.GAME, game.id, details.displayTitle, detail, details.rating, details.favorite)
             }
             if (details.priorMinutes > 0) baselines.add(PlatformBaseline(work, details.platform, details.priorMinutes.toLong()))
+            // Keep manual notes visible, but do not count their minutes on top of the device report.
+            val covered = byGame[game.id].orEmpty().flatMap { it.intervals }.mapNotNullTo(mutableSetOf()) { it.date }
             for (session in game.sessions) {
-                add(ActivityEntry(session.id, session.date, hit(details.platform), session.minutes, session.note,
+                val duration = session.minutes.takeUnless { session.date in covered && session.date in game.consoleDays }
+                add(ActivityEntry(session.id, session.date, hit(details.platform), duration, session.note,
                     work = work, platform = details.platform))
             }
             for (source in byGame[game.id].orEmpty()) {

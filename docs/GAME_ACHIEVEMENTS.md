@@ -2,7 +2,7 @@
 
 核对日期为 2026-12-31。这里的“跨库”指用户授权 Momently 从同一平台的多款第三方游戏中读取自己的成就，确认后保存在本机。目标覆盖 Windows、macOS、Linux、Android 和 iOS，无自建服务端，不替玩家解锁或修改平台进度。
 
-**推荐先支持本人已有的多平台成就文件，在线接入优先 RetroAchievements。** [社区实现与 Kotlin 文件解析验证](GAME_PLATFORM_RESEARCH.md)补充了 PSN 奖杯、Nintendo 游玩记录、Playnite 五表关联、Steam 与 GOG 本地统计、Xbox 样本及系统登录边界。除现有 Steam 功能外，这些属于调研与独立实验。
+**[本版多平台检查入口和支持范围](GAME_PLATFORM_RESEARCH.md)**。桌面已支持扫描本机 Steam、Galaxy、已缓存的跨平台记录和部分模拟器档案。Epic 在线查询需要本人授权。PSN 和 Nintendo 云端登录未接入。
 
 下文将官方文档、社区代码和工程建议分开。核对仅访问公开资料与项目源码，未使用玩家账号、密钥、私有数据或合作方权限。能看到接口说明、能在官方应用中查看成就、第三方客户端获准批量保存数据，分别需要独立证据。
 
@@ -36,7 +36,7 @@
 3. [Valve 的解锁时间文档](https://partner.steamgames.com/doc/api/ISteamUserStats#GetAchievementAndUnlockTime)说明 2009 年 12 月开始跟踪时间之前的解锁可能为零。对已解锁且时间缺失或为零的记录保留“已获得，时间未知”，不放入 1970 年或本次导入当天。
 4. [Steam Web API 条款](https://steamcommunity.com/dev/apiterms)要求按用户请求取数、告知保存内容、公开隐私政策、保护密钥，并规定每天最多 100,000 次调用。手动选中游戏后才发起检查，按需刷新定义，限制并发，限流后暂停，等待用户重试。上线前复核条款、数据存储地点与图片许可。
 
-当前工作区可核对 [Steam 读取逻辑](../data/src/commonMain/kotlin/app/momently/data/providers/SteamAchievements.kt)、[预览与确认](../data/src/commonMain/kotlin/app/momently/data/AchievementStore.kt)和[数据库表](../data/src/commonMain/sqldelight/app/momently/db/SteamAchievements.sq)。这些是 Steam 专属路径。其他平台的机制仍属调研建议，不能把这套 SteamID 和 AppID 校验直接套用到其他平台。
+当前工作区可核对 [Steam 读取逻辑](../data/src/commonMain/kotlin/app/momently/data/providers/SteamAchievements.kt)、[预览与确认](../data/src/commonMain/kotlin/app/momently/data/AchievementStore.kt)和[数据库表](../data/src/commonMain/sqldelight/app/momently/db/SteamAchievements.sq)。这些是 Steam Web API 专属路径。桌面客户端记录使用独立的来源和账号标识。
 
 ### RetroAchievements
 

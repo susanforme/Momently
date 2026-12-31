@@ -14,8 +14,8 @@ internal data class ArchiveSessionStats(
 
 /** Store totals can overlap local notes. Neither those counters nor prior time can be dated. */
 internal fun GameArchive.sessionStats(): ArchiveSessionStats {
-    val days = sessions.groupingBy { it.date }.fold(0L) { sum, session -> sum + session.minutes }
-    val complete = games.all { it.details.priorMinutes == 0 && it.holdings.isEmpty() } &&
+    val days = dailyMinutes
+    val complete = games.all { it.details.priorMinutes == 0 && it.holdings.isEmpty() && it.consoleMinutes == null } &&
         sessions.size == games.sumOf { it.sessions.size } && days.values.sum() == totalMinutes
     val average = if (complete && sessions.isNotEmpty()) {
         (totalMinutes + sessions.size / 2) / sessions.size

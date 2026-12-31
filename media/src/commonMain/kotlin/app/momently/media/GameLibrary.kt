@@ -54,6 +54,7 @@ data class Game(
     val sessions: List<GameSession>,
     val holdings: List<GameHolding> = emptyList(),
     val consoleMinutes: Long? = null,
+    val consoleDays: Map<LocalDate, Long> = emptyMap(),
 ) {
     val manualMinutes: Long = details.priorMinutes + sessions.sumOf { it.minutes.toLong() }
     // A dated local note may describe play already counted by the store.

@@ -134,8 +134,9 @@ private fun ArchiveIntro(text: String) {
 private fun ArchiveMetrics(archive: GameArchive, wide: Boolean) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
-    val latest = archive.latestSession?.let { it.dateLabel(compact && it.date.year == archive.today.year) }
-    val dated = archive.sessions.isNotEmpty()
+    val latest = archive.latestSession?.takeIf { it.date == archive.lastPlayed }
+        ?.let { it.dateLabel(compact && it.date.year == archive.today.year) } ?: archive.lastPlayed?.toString()
+    val dated = archive.lastPlayed != null
     val metrics = listOf(
         Triple(Glyph.Clock, Res.string.archive_total, when {
             archive.totalMinutes > 0 || dated -> mediaDuration(archive.totalMinutes)

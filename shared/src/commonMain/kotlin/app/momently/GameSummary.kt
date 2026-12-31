@@ -85,7 +85,7 @@ internal fun GameDetailPage(
                 .align(Alignment.Start).verticalScroll(rememberScrollState()).padding(pad),
                 verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 12.dp else 16.dp)) {
                 ArchiveHeader(library, game, archive, titles, showGallery)
-                ArchiveTabs(tab) { tabName = it.name }
+                ArchiveTabs(tab, archive.games.any { it.consoleMinutes != null }) { tabName = it.name }
                 pages.SaveableStateProvider(tab.name) {
                     when (tab) {
                         ArchiveTab.Records -> {
@@ -215,8 +215,12 @@ private fun ArchiveAction(label: String, icon: Glyph, tag: String, click: () -> 
 }
 
 @Composable
-private fun ArchiveTabs(current: ArchiveTab, select: (ArchiveTab) -> Unit) {
-    val tabs = ArchiveTab.entries.map { DetailTab(stringResource(it.label), it.icon, "gameTab" + it.name) }
+private fun ArchiveTabs(current: ArchiveTab, console: Boolean, select: (ArchiveTab) -> Unit) {
+    val tabs = ArchiveTab.entries.map {
+        val activity = console && it == ArchiveTab.Achievements
+        DetailTab(stringResource(if (activity) Res.string.client_playtime else it.label),
+            if (activity) Glyph.Clock else it.icon, "gameTab" + it.name)
+    }
     if (!LocalShellCompact.current) {
         DesktopDetailTabs(tabs, current.ordinal) { select(ArchiveTab.entries[it]) }
         return

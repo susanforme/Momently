@@ -125,7 +125,7 @@ private fun PlatformRecord(
         for (game in row.games) key(game.id) {
             val accounts = remember(row, game) { row.holdings.filter { it in game.holdings } }
             val amount = accounts.sumOf { it.item.minutes ?: 0L } +
-                if (game.storeMinutes == null) game.manualMinutes else 0L
+                if (game.storeMinutes == null) game.totalMinutes else 0L
             val inset = if (compact) 16.dp else 72.dp
             HorizontalDivider(Modifier.padding(start = inset))
             Row(Modifier.fillMaxWidth().testTag("gamePlatformEdition-" + game.id)

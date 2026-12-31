@@ -99,9 +99,9 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
 
     // Observe both sets of tables but read them in one snapshot, avoiding a session × account join.
     override val games = combine(queries.gameList().asFlow(), db.gameHoldingsQueries.allHoldings().asFlow(),
-        db.clientProgressQueries.counters().asFlow()) { list, _, counters ->
+        db.clientProgressQueries.activity().asFlow()) { list, _, counters ->
         val (rows, holdings, minutes) = db.transactionWithResult {
-            Triple(list.executeAsList(), db.holdingsByGame(), counters.executeAsList().associate { it.game_id to it.minutes })
+            Triple(list.executeAsList(), db.holdingsByGame(), counters.executeAsList().associate { it.game_id to decodeProgress(it.payload) })
         }
         rows.groupBy { it.gameId }.values.map { group ->
             val item = group.first()
@@ -130,7 +130,8 @@ internal class SqlGameLibrary(private val db: MomentlyDatabase) : GameLibrary, P
                     GameSession(id, LocalDate.parse(checkNotNull(row.played_on)), checkNotNull(row.minutes).toInt(),
                         row.sessionNote.orEmpty(), row.started_at?.let { LocalTime.parse(it) })
                 }
-            }, accounts, minutes[item.gameId])
+            }, accounts, minutes[item.gameId]?.totalMinutes,
+                minutes[item.gameId]?.days.orEmpty().mapKeys { LocalDate.parse(it.key) })
         }
     }.flowOn(Dispatchers.IO)
 

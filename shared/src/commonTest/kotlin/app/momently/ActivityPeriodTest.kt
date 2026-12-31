@@ -5,6 +5,25 @@ import kotlinx.datetime.LocalDate
 import kotlin.test.*
 
 class ActivityPeriodTest {
+    @Test fun switchDaysFeedCalendarAndTimelineWithoutTurningTotalsIntoSessions() {
+        val today = LocalDate(2026, 3, 2)
+        val prior = LocalDate(2026, 2, 28)
+        val game = Game("switch", GameDraft("Sample", "Nintendo Switch"),
+            listOf(GameSession("session", today, 35, "Note")), consoleMinutes = 120L,
+            consoleDays = mapOf(prior to 30L, today to 90L))
+        val archive = gameArchive(listOf(game), today)
+        assertEquals(120L, archive.totalMinutes)
+        assertEquals(90L, archive.monthMinutes)
+        assertEquals(200L, archive.monthlyChange)
+        assertEquals(game.consoleDays, archive.sessionStats().days)
+        assertNull(archive.sessionStats().averageMinutes)
+        val source = PlatformActivity(game.id, game.details.platform, listOf(
+            PlatformInterval("a", prior, 30), PlatformInterval("b", today, 90)))
+        val ledger = gameLedger(listOf(game), emptyList(), listOf(source))
+        assertEquals(120, ledger.entries.sumOf { it.minutes ?: 0 })
+        assertEquals("Note", ledger.entries.single { !it.external }.note)
+    }
+
     @Test
     fun isoYearOwnsFullMondayToSundayAcrossCalendarYears() {
         val week = IsoWeek(2020, 53)

@@ -26,14 +26,19 @@ internal data class GameArchive(
     val sessions: List<GameSession>,
 ) {
     val latestSession = sessions.firstOrNull()
-    val lastPlayed = latestSession?.date
-    val monthMinutes = sessions.filter { it.date.year == today.year && it.date.month == today.month }
-        .sumOf { it.minutes.toLong() }
+    // The device total for a day already includes a session that the user annotated locally.
+    val dailyMinutes = buildMap<LocalDate, Long> {
+        for (game in games) {
+            val days = game.sessions.groupingBy { it.date }.fold(0L) { sum, event -> sum + event.minutes }.toMutableMap()
+            for ((date, amount) in game.consoleDays) if (amount > 0) days[date] = amount
+            for ((date, amount) in days) if (date <= today) put(date, (get(date) ?: 0L) + amount)
+        }
+    }
+    val lastPlayed = dailyMinutes.keys.maxOrNull()
+    val monthMinutes = dailyMinutes.filterKeys { it.year == today.year && it.month == today.month }.values.sum()
     val monthlyChange: Long? = run {
         val previous = today.minus(1, DateTimeUnit.MONTH)
-        val lastMonth = sessions.sumOf {
-            if (it.date.year == previous.year && it.date.month == previous.month) it.minutes.toLong() else 0L
-        }
+        val lastMonth = dailyMinutes.filterKeys { it.year == previous.year && it.month == previous.month }.values.sum()
         if (lastMonth == 0L) null else ((monthMinutes - lastMonth) * 100.0 / lastMonth).roundToLong()
     }
     val platformCount = platforms.count { it.name.isNotBlank() }
@@ -68,7 +73,7 @@ internal fun gameArchive(group: List<Game>, today: LocalDate): GameArchive {
             .distinctBy { Triple(it.item.store, it.item.accountId, it.item.externalId) }
         val name = holdings.firstOrNull()?.item?.store?.label ?: archivePlatformName(editions.first().details.platform)
         val counters = holdings.sumOf { it.item.minutes ?: 0L }
-        val manual = editions.filter { it.storeMinutes == null }.sumOf { it.manualMinutes }
+        val manual = editions.filter { it.storeMinutes == null }.sumOf { it.totalMinutes }
         ArchivePlatform(name, editions, counters + manual, holdings)
     }.sortedByDescending { it.minutes }
     val sessions = group.flatMap { it.sessions }.filter { it.date <= today }.sortedWith(playSessionOrder.reversed())
