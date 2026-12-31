@@ -51,6 +51,9 @@ internal fun GameShelf(library: GameLibrary, management: LibraryManagement, requ
 private fun GameCollection(library: GameLibrary, management: LibraryManagement, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var imported by remember { mutableStateOf<OpenEntry?>(null) }
+    val cache = rememberSteamTitles()
+    val preferred = preferredMetadataLanguage()
+    val titles = remember(cache, preferred) { GameTitles(cache, preferred) }
     val importer = rememberGameImportAction(library, embedded = true) { id -> imported = OpenEntry(id) { imported = null } }
     RecordShelf(
         kind = MediaKind.GAME,
@@ -58,7 +61,7 @@ private fun GameCollection(library: GameLibrary, management: LibraryManagement, 
         platformImport = importer,
         records = library.games,
         id = { it.id },
-        title = { it.details.title },
+        title = titles::primary,
         activity = { game -> game.sessions.firstOrNull()?.date },
         caption = { game, date ->
             val info = game.details
@@ -84,7 +87,7 @@ private fun GameCollection(library: GameLibrary, management: LibraryManagement, 
             }
         },
         matches = { game, query ->
-            game.matches(query) || game.details.releaseDate?.toString()?.contains(query) == true ||
+            titles.matches(game, query) || game.details.releaseDate?.toString()?.contains(query) == true ||
                 game.sessions.any { it.note.contains(query, true) }
         },
         addLabel = stringResource(Res.string.game_add),
@@ -96,12 +99,14 @@ private fun GameCollection(library: GameLibrary, management: LibraryManagement, 
                     else StoreBrowseLinks(query)
                 },
                 local = { term ->
-                    entries.filter { it.matches(term) }.map {
-                        AddMatch(it.id, it.details.title, listOf(it.details.platform, it.details.edition).filter { part -> part.isNotBlank() }.joinToString(" · "))
+                    entries.filter { titles.matches(it, term) }.map {
+                        AddMatch(it.id, titles.primary(it), listOf(it.details.platform, it.details.edition).filter { part -> part.isNotBlank() }.joinToString(" · "))
                     }
                 }) { saved, close -> GameEditor(library, null, entries, saved, dismiss = close) }
         },
-        fullDetails = { game, games, close, open -> key(game.id) { GameDetailPage(library, management, game, games, close, open) } },
+        fullDetails = { game, games, close, open ->
+            key(game.id) { GameDetailPage(library, management, game, games, titles, close, open) }
+        },
         details = { _, _, _ -> },
     )
 }

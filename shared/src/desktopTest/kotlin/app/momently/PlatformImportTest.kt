@@ -30,6 +30,8 @@ class PlatformImportTest {
         supportsEpic: Boolean = true,
         files: BackupFiles = NoDocuments,
         sessions: MutableMap<GameStore, String> = mutableMapOf(),
+        appearance: AppearanceState? = null,
+        onLanguage: (String) -> Unit = {},
         sync: suspend (GameStore) -> StoreBatch = { error("Unexpected sync") },
         attempt: suspend (GameStore, (String) -> Unit) -> StoreBatch,
         test: ComposeUiTest.(MediaLibrary) -> Unit,
@@ -38,18 +40,29 @@ class PlatformImportTest {
         val library = openMediaLibrary(root.resolve("sample.db"))
         val online = OnlineMetadata()
         val service = object : MetadataService by online, PlatformLibrary by online {
+            override suspend fun steamDetails(id: String, language: String) =
+                EntrySuggestion(checkNotNull(GamePage.Steam.resolve(id)).copy(title = "Lagoon"))
+            override suspend fun wikiGames(page: MetadataCandidate, language: String) =
+                listOf(MetadataCandidate(ProviderId.WIKIDATA, "Q42", "泻湖", "", "zh-hans", "https://www.wikidata.org/wiki/Q42"))
             override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM || supportsEpic
             override suspend fun signedInAccount(store: GameStore) = sessions[store]
-            override suspend fun syncSignedIn(store: GameStore) = sync(store)
+            override suspend fun syncSignedIn(store: GameStore, language: String): StoreBatch {
+                onLanguage(language)
+                return sync(store)
+            }
             override suspend fun forgetSignIn(store: GameStore) { sessions.remove(store) }
-            override suspend fun signIn(store: GameStore, remember: Boolean, showQr: (String) -> Unit) =
-                attempt(store, showQr).also { if (remember) sessions[store] = it.games.first().accountId }
+            override suspend fun signIn(
+                store: GameStore, remember: Boolean, language: String, showQr: (String) -> Unit,
+            ): StoreBatch {
+                onLanguage(language)
+                return attempt(store, showQr).also { if (remember) sessions[store] = it.games.first().accountId }
+            }
         }
         val sources = EntrySources(library.enrichment, service, files)
         try {
             runComposeUiTest {
                 setContent {
-                    CompositionLocalProvider(LocalSources provides sources) {
+                    CompositionLocalProvider(LocalSources provides sources, LocalAppearance provides appearance) {
                         MomentlyTheme { StoreEntry(library.games) {} }
                     }
                 }
@@ -187,18 +200,30 @@ class PlatformImportTest {
         val account = "76561198000000001"
         val game = StoreGame(GameStore.STEAM, account, "42", "Lagoon", 126)
         val sessions = mutableMapOf(GameStore.EPIC to "epic-account")
-        loginSheet(sessions = sessions, sync = { store ->
+        val appearance = AppearanceState(object : AppearanceStore {
+            override fun read(key: String): String? = null
+            override fun write(key: String, value: String) {}
+        }).apply { selectMetadataLanguage(LanguageChoice.Chinese) }
+        val languages = mutableListOf<String>()
+        loginSheet(sessions = sessions, appearance = appearance, onLanguage = { languages += it }, sync = { store ->
             assertEquals(GameStore.STEAM, store)
             StoreBatch(listOf(game.copy(minutes = 155)))
         }, attempt = { _, _ -> StoreBatch(listOf(game)) }) { library ->
             ready("storeRememberSignIn").assertIsOff().performClick()
             ready("storeSignIn").performClick()
             ready("storeRow-42").assertIsOn()
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithText("泻湖 / Lagoon").fetchSemanticsNodes().isNotEmpty()
+            }
+            ready("storeFilterTerm").performTextReplacement("泻湖")
+            ready("storeRow-42").assertIsOn()
             ready("storeBack").performClick()
             ready("storeSignedInAccount").assertTextContains(account, substring = true)
             ready("storeRememberSignIn").assertIsOff()
+            runOnIdle { appearance.selectMetadataLanguage(LanguageChoice.English) }
             ready("storeSyncSignedIn").performClick()
             ready("storeRow-42").assertIsOn()
+            runOnIdle { assertEquals(listOf("zh", "en"), languages) }
             assertTrue(runBlocking { library.games.games.first().isEmpty() })
             ready("storeConfirm").performClick()
             ready("storeSaved")

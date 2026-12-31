@@ -23,9 +23,13 @@ import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun ArchiveHeader(library: GameLibrary, game: Game, archive: GameArchive, gallery: ((Screenshot?) -> Unit)?) {
+internal fun ArchiveHeader(
+    library: GameLibrary, game: Game, archive: GameArchive, titles: GameTitles, gallery: ((Screenshot?) -> Unit)?,
+) {
     val details = game.details
     val ref = MediaRef(MediaKind.GAME, game.id)
+    RequestSteamTitles(ref)
+    val title = titles.primary(game)
     val store = LocalSources.current.store
     val snapshots by remember(library, game.id) {
         (library.catalog?.origins(game.id) ?: flowOf(emptyList())).catch { emit(emptyList()) }
@@ -37,6 +41,7 @@ internal fun ArchiveHeader(library: GameLibrary, game: Game, archive: GameArchiv
     val linked = links.firstOrNull { it.description.isNotBlank() } ?: links.firstOrNull()
     val original = (facts.map { it.originalTitle } + links.filter { it.description.isNotBlank() }.map { it.title } +
         game.holdings.map { it.item.title }).firstOrNull { it.isNotBlank() && !it.equals(details.title, true) }
+    val aliases = titles.alternatives(game, original)
     val overview = facts.find { it.field == GameFact.OVERVIEW }?.value ?: linked?.description.orEmpty()
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
@@ -48,14 +53,14 @@ internal fun ArchiveHeader(library: GameLibrary, game: Game, archive: GameArchiv
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp)) {
                 val pictures = stringResource(Res.string.v2_shots_compact)
-                MediaArtwork(ref, details.title, Modifier.width(if (wide) 160.dp else if (tiny) 80.dp else 96.dp)
+                MediaArtwork(ref, title, Modifier.width(if (wide) 160.dp else if (tiny) 80.dp else 96.dp)
                     .aspectRatio(if (wide) 160f / 220 else 2f / 3).clip(PanelShape)
                     .then(if (gallery == null) Modifier else Modifier.testTag("gameGallery").gameToolLauncher()
                         .clickable(onClickLabel = pictures, role = Role.Button) { gallery(null) }))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp),
                         itemVerticalAlignment = Alignment.CenterVertically) {
-                        if (!compact) Text(details.title, style = MaterialTheme.typography.headlineLarge,
+                        if (!compact) Text(title, style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
                         ArchiveBadge(details.status.label(), selected = true)
                         details.releaseDate?.let { ArchiveBadge(it.year.toString()) }
@@ -72,7 +77,9 @@ internal fun ArchiveHeader(library: GameLibrary, game: Game, archive: GameArchiv
                         }
                     }
                     if (failed) Text(stringResource(Res.string.metadata_browse_failed), color = colors.error)
-                    if (original != null) Text(original, style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    if (aliases.isNotEmpty()) Text(aliases.joinToString(" · "), Modifier.testTag("gameOtherTitles"),
+                        style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant)
                     val credits = listOf(Res.string.game_developer to details.developer, Res.string.game_publisher to details.publisher)
                         .filter { it.second.isNotBlank() }.map { (label, value) ->
                             if (compact) value else stringResource(label) + "  " + value

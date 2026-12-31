@@ -16,6 +16,13 @@
 
 实测 Wikidata [泛中文](https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=zh&uselang=zh&search=星际穿越&limit=3)和[简体](https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=zh-hans&uselang=zh-hans&search=星际穿越&limit=3)对同一 Q13417189 分别返回「星際穿越」和「星际穿越」。另见 [MediaWiki 简体中文回退](https://github.com/wikimedia/mediawiki/blob/master/languages/messages/MessagesZh_cn.php)。公共数据会变化。Steam 商店搜索为公开端点，可能变动，返回的标题仅供核对，持久化使用标准 AppID 和页面地址。
 
+### Steam 游戏的中英文名
+
+- 资料语言设为简体中文后，扫码登录、已保存账号同步和 API Key 导入均向 Steam 请求 `schinese`，英文则用 `english`。参见 [SteamDatabase 记录的 GetOwnedGames 请求字段](https://github.com/SteamDatabase/Protobufs/blob/master/webui/service_player.proto)。接口可能忽略语言偏好，部分游戏也没有本地化商店名。
+- 粘贴 Steam 链接、查看在线导入预览、浏览已有游戏时，按 AppID 查询商店。中文设置下优先保留商店中文名，并取英文名作别名。若商店只给英文且已启用 Wikidata，仅接受 [P1733](https://www.wikidata.org/wiki/Property:P1733) 明确指向该 AppID 的唯一条目。缺少可靠中文名、结果有歧义或查询失败时继续显示原名，不按相似标题猜测。例如实测商店的 `413150` 返回 Stardew Valley，[Q23013817](https://www.wikidata.org/wiki/Q23013817) 可补充「星露谷物语」。
+- 预览中别名变化不改变勾选范围、原始来源数据或确认流程。添加链接时可编辑建议的标题，保存后才创建游戏。已有游戏只在本地名称与导入名或已知来源名相符时切换主标题，保留自定义名和版本后缀。详情可查看其他名称，游戏库和顶部本地搜索均匹配已缓存别名。用键盘切换资料语言，核对主标题更新、编辑器内容不变、读屏能读出别名。
+- 补充查询只使用公开 AppID 和语言，不转发账号、令牌或本地标题。列表按可见项延迟请求，游戏设为「仅本地」时不发起额外查询。身份冲突或移入回收站的游戏不使用这些别名。名称缓存有效期七天，不加入个人数据导出或跨设备同步。切换语言、断网或缓存过期均不修改已保存的记录。
+
 ## 列表与详情
 
 - 本机优先。自动补图与「输入时自动搜索在线资料」各自有开关。缺图时，在可见卡片短暂停留后按已确认的来源 ID 或图片地址获取，不上传个人标题搜图。未关联资料源、设置为「仅本地」或移入回收站的记录不自动查询。切换来源会重新检查，自动缓存的默认海报遵守响应到期时间，最长 7 天。手动选择的文件、自填 URL、已保存的私有海报都受保护。

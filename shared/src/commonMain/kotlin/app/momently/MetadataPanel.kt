@@ -367,7 +367,8 @@ private fun Sources(
         }
         HorizontalDivider()
     }
-    SearchSources(ref.kind, title, service, actions) { result, clear ->
+    val steamNames = remember(store, service, ref.kind) { if (ref.kind == MediaKind.GAME) SteamTitleLookup(store, service) else null }
+    SearchSources(ref.kind, title, service, actions, steamNames = steamNames) { result, clear ->
         // Steam lookup labels are for review only. Store the canonical app page.
         val match = if (result.provider == ProviderId.STEAM) checkNotNull(GamePage.Steam.resolve(result.externalId)) else result
         val existing = links.filter { it.provider == match.provider }
@@ -480,6 +481,7 @@ internal fun DraftLookup(
 private fun SearchSources(
     kind: MediaKind, title: String, service: MetadataService, actions: Actions,
     allowTmdb: Boolean = true,
+    steamNames: SteamTitleLookup? = null,
     onCandidate: @Composable (MetadataCandidate, () -> Unit) -> Unit,
 ) {
     val screenKind = kind == MediaKind.MOVIE || kind == MediaKind.SERIES
@@ -586,7 +588,8 @@ private fun SearchSources(
             if (link == null) {
                 results = service.search(provider, kind, query.trim(), language)
             } else {
-                val response = service.linkResult(link, language)
+                val lookup = service.linkResult(link, language)
+                val response = steamNames?.localizeSteamDraft(lookup, language, ProviderId.WIKIDATA in enabled) ?: lookup
                 actions.error = response.error
                 if (response.error == null) results = response.matches.map { it.candidate }
             }

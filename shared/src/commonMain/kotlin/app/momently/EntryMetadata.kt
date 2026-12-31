@@ -37,6 +37,7 @@ internal class EntrySources(
     val servers: ManagedServers? = null,
 ) {
     val covers = CoverQueue()
+    val steamNames = SteamTitleLookup(store, service)
 }
 
 internal val LocalSources = staticCompositionLocalOf<EntrySources> { error("Missing metadata context") }
@@ -160,6 +161,7 @@ internal suspend fun EnrichmentStore.decodeShelfThumbnail(ref: MediaRef, preview
 
 @Composable
 internal fun MediaArtwork(ref: MediaRef, title: String, modifier: Modifier, automatic: Boolean = true) = key(ref) {
+    if (automatic && ref.kind == MediaKind.GAME) RequestSteamTitles(ref)
     val sources = LocalSources.current
     val store = sources.store
     var missing by remember(store) { mutableStateOf(false) }

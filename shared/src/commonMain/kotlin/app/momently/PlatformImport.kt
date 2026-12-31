@@ -83,7 +83,7 @@ internal fun StoreEntry(library: GameLibrary, open: (String) -> Unit) {
     HorizontalDivider()
 }
 
-private data class Preview(val rows: List<StorePreview>, val skipped: Int)
+private data class Preview(val rows: List<StorePreview>, val skipped: Int, val onlineSteam: Boolean)
 
 internal class StoreSignInOption(
     val summary: StringResource,
@@ -122,6 +122,7 @@ private fun StoreSheet(
     rememberId: (String?) -> Unit, close: () -> Unit, open: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val language = preferredMetadataLanguage()
     var store by remember { mutableStateOf(GameStore.STEAM) }
     var steamId by remember { mutableStateOf(saved.orEmpty()) }
     var epicLabel by remember { mutableStateOf("") }
@@ -160,13 +161,13 @@ private fun StoreSheet(
             finally { committing = false; busy = false }
         }
     }
-    suspend fun preview(batch: StoreBatch?) {
+    suspend fun preview(batch: StoreBatch?, onlineSteam: Boolean = false) {
         batch ?: return
         secret.clearText()
         keep = false
         val rows = library.previewStoreGames(batch.games)
         currentCoroutineContext().ensureActive()
-        review = Preview(rows, batch.skipped + batch.games.size - rows.size)
+        review = Preview(rows, batch.skipped + batch.games.size - rows.size, onlineSteam)
     }
     fun signIn(sync: Boolean, remember: Boolean) {
         val target = store
@@ -180,12 +181,13 @@ private fun StoreSheet(
         login = attempt
         attempt.job = scope.launch {
             try {
-                val batch = if (sync) service.syncSignedIn(target) else service.signIn(target, remember) { value ->
+                val batch = if (sync) service.syncSignedIn(target, language)
+                else service.signIn(target, remember, language) { value ->
                     if (target == GameStore.STEAM && isActive && login === attempt) attempt.qr = value
                 }
                 ensureActive()
                 attempt.qr = null
-                if (batch.games.isEmpty()) failure = Res.string.store_sign_in_empty else preview(batch)
+                if (batch.games.isEmpty()) failure = Res.string.store_sign_in_empty else preview(batch, onlineSteam = target == GameStore.STEAM)
             } catch (error: Exception) {
                 // A provider timeout may itself be a CancellationException. Only a cancelled
                 // screen/request should suppress the retry instructions.
@@ -301,7 +303,7 @@ private fun StoreSheet(
                                 if (option == GameStore.EPIC) openEpic(files is StoreFolderPicker)
                                 else if (saved != null && steamId.trim() == saved && secret.text.isBlank()) {
                                     action {
-                                        preview(service.steamGames(saved, "", false))
+                                        preview(service.steamGames(saved, "", false, language), onlineSteam = true)
                                         store = GameStore.STEAM
                                     }
                                 } else {
@@ -363,13 +365,13 @@ private fun StoreSheet(
                                         }
                                         StitchButton({ action {
                                             val key = secret.text.toString().trim()
-                                            val batch = service.steamGames(account, key, keep)
+                                            val batch = service.steamGames(account, key, keep, language)
                                             if (keep && key.isNotBlank()) {
                                                 val id = service.steamAccount()
                                                 rememberId(id)
                                                 steamId = id.orEmpty()
                                             }
-                                            preview(batch)
+                                            preview(batch, onlineSteam = true)
                                         } }, Modifier.testTag("storeLoad").then(if (compact) Modifier.fillMaxWidth() else Modifier), shape = PanelShape,
                                             enabled = !busy && account.isNotBlank() && (bound || secret.text.isNotBlank())) {
                                             Text(stringResource(if (bound) Res.string.store_check else Res.string.store_load))
@@ -625,8 +627,13 @@ private fun ColumnScope.StoreReview(
     val term = queryState.text.toString().trimStart()
     var filter by remember(plan) { mutableStateOf<StoreAction?>(null) }
     val counts = remember(plan) { plan.rows.groupingBy { it.action }.eachCount() }
-    val visible = remember(plan, term, filter) { plan.rows.filter {
+    val language = preferredMetadataLanguage()
+    val enabled = LocalAppearance.current?.data?.get(MediaKind.GAME).orEmpty()
+    val lookup = LocalSources.current.steamNames
+    val aliases = remember(plan, language, enabled) { mutableStateMapOf<String, List<String>>() }
+    val visible = remember(plan, term, filter, aliases.size) { plan.rows.filter {
         (filter == null || it.action == filter) && (it.item.title.contains(term, true) ||
+            aliases[it.item.externalId]?.any { name -> name.contains(term, true) } == true ||
             it.item.externalId.contains(term, true) || it.localTitle?.contains(term, true) == true)
     } }
     if (plan.rows.isEmpty()) { Text(stringResource(Res.string.store_empty)); return }
@@ -665,6 +672,19 @@ private fun ColumnScope.StoreReview(
             if (visible.isEmpty()) item { Text(stringResource(Res.string.shelf_no_results), Modifier.padding(16.dp)) }
             items(visible, key = { it.item.externalId }) { row ->
                 val checked = row in selected
+                val appId = row.item.externalId
+                // Only visible online import rows get optional labels. Never alter the reviewed batch.
+                if (plan.onlineSteam && row.item.store == GameStore.STEAM && enabled.isNotEmpty() &&
+                    language.startsWith("zh", true) && row.action != StoreAction.TRASHED && appId !in aliases) {
+                    LaunchedEffect(lookup, appId, language, enabled) {
+                        kotlinx.coroutines.delay(300)
+                        try {
+                            aliases[appId] = lookup.load(appId, language, ProviderId.WIKIDATA in enabled)
+                                .sortedBy { metadataLanguageRank(it.language, language) }.map { it.name }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { aliases[appId] = emptyList() }
+                    }
+                }
                 Row(Modifier.fillMaxWidth().testTag("storeRow-" + row.item.externalId)
                     .toggleable(checked, idle && row.canConfirm, Role.Checkbox) {
                         selected = if (it) selected + row else selected - row
@@ -678,7 +698,7 @@ private fun ColumnScope.StoreReview(
                         else ArtworkFallback(MediaKind.GAME, row.item.title, frame)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(listOfNotNull(row.localTitle, row.item.title).distinct().joinToString(" / "),
+                        Text((aliases[appId].orEmpty() + listOfNotNull(row.localTitle, row.item.title)).distinct().joinToString(" / "),
                             style = MaterialTheme.typography.titleMedium)
                         val before = row.previousMinutes ?: row.manualMinutes.takeIf { it > 0 }
                         val after = row.item.minutes ?: row.previousMinutes

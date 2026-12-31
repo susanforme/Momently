@@ -298,7 +298,8 @@ internal fun UnifiedAdd(
     LaunchedEffect(query, providers, language, send, attempts) {
         if (!send) return@LaunchedEffect
         if (attempts == 0) delay(400)
-        val result = if (link != null) sources.service.linkResult(link, language)
+        val result = if (link != null) sources.steamNames.localizeSteamDraft(sources.service.linkResult(link, language),
+            language, ProviderId.WIKIDATA in providers)
             else sources.service.searchSelected(providers, kind, query, language)
         ensureActive()
         rows = result.matches

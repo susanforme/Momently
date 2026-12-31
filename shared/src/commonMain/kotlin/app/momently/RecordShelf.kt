@@ -122,16 +122,17 @@ internal fun <T : Any> RecordShelf(
         // Only a successful local creation may open a new detail. Sync, restore and trash
         // can also change the first row while the shelf is mounted or off screen.
         addDialog(entries) { created -> selectedId = created }
-        val sorted = remember(entries, order) {
+        // Cached localized names can change without changing any personal records.
+        val sorted = remember(entries, order, if (order == 1) title else null) {
             when (order) {
-                1 -> entries.sortedBy { title(it).lowercase() }
+                1 -> entries.map { it to title(it).lowercase() }.sortedBy { it.second }.map { it.first }
                 2 -> entries.map { it to activity(it) }.sortedByDescending { it.second }.map { it.first }
                 3, 4 -> entries.byRating(order == 3, rating)
                 5 -> entries.map { it to metric(it) }.sortedByDescending { it.second }.map { it.first }
                 else -> entries
             }
         }
-        val filtered = remember(sorted, query, filter) {
+        val filtered = remember(sorted, query, filter, if (query.isNotBlank()) matches else null) {
             val term = query.trim()
             val predicates = filter.map { filters[it - 1].accepts }
             sorted.filter { item -> predicates.all { it(item) } && (term.isEmpty() || matches(item, term)) }

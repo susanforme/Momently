@@ -38,9 +38,10 @@ private enum class ArchiveTab(val label: StringResource, val icon: Glyph) {
 
 @Composable
 internal fun GameDetailPage(
-    library: GameLibrary, management: LibraryManagement, game: Game, games: List<Game>,
+    library: GameLibrary, management: LibraryManagement, game: Game, games: List<Game>, titles: GameTitles,
     close: () -> Unit, open: (Game) -> Unit,
 ) {
+    val title = titles.primary(game)
     val relations by library.relations.collectAsState(emptyList())
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val archive = remember(game, games, relations, today) { gameArchive(game, games, relations, today) }
@@ -66,15 +67,15 @@ internal fun GameDetailPage(
         sessionId = session?.id
     }
     ShelfDetail(close, blocksRail = false)
-    Surface(Modifier.fillMaxSize().testTag("gameDetails").semantics { paneTitle = game.details.title },
+    Surface(Modifier.fillMaxSize().testTag("gameDetails").semantics { paneTitle = title },
         color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column {
-            ArchiveBar(game, close, { editing = game.id }, { log(game) })
+            ArchiveBar(game.id, title, close, { editing = game.id }, { log(game) })
             HorizontalDivider()
             Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
                 .align(Alignment.Start).verticalScroll(rememberScrollState()).padding(pad),
                 verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 12.dp else 16.dp)) {
-                ArchiveHeader(library, game, archive, showGallery)
+                ArchiveHeader(library, game, archive, titles, showGallery)
                 ArchiveTabs(tab) { tabName = it.name }
                 pages.SaveableStateProvider(tab.name) {
                     when (tab) {
@@ -124,7 +125,7 @@ internal fun GameDetailPage(
         shot = null
     }
     archive.games.find { it.id == manageId }?.let { target ->
-        StitchAlertDialog(scrollBody = false, onDismissRequest = { manageId = null }, title = { Text(target.details.title) },
+        StitchAlertDialog(scrollBody = false, onDismissRequest = { manageId = null }, title = { Text(titles.primary(target)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     GameLinks(library, target, games) { manageId = null; open(it) }
@@ -145,7 +146,7 @@ internal fun GameDetailPage(
 }
 
 @Composable
-private fun ArchiveBar(game: Game, close: () -> Unit, edit: () -> Unit, log: () -> Unit) {
+private fun ArchiveBar(gameId: String, title: String, close: () -> Unit, edit: () -> Unit, log: () -> Unit) {
     val compact = LocalShellCompact.current
     val focus = remember { FocusRequester() }
     val back = stringResource(Res.string.shelf_back)
@@ -157,12 +158,12 @@ private fun ArchiveBar(game: Game, close: () -> Unit, edit: () -> Unit, log: () 
         StitchIconButton(close, Modifier.focusRequester(focus).testTag("entryBack").semantics { contentDescription = back }) {
             StitchIcon(Glyph.Back)
         }
-        Text(game.details.title, Modifier.weight(1f).semantics { heading() }, maxLines = 1,
+        Text(title, Modifier.weight(1f).testTag("gameArchiveTitle").semantics { heading() }, maxLines = 1,
             overflow = TextOverflow.Ellipsis, style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
         if (!compact) ArchiveAction(editLabel, Glyph.Edit, "gameEdit", edit, primary = false)
         ArchiveAction(action, Glyph.Plus, "gameLog", log, primary = true)
     }
-    LaunchedEffect(game.id) { focus.requestFocus() }
+    LaunchedEffect(gameId) { focus.requestFocus() }
 }
 
 @Composable
