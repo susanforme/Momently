@@ -26,7 +26,12 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 class DesktopBackupFiles(private val owner: Frame) :
-    BackupFiles, CompleteFiles, LocalBackupFiles, StoreFolderPicker, ScreenshotPicker by DesktopScreenshotPicker(owner) {
+    BackupFiles, CompleteFiles, LocalBackupFiles, StoreFolderPicker, ClientReader, ScreenshotPicker by DesktopScreenshotPicker(owner) {
+    override suspend fun readClient(platform: app.momently.data.PlatformSource, choose: Boolean, language: String): app.momently.data.ClientScan? {
+        val folder = if (choose) chooseStoreDirectory(owner, null)?.toFile() ?: return null else null
+        return app.momently.data.scanDesktopProgress(platform, folder, language)
+    }
+
     override val epicImport = LocalStoreImport(
         Res.string.store_heroic_title, Res.string.store_heroic_help, Res.string.store_heroic_failure,
     ) { account -> chooseHeroicDirectory(owner)?.let { readHeroicEpic(it, account) } }

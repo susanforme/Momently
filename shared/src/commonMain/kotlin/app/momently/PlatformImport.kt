@@ -343,6 +343,7 @@ private fun StoreSheet(
                                 failure = null
                                 secret.clearText()
                             }
+                            if (!busy) ClientSyncButton(if (steam) app.momently.data.PlatformSource.STEAM else app.momently.data.PlatformSource.EPIC)
                             SettingsPanel(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(if (compact) 14.dp else 16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)) {

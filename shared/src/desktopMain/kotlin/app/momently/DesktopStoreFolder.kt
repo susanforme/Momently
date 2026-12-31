@@ -38,7 +38,7 @@ internal suspend fun chooseHeroicDirectory(owner: Frame): Path? {
     return chooseStoreDirectory(owner, suggested)
 }
 
-private suspend fun chooseStoreDirectory(owner: Frame, root: Path?): Path? =
+internal suspend fun chooseStoreDirectory(owner: Frame, root: Path?): Path? =
     suspendCancellableCoroutine { result ->
         EventQueue.invokeLater {
             if (!result.isActive) return@invokeLater

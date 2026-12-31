@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import app.momently.data.steamAppId
+import app.momently.data.PlatformSource
+import app.momently.data.label
 import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.flow.catch
@@ -68,6 +70,20 @@ private fun EditionAchievements(game: Game) {
         return
     }
     val appId = link?.getOrNull()
+    val local = rememberClientRecords(game.id).filter { it.platform != PlatformSource.STEAM || it.externalId == appId }
+    val defaultPlatform = local.firstOrNull()?.platform ?: PlatformSource.entries.firstOrNull {
+        it.label.equals(game.details.platform, true)
+    } ?: if (game.holdings.any { it.item.store == GameStore.EPIC }) PlatformSource.EPIC else PlatformSource.STEAM
+    ClientSyncButton(defaultPlatform)
+    if (local.isNotEmpty()) {
+        if (appId != null) AchievementSyncButton(game.id)
+        ClientRecords(game.id, local, snapshots)
+        val additional = snapshots.filter { web ->
+            web.appId == appId && local.none { it.platform == PlatformSource.STEAM && it.accountId == web.accountId }
+        }
+        if (additional.isNotEmpty()) AchievementBoard(additional)
+        return
+    }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.achievements_view_title), Modifier.semantics { heading() },
@@ -101,7 +117,7 @@ private fun AchievementHint(label: StringResource, tag: String) {
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-private enum class UnlockFilter(val label: StringResource) {
+internal enum class UnlockFilter(val label: StringResource) {
     All(Res.string.achievements_view_all),
     Unlocked(Res.string.achievements_view_unlocked),
     Locked(Res.string.achievements_view_locked),
@@ -135,7 +151,7 @@ internal fun AchievementBoard(snapshots: List<GameAchievementSet>) {
     key(current.accountId, current.appId) { AchievementProgress(current) }
 }
 
-private fun Long.achievementTime(zone: TimeZone): String {
+internal fun Long.achievementTime(zone: TimeZone): String {
     val time = Instant.fromEpochSeconds(this).toLocalDateTime(zone)
     return time.date.toString() + " " + time.time.toString().take(5)
 }
@@ -223,7 +239,7 @@ private fun AchievementProgress(snapshot: GameAchievementSet) {
 }
 
 @Composable
-private fun AchievementRow(appId: String, item: GameAchievement, zone: TimeZone) {
+internal fun AchievementRow(appId: String, item: GameAchievement, zone: TimeZone, extra: String = "") {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val secret = item.hidden && !item.unlocked
@@ -247,6 +263,7 @@ private fun AchievementRow(appId: String, item: GameAchievement, zone: TimeZone)
             if (!secret && item.description.isNotBlank()) {
                 Text(item.description, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
+            if (!secret && extra.isNotBlank()) Text(extra, style = type.labelSmall, color = colors.onSurfaceVariant)
             if (compact) Text(status, style = type.labelSmall, color = colors.onSurfaceVariant)
         }
         if (!compact) Text(status, style = type.labelMedium, color = colors.onSurfaceVariant)
