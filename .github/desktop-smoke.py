@@ -17,7 +17,7 @@ TARGETS = {
 }
 
 
-def visible_window(pid):
+def visible_window(pid, deadline):
     # Query only window metadata. Screen recording and accessibility grants are unnecessary.
     if sys.platform == "linux":
         owner = subprocess.run(
@@ -37,7 +37,19 @@ def visible_window(pid):
             }}
             exit 1
         """
-        return subprocess.run(["powershell.exe", "-NoProfile", "-Command", probe], timeout=10).returncode == 0
+        # Cold PowerShell/CIM startup can exceed one poll on a busy hosted runner.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        try:
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", probe],
+                timeout=min(15, remaining),
+            )
+        except subprocess.TimeoutExpired:
+            print("Windows window probe timed out. Checking again within the startup deadline.", flush=True)
+            return False
+        return result.returncode == 0
     # macOS hides window titles from processes without screen recording access.
     probe = """
         import Foundation
@@ -88,9 +100,9 @@ def launch(home, app_dir=None):
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError(f"Desktop launcher exited early with code {process.returncode}")
-            if database.is_file() and check_library(database) and visible_window(process.pid):
+            if database.is_file() and check_library(database) and visible_window(process.pid, deadline):
                 time.sleep(2)
-                if process.poll() is None and visible_window(process.pid):
+                if process.poll() is None and visible_window(process.pid, deadline):
                     print("Momently ready: visible window, initialized empty library and SQLite quick_check passed")
                     return
             time.sleep(0.5)

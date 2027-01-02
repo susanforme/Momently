@@ -70,6 +70,8 @@ python3 -B -m unittest discover -s .github -p 'test_*.py'
 
 ### Windows MSI 压缩
 
+解包核对文件后，从临时目录启动应用。在 90 秒内检查首次建库和窗口响应。Windows 上 PowerShell 单次探测受剩余时间限制，最多 15 秒，超时后继续检查。启动器提前退出、窗口持续无响应或数据库异常都会使任务失败。
+
 Windows 发布使用 `:desktopApp:packageCompactMsi`。该任务从当前 Windows JDK 21 提取 [jpackage 的 WiX 模板](https://github.com/openjdk/jdk21u/blob/master/src/jdk.jpackage/windows/classes/jdk/jpackage/internal/resources/main.wxs)，为内嵌 CAB 设置 `CompressionLevel="high"`。沿用 Compose 的应用目录、图标、开始菜单和升级标识。此项优化只减少下载量，安装后仍保留全部文件。需要 WiX 3 的 `candle.exe` 与 `light.exe` 在 PATH 中。
 
 在 Release Momently 勾选 Windows 并选择 `artifacts`，同一次编译会额外生成一份默认压缩的 MSI 作对照。摘要记录两份 MSI 的实际字节数，仅上传体积更小的高压缩包。发布流程会通过 `msiexec /a` 解包，核对应用文件的 SHA-256，并从解包目录启动应用检查窗口和空库。此项验证不覆盖用户机器上的安装、升级和卸载。
