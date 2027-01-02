@@ -2,6 +2,7 @@ package app.momently
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
+import java.awt.Insets
 import java.awt.Rectangle
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,6 +10,13 @@ import kotlin.test.assertEquals
 class WindowLayoutTest {
     private val primary = Rectangle(0, 30, 1280, 650)
     private val left = Rectangle(-1920, 0, 1920, 1080)
+
+    @Test
+    fun maximizeUsesTheCurrentDisplaysVirtualCoordinatesAndExcludesItsTaskbar() {
+        assertEquals(Rectangle(-1872, 0, 1872, 1080), workArea(left, Insets(0, 48, 0, 0)))
+        assertEquals(Rectangle(1280, -160, 1440, 854),
+            workArea(Rectangle(1280, -160, 1440, 900), Insets(0, 0, 46, 0)))
+    }
 
     @Test
     fun retainsNegativeCoordinatesAndHandlesAnUnpluggedMonitor() {

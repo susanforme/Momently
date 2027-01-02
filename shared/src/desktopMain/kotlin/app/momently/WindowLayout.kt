@@ -3,7 +3,9 @@ package app.momently
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
+import java.awt.GraphicsConfiguration
 import java.awt.GraphicsEnvironment
+import java.awt.Insets
 import java.awt.Rectangle
 import java.awt.Toolkit
 import kotlinx.coroutines.delay
@@ -56,14 +58,17 @@ internal fun restoreLayout(value: String?, screens: List<Rectangle>): WindowLayo
     return WindowLayout(x, y, width, height, saved?.maximized == true)
 }
 
+internal fun workArea(bounds: Rectangle, insets: Insets) = Rectangle(
+    bounds.x + insets.left, bounds.y + insets.top,
+    bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom,
+)
+
+internal fun GraphicsConfiguration.workArea(): Rectangle = workArea(bounds, Toolkit.getDefaultToolkit().getScreenInsets(this))
+
 private fun availableScreens(): List<Rectangle> {
     val env = GraphicsEnvironment.getLocalGraphicsEnvironment()
     return (listOf(env.defaultScreenDevice) + env.screenDevices).distinct().map { device ->
-        val config = device.defaultConfiguration
-        val outer = config.bounds
-        val margin = Toolkit.getDefaultToolkit().getScreenInsets(config)
-        Rectangle(outer.x + margin.left, outer.y + margin.top,
-            outer.width - margin.left - margin.right, outer.height - margin.top - margin.bottom)
+        device.defaultConfiguration.workArea()
     }.filter { it.width >= 320 && it.height >= 440 }.ifEmpty { listOf(env.maximumWindowBounds) }
 }
 

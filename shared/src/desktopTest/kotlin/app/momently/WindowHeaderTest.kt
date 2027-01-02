@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -12,6 +13,35 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class WindowHeaderTest {
+    @Test
+    fun doubleClickTogglesOnlyFromTheDragRegion() = runComposeUiTest {
+        var maximized by mutableStateOf(false)
+        var searches = 0
+        val toggle = { maximized = !maximized }
+        setContent {
+            val controls = DesktopWindowControls(DesktopPlatform.Windows, maximized, {}, toggle, {}) { modifier ->
+                Box(modifier.headerDoubleClick(toggle))
+            }
+            CompositionLocalProvider(LocalDesktopWindow provides controls) {
+                MomentlyTheme {
+                    Box(Modifier.width(960.dp)) {
+                        DesktopBar(ShellPage.Library) { searches++ }
+                    }
+                }
+            }
+        }
+        val header = onNodeWithTag("windowHeader")
+        header.performMouseInput { rightClick(Offset(180f, center.y)) }
+        onNodeWithTag("windowMaximize").assertIsDisplayed()
+        header.performMouseInput { doubleClick(Offset(180f, center.y)) }
+        onNodeWithTag("windowRestore").assertIsDisplayed()
+        onNodeWithTag("librarySearch").performMouseInput { doubleClick() }
+        onNodeWithTag("windowRestore").assertIsDisplayed()
+        runOnIdle { assertEquals(2, searches) }
+        header.performMouseInput { doubleClick(Offset(180f, center.y)) }
+        onNodeWithTag("windowMaximize").assertIsDisplayed()
+    }
+
     @Test
     fun customButtonsRouteToTheWindowAndNeverDuplicateMacControls() = runComposeUiTest {
         var os by mutableStateOf(DesktopPlatform.Linux)

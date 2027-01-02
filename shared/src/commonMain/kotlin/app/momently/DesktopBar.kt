@@ -12,7 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
@@ -50,8 +52,12 @@ internal fun DesktopBar(page: ShellPage, search: (() -> Unit)?) {
     val mac = controls?.platform == DesktopPlatform.Mac
     val windows = controls?.platform == DesktopPlatform.Windows
     val colors = MaterialTheme.colorScheme
+    val base = colors.surfaceContainerLowest
+    val background = if (windows) Modifier.background(Brush.horizontalGradient(listOf(
+        lerp(base, colors.tertiary, .08f), base, lerp(base, colors.secondary, .06f),
+    ))) else Modifier.background(base)
     BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .background(colors.surfaceContainerLowest).testTag("windowHeader"), contentAlignment = Alignment.Center) {
+        .then(background).testTag("windowHeader"), contentAlignment = Alignment.Center) {
         // Keep the drag target behind interactive children so a search click cannot move the window.
         controls?.dragArea?.invoke(Modifier.matchParentSize())
         val width = maxWidth
