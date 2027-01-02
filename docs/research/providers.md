@@ -79,7 +79,7 @@
 
 |操作|客户端策略|证据及局限|
 |---|---|---|
-|添加和移除账户|HTTPS 地址可含反向代理前缀。拒绝明文、内嵌凭据、查询参数和跳转。Emby 补齐 /emby。用户名和实例地址保存在设备上，令牌默认只在内存中，可单独开启记住登录。移除清除对应配置、绑定、海报缓存和断点|Emby 和 Jellyfin 均已验证登录、退出、重连和移除。离线退出无法让服务器撤销旧令牌。必要时从服务器管理页面撤销设备|
+|添加和移除账户|地址可含反向代理前缀。只对明确指定的 RFC 1918 IPv4 地址接受 HTTP。拒绝公网明文、内嵌凭据、查询参数和跳转。Emby 补齐 /emby。用户名和实例地址保存在设备上，令牌默认只在内存中，可单独开启记住登录。移除清除对应配置、绑定、海报缓存和断点|Emby 和 Jellyfin 均已验证登录、退出、重连和移除。离线退出无法让服务器撤销旧令牌。必要时从服务器管理页面撤销设备|
 |电影、剧集和分集|按用户和库每次取最多 40 条。确认后写入本机，重新扫描不因远端缺失而删除。未编号、合并集及同页重复集号跳过。特别篇单独勾选|Emby、Jellyfin 各实测一个电影库和一个剧集库。以下为 Jellyfin 样例。S01E01 已看，S01E02 未看、续播 2 分钟。已确认两种状态落库。未测试真实大库吞吐|
 |检查新增|从所选库首页开始只读检查。每批至多 20 页，列出新增、待核对、冲突及所在范围。手动预览时重新读取该页，默认全部跳过。确认后只导入本次选择，不改变原批量导入断点，不回写任何账户。|新增表示本机匹配结果为 NEW，不保证是最近上架。重复 ID、分页不连续或总数变化需刷新。没有稳定版本号时，等量换项可能漏检。|
 |服务器主海报|仅在已关联电影或剧集上主动预览。先按登录用户复核条目与绑定，再请求 `GET /Items/{id}/Images/Primary`。认证信息只走请求头，禁用重定向。限制 5 MiB 的 JPEG 或 PNG，解码后需另行确认使用权和替换。仅限该绑定的本机缓存，不保存服务器图片 URL，不随备份导出。清缓存后从原关联行重新预览。退出账户、解绑或移除时清除相应封面。|Jellyfin 12.4 本机隔离实例用合成纯色海报做独立 HTTPS 协议探测。核对用户可读的电影后，以 `maxWidth=800&maxHeight=1200&format=Jpg` 请求主图，返回 200、JPEG、1,124 字节。Emby 通过客户端对已导入电影预览合成海报，解码为 320 × 480。两次均没有使用私人媒体或验证界面交互。|
@@ -116,7 +116,11 @@
 
 **一致性边界**。以服务类型、实例和用户 ID 识别账户。每次写入核对绑定、条目、个人状态及远端关键字段。两种服务补标已看还要读取当前会话列表并验证设备、会话和参与用户。没有横跨本机和服务器的原子事务，复核与远端写入之间仍可能发生竞态。写入超时或回读不符时提示结果未确认，重新比较才可重试。断点以库和账户隔离，核对上次分页边界可发现部分排序变化，不能保证发现所有重排。遇到变动可从头核对。
 
-**平台权限**。[Android 17 且目标 API 37](https://developer.android.com/privacy-and-security/local-network-permission#android-17-enforcement) 通过服务器页按需申请局域网权限。iOS 使用 [NSLocalNetworkUsageDescription](https://developer.apple.com/documentation/bundleresources/information-property-list/nslocalnetworkusagedescription) 说明访问目的。未添加自动发现、关闭证书校验或绕过系统网络策略的设置。移动端局域网授权及家庭代理环境仍需实机覆盖。
+**平台权限**。[Android 17 且目标 API 37](https://developer.android.com/privacy-and-security/local-network-permission#android-17-enforcement) 通过服务器页按需申请局域网权限。iOS 使用 [NSLocalNetworkUsageDescription](https://developer.apple.com/documentation/bundleresources/information-property-list/nslocalnetworkusagedescription) 说明访问目的。移动端局域网授权及家庭代理环境仍需实机覆盖。
+
+**局域网 HTTP**。仅接受 `10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16` 的标准十进制 IPv4 地址。默认 HTTP 端口为 80。不会从 HTTPS 自动降级，也不通过 DNS 判断地址可信。私网地址不保证网络可信，登录密码、令牌和媒体信息在 HTTP 链路上都可被读取或篡改。离开家庭网络后，同一个私网地址也可能指向别的设备。建议优先配置 HTTPS。
+
+[iOS 17 起的 ATS](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsexceptiondomains) 对这三个 CIDR 配置 HTTP 例外。[Android 网络安全配置](https://developer.android.com/privacy-and-security/security-config) 无法按 IPv4 网段匹配用户输入，系统层开启明文能力，由 Android 统一 Ktor 客户端的 `MediaTransportPolicy` 逐次检查。仅允许经媒体库适配器确认、且仍指向原服务器与路径前缀的 HTTP 请求。新增网络客户端必须复用此入口。WebDAV、平台登录、元数据和图片外链仍遵循既有 HTTPS 规则。
 
 ## 客户端存储与双媒体库
 

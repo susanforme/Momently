@@ -4,10 +4,13 @@ import app.momently.data.DownloadedImage
 import app.momently.data.imageExpiry
 import app.momently.media.*
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.api.SendingRequest
+import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.*
 import io.ktor.http.content.TextContent
+import io.ktor.util.AttributeKey
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.readByteArray
@@ -17,7 +20,7 @@ private const val PAGE_SIZE = 40
 private const val MAX_BYTES = 2 * 1024 * 1024
 private val identifier = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 private val tokenPattern = Regex("[A-Za-z0-9._~+/=-]{1,1024}")
-private val endpoint = Regex("https://([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?((?:/[A-Za-z0-9._~-]+)*)/?")
+private val endpoint = Regex("(https?)://([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?((?:/[A-Za-z0-9._~-]+)*)/?")
 private val dnsLabel = Regex("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 private val knownProviders = setOf("tmdb", "imdb", "tvdb", "wikidata", "tvmaze")
 
@@ -28,20 +31,43 @@ internal fun serverBaseUrl(kind: ServerKind, address: String): String {
     val input = address.trim()
     if (input.length > 1024) fail(ServerError.ADDRESS)
     val match = endpoint.matchEntire(input) ?: fail(ServerError.ADDRESS)
-    val host = match.groupValues[1].lowercase()
+    val (scheme, domain, explicitPort, path) = match.destructured
+    val host = domain.lowercase()
     val labels = host.split('.')
     if (host.length > 253 || labels.any { !dnsLabel.matches(it) }) fail(ServerError.ADDRESS)
-    if (labels.last().all { it in '0'..'9' }) {
+    if (scheme == "http" || labels.last().all { it in '0'..'9' }) {
         if (labels.size != 4 || labels.any { (it.toIntOrNull() ?: -1) !in 0..255 || it.toInt().toString() != it }) {
             fail(ServerError.ADDRESS)
         }
+        // Require a canonical RFC 1918 literal. Never trust a DNS lookup for cleartext access.
+        if (scheme == "http") {
+            val local = when (labels[0]) {
+                "10" -> true
+                "172" -> labels[1].toInt() in 16..31
+                "192" -> labels[1] == "168"
+                else -> false
+            }
+            if (!local) fail(ServerError.ADDRESS)
+        }
     }
-    val port = match.groupValues[2].ifEmpty { "443" }.toInt()
+    val defaultPort = if (scheme == "https") 443 else 80
+    val port = explicitPort.toIntOrNull() ?: defaultPort
     if (port !in 1..65535) fail(ServerError.ADDRESS)
-    val path = match.groupValues[3]
     if (path.split('/').any { it == "." || it == ".." }) fail(ServerError.ADDRESS)
     val prefix = if (kind == ServerKind.EMBY && !path.endsWith("/emby", ignoreCase = true)) "/emby" else ""
-    return "https://$host" + (if (port == 443) "" else ":$port") + path + prefix
+    return "$scheme://$host" + (if (port == defaultPort) "" else ":$port") + path + prefix
+}
+
+// Android cannot express private IPv4 ranges in its network security XML. Bind the exception
+// to each validated library request so no other client can send plaintext over HTTP.
+private val lanServerBase = AttributeKey<String>("MomentlyLanServerBase")
+internal val MediaTransportPolicy = createClientPlugin("MomentlyMediaTransportPolicy") {
+    on(SendingRequest) { request, _ ->
+        if (request.url.protocol != URLProtocol.HTTPS) {
+            val base = request.attributes.getOrNull(lanServerBase) ?: fail(ServerError.ADDRESS)
+            if (!request.url.buildString().startsWith("$base/")) fail(ServerError.ADDRESS)
+        }
+    }
 }
 
 private fun JsonObject.text(key: String): String? =
@@ -326,6 +352,7 @@ internal abstract class LibraryApi(private val client: HttpClient, private val k
         // Do not propagate HTTP engine diagnostics or parser excerpts to UI or logs.
         try {
             return client.prepareRequest(profile.baseUrl + path) {
+                if (profile.baseUrl.startsWith("http://")) attributes.put(lanServerBase, profile.baseUrl)
                 this.method = method
                 authorize(this, profile.id, session)
                 header(HttpHeaders.Accept, if (image) "image/jpeg, image/png" else "application/json")

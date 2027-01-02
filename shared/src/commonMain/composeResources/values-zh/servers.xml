@@ -45,8 +45,9 @@
     <string name="server_loading">正在读取媒体库…</string>
     <string name="server_saving">正在保存到本机…</string>
     <string name="server_browse">浏览媒体库</string>
-    <string name="server_address_hint">请使用 HTTPS，可指定端口和基础路径。</string>
-    <string name="server_invalid_address">请核对 HTTPS 网址，移除凭据、查询参数和片段。</string>
+    <string name="server_address_hint">建议使用 HTTPS。局域网可输入带端口和路径的私有 IPv4 地址，例如 http://192.168.1.2:8096。</string>
+    <string name="server_http_warning">HTTP 会明文传输密码和登录令牌。仅在可信的局域网使用。</string>
+    <string name="server_invalid_address">请检查网址。HTTP 仅支持私有 IPv4 地址。请移除凭据、查询参数和片段。</string>
     <string name="server_denied">此账号无权访问，请检查媒体库权限。</string>
     <string name="server_response">服务器响应异常，请核对服务器类型和基础路径。</string>
     <string name="server_duplicate">已保存此账号，请从服务器列表登录。</string>

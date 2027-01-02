@@ -83,6 +83,7 @@ internal fun ServerAccess(
     val username = remember { TextFieldState() }
     val password = remember { TextFieldState() }
     DisposableEffect(password) { onDispose { password.clearText() } }
+    val cleartext = (profile?.baseUrl ?: address.text.toString()).trimStart().startsWith("http://")
     val valid = profile != null || (name.text.isNotBlank() && address.text.isNotBlank() && username.text.isNotBlank())
     val compact = LocalShellCompact.current
     val colors = MaterialTheme.colorScheme
@@ -156,6 +157,11 @@ internal fun ServerAccess(
                         enabled = enabled, textStyle = inputStyle, cursorBrush = cursor)
                 }
                 HorizontalDivider()
+            }
+            if (cleartext) {
+                Text(stringResource(Res.string.server_http_warning),
+                    Modifier.testTag("serverHttpWarning").semantics { liveRegion = LiveRegionMode.Polite },
+                    color = colors.error, style = MaterialTheme.typography.bodySmall)
             }
             SourceField(Res.string.server_password) { field ->
                 BasicSecureTextField(password, field.testTag("serverPassword"),

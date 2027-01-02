@@ -45,8 +45,9 @@
     <string name="server_loading">Reading the library…</string>
     <string name="server_saving">Saving to this device…</string>
     <string name="server_browse">Browse libraries</string>
-    <string name="server_address_hint">Use HTTPS. Include the port and base path if required.</string>
-    <string name="server_invalid_address">Check the HTTPS URL. Remove credentials, query strings and fragments.</string>
+    <string name="server_address_hint">Use HTTPS when possible. On a LAN, enter a private IPv4 address with optional port and path, e.g. http://192.168.1.2:8096.</string>
+    <string name="server_http_warning">HTTP sends passwords and session tokens in plaintext. Only use it on a trusted local network.</string>
+    <string name="server_invalid_address">Check the URL. HTTP requires a private IPv4 address. Remove credentials, query strings and fragments.</string>
     <string name="server_denied">Access denied. Check library permissions for this account.</string>
     <string name="server_response">The server returned an unexpected response. Verify the server type and base path.</string>
     <string name="server_duplicate">This account is already saved. Sign in from the server list.</string>

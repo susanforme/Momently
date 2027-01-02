@@ -24,6 +24,14 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSLocalNetworkUsageDescription: "Connect to the Emby and Jellyfin servers you choose on your local network."
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            "10.0.0.0/8":
+              NSExceptionAllowsInsecureHTTPLoads: true
+            "172.16.0.0/12":
+              NSExceptionAllowsInsecureHTTPLoads: true
+            "192.168.0.0/16":
+              NSExceptionAllowsInsecureHTTPLoads: true
         CFBundleLocalizations: [en, zh-Hans]
         BGTaskSchedulerPermittedIdentifiers: [app.momently.server-refresh]
         UIBackgroundModes: [fetch]
