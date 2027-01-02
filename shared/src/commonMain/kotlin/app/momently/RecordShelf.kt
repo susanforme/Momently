@@ -84,6 +84,7 @@ internal fun <T : Any> RecordShelf(
     addLabel: String,
     onAdd: () -> Unit,
     addDialog: @Composable (List<T>, (String) -> Unit) -> Unit,
+    tileTitle: @Composable (T) -> String = { title(it) },
     tabs: (@Composable () -> Unit)? = null,
     platformImport: GameImportAction? = null,
     fullDetails: (@Composable (T, List<T>, () -> Unit, (T) -> Unit) -> Unit)? = null,
@@ -269,7 +270,7 @@ internal fun <T : Any> RecordShelf(
                         items(filtered, key = id) { entry ->
                             val date = remember(entry) { activity(entry) }
                             Column {
-                                ShelfTile(MediaRef(kind, id(entry)), title(entry), caption(entry, date), grid,
+                                ShelfTile(MediaRef(kind, id(entry)), tileTitle(entry), caption(entry, date), grid,
                                     returning.item(id(entry))) {
                                     selectedId = id(entry)
                                 }

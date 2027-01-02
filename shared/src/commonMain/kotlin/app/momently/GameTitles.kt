@@ -1,6 +1,12 @@
 package app.momently
 
+import androidx.compose.runtime.Composable
 import app.momently.data.SteamTitle
+import app.momently.media.MediaKind
+import app.momently.media.MediaRef
+import app.momently.resources.Res
+import app.momently.resources.add_loading
+import org.jetbrains.compose.resources.stringResource
 import app.momently.media.Game
 import app.momently.media.GameStore
 import app.momently.media.metadataLanguageRank
@@ -13,10 +19,26 @@ internal class GameTitles(
     private val stored: Map<String, List<SteamTitle>>,
     private val preferred: String,
 ) {
-    fun primary(game: Game): String {
+    fun primary(game: Game): String = primary(game, stored[game.id].orEmpty())
+
+    @Composable
+    fun display(game: Game): String {
+        val resolved = rememberSteamLookup(MediaRef(MediaKind.GAME, game.id), preferred)
+        val names = stored[game.id].orEmpty()
+        if (!preferred.startsWith("zh", true) || game.details.customTitle.isNotBlank() ||
+            names.any { it.language == "zh-Hans" }) return primary(game)
+
+        val key = game.details.title.titleKey()
+        val fromSteam = game.holdings.any { it.item.store == GameStore.STEAM && it.item.title.titleKey() == key } ||
+            names.any { it.name.titleKey() == key }
+        if (!fromSteam) return primary(game)
+        if (resolved == null) return stringResource(Res.string.add_loading)
+        return primary(game, resolved.ifEmpty { names })
+    }
+
+    private fun primary(game: Game, names: List<SteamTitle>): String {
         if (game.details.customTitle.isNotBlank()) return game.details.customTitle
         val local = game.details.title
-        val names = stored[game.id] ?: return local
         val best = names.minByOrNull { metadataLanguageRank(it.language, preferred) } ?: return local
         if (best.name == local) return local
         val key = local.titleKey()

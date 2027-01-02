@@ -228,6 +228,27 @@ class AutomaticCoversTest {
         Unit
     }
 
+    @Test fun firstSteamDownloadUsesThePreferredCapsuleWithoutShowingTheDefaultFirst() = runBlocking {
+        val root = Files.createTempDirectory("steam-first-cover")
+        val library = openMediaLibrary(root.resolve("library.db"))
+        try {
+            val images = Images()
+            val localized = checkNotNull(steamCover("620")).replace(".jpg", "_schinese.jpg")
+            val api = object : MetadataService by images, SteamPosterSource {
+                override suspend fun chinesePoster(appId: String) = localized
+            }
+            val id = library.games.saveGame(null, GameDraft("Game"), GamePage.Steam.resolve("620"))
+            val ref = MediaRef(MediaKind.GAME, id)
+            val sources = EntrySources(library.enrichment, api, NoDocuments)
+            assertEquals(localized, sources.loadCover(ref, setOf(ProviderId.STEAM), "zh-Hans")?.url)
+            assertEquals(localized, library.enrichment.artwork(ref).first()?.url)
+            assertEquals(listOf(ArtworkSource.STEAM), images.calls.toList())
+        } finally {
+            library.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun existingSteamPosterFollowsMetadataLanguageWithoutChangingInterfaceLanguage() {
         val root = Files.createTempDirectory("localized-steam")
         val library = openMediaLibrary(root.resolve("library.db"))

@@ -23,12 +23,10 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ArchiveHeader(
-    library: GameLibrary, game: Game, archive: GameArchive, titles: GameTitles, gallery: ((Screenshot?) -> Unit)?,
+    library: GameLibrary, game: Game, archive: GameArchive, titles: GameTitles, title: String, gallery: ((Screenshot?) -> Unit)?,
 ) {
     val details = game.details
     val ref = MediaRef(MediaKind.GAME, game.id)
-    RequestSteamTitles(ref)
-    val title = titles.primary(game)
     val store = LocalSources.current.store
     val snapshots by remember(library, game.id) {
         (library.catalog?.origins(game.id) ?: flowOf(emptyList())).catch { emit(emptyList()) }

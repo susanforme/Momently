@@ -165,7 +165,7 @@ internal class LibraryMatcher(
             }
             // Temporary previews (FreeToGame and Commons) belong to visible cards only.
             if (autoCovers && enabled.any { it == ProviderId.STEAM || it == ProviderId.TMDB || it == ProviderId.TVMAZE }) {
-                val image = sources.loadCover(target.ref, enabled.toSet() - ProviderId.FREETOGAME)
+                val image = sources.loadCover(target.ref, enabled.toSet() - ProviderId.FREETOGAME, language)
                 if (image != null) covers++
             }
         } catch (e: CancellationException) { throw e }

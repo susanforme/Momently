@@ -36,6 +36,7 @@ internal class SteamTitleLookup(private val store: EnrichmentStore, private val 
 
     suspend fun load(
         id: String, language: String, supplied: String? = null, online: Boolean = true,
+        onPreferred: (List<SteamTitle>) -> Unit = {},
     ): List<SteamTitle> = locks[id.hashCode().mod(locks.size)].withLock {
         if (GamePage.Steam.resolve(id)?.externalId != id) return@withLock emptyList()
         val chinese = language.startsWith("zh", true)
@@ -55,15 +56,21 @@ internal class SteamTitleLookup(private val store: EnrichmentStore, private val 
             }
         }) return@withLock saved
         try {
-            val names = mutableListOf<SteamTitle>()
+            var names = saved
+            suspend fun persist(tag: String, value: String) {
+                val title = SteamTitle(id, tag, value)
+                store.saveSteamTitles(listOf(title))
+                names = listOf(title) + names.filterNot { it.language == tag }
+            }
             // The Steam storefront determines the label for each locale, even for a Latin-only title.
             val name = supplied ?: localized?.name ?: storeName(id, language)
-            if (name != null && name != localized?.name) names += SteamTitle(id, locale, name)
+            if (name != null && name != localized?.name) persist(locale, name)
             if (chinese && english == null) {
-                storeName(id, "en")?.let { names += SteamTitle(id, "en", it) }
+                // A secondary alias must never delay the preferred title or its persistence.
+                onPreferred(names)
+                storeName(id, "en")?.let { persist("en", it) }
             }
-            if (names.isNotEmpty()) store.saveSteamTitles(names)
-            (names + saved).distinctBy { it.language }
+            names
         } catch (e: CancellationException) {
             withContext(NonCancellable) { cooldown.withLock { recent.remove(key) } }
             throw e
@@ -72,26 +79,28 @@ internal class SteamTitleLookup(private val store: EnrichmentStore, private val 
 }
 
 @Composable
-internal fun rememberSteamTitles(): Map<String, List<SteamTitle>> {
+internal fun rememberSteamTitles(): Map<String, List<SteamTitle>>? {
     val sources = LocalSources.current
-    val titles by remember(sources) { sources.store.steamTitles().catch { emit(emptyMap()) } }.collectAsState(emptyMap())
+    val titles by remember(sources) { sources.store.steamTitles().catch { emit(emptyMap()) } }.collectAsState(initial = null)
     return titles
 }
 
 @Composable
-internal fun RequestSteamTitles(ref: MediaRef) {
-    if (ref.kind != MediaKind.GAME || LocalSearchPreview.current) return
+internal fun rememberSteamLookup(ref: MediaRef, language: String): List<SteamTitle>? {
+    if (LocalSearchPreview.current) return emptyList()
     val sources = LocalSources.current
-    val prefs = LocalAppearance.current?.data ?: return
-    val enabled = prefs[MediaKind.GAME]
-    if (ProviderId.STEAM !in enabled) return
-    val language = preferredMetadataLanguage()
-    LaunchedEffect(sources, ref, enabled, language) {
-        delay(300)
+    val enabled = LocalAppearance.current?.data?.get(MediaKind.GAME).orEmpty()
+    if (ProviderId.STEAM !in enabled) return emptyList()
+    var result by remember(sources, ref, language) { mutableStateOf<List<SteamTitle>?>(null) }
+    LaunchedEffect(sources, ref, language) {
         sources.store.steamAppId(ref).catch { emit(null) }.collectLatest { id ->
-            if (id != null) optionalTitle { sources.steamNames.load(id, language) }
+            result = null
+            result = if (id == null) emptyList() else optionalTitle {
+                sources.steamNames.load(id, language) { result = it }
+            }.orEmpty()
         }
     }
+    return result
 }
 
 internal suspend fun SteamTitleLookup.localizeSteamDraft(

@@ -8,6 +8,7 @@ import app.momently.data.providers.chineseSteamCover
 import app.momently.data.providers.isSteamCover
 import app.momently.data.providers.steamCover
 import app.momently.data.providers.steamLanguage
+import app.momently.data.providers.steamPreview
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
@@ -169,14 +170,21 @@ class CoverBatch internal constructor(
         }
     }
 
-    suspend fun preview(offer: CoverOffer, service: MetadataService): Artwork {
+    suspend fun preview(offer: CoverOffer, service: MetadataService, language: String? = null): Artwork {
         require(offer.issue == null)
         withContext(Dispatchers.IO) { checkCurrent(offer) }
-        return service.download(checkNotNull(offer.source), checkNotNull(offer.address)).also { verify(offer, it) }
+        val image = if (offer.source == ArtworkSource.STEAM && language != null) {
+            service.steamPreview(checkNotNull(offer.externalId), language)
+        } else service.download(checkNotNull(offer.source), checkNotNull(offer.address))
+        verify(offer, image)
+        return image
     }
 
     private fun verify(offer: CoverOffer, image: Artwork) {
-        require(offer.issue == null && image.source == offer.source && image.url == offer.address)
+        require(offer.issue == null && image.source == offer.source)
+        if (image.source == ArtworkSource.STEAM) {
+            require(isSteamCover(checkNotNull(offer.externalId), checkNotNull(image.url)))
+        } else require(image.url == offer.address)
         if ((image.expiresAtMillis ?: 0L) <= artworkNow()) throw ImageCacheDenied()
         val info = inspectArtwork(checkNotNull(image.bytes))
         require(info.width == image.width && info.height == image.height)

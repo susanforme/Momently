@@ -51,7 +51,10 @@ internal fun GameShelf(library: GameLibrary, management: LibraryManagement, requ
 private fun GameCollection(library: GameLibrary, management: LibraryManagement, request: OpenEntry?) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var imported by remember { mutableStateOf<OpenEntry?>(null) }
-    val storedNames = rememberSteamTitles()
+    val storedNames = rememberSteamTitles() ?: run {
+        BusySpinner()
+        return
+    }
     val preferred = preferredMetadataLanguage()
     val titles = remember(storedNames, preferred) { GameTitles(storedNames, preferred) }
     val importer = rememberGameImportAction(library, embedded = true) { id -> imported = OpenEntry(id) { imported = null } }
@@ -62,6 +65,7 @@ private fun GameCollection(library: GameLibrary, management: LibraryManagement, 
         records = library.games,
         id = { it.id },
         title = titles::primary,
+        tileTitle = { titles.display(it) },
         activity = { game -> game.sessions.firstOrNull()?.date },
         caption = { game, date ->
             val info = game.details

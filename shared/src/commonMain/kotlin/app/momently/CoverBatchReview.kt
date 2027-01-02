@@ -24,7 +24,9 @@ import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-internal class CoverReview(private val batch: CoverBatch, private val service: MetadataService) {
+internal class CoverReview(
+    private val batch: CoverBatch, private val service: MetadataService, private val language: String? = null,
+) {
     var offers by mutableStateOf(emptyList<CoverOffer>())
     var selected by mutableStateOf(emptySet<CoverOffer>())
     var permissions by mutableStateOf(emptySet<CoverOffer>())
@@ -60,7 +62,7 @@ internal class CoverReview(private val batch: CoverBatch, private val service: M
         }
     }
 
-    suspend fun preview(row: CoverOffer) = batch.preview(row, service)
+    suspend fun preview(row: CoverOffer) = batch.preview(row, service, language)
 
     suspend fun applySelection(retry: Boolean = false, only: CoverOffer? = null) {
         if (running || loading) return
@@ -101,7 +103,8 @@ private fun Exception.coverMessage() = when (this) {
 @Composable
 internal fun CoverBatchReview(batch: CoverBatch, service: MetadataService, close: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val state = remember(batch, service) { CoverReview(batch, service) }
+    val language = preferredMetadataLanguage()
+    val state = remember(batch, service, language) { CoverReview(batch, service, language) }
     LaunchedEffect(state) { state.scan() }
     val idle = !state.running && !state.loading
     val selected = state.selected

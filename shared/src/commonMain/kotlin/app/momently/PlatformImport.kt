@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.momently.data.SteamTitle
 import app.momently.media.*
 import app.momently.resources.*
 import kotlinx.coroutines.CancellationException
@@ -679,12 +680,22 @@ private fun ColumnScope.StoreReview(
     val language = preferredMetadataLanguage()
     val online = plan.onlineSteam && ProviderId.STEAM in LocalAppearance.current?.data?.get(MediaKind.GAME).orEmpty()
     val lookup = LocalSources.current.steamNames
-    val aliases = remember(plan, language, online) { mutableStateMapOf<String, List<String>>() }
-    val visible = remember(plan, term, filter, language, online, aliases.size) { plan.rows.filter {
+    val aliases = remember(lookup, plan, language, online) { mutableStateMapOf<String, List<String>>() }
+    val loading = stringResource(Res.string.add_loading)
+    fun title(row: StorePreview): String {
+        val item = row.item
+        val names = aliases[item.externalId]
+        val personal = row.localTitle?.takeUnless { it == item.title || it == row.previous?.item?.title }
+        if (item.store == GameStore.STEAM && row.action != StoreAction.TRASHED &&
+            language.startsWith("zh", true) && names == null) return personal ?: loading
+        return (listOfNotNull(personal) + names.orEmpty() + listOfNotNull(row.localTitle, item.title))
+            .distinct().joinToString(" / ")
+    }
+    val visible by remember(lookup, plan, term, filter, language, online) { derivedStateOf { plan.rows.filter {
         (filter == null || it.action == filter) && (it.item.title.contains(term, true) ||
             aliases[it.item.externalId]?.any { name -> name.contains(term, true) } == true ||
             it.item.externalId.contains(term, true) || it.localTitle?.contains(term, true) == true)
-    } }
+    } } }
     if (plan.rows.isEmpty()) { Text(stringResource(Res.string.store_empty)); return }
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
@@ -731,16 +742,19 @@ private fun ColumnScope.StoreReview(
                 val checked = row in selected
                 val appId = row.item.externalId
                 // Reuse saved names even offline. Never alter the reviewed batch.
-                if (row.item.store == GameStore.STEAM && row.action != StoreAction.TRASHED && appId !in aliases) {
+                if (row.item.store == GameStore.STEAM && row.action != StoreAction.TRASHED) {
                     LaunchedEffect(lookup, plan, appId, language, online) {
-                        kotlinx.coroutines.delay(300)
+                        if (appId in aliases) return@LaunchedEffect
+                        fun show(names: List<SteamTitle>) {
+                            aliases[appId] = names.sortedBy { metadataLanguageRank(it.language, language) }.map { it.name }
+                        }
                         try {
-                            aliases[appId] = lookup.load(appId, language, online = online)
-                                .sortedBy { metadataLanguageRank(it.language, language) }.map { it.name }
+                            show(lookup.load(appId, language, online = online, onPreferred = ::show))
                         } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { aliases[appId] = emptyList() }
+                        catch (_: Exception) { if (appId !in aliases) aliases[appId] = emptyList() }
                     }
                 }
+                val label = title(row)
                 val review = row.action == StoreAction.REVIEW
                 Row(Modifier.fillMaxWidth().testTag("storeRow-" + row.item.externalId)
                     .then(if (review) Modifier.background(colors.errorContainer.copy(alpha = .2f)) else Modifier)
@@ -752,10 +766,10 @@ private fun ColumnScope.StoreReview(
                     if (!compact) {
                         val frame = Modifier.size(44.dp, 64.dp).clip(RoundedCornerShape(4.dp))
                         val id = row.gameId
-                        if (id != null) MediaArtwork(MediaRef(MediaKind.GAME, id), row.item.title, frame)
-                        else ArtworkFallback(MediaKind.GAME, row.item.title, frame)
+                        if (id != null) MediaArtwork(MediaRef(MediaKind.GAME, id), label, frame)
+                        else ArtworkFallback(MediaKind.GAME, label, frame)
                     }
-                    StoreReviewDetails(row, aliases[appId].orEmpty(), plan.folder != null, Modifier.weight(1f))
+                    StoreReviewDetails(row, label, plan.folder != null, Modifier.weight(1f))
                     if (review) SettingsAction(stringResource(Res.string.sources_review),
                         "storeInspect-" + appId, enabled = idle) { inspecting = row }
                     else Text(stringResource(when (row.action) {
@@ -779,7 +793,7 @@ private fun ColumnScope.StoreReview(
             title = { Text(stringResource(Res.string.import_verify)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(listOfNotNull(row.localTitle, item.title).distinct().joinToString(" / "),
+                    Text(title(row),
                         style = MaterialTheme.typography.titleMedium)
                     Text(item.store.label + " · " + item.externalId, fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall)
@@ -821,12 +835,11 @@ private fun ColumnScope.StoreReview(
 }
 
 @Composable
-private fun StoreReviewDetails(row: StorePreview, aliases: List<String>, folder: Boolean, modifier: Modifier) {
+private fun StoreReviewDetails(row: StorePreview, title: String, folder: Boolean, modifier: Modifier) {
     val item = row.item
     val colors = MaterialTheme.colorScheme
     val compact = LocalShellCompact.current
     val review = row.action == StoreAction.REVIEW
-    val title = (listOfNotNull(row.localTitle) + aliases + item.title).distinct().joinToString(" / ")
     val identity = when {
         item.store == GameStore.STEAM -> "AppID " + item.externalId
         folder -> stringResource(Res.string.v2_game_local)

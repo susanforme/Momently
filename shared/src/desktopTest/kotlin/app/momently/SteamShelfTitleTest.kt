@@ -70,7 +70,10 @@ class SteamShelfTitleTest {
                     }
                     return onNodeWithTag(tag)
                 }
-                node("entry-$id").assertTextContains("Portal 2")
+                // The service has no localized result, so the original is the final fallback.
+                waitUntil(timeoutMillis = 10_000) {
+                    onAllNodes(hasTestTag("entry-$id") and hasText("Portal 2")).fetchSemanticsNodes().isNotEmpty()
+                }
                 node("entrySearch").performTextReplacement("传送门")
                 onNodeWithTag("entry-$id").assertDoesNotExist()
                 runBlocking { library.enrichment.saveSteamTitles(names) }

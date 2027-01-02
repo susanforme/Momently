@@ -26,11 +26,11 @@ internal class CoverQueue {
         locks[ref.hashCode().mod(locks.size)].withLock { downloads.withPermit { block() } }
 }
 
-internal suspend fun EntrySources.loadCover(ref: MediaRef, enabled: Set<ProviderId>): Artwork? {
+internal suspend fun EntrySources.loadCover(ref: MediaRef, enabled: Set<ProviderId>, language: String? = null): Artwork? {
     val batch = store.coverBatch ?: return null
     return covers.fetch(ref) {
         val offer = batch.automatic(ref, enabled, service) ?: return@fetch null
-        val art = batch.preview(offer, service)
+        val art = batch.preview(offer, service, language)
         CoverDecoder().decode(art)
         currentCoroutineContext().ensureActive()
         if (offer.requiresPermission) batch.validate(offer) else batch.cache(offer, art)
@@ -65,7 +65,8 @@ internal fun missingCover(sources: EntrySources, ref: MediaRef): ImageBitmap? {
     val enabled = data[ref.kind].toSet()
     if (enabled.isEmpty()) return null
     val batch = sources.store.coverBatch ?: return null
-    return key(sources, ref, enabled) {
+    val language = preferredMetadataLanguage()
+    return key(sources, ref, enabled, language) {
         produceState<ImageBitmap?>(null) {
             // Skip transient tiles during fast scrolling and let local edits settle.
             delay(150)
@@ -73,7 +74,7 @@ internal fun missingCover(sources: EntrySources, ref: MediaRef): ImageBitmap? {
                 batch.requests(ref).collectLatest { request ->
                     value = null
                     if (request == null) return@collectLatest
-                    val image = optionalCover { sources.loadCover(ref, enabled) }
+                    val image = optionalCover { sources.loadCover(ref, enabled, language) }
                     if (image != null) {
                         // Persistent downloads arrive through the local thumbnail flow.
                         if (image.source == ArtworkSource.FREETOGAME) preview(image)

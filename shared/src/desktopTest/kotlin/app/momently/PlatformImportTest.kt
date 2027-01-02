@@ -33,6 +33,7 @@ class PlatformImportTest {
         sessions: MutableMap<GameStore, String> = mutableMapOf(),
         appearance: AppearanceState? = null,
         onLanguage: (String) -> Unit = {},
+        beforeTitle: suspend (String) -> Unit = {},
         sync: suspend (GameStore) -> StoreBatch = { error("Unexpected sync") },
         attempt: suspend (GameStore, (String) -> Unit) -> StoreBatch,
         test: ComposeUiTest.(MediaLibrary) -> Unit,
@@ -41,9 +42,11 @@ class PlatformImportTest {
         val library = openMediaLibrary(root.resolve("sample.db"))
         val online = OnlineMetadata()
         val service = object : MetadataService by online, PlatformLibrary by online {
-            override suspend fun steamDetails(id: String, language: String) =
-                EntrySuggestion(checkNotNull(GamePage.Steam.resolve(id)).copy(
+            override suspend fun steamDetails(id: String, language: String): EntrySuggestion {
+                beforeTitle(language)
+                return EntrySuggestion(checkNotNull(GamePage.Steam.resolve(id)).copy(
                     title = if (language.startsWith("zh")) "泻湖" else "Lagoon"))
+            }
             override suspend fun wikiGames(page: MetadataCandidate, language: String) =
                 fail("Steam imports must not request Wikidata titles")
             override fun supportsSignIn(store: GameStore) = store == GameStore.STEAM || supportsEpic
@@ -214,6 +217,33 @@ class PlatformImportTest {
             ready("storeConfirm").performClick()
             ready("storeSaved")
             assertEquals(121L, runBlocking { library.games.games.first().single().holdings.single().item.minutes })
+        }
+    }
+
+    @Test fun steamPreviewWaitsForChineseAndShowsItBeforeTheEnglishAliasArrives() {
+        val appearance = AppearanceState(object : AppearanceStore {
+            override fun read(key: String): String? = null
+            override fun write(key: String, value: String) {}
+        }).apply { selectMetadataLanguage(LanguageChoice.Chinese) }
+        val game = StoreGame(GameStore.STEAM, "76561198000000001", "42", "Lagoon", 126)
+        val started = CompletableDeferred<Unit>()
+        val chinese = CompletableDeferred<Unit>()
+        val english = CompletableDeferred<Unit>()
+        loginSheet(appearance = appearance, beforeTitle = { language ->
+            if (language.startsWith("zh")) {
+                started.complete(Unit)
+                chinese.await()
+            } else english.await()
+        }, attempt = { _, _ -> StoreBatch(listOf(game)) }) {
+            ready("storeSignIn").performClick()
+            ready("storeRow-42").assertIsOn()
+            waitUntil(timeoutMillis = 10_000) { started.isCompleted }
+            ready("storeRow-42").assert(!hasText("Lagoon", substring = true))
+            chinese.complete(Unit)
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithText("泻湖 / Lagoon").fetchSemanticsNodes().isNotEmpty()
+            }
+            english.complete(Unit)
         }
     }
 

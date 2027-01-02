@@ -48,7 +48,7 @@ internal fun GameDetailPage(
     library: GameLibrary, management: LibraryManagement, game: Game, games: List<Game>, titles: GameTitles,
     close: () -> Unit, open: (Game) -> Unit,
 ) {
-    val title = titles.primary(game)
+    val title = titles.display(game)
     val relations by library.relations.collectAsState(emptyList())
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     val archive = remember(game, games, relations, today) { gameArchive(game, games, relations, today) }
@@ -84,7 +84,7 @@ internal fun GameDetailPage(
             Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
                 .align(Alignment.Start).verticalScroll(rememberScrollState()).padding(pad),
                 verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 12.dp else 16.dp)) {
-                ArchiveHeader(library, game, archive, titles, showGallery)
+                ArchiveHeader(library, game, archive, titles, title, showGallery)
                 ArchiveTabs(tab, archive.games.any { it.consoleMinutes != null }) { tabName = it.name }
                 pages.SaveableStateProvider(tab.name) {
                     when (tab) {

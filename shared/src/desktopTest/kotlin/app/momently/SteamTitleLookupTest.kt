@@ -16,9 +16,11 @@ class SteamTitleLookupTest {
     private inner class Catalog : MetadataService {
         var chineseName = "传送门2"
         val calls = mutableListOf<String>()
+        var beforeEnglish: suspend () -> Unit = {}
         override suspend fun steamDetails(id: String, language: String): EntrySuggestion {
             assertEquals(page.externalId, id)
             calls += language
+            if (language == "en") beforeEnglish()
             return EntrySuggestion(page.copy(title = if (language.startsWith("zh")) chineseName else "Portal 2"))
         }
         override suspend fun wikiGames(page: MetadataCandidate, language: String) =
@@ -49,6 +51,19 @@ class SteamTitleLookupTest {
         assertEquals(setOf("Portal 2", "传送门2"), store.savedSteamTitles("620").map { it.name }.toSet())
         assertEquals("Portal 2", SteamTitleLookup(store, api).load("620", "en").single { it.language == "en" }.name)
         assertEquals(listOf("zh", "en"), api.calls)
+    }
+
+    @Test fun preferredNameIsDurableBeforeTheEnglishAliasRequest() = exercise { api ->
+        api.beforeEnglish = {
+            assertEquals("传送门2", store.savedSteamTitles("620").single().name)
+        }
+        steamNames.load("620", "zh") { preferred ->
+            assertEquals("传送门2", preferred.single().name)
+            assertEquals(listOf("zh"), api.calls)
+        }
+        assertEquals(listOf("zh", "en"), api.calls)
+        assertEquals("传送门2", SteamTitleLookup(store, api).load("620", "zh", online = false)
+            .single { it.language == "zh-Hans" }.name)
     }
 
     @Test fun localizedSteamDraftKeepsTheEnglishStoreTitleAndOtherFacts() = exercise { api ->
