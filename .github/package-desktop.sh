@@ -62,11 +62,26 @@ if [[ $format == msi ]]; then python_cmd=python; fi
 shopt -s nullglob
 if [[ $format == dmg ]]; then
     work=$(mktemp -d)
+    app="$out/app/Momently.app"
+    # JDK 21 can leave Intel app images unsigned. Seal a staging copy only,
+    # preserving both the Gradle output and any existing signing identity.
+    if ! codesign --display "$app" >/dev/null 2>&1; then
+        echo "Ad-hoc signing the unsigned $TARGET application"
+        ditto "$app" "$work/Momently.app"
+        app="$work/Momently.app"
+        for library in "$app"/Contents/MacOS/*.dylib; do
+            if ! codesign --display "$library" >/dev/null 2>&1; then
+                codesign --sign - --timestamp=none "$library"
+            fi
+        done
+        codesign --sign - --timestamp=none "$app"
+    fi
+    codesign --verify --deep --strict --verbose=2 "$app"
     python3 -m venv "$work/tools"
     tools="$work/tools/bin/python"
     "$tools" -m pip install --only-binary=:all: --require-hashes -r .github/dmg-requirements.txt
     files=("$out/dmg/Momently-$RELEASE_VERSION.dmg")
-    "$tools" -B .github/build_dmg.py build "$out/app/Momently.app" "${files[0]}" "$work"
+    "$tools" -B .github/build_dmg.py build "$app" "${files[0]}" "$work"
 elif [[ $format == msi ]]; then
     files=("$out/compact-msi/Momently-$RELEASE_VERSION.msi")
 else

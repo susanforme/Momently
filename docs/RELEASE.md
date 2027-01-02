@@ -28,6 +28,8 @@ gh workflow run release.yml --ref main -f version=0.1.0 -f mode=artifacts -f and
 
 正式打包和手动验证共用 `.github/package-desktop.sh`。在原生 macOS 上需要 JDK 21 及 Python 3.11+。Gradle 生成应用，隔离环境中的 [dmgbuild](https://github.com/dmgbuild/dmgbuild) 写入 APFS 镜像及固定的 Finder 布局。保留 JDK 的双分辨率箭头背景，卷名包含版本、构建号和架构。使用应用自身图标，关闭 Finder 的内容预览。与 [create-dmg](https://github.com/create-dmg/create-dmg) 一样，右侧指向本机的 `/Applications`。
 
+JDK 21 在 Intel 上可能生成未签名的应用。打包脚本会在临时副本上为未签名的应用补本地签名（ad hoc），保留已有签名。写入镜像前执行严格验签，已有签名损坏时停止打包。
+
 工作流只读挂载最终 DMG，检查布局、图标资源、签名完整性、启动器和运行时架构，在隔离目录验证窗口与数据库。签名校验不代表 Apple 公证。安装时打开 DMG，把左侧 Momently 拖入右侧 Applications。每次涉及 Finder 显示的调整，还需要在目标系统检查挂载时的图标、实际拖放及首次启动。GitHub 的 macOS 15/26 运行器不能证明 macOS 27 的访达叠加图标已消失。
 
 ## 安装包与签名
