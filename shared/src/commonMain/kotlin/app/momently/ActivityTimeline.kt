@@ -3,11 +3,9 @@ package app.momently
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.draw.clip
@@ -160,7 +158,7 @@ internal fun ActivityTimeline(
         }
         if (!removed) Row(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            Row(Modifier.weight(1f).stitchHorizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (category in logCategories) SearchPill(category.label(), "logFilter-$category", kind == category, category.icon) {
                     selectKind(category.takeUnless { it == kind })
@@ -184,7 +182,7 @@ internal fun ActivityTimeline(
         }
         if (removed) {
             RecordFeed(remember(manager) { manager.trashedEvents }) { entries ->
-                LazyColumn(Modifier.fillMaxSize().testTag("removedRows"), contentPadding = PaddingValues(horizontal = gutter)) {
+                StitchLazyColumn(Modifier.fillMaxSize().testTag("removedRows"), contentPadding = PaddingValues(horizontal = gutter)) {
                     item {
                         Text(stringResource(Res.string.manage_event_hidden), Modifier.padding(vertical = 12.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -228,7 +226,7 @@ internal fun ActivityTimeline(
                         if (kind == null || kind == MediaKind.GAME) baselines else emptyList(), runtimes)
                 }
                 key(kind) {
-                    LazyColumn(Modifier.widthIn(max = 944.dp).fillMaxSize().testTag("activityRows"),
+                    StitchLazyColumn(Modifier.widthIn(max = 944.dp).fillMaxSize().testTag("activityRows"),
                         contentPadding = PaddingValues(start = gutter, end = gutter, bottom = gutter)) {
                         if (stats) item(key = "overview") { ActivityOverview(summary, period, onPeriodChange, filter) {
                             filter = it

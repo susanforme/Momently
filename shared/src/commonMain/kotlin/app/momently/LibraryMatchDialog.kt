@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +30,7 @@ internal fun LibraryMatchDialog(state: LibraryMatcher, close: () -> Unit) {
         title = { Text(stringResource(Res.string.match_library)) },
         scrollBody = false,
         text = {
-            LazyColumn(Modifier.fillMaxWidth().testTag("matchResults"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StitchLazyColumn(Modifier.fillMaxWidth().testTag("matchResults"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state.started || state.running || state.scanFailed) item { MatchStatus(state) }
                 if (intro && !state.running) item { MatchIntro(state) }
                 // Review ambiguous titles before listing entries that need no decision.

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -94,7 +93,7 @@ private fun FontDialog(fonts: FontSettingsState, current: String, close: () -> U
                 }
                 if (!idle) BusyBar(Modifier.fillMaxWidth().testTag("fontBusy"))
                 Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(scroll)
+                    Modifier.weight(1f, fill = false).stitchVerticalScroll(scroll)
                         .padding(start = Gutter, end = Gutter, top = Gap, bottom = Gutter),
                     verticalArrangement = Arrangement.spacedBy(Gap),
                 ) {
@@ -186,7 +185,7 @@ private fun FontDialog(fonts: FontSettingsState, current: String, close: () -> U
 private fun FontConfirmation(action: FontPrompt, cancel: () -> Unit, confirm: () -> Unit) {
     val remove = action == FontPrompt.Remove
     val focus = remember { FocusRequester() }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+    Column(Modifier.stitchVerticalScroll(rememberScrollState()).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
         Text(stringResource(if (remove) Res.string.font_remove_question else Res.string.font_replace_question),
             Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Default)
         Text(stringResource(if (remove) Res.string.font_remove_hint else Res.string.font_replace_hint),

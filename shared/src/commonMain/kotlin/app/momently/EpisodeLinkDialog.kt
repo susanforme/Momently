@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -56,7 +55,7 @@ internal fun EpisodeLinkDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (link) Res.string.episode_link_review else Res.string.episode_unlink_review)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+            Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 ProfileLabel(profile)
                 Text(binding.title, style = MaterialTheme.typography.titleMedium)
                 EpisodeLocalIdentity(target, Modifier.testTag("episodeLinkLocal"))

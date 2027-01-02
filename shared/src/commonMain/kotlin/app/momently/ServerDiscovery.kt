@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -105,7 +104,7 @@ internal fun ServerDiscovery(
                     }
                 }
                 if (report.busy) BusyBar(Modifier.fillMaxWidth())
-                LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                StitchLazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     item {
                         ProfileLabel(profile)
                         Text(stringResource(Res.string.server_discovery_scope), style = MaterialTheme.typography.bodySmall)

@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.selection.selectable
@@ -54,7 +53,7 @@ internal fun MusicAlbumBoard(
                         filled = true, condensed = true) { logging = true }
                 }
             }
-            LazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxSize().testTag("albumScroll"),
+            StitchLazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxSize().testTag("albumScroll"),
                 contentPadding = PaddingValues(start = gap, end = gap, top = gap, bottom = 88.dp)) {
                 if (!choosing) item("identity") {
                     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -264,7 +263,7 @@ private fun AlbumTabs(page: Int, compact: Boolean, select: (Int) -> Unit) {
         return
     }
     Column {
-        Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()),
+        Row(Modifier.selectableGroup().stitchHorizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tabs.forEachIndexed { index, (tag, _, label) ->
                 val selected = index == page

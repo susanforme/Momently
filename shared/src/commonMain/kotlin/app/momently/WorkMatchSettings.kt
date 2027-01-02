@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -173,7 +172,7 @@ internal fun WorkMatchSettings(library: MediaLibrary, open: (MediaHit) -> Unit, 
         if (preferences.failed) Text(stringResource(Res.string.work_match_failed),
             Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = MaterialTheme.colorScheme.error)
-        LazyColumn(Modifier.widthIn(max = DesktopSettingsMaxWidth).fillMaxWidth().testTag("matchingContent"),
+        StitchLazyColumn(Modifier.widthIn(max = DesktopSettingsMaxWidth).fillMaxWidth().testTag("matchingContent"),
             contentPadding = PaddingValues(inset), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item("rules") { MatchingRules(preferences) }
             if (policy.mode == MatchMode.CUSTOM) item("fields") { MatchingFields(preferences) }

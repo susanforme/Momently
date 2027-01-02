@@ -6,7 +6,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -73,7 +72,7 @@ internal fun BackupPasswordDialog(
     Dialog(onDismissRequest = { if (!busy) dismiss() }) {
         StitchDialogSurface(Modifier.widthIn(max = 480.dp).fillMaxWidth().imePadding().semantics { paneTitle = title },
             shape = PanelShape) {
-            Column(Modifier.verticalScroll(scroll).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+            Column(Modifier.stitchVerticalScroll(scroll).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                 destination?.invoke()
                 if (!unlock) BackupToggle(encrypt, Res.string.protection_encrypt, "backupEncrypt", !busy) {

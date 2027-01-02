@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -82,7 +81,7 @@ internal fun SeriesBatchDialog(
             }, Modifier.testTag("seriesBatchAll")) {
                 Text(stringResource(if (selected == eligible) Res.string.series_reset else Res.string.series_entire))
             }
-            if (candidates.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 224.dp)
+            if (candidates.isNotEmpty()) StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 224.dp)
                 .testTag("seriesBatchEpisodes")) {
                 items(candidates, key = { it }) { index ->
                     val item = known[index]

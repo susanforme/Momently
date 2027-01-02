@@ -3,10 +3,8 @@ package app.momently
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -300,7 +298,7 @@ private fun MappingRows(
         val split = target != null && maxWidth >= 640.dp * layoutFontScale
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val list = @Composable {
-                LazyColumn(Modifier.fillMaxWidth().testTag("mappingRows"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                StitchLazyColumn(Modifier.fillMaxWidth().testTag("mappingRows"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!split && target != null) item {
                         BoardCard(Modifier.fillMaxWidth(), shape = PanelShape, emphasized = true) { MappingSource(store, target, comparison, selected) }
                     }
@@ -310,7 +308,7 @@ private fun MappingRows(
             if (split) {
                 BoardCard(Modifier.weight(1f).testTag("mappingLocal"), shape = PanelShape) { list() }
                 BoardCard(Modifier.weight(1f).testTag("mappingSource"), shape = PanelShape, emphasized = true) {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         MappingSource(store, target, comparison, selected)
                     }
                 }

@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -39,7 +38,7 @@ internal fun ColumnScope.VaultRecoveryFields(
         }
     }
     // Keep the back action available. A fixed heading and footer can consume a short viewport.
-    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("vaultRecoveryFields"),
+    StitchLazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("vaultRecoveryFields"),
         verticalArrangement = Arrangement.spacedBy(Gap)) {
         if (short) item {
             Text(stringResource(Res.string.vault_recover_title), Modifier.semantics { heading() },

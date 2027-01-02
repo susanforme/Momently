@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -31,7 +30,7 @@ internal fun UnavailableLinkDialog(
             Text(stringResource(if (confirm) Res.string.link_unavailable_title_confirm else Res.string.link_unavailable_title))
         },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+            Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 ProfileLabel(profile)
                 BindingTitle(preview.binding)
                 Text(stringResource(if (confirm) Res.string.link_unavailable_prompt else Res.string.link_unavailable_reason))

@@ -177,7 +177,7 @@ private fun SelectList(
         shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerLowest,
         border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 8.dp,
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(6.dp),
+        Column(Modifier.stitchVerticalScroll(rememberScrollState()).padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEachIndexed { index, option ->
                 if (option.dividerBefore) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.outlineVariant)

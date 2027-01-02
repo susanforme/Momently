@@ -1,9 +1,7 @@
 package app.momently
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -40,7 +38,7 @@ internal fun SearchFilterBar(
     val advanced = filter.copy(kinds = emptySet(), favoritesOnly = false, progress = null).active
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 4.dp),
+            Modifier.weight(1f).stitchHorizontalScroll(rememberScrollState()).padding(end = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             for (kind in listOf(MediaKind.MOVIE, MediaKind.SERIES, MediaKind.GAME, MediaKind.MUSIC)) {
@@ -163,7 +161,7 @@ private fun FilterEditor(
             Column(Modifier.widthIn(max = 520.dp).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(Res.string.query_filters), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
-                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("searchFilterOptions")) {
+                StitchLazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).testTag("searchFilterOptions")) {
                     item {
                         StitchChoice(
                             selected = favorite, onClick = { favorite = !favorite },

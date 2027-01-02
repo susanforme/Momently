@@ -76,7 +76,7 @@ internal fun DesktopSeriesDetail(entry: SeriesEntry, library: SeriesLibrary, clo
                     targetEpisode = target.second
                 }, kind = MediaKind.SERIES, backModifier = Modifier.focusRequester(focus))
             Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .stitchVerticalScroll(rememberScrollState())
                 .padding(if (compact) PaddingValues(16.dp, 16.dp, 16.dp, 96.dp) else PaddingValues(24.dp)),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
                 DesktopDetailHero(ref, title, status, entry.details.rating, facts?.date?.take(4)?.toIntOrNull() ?: premiere?.year,

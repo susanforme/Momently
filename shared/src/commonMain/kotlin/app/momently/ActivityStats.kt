@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -70,7 +69,7 @@ internal fun ActivityStats(
                 StatsHeader(range, dashboard, onPeriodChange, inlinePeriod)
                 HorizontalDivider()
                 Column(Modifier.weight(1f).widthIn(max = StatsMaxWidth).fillMaxWidth()
-                    .verticalScroll(scroll).testTag("overviewScroll")
+                    .stitchVerticalScroll(scroll).testTag("overviewScroll")
                     .padding(horizontal = gutter, vertical = if (compact) 16.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     StatsHero(range, dashboard, wide) { drill = Drill(null, ActivityFilter()) }
@@ -202,7 +201,7 @@ private fun StatsHeader(
         StitchAlertDialog(scrollBody = false, onDismissRequest = { calendar = false },
             title = { Text(stringResource(Res.string.overview_period)) },
             text = {
-                LazyColumn(Modifier.heightIn(max = 420.dp).selectableGroup().testTag("overviewDates")) {
+                StitchLazyColumn(Modifier.heightIn(max = 420.dp).selectableGroup().testTag("overviewDates")) {
                     items(choices) { option ->
                         val current = period == option
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)

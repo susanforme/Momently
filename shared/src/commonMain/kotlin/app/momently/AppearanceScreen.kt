@@ -61,7 +61,7 @@ internal fun AppearanceScreen(
                 leading = { BackupIcon(BackupGlyph.Upload, Modifier.size(16.dp)) })
         }
         HorizontalDivider()
-        Column(Modifier.widthIn(max = DesktopSettingsMaxWidth).fillMaxWidth().verticalScroll(rememberScrollState())
+        Column(Modifier.widthIn(max = DesktopSettingsMaxWidth).fillMaxWidth().stitchVerticalScroll(rememberScrollState())
             .padding(start = inset, end = inset, top = inset, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)) {
             LocalDeviceSettings.current?.UpdateNotice()

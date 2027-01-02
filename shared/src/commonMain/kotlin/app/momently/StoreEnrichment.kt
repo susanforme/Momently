@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -89,7 +88,7 @@ internal fun ColumnScope.StoreEnrichment(library: GameLibrary, ids: List<String>
         return
     }
     Text(stringResource(Res.string.store_found, suggestions.size, batch.size), style = MaterialTheme.typography.labelLarge)
-    if (suggestions.isNotEmpty()) LazyColumn(Modifier.weight(1f, false)) {
+    if (suggestions.isNotEmpty()) StitchLazyColumn(Modifier.weight(1f, false)) {
         items(suggestions, key = { it.game.id }) { row ->
             val id = row.game.id
             Row(Modifier.fillMaxWidth().toggleable(id in chosen, !writing, Role.Checkbox) {

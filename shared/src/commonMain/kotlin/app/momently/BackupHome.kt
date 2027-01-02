@@ -80,7 +80,7 @@ internal fun BackupHome(
             if (sticky) header()
             Column(Modifier.fillMaxWidth().weight(1f)
                 .background(pageColor(if (compact) colors.surface else colors.surfaceContainerLowest))
-                .verticalScroll(scroll)) {
+                .stitchVerticalScroll(scroll)) {
                 if (!sticky) header()
                 val inset = if (compact) 16.dp else 24.dp
                 val width = if (compact) Modifier else Modifier.widthIn(max = DesktopSettingsMaxWidth)

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -150,7 +149,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
             val add = { editor = Editor.New }
             if (selected == null) Column(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxWidth().background(toolbarColor(compact))
-                    .heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
+                    .heightIn(max = this@BoxWithConstraints.maxHeight * .58f).stitchVerticalScroll(rememberScrollState())
                     .padding(start = margin, end = margin, top = if (compact) 6.dp else 16.dp,
                         bottom = if (compact && !empty) 4.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -178,7 +177,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                     EmptyMovieShelf(add)
                 } else {
                     if (filtered.isEmpty()) {
-                        Column(Modifier.weight(1f).fillMaxWidth().readingSurface().verticalScroll(rememberScrollState()).padding(32.dp),
+                        Column(Modifier.weight(1f).fillMaxWidth().readingSurface().stitchVerticalScroll(rememberScrollState()).padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             StitchIcon(Glyph.Search, Modifier.size(30.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(stringResource(Res.string.no_match), Modifier.padding(top = 12.dp))
@@ -192,7 +191,7 @@ internal fun MovieShelf(library: MovieLibrary, movies: List<Movie>, request: Ope
                             this@BoxWithConstraints.maxWidth < 1088.dp -> 4
                             else -> 5
                         }
-                        LazyVerticalGrid(
+                        StitchLazyVerticalGrid(
                             GridCells.Fixed(columns),
                             Modifier.weight(1f).fillMaxWidth().testTag("movieCollection"),
                             state = listState,

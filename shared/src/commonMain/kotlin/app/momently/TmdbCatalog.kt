@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,7 +79,7 @@ private fun CatalogContent(kind: MediaKind, item: MetadataCandidate) {
                 when {
                     gallery -> RemoteResult({ service.tmdbImages(kind, item) }) { images ->
                         var shown by remember { mutableStateOf<ScreenImage?>(null) }
-                        LazyColumn(list) {
+                        StitchLazyColumn(list) {
                             if (images.isEmpty()) item { Text(stringResource(Res.string.tmdb_no_items)) }
                             items(images, key = { it.role.name + it.url }) { image ->
                                 ImageChoice(image, shown == image) { shown = if (shown == image) null else image }
@@ -89,7 +88,7 @@ private fun CatalogContent(kind: MediaKind, item: MetadataCandidate) {
                     }
                     season != null -> RemoteResult({ service.tmdbSeason(item, season) }) { data ->
                         var shown by remember { mutableStateOf<ScreenImage?>(null) }
-                        LazyColumn(list, verticalArrangement = Arrangement.spacedBy(Gap)) {
+                        StitchLazyColumn(list, verticalArrangement = Arrangement.spacedBy(Gap)) {
                             if (data.overview.isNotBlank()) item { Text(data.overview) }
                             if (data.skipped > 0) item { Text(stringResource(Res.string.tmdb_unmapped, data.skipped)) }
                             if (data.episodes.isEmpty()) item { Text(stringResource(Res.string.tmdb_no_items)) }
@@ -101,7 +100,7 @@ private fun CatalogContent(kind: MediaKind, item: MetadataCandidate) {
                             }
                         }
                     }
-                    else -> LazyColumn(list) {
+                    else -> StitchLazyColumn(list) {
                         items(info.seasonIndex, key = { it.externalId }) { row ->
                             StitchTextButton({ selected = row }, Modifier.fillMaxWidth().testTag("tmdbSeason-" + row.number)) {
                                 Text(listOfNotNull(row.title.ifBlank { stringResource(Res.string.tmdb_season_name, row.number) },

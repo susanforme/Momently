@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldState
@@ -49,7 +48,7 @@ internal fun ImportPicker(review: ImportReview, idle: Boolean, choose: (Set<Medi
     }
     if (rows.isEmpty()) Text(stringResource(Res.string.manage_empty))
     else key(query, conflictsOnly) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp).testTag("importRows")) {
+        StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp).testTag("importRows")) {
             items(rows, key = { it.ref.kind.name + ":" + it.ref.id }) { row ->
                 val checked = row.ref in chosen
                 Row(Modifier.fillMaxWidth().testTag("importPick-" + row.ref.id)

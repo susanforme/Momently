@@ -124,7 +124,7 @@ private fun SnapshotConsent(vault: BackupVault, change: SnapshotChange, refresh:
     StitchAlertDialog(scrollBody = false, onDismissRequest = { if (!busy) close() },
         title = { Text(stringResource(if (stopping) Res.string.snapshot_current else Res.string.snapshot_local)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (stopping) {
                     Text(stringResource(Res.string.vault_active, expected.hours))
                     Text(stringResource(Res.string.snapshot_stop))

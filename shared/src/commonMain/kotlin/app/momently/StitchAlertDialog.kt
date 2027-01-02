@@ -3,7 +3,6 @@ package app.momently
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,18 +68,18 @@ internal fun StitchAlertDialog(
                 ) {
                     if (title != null) {
                         Box(Modifier.fillMaxWidth().heightIn(max = titleLimit)
-                            .verticalScroll(rememberScrollState()).semantics { heading() }) {
+                            .stitchVerticalScroll(rememberScrollState()).semantics { heading() }) {
                             ProvideTextStyle(MaterialTheme.typography.titleLarge, title)
                         }
                     }
-                    val scroll = if (scrollBody) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                    val scroll = if (scrollBody) Modifier.stitchVerticalScroll(rememberScrollState()) else Modifier
                     Box(Modifier.fillMaxWidth().weight(1f, fill = false).then(scroll)) {
                         CompositionLocalProvider(LocalContentColor provides textContentColor) {
                             ProvideTextStyle(MaterialTheme.typography.bodyMedium, text)
                         }
                     }
                     FlowRow(
-                        Modifier.fillMaxWidth().heightIn(max = actionsLimit).verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().heightIn(max = actionsLimit).stitchVerticalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         itemVerticalAlignment = Alignment.CenterVertically,

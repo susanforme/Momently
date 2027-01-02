@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -214,7 +213,7 @@ internal fun SeriesDetails(entry: SeriesEntry, library: SeriesLibrary, selection
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f)) {
-                    LazyRow(
+                    StitchLazyRow(
                         Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, PanelShape).padding(2.dp),
                         state = tabs,
                     ) {

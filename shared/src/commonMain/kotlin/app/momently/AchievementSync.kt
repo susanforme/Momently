@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicSecureTextField
@@ -297,7 +296,7 @@ internal fun AchievementSyncDialog(
         },
         scrollBody = false,
         text = {
-            LazyColumn(Modifier.fillMaxWidth().testTag("achievementSyncBody"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StitchLazyColumn(Modifier.fillMaxWidth().testTag("achievementSyncBody"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 error?.let { item { Text(stringResource(it), color = MaterialTheme.colorScheme.error) } }
                 when {
                     savedCount > 0 -> item {

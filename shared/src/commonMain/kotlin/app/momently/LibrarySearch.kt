@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -282,7 +281,7 @@ internal fun SearchResults(
             if (picker && term.isEmpty()) Res.string.log_empty else Res.string.shelf_no_results,
         ), Modifier.padding(16.dp), color = colors.onSurfaceVariant)
         else key(kinds) {
-            LazyColumn(
+            StitchLazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false).testTag("searchResults"),
                 state = scroll,
                 contentPadding = if (cards) PaddingValues(horizontal = 16.dp, vertical = 12.dp) else PaddingValues(0.dp),

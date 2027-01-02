@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -238,7 +237,7 @@ internal fun SyncSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) else BusyBar(Modifier.fillMaxWidth())
                 } else if (localBusy || status == null && !loadFailed) BusyBar(Modifier.fillMaxWidth())
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = inset, bottom = 48.dp),
+                Column(Modifier.fillMaxWidth().stitchVerticalScroll(scroll).padding(top = inset, bottom = 48.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) body@{
                     if (onSelect != null) SourceTabs(manager, profile, !localBusy && !dirty, onSelect)
                     ConnectionDetails(profile, online)
@@ -370,7 +369,7 @@ internal fun SyncSettingsScreen(
     consent?.let { pending ->
         StitchAlertDialog(scrollBody = false, onDismissRequest = { consent = null },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(profile)
                     Text(stringResource(pending.message))
                 }

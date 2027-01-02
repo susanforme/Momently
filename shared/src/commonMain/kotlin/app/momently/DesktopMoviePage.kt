@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,7 +73,7 @@ internal fun MovieDetailPage(
             moreActions()
         }
         if (!compact) LaunchedEffect(Unit) { backFocus.requestFocus() }
-        LazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxWidth().weight(1f).testTag("movieDetails"),
+        StitchLazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxWidth().weight(1f).testTag("movieDetails"),
             contentPadding = PaddingValues(start = gutter, end = gutter, top = gutter, bottom = if (compact) 96.dp else 80.dp)) {
             item("summary") {
                 if (filteredOut) {

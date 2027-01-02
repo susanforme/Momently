@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
@@ -335,7 +334,7 @@ private fun StoreSheet(
                                 review = null
                             }
                         }
-                        else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        else -> Column(Modifier.weight(1f, fill = false).stitchVerticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp)) {
                             StoreChoices(store, canUseKey,
                                 !busy, service::signInOption, files is StoreFolderPicker, shortcut = ::shortcut) {
@@ -538,7 +537,7 @@ private fun ColumnScope.StoreSignInWait(attempt: SignInAttempt, cancel: () -> Un
     val qr = attempt.qr
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.focusAfterLayout() }
-    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+    Column(Modifier.fillMaxWidth().weight(1f).stitchVerticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(when {
             attempt.sync -> Res.string.store_session_wait
@@ -571,7 +570,7 @@ private fun ColumnScope.StoreBody(
         val scrollReview = reviewing && maxHeight < (if (compact) 460.dp else 560.dp) * layoutFontScale
         val scroll = rememberScrollState()
         LaunchedEffect(reviewing) { scroll.scrollTo(0) }
-        Column(Modifier.fillMaxSize().then(if (scrollReview) Modifier.verticalScroll(scroll) else Modifier)
+        Column(Modifier.fillMaxSize().then(if (scrollReview) Modifier.stitchVerticalScroll(scroll) else Modifier)
             .padding(if (compact) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             content(scrollReview)
@@ -734,7 +733,7 @@ private fun ColumnScope.StoreReview(
             counts[StoreAction.UPDATE] ?: 0, counts[StoreAction.UNCHANGED] ?: 0, counts[StoreAction.REVIEW] ?: 0,
             plan.skipped + (counts[StoreAction.TRASHED] ?: 0)), style = MaterialTheme.typography.bodySmall)
         val listSize = if (scrollReview) Modifier.height(256.dp) else Modifier.weight(1f, fill = false)
-        LazyColumn(listSize.fillMaxWidth().testTag("storeRows")
+        StitchLazyColumn(listSize.fillMaxWidth().testTag("storeRows")
             .clip(PanelShape).border(1.dp, colors.outlineVariant, PanelShape)) {
             if (visible.isEmpty()) item { Text(stringResource(Res.string.shelf_no_results), Modifier.padding(16.dp)) }
             itemsIndexed(visible, key = { _, row -> row.item.externalId }) { index, row ->

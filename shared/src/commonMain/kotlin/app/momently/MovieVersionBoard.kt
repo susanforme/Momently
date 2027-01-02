@@ -7,7 +7,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,7 +59,7 @@ internal fun MovieVersionBoard(
                         Text(stringResource(Res.string.board_movie_add), style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(if (compact) 16.dp else 24.dp),
+                Column(Modifier.weight(1f).stitchVerticalScroll(rememberScrollState()).padding(if (compact) 16.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, MovieCorner)
                         .padding(12.dp), verticalAlignment = Alignment.CenterVertically,

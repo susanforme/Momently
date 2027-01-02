@@ -90,7 +90,7 @@ internal fun GameRecordDialog(
                     return@Surface
                 }
                 // On short windows the whole form scrolls so the keyboard cannot strand the footer.
-                Column(Modifier.verticalScroll(if (pin) rememberScrollState() else scroll)
+                Column(Modifier.stitchVerticalScroll(if (pin) rememberScrollState() else scroll)
                     .then(if (pin) Modifier.heightIn(max = available) else Modifier)) {
                     Column(if (!compact) Modifier else Modifier.pointerInput(Unit) {
                         var distance = 0f
@@ -109,7 +109,7 @@ internal fun GameRecordDialog(
                         }
                     }
                     HorizontalDivider()
-                    Column((if (pin) Modifier.weight(1f, fill = false).verticalScroll(scroll) else Modifier)
+                    Column((if (pin) Modifier.weight(1f, fill = false).stitchVerticalScroll(scroll) else Modifier)
                         .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)) {
                         CompositionLocalProvider(LocalGameRecordEnabled provides !saving) {
                             content()

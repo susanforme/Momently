@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.*
@@ -80,7 +79,7 @@ internal fun ActivityDrillDown(
                 StitchSearch(queryState, stringResource(Res.string.stats_find_work),
                     Modifier.fillMaxWidth().testTag("statsWorkQuery"))
                 if (matches.isEmpty()) Text(stringResource(Res.string.stats_none))
-                LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                StitchLazyColumn(Modifier.heightIn(max = 400.dp)) {
                     items(matches, key = { it.first.kind.name + it.first.id }) { (ref, hit) ->
                         Column(Modifier.fillMaxWidth().testTag("statsWork-" + ref.kind.name + "-" + ref.id)
                             .clickable(role = Role.Button) { onFilter(filter.copy(work = ref)); pick = false }

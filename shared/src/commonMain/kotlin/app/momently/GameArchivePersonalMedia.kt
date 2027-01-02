@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -92,7 +91,7 @@ internal fun GameArchivePersonalMedia(library: ScreenshotLibrary, gameId: String
                     shots.size == 1 -> maxWidth
                     else -> maxWidth * .91f
                 }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StitchLazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(shots, key = { it.id }) { shot ->
                         PersonalImage(Modifier.width(width), library, shot, !busy, { gallery(shot) }) {
                             failed = false

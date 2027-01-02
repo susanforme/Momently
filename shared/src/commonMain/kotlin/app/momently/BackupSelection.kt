@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -120,7 +119,7 @@ internal fun BackupSelection(
     if (rows.isEmpty()) {
         Text(stringResource(Res.string.manage_empty), Modifier.testTag("backupSelectionEmpty"))
     } else key(group, kind, query) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 272.dp).testTag("backupChoices")) {
+        StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 272.dp).testTag("backupChoices")) {
             items(rows, key = { it.ref.kind.name + ":" + it.ref.id }) { item ->
                 val ref = item.ref
                 val checked = ref in selected

@@ -62,7 +62,7 @@ internal fun ArchiveTrendChart(today: LocalDate, stats: ArchiveSessionStats, wid
         val height = 112.dp * layoutFontScale.coerceAtLeast(1f)
         val cell = (if (LocalShellCompact.current) 48.dp else 46.dp) * layoutFontScale.coerceAtLeast(1f)
         val scroller = key(span) { rememberScrollState(Int.MAX_VALUE) }
-        Row(Modifier.fillMaxWidth().horizontalScroll(scroller).width(maxOf(width - 32.dp, cell * (bars.size + 1)))
+        Row(Modifier.fillMaxWidth().stitchHorizontalScroll(scroller).width(maxOf(width - 32.dp, cell * (bars.size + 1)))
             .selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
             if (peak > 0) {
                 Column(Modifier.testTag("gameAnalysisAxis").padding(top = 28.dp * layoutFontScale + 4.dp)
@@ -153,7 +153,7 @@ internal fun ArchiveCalendar(today: LocalDate, stats: ArchiveSessionStats, width
                     Text(label.toString(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
             }
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState(Int.MAX_VALUE))
+            Row(Modifier.weight(1f).stitchHorizontalScroll(rememberScrollState(Int.MAX_VALUE))
                 .pointerInput(start, today, compact, cellWidth, cellHeight) {
                     if (compact) return@pointerInput
                     // Row may have unused width after its last cell. Hit-test the measured cell

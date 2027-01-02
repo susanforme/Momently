@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,7 +62,7 @@ internal fun GameCatalogPanel(library: GameLibrary, game: Game, dismiss: () -> U
     var saving by remember { mutableStateOf(false) }
     fun close() { if (!saving) dismiss() }
     EditorSurface(::close, Modifier.widthIn(max = 520.dp).imePadding()) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter),
+        Column(Modifier.stitchVerticalScroll(rememberScrollState()).padding(Gutter),
             verticalArrangement = Arrangement.spacedBy(Gap)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.catalog_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

@@ -40,7 +40,7 @@ internal fun ReviewTabs(current: ReviewTab, conflicts: Int, enabled: Boolean, se
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth()) {
         HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.outlineVariant)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+        Row(Modifier.fillMaxWidth().stitchHorizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             for (tab in ReviewTab.entries) {
                 val selected = tab == current
@@ -66,7 +66,7 @@ internal fun ReviewSupplement(
     openSettings: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+    Column(Modifier.fillMaxWidth().stitchVerticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ProfileLabel(profile)
         if (tab == ReviewTab.Scope) {

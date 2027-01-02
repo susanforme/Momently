@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -126,7 +125,7 @@ internal fun LinkGameDialog(
             stringResource(Res.string.game_link_query),
             Modifier.fillMaxWidth().testTag("gameLinkSearch"))
         if (results.isEmpty()) Text(stringResource(Res.string.game_link_no_match))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 216.dp)) {
+        StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 216.dp)) {
             items(results, key = { it.id }) { candidate ->
                 val chosen = candidate.id == selected
                 Row(Modifier.fillMaxWidth().testTag("gameCandidate-" + candidate.id)

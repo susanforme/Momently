@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -24,7 +23,7 @@ internal fun DraftDecision(question: String, action: String, edit: () -> Unit, c
             if (event.key != Key.Escape) return@onPreviewKeyEvent false
             if (event.type == KeyEventType.KeyUp) edit()
             true
-        }.verticalScroll(rememberScrollState()).padding(Gutter),
+        }.stitchVerticalScroll(rememberScrollState()).padding(Gutter),
         verticalArrangement = Arrangement.spacedBy(Gap),
     ) {
         Text(question, Modifier.testTag("draftQuestion").semantics {

@@ -3,13 +3,11 @@ package app.momently
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -245,7 +243,7 @@ private fun DirectoryContent(
             }
             if (song != null) key(song.id) {
                 ShelfDrawer(song.details.title, stringResource(Res.string.music_songs), ::back, "musicDirectoryBack", true) {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(margin),
+                    Column(Modifier.fillMaxWidth().stitchVerticalScroll(rememberScrollState()).padding(margin),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         val info = song.details
                         val album = songAlbum?.let { song.onAlbum(it)?.album } ?: info.album
@@ -341,7 +339,7 @@ private fun ArtistDirectory(
             Text(stringResource(if (query.isNotBlank()) Res.string.music_no_matches else Res.string.music_no_artists),
                 Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else key(query) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            StitchLazyColumn(Modifier.fillMaxSize()) {
                 items(visible, key = { it.key }) { row -> GroupRow(row, returning) { open(row.id) } }
             }
         }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -383,7 +382,7 @@ internal fun BackupScreen(backup: LibraryBackup, files: BackupFiles, onBack: () 
             busy = busy != null, storage = storage, restoreStorageFocus = storageFocus)
         return
     }
-    Column(screen.verticalScroll(scroll)) {
+    Column(screen.stitchVerticalScroll(scroll)) {
         SettingsDetailHeader(
             stringResource(when {
                 merged -> Res.string.file_merge_complete

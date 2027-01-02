@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -199,7 +198,7 @@ internal fun <T : Any> RecordShelf(
             val toolbarScroll = rememberScrollState()
             if (selected == null || fullDetails == null) Column(Modifier.fillMaxSize().then(behind)) {
                 Column(
-                    Modifier.fillMaxWidth().background(toolbarColor(compact)).heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(toolbarScroll)
+                    Modifier.fillMaxWidth().background(toolbarColor(compact)).heightIn(max = this@BoxWithConstraints.maxHeight * .58f).stitchVerticalScroll(toolbarScroll)
                         .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
                             bottom = if (!compact || empty) 16.dp else 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -238,7 +237,7 @@ internal fun <T : Any> RecordShelf(
                 HorizontalDivider()
                 if (filtered.isEmpty()) {
                     Column(
-                        Modifier.fillMaxWidth().weight(1f).readingSurface().verticalScroll(rememberScrollState())
+                        Modifier.fillMaxWidth().weight(1f).readingSurface().stitchVerticalScroll(rememberScrollState())
                             .padding(start = gutter, top = gutter, end = gutter, bottom = importClearance),
                         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -259,7 +258,7 @@ internal fun <T : Any> RecordShelf(
                         } else StitchTextButton(reset) { Text(stringResource(Res.string.clear_filters)) }
                     }
                 } else {
-                    LazyVerticalGrid(
+                    StitchLazyVerticalGrid(
                         GridCells.Fixed(columns), Modifier.weight(1f).fillMaxWidth().testTag("entryCollection"),
                         state = state, contentPadding = PaddingValues(gutter, gutter, gutter, importClearance),
                         horizontalArrangement = Arrangement.spacedBy(if (kind == MediaKind.GAME && compact) 12.dp
@@ -309,7 +308,7 @@ internal fun <T : Any> RecordShelf(
                         }),
                         close = close,
                     ) {
-                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        Column(Modifier.weight(1f).fillMaxWidth().stitchVerticalScroll(rememberScrollState())
                             .padding(horizontal = gutter, vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             ShelfIdentity(MediaRef(kind, id(selected)), name, caption(selected, null))
@@ -323,7 +322,7 @@ internal fun <T : Any> RecordShelf(
                             EntryMetadata(kind, id(selected), name)
                         }
                         if (detailFooter != null) {
-                            Column(Modifier.heightIn(max = footerLimit).verticalScroll(rememberScrollState())) {
+                            Column(Modifier.heightIn(max = footerLimit).stitchVerticalScroll(rememberScrollState())) {
                                 detailFooter(selected)
                             }
                         }
@@ -441,7 +440,7 @@ internal fun EntryDialog(
                 if (saving) BusyBar(Modifier.fillMaxWidth())
             }
         } else {
-            Column(Modifier.verticalScroll(formScroll).padding(Gutter),
+            Column(Modifier.stitchVerticalScroll(formScroll).padding(Gutter),
                 verticalArrangement = Arrangement.spacedBy(Gap)) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 content()

@@ -1,11 +1,9 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -88,7 +86,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
                 Text(stringResource(if (saving) Res.string.settings_watched_saving else Res.string.sync_comparing),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watchedList"),
+            StitchLazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watchedList"),
                 contentPadding = PaddingValues(vertical = Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 item {
                     Text(stringResource(Res.string.settings_watched_start), Modifier.semantics { heading() },
@@ -169,7 +167,7 @@ internal fun WatchedPreviewScreen(manager: ServerManager, profile: ServerProfile
             scrollBody = false,
             onDismissRequest = { confirming = false },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(profile)
                     Text(stringResource(Res.string.settings_watched_summary, rows.size - push, push))
                     if (push > 0) {

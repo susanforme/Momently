@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -32,7 +31,7 @@ internal fun WorkPairPicker(
     val choices = remember(pairs) { mutableStateMapOf<MediaRef, MediaRef>() }
     Text(stringResource(Res.string.work_pairs_title, choices.size, pairs.size), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(Res.string.work_pairs_hint))
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("workPairs"),
+    StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("workPairs"),
         verticalArrangement = Arrangement.spacedBy(Gap)) {
         itemsIndexed(pairs) { index, pair ->
             val local = MediaRef(pair.first.kind, pair.first.id)

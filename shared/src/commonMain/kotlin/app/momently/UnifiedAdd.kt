@@ -113,8 +113,8 @@ internal fun AddForm(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pin = maxHeight >= 260.dp * layoutFontScale
         val frame = if (pin) Modifier.height(maxHeight) else Modifier
-        Column(Modifier.verticalScroll(if (pin) rememberScrollState() else scroll).then(frame)) {
-            Column((if (pin) Modifier.weight(1f).verticalScroll(scroll) else Modifier)
+        Column(Modifier.stitchVerticalScroll(if (pin) rememberScrollState() else scroll).then(frame)) {
+            Column((if (pin) Modifier.weight(1f).stitchVerticalScroll(scroll) else Modifier)
                 .fillMaxWidth().padding(gutter), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 draft.source?.let { source ->
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -412,7 +412,7 @@ internal fun UnifiedAdd(
                 }
                 HorizontalDivider()
                 if (settings) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gutter),
+                    Column(Modifier.fillMaxSize().stitchVerticalScroll(rememberScrollState()).padding(Gutter),
                         verticalArrangement = Arrangement.spacedBy(Gap)) {
                         DataSettings()
                     }
@@ -476,7 +476,7 @@ private fun SearchPane(
     BoxWithConstraints(panel.fillMaxHeight()) {
         val pinned = maxHeight >= 260.dp * layoutFontScale
         val frame = if (pinned) Modifier.height(maxHeight) else Modifier
-        Column(Modifier.verticalScroll(rememberScrollState()).then(frame)) {
+        Column(Modifier.stitchVerticalScroll(rememberScrollState()).then(frame)) {
             StitchSearch(field, stringResource(when (kind) {
                 MediaKind.GAME -> Res.string.link_game
                 MediaKind.MOVIE -> Res.string.link_movie
@@ -487,7 +487,7 @@ private fun SearchPane(
             LaunchedEffect(confirming) {
                 if (!confirming) { withFrameNanos { }; focus.requestFocus() }
             }
-            Column((if (pinned) Modifier.weight(1f).verticalScroll(listScroll) else Modifier).fillMaxWidth().padding(horizontal = 16.dp),
+            Column((if (pinned) Modifier.weight(1f).stitchVerticalScroll(listScroll) else Modifier).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
                 if (!confirming && link == null && linkError == null) introduction?.invoke(query)

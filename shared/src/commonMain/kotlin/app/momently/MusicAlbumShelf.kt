@@ -3,11 +3,9 @@ package app.momently
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -112,7 +110,7 @@ internal fun MusicAlbumShelf(
         // Reserve three 44 dp tabs plus the menu. Keep full-width controls for longer translations and larger fonts.
         val inlineTabs = compact && title.length <= 2 && maxWidth >= 390.dp && layoutFontScale <= 1f
         Column {
-            Column(Modifier.fillMaxWidth().background(toolbarColor(compact)).heightIn(max = this@BoxWithConstraints.maxHeight * .58f).verticalScroll(rememberScrollState())
+            Column(Modifier.fillMaxWidth().background(toolbarColor(compact)).heightIn(max = this@BoxWithConstraints.maxHeight * .58f).stitchVerticalScroll(rememberScrollState())
                 .padding(start = gutter, end = gutter, top = if (compact) 6.dp else 16.dp,
                     bottom = if (compact && groups.isNotEmpty()) 4.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -147,7 +145,7 @@ internal fun MusicAlbumShelf(
             }
             HorizontalDivider()
             if (visible.isEmpty()) {
-                Column(Modifier.fillMaxWidth().weight(1f).readingSurface().verticalScroll(rememberScrollState()).padding(gutter),
+                Column(Modifier.fillMaxWidth().weight(1f).readingSurface().stitchVerticalScroll(rememberScrollState()).padding(gutter),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
                     StitchIcon(if (groups.isEmpty()) Glyph.Music else Glyph.Search, Modifier.size(36.dp), colors.onSurfaceVariant)
@@ -157,7 +155,7 @@ internal fun MusicAlbumShelf(
                     else StitchTextButton(browsing::reset) { Text(stringResource(Res.string.clear_filters)) }
                 }
             } else {
-                LazyVerticalGrid(
+                StitchLazyVerticalGrid(
                     GridCells.Fixed(columns), Modifier.weight(1f).fillMaxWidth().testTag("albumCollection")
                         .then(if (grid && compact) Modifier.background(pageColor(colors.surface)) else Modifier),
                     state = state, contentPadding = PaddingValues(gutter),

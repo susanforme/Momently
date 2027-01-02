@@ -1,11 +1,9 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -78,7 +76,7 @@ internal fun SavedEpisodeLinksScreen(
                 Text(stringResource(Res.string.server_up))
             }
             if (current == null && !failed) BusyBar(Modifier.fillMaxWidth())
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("savedEpisodesList"),
+            StitchLazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("savedEpisodesList"),
                 contentPadding = PaddingValues(vertical = Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 item {
                     Text(stringResource(Res.string.saved_episodes_open), Modifier.semantics { heading() },
@@ -135,7 +133,7 @@ internal fun SavedEpisodeLinksScreen(
             onDismissRequest = { pending = null },
             title = { Text(stringResource(Res.string.episode_unlink_review)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(profile)
                     Text(binding.title, style = MaterialTheme.typography.titleMedium)
                     SavedEpisodeSummary(target)

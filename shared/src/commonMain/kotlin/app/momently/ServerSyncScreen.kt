@@ -2,12 +2,10 @@ package app.momently
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -371,7 +369,7 @@ internal fun ServerSyncScreen(
                     }
                     if (tab != ReviewTab.Changes) {
                         ReviewSupplement(tab, manager, profile, rows, openSettings)
-                    } else LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("syncBindings"), contentPadding = PaddingValues(bottom = Gutter),
+                    } else StitchLazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("syncBindings"), contentPadding = PaddingValues(bottom = Gutter),
                         verticalArrangement = Arrangement.spacedBy(Gap)) {
                         if (!inlineAccount) item { ProfileLabel(profile) }
                         if (!online) item {
@@ -441,7 +439,7 @@ internal fun ServerSyncScreen(
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = Gutter),
+                    Column(Modifier.fillMaxWidth().stitchVerticalScroll(rememberScrollState()).padding(bottom = Gutter),
                         verticalArrangement = Arrangement.spacedBy(Gap)) {
                         ProfileLabel(profile)
                         BindingTitle(review.binding)
@@ -500,7 +498,7 @@ internal fun ServerSyncScreen(
                 scrollBody = false,
                 onDismissRequest = ::cancel,
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                    Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                         ProfileLabel(profile)
                         BindingTitle(preview.binding)
                         Image(preview.image, preview.binding.title,

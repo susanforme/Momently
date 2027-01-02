@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -263,7 +262,7 @@ private fun SourceDialog(
                     Text(stringResource(it), Modifier.testTag("metadataNotice").semantics { liveRegion = LiveRegionMode.Polite },
                         color = if (actions.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 }
-                Column(Modifier.weight(1f, fill = false).verticalScroll(actions.scroll),
+                Column(Modifier.weight(1f, fill = false).stitchVerticalScroll(actions.scroll),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
                     if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium)
                     content(actions)
@@ -277,7 +276,7 @@ private fun SourceDialog(
             scrollBody = false,
             onDismissRequest = ::back,
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.stitchVerticalScroll(rememberScrollState())) {
                     Text(confirmation.question, Modifier.testTag("metadataQuestion"))
                     if (!idle) BusyBar(Modifier.fillMaxWidth())
                     actions.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }

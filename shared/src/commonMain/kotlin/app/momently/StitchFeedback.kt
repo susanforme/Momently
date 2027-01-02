@@ -168,7 +168,7 @@ internal fun StitchConfirmation(
         containerColor = colors.surfaceContainerLowest, textContentColor = colors.onSurface,
         tonalElevation = 0.dp,
         title = if (title == null) null else ({ Text(title, style = MaterialTheme.typography.titleLarge) }),
-        text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        text = { Column(Modifier.fillMaxWidth().stitchVerticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content) },
         confirmButton = {
             StitchButton(confirm.click, Modifier.testTag(confirm.tag), enabled = enabled && !busy,

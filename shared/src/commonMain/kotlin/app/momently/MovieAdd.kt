@@ -43,7 +43,7 @@ internal fun MovieForm(
         return
     }
     if (!adding) {
-        Column(Modifier.verticalScroll(scroll).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
+        Column(Modifier.stitchVerticalScroll(scroll).padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
             content()
             StitchButton(save, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save"), shape = MovieCorner,
                 enabled = canSave) { Text(stringResource(Res.string.save_local)) }
@@ -65,7 +65,7 @@ internal fun MovieForm(
         val pinned = room >= 310.dp * layoutFontScale
         val stack = maxWidth < 254.dp * layoutFontScale
         val frame = if (pinned) Modifier.heightIn(max = room) else Modifier
-        Column(Modifier.verticalScroll(if (pinned) rememberScrollState() else scroll).then(frame)) {
+        Column(Modifier.stitchVerticalScroll(if (pinned) rememberScrollState() else scroll).then(frame)) {
             Row(Modifier.fillMaxWidth().padding(start = horizontal, end = 12.dp,
                 top = if (compact) 6.dp else 12.dp, bottom = if (compact) 6.dp else 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -76,7 +76,7 @@ internal fun MovieForm(
                 }
             }
             HorizontalDivider()
-            val body = if (pinned) Modifier.weight(1f, fill = false).verticalScroll(scroll) else Modifier
+            val body = if (pinned) Modifier.weight(1f, fill = false).stitchVerticalScroll(scroll) else Modifier
             Column(body.fillMaxWidth().padding(horizontal = horizontal, vertical = gap),
                 verticalArrangement = Arrangement.spacedBy(gap), content = content)
             HorizontalDivider()

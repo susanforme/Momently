@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -136,7 +135,7 @@ internal fun DuplicateConfirmation(match: DuplicateEntry, edit: () -> Unit, keep
             if (event.key != Key.Escape) return@onPreviewKeyEvent false
             if (event.type == KeyEventType.KeyUp) edit()
             true
-        }.verticalScroll(rememberScrollState()).padding(Gutter),
+        }.stitchVerticalScroll(rememberScrollState()).padding(Gutter),
         verticalArrangement = Arrangement.spacedBy(Gap),
     ) {
         Text(stringResource(Res.string.duplicate_title), Modifier.testTag("duplicatePrompt").semantics { heading() },

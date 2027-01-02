@@ -54,7 +54,7 @@ internal fun DesktopDetailHeader(
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(Modifier.align(Alignment.CenterVertically).horizontalScroll(rememberScrollState()),
+        Row(Modifier.align(Alignment.CenterVertically).stitchHorizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             extra()
             SettingsAction(stringResource(Res.string.add_change), editTag, Glyph.Edit, click = onEdit)
@@ -70,7 +70,7 @@ internal fun DesktopDetailTabs(tabs: List<DetailTab>, selected: Int, onSelect: (
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth()) {
         HorizontalDivider(Modifier.align(Alignment.BottomCenter))
-        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+        Row(Modifier.stitchHorizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             tabs.forEachIndexed { index, item ->
                 val active = selected == index

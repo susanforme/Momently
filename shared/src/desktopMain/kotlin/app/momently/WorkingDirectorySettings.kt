@@ -3,7 +3,6 @@ package app.momently
 import app.momently.data.rollingBackups
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -213,7 +212,7 @@ internal fun ConfirmDesktopMove(path: Path, enabled: Boolean, dismiss: () -> Uni
         onDismissRequest = dismiss,
         title = { Text(stringResource(Res.string.folder_move)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SelectionContainer { Text(path.toString()) }
                 Text(stringResource(Res.string.folder_move_explain))
             }

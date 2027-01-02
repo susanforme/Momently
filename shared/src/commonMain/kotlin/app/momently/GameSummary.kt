@@ -82,7 +82,7 @@ internal fun GameDetailPage(
             ArchiveBar(game.id, title, close, { editing = game.id }, { log(game) }, tools)
             HorizontalDivider()
             Column(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()
-                .align(Alignment.Start).verticalScroll(rememberScrollState()).padding(pad),
+                .align(Alignment.Start).stitchVerticalScroll(rememberScrollState()).padding(pad),
                 verticalArrangement = Arrangement.spacedBy(if (LocalShellCompact.current) 12.dp else 16.dp)) {
                 ArchiveHeader(library, game, archive, titles, title, showGallery)
                 ArchiveTabs(tab, archive.games.any { it.consoleMinutes != null }) { tabName = it.name }
@@ -133,7 +133,7 @@ internal fun GameDetailPage(
     archive.games.find { it.id == manageId }?.let { target ->
         StitchAlertDialog(scrollBody = false, onDismissRequest = { manageId = null }, title = { Text(titles.primary(target)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.stitchVerticalScroll(rememberScrollState())) {
                     GameLinks(library, target, games) { manageId = null; open(it) }
                 }
             },
@@ -180,7 +180,7 @@ private fun ArchiveBar(
     val back = stringResource(Res.string.shelf_back)
     val editLabel = stringResource(Res.string.archive_edit)
     val action = stringResource(Res.string.record_play)
-    Row(Modifier.fillMaxWidth().testTag("gameArchiveBar").heightIn(max = 112.dp).verticalScroll(rememberScrollState())
+    Row(Modifier.fillMaxWidth().testTag("gameArchiveBar").heightIn(max = 112.dp).stitchVerticalScroll(rememberScrollState())
         .padding(start = if (compact) 4.dp else 10.dp, end = if (compact) 16.dp else 24.dp, top = if (compact) 4.dp else 8.dp, bottom = if (compact) 4.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
         StitchIconButton(close, Modifier.focusRequester(focus).testTag("entryBack").semantics { contentDescription = back }) {

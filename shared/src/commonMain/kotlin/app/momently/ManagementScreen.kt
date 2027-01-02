@@ -1,15 +1,12 @@
 package app.momently
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -140,7 +137,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = margin, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    Row(Modifier.fillMaxWidth().stitchHorizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(false, true).forEach { bin ->
                             val label = stringResource(if (bin) Res.string.manage_trash else Res.string.manage_library)
@@ -180,7 +177,7 @@ internal fun ManagementScreen(management: LibraryManagement, initial: MediaKind?
                             trash && kind == null -> Res.string.manage_empty_trash
                             else -> Res.string.manage_empty
                         }), color = colors.onSurfaceVariant, modifier = Modifier.testTag("manageEmpty"))
-                    } else LazyColumn(Modifier.fillMaxSize().testTag("manageRows"), state = list) {
+                    } else StitchLazyColumn(Modifier.fillMaxSize().testTag("manageRows"), state = list) {
                         items(rows, key = { it.ref.kind.name + ":" + it.ref.id }) { row ->
                             ManagedRow(row, row.ref in selected, chosen, { preview = it }) { checked, extend ->
                                 updated = 0
@@ -400,7 +397,7 @@ private fun BatchConfirmation(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         title = { Text(stringResource(change.label), style = MaterialTheme.typography.titleLarge) },
         text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val events = chosen.sumOf { it.events }
                 Text(when (change) {
                     ManagementChange.Trash -> stringResource(Res.string.manage_move_note, chosen.size, events)
@@ -418,7 +415,7 @@ private fun BatchConfirmation(
                     StitchTextField(tag, { tag = it }, Modifier.fillMaxWidth().testTag("manageTagName"),
                         enabled = !busy, singleLine = true, label = { Text(stringResource(Res.string.manage_tag)) },
                         supportingText = { Text(stringResource(Res.string.manage_tag_hint, MAX_TAG_LENGTH)) })
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.stitchHorizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         names.filter { it.contains(name, ignoreCase = true) }.take(12).forEach { candidate ->
                             StitchChoice(candidate == name, { tag = candidate }, enabled = !busy, label = { Text(candidate) })
                         }

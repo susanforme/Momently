@@ -85,7 +85,7 @@ private fun LanguagePicker(
                 onClickLabel = stringResource(Res.string.metadata_close)) { show = false })
             Surface(Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight * .75f), color = colors.surfaceContainerLowest,
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-                Column(Modifier.verticalScroll(rememberScrollState())
+                Column(Modifier.stitchVerticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp)) {
                     Spacer(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp)
                         .background(colors.outlineVariant, RoundedCornerShape(2.dp)))

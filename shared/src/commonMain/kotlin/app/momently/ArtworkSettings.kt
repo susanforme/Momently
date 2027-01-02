@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -161,7 +160,7 @@ private fun UnavailableOriginals(rows: List<UnavailableOriginal>, dismiss: () ->
             Text(stringResource(Res.string.art_unavailable_count, rows.size), Modifier.semantics { heading() })
         },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("unavailableOriginals"),
+            StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("unavailableOriginals"),
                 verticalArrangement = Arrangement.spacedBy(Gap)) {
                 item { Text(stringResource(Res.string.art_repair_steps)) }
                 if (rows.any { it.trashed }) item { Text(stringResource(Res.string.art_restore_first)) }

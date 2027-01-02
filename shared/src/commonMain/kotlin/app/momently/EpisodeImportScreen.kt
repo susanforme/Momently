@@ -1,12 +1,10 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -165,7 +163,7 @@ internal fun EpisodeImportScreen(
                     color = if (failure == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
             val editable = current != null && current.submitted == null && !current.stale && busy == null
-            LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("episodesList"), state = list,
+            StitchLazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("episodesList"), state = list,
                 contentPadding = PaddingValues(vertical = Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 item {
                     Text(stringResource(Res.string.episodes_open), Modifier.semantics { heading() },
@@ -487,7 +485,7 @@ private fun EpisodeConfirm(
         scrollBody = false,
         onDismissRequest = onCancel,
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+            Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 ProfileLabel(profile)
                 Text(binding.title, style = MaterialTheme.typography.titleMedium)
                 val number = if (row.season == 0) stringResource(Res.string.series_special_label, row.number)

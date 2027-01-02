@@ -1,12 +1,9 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -106,7 +103,7 @@ private fun TvMazePreview(
                         Text(stringResource(Res.string.maze_skip))
                     }
                 }
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                Column(Modifier.weight(1f, fill = false).stitchVerticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
                     Text(stringResource(Res.string.maze_header, link.title, link.externalId))
                     CreditLink("shows", link.externalId, Res.string.maze_source)
@@ -187,7 +184,7 @@ private fun EpisodeSelection(
     }
     Text(stringResource(Res.string.maze_readonly), style = MaterialTheme.typography.bodySmall)
     if (!confirming) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StitchLazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(seasons.keys.toList(), key = { it }) { number ->
                 val count = seasons.getValue(number).count { it.externalId in comparison.differences }
                 StitchChoice(number == season, { season = number }, modifier = Modifier.testTag("mazeSeason-$number"),
@@ -209,7 +206,7 @@ private fun EpisodeSelection(
         style = MaterialTheme.typography.labelLarge)
     val visible = if (confirming) rows.filter { it.externalId in selected } else rows
     key(season, confirming) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp).testTag("mazeEpisodes")) {
+        StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp).testTag("mazeEpisodes")) {
             items(visible, key = { it.externalId }) { item ->
                 val id = item.externalId
                 val eligible = id in available

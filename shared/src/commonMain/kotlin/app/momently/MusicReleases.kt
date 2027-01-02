@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -199,7 +198,7 @@ private fun ConfirmReleaseRemoval(library: MusicLibrary, song: Song, release: Mu
         onDismissRequest = { if (!saving) dismiss() },
         title = { Text(stringResource(Res.string.release_remove)) },
         text = {
-            Column(Modifier.testTag("releasePrompt").verticalScroll(rememberScrollState())) {
+            Column(Modifier.testTag("releasePrompt").stitchVerticalScroll(rememberScrollState())) {
                 Text(stringResource(Res.string.release_remove_prompt, song.details.title, release.album, release.artist))
                 if (failed) Text(stringResource(Res.string.save_error),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)

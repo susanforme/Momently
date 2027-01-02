@@ -1,12 +1,10 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,7 +108,7 @@ internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: 
                 enabled = !writing || !batch.stopRequested) {
                 Text(stringResource(if (writing) Res.string.batch_favorite_stop else Res.string.server_up))
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("batchList"),
+            StitchLazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("batchList"),
                 verticalArrangement = Arrangement.spacedBy(Gap), contentPadding = PaddingValues(bottom = Gap)) {
                 item {
                     Text(stringResource(batch.field.title), Modifier.semantics { heading() },
@@ -138,7 +136,7 @@ internal fun FavoriteBatchScreen(batch: FavoriteBatch, online: Boolean, onBack: 
             onDismissRequest = batch::dismiss,
             title = { Text(stringResource(batch.field.title)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                Column(Modifier.stitchVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Gap)) {
                     ProfileLabel(batch.profile)
                     Text(stringResource(Res.string.batch_favorite_summary,
                         batch.count - batch.pushes, batch.pushes, batch.differences.size - batch.count))

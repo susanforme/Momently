@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -139,7 +138,7 @@ internal fun ClientSyncDialog(
                         Text(stringResource(Res.string.client_check), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         StitchProgress(Modifier.fillMaxWidth())
                     }
-                    review == null -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    review == null -> StitchLazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
                             Text(stringResource(Res.string.client_source), style = MaterialTheme.typography.labelLarge)
                             val options = PlatformSource.entries.map { SelectOption(it.label, "client${it.name}", it == platform) }
@@ -201,7 +200,7 @@ private fun ClientReview(review: ProgressReview, choices: MutableMap<String, Str
         if (on) choices[key] = (row.owner ?: destinations[key])?.id else choices.remove(key)
     }
     key(group) {
-        LazyColumn(Modifier.fillMaxWidth().testTag("clientRows"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        StitchLazyColumn(Modifier.fillMaxWidth().testTag("clientRows"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 StitchTextButton(back, Modifier.testTag("clientBack")) { Text(stringResource(Res.string.client_back)) }
                 Text(stringResource(Res.string.client_review), style = MaterialTheme.typography.bodySmall)
@@ -285,7 +284,7 @@ private fun ChooseProgressOwner(review: ProgressReview, row: ProgressChange, clo
             StitchTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(stringResource(Res.string.client_find)) })
             StitchTextButton({ pick(null) }) { Text(stringResource(Res.string.client_new)) }
-            LazyColumn {
+            StitchLazyColumn {
                 items(results, key = { it.id }) { game ->
                     StitchTextButton({ pick(game) }, Modifier.fillMaxWidth().testTag("clientMatch-${game.id}")) {
                         Text(game.caption() + " · " + game.id.takeLast(6))

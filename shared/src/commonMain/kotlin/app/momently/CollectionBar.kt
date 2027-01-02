@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,7 +72,7 @@ internal fun CollectionBar(
         else Text(title, Modifier.align(Alignment.CenterVertically).semantics { heading() },
             style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Row(
-            Modifier.align(Alignment.CenterVertically).horizontalScroll(rememberScrollState()),
+            Modifier.align(Alignment.CenterVertically).stitchHorizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (compact && gameSearch != null) CompactDetailSearch()
@@ -261,7 +260,7 @@ internal fun CollectionSearch(
                 directFilters -> filterLabels.indices.drop(1).filter { it <= quickFilterCount || it in filter }
                 else -> filter.sorted()
             }
-            if (visible.isNotEmpty()) Row(Modifier.weight(1f, fill = compact && sortInFilter).horizontalScroll(rememberScrollState()),
+            if (visible.isNotEmpty()) Row(Modifier.weight(1f, fill = compact && sortInFilter).stitchHorizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(if (directFilters) 4.dp else 8.dp)) {
                 for (index in visible) {
                     val text = filterLabels[index]

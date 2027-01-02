@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -95,7 +94,7 @@ internal fun ShellRail(
     val colors = MaterialTheme.colorScheme
     Row(Modifier.width(192.dp).fillMaxHeight().background(LocalThemeScene.current?.rail ?: colors.surface)) {
         Column(
-            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp).selectableGroup(),
+            Modifier.weight(1f).fillMaxHeight().stitchVerticalScroll(rememberScrollState()).padding(12.dp).selectableGroup(),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

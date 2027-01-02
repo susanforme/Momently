@@ -1,6 +1,5 @@
 package app.momently
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -31,7 +30,7 @@ internal fun LogPicker(library: MediaLibrary, initial: MediaKind?, cancel: () ->
                     Text(stringResource(Res.string.log_pick), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     ShellButton(Glyph.Close, stringResource(Res.string.cancel_label), "cancelLogPicker", cancel)
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                Row(Modifier.fillMaxWidth().stitchHorizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (category in logCategories) {
                         SearchPill(category.label(), "logPick-$category", category == kind) { kind = category }

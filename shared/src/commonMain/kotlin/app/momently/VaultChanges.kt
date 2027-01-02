@@ -1,7 +1,6 @@
 package app.momently
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -51,7 +50,7 @@ internal fun ConflictChoices(
     if (conflicts.isNotEmpty()) {
         Text(stringResource(Res.string.vault_conflicts, choices.size, conflicts.size),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("vaultConflicts"),
+        StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("vaultConflicts"),
             verticalArrangement = Arrangement.spacedBy(Gap)) {
             itemsIndexed(conflicts, key = { _, item -> item.key }) { index, conflict ->
                 SettingsPanel(Modifier.fillMaxWidth()) {
@@ -96,7 +95,7 @@ internal fun ChangeList(changes: List<VaultChange>, incoming: Boolean, file: Boo
     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     val here = stringResource(Res.string.vault_here)
     val there = stringResource(if (file) Res.string.file_merge_file else Res.string.vault_there)
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)
+    StitchLazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)
         .testTag(if (incoming) "vaultIncoming" else "vaultOutgoing"),
         verticalArrangement = Arrangement.spacedBy(Gap)) {
         itemsIndexed(changes) { _, item ->

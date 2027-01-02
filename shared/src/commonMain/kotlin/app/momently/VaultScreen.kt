@@ -2,7 +2,6 @@ package app.momently
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -235,7 +234,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
             }
             Column(Modifier.widthIn(max = if (compact) 672.dp else DesktopSettingsMaxWidth)
                 .weight(1f).fillMaxWidth()
-                .then(if (fields == null) Modifier.verticalScroll(scroll) else Modifier)
+                .then(if (fields == null) Modifier.stitchVerticalScroll(scroll) else Modifier)
                 .padding(horizontal = inset, vertical = if (short) 4.dp else inset),
                 verticalArrangement = Arrangement.spacedBy(Gap)) {
                 if (busy) BusyBar(Modifier.fillMaxWidth().testTag("vaultBusy"))
@@ -548,7 +547,7 @@ internal fun VaultScreen(vault: BackupVault, back: () -> Unit, restore: (ImportR
     prompt?.let { request ->
         Dialog(onDismissRequest = { prompt = null }) {
             StitchDialogSurface(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = PanelShape) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(Gutter),
+                Column(Modifier.stitchVerticalScroll(rememberScrollState()).padding(Gutter),
                     verticalArrangement = Arrangement.spacedBy(Gap)) {
                     val title = when (request.action) {
                         VaultAction.Snapshot -> Res.string.vault_snapshot

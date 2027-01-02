@@ -245,7 +245,7 @@ private fun GalleryGrid(
     val undo = state.undo
     val compact = LocalShellCompact.current
     val columns = if (compact) { if (layoutFontScale > 1.45f) 1 else 2 } else 3
-    LazyVerticalGrid(GridCells.Fixed(columns), Modifier.widthIn(max = 1024.dp).fillMaxSize().testTag("shotGrid"),
+    StitchLazyVerticalGrid(GridCells.Fixed(columns), Modifier.widthIn(max = 1024.dp).fillMaxSize().testTag("shotGrid"),
         contentPadding = PaddingValues(if (compact) 16.dp else 24.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
@@ -422,7 +422,7 @@ private fun ScreenshotPreview(library: ScreenshotLibrary, games: List<Screenshot
     fun replace(row: ScreenshotChoice, next: ScreenshotChoice) {
         state.preview = state.preview.map { if (it.file === row.file) next else it }
     }
-    LazyVerticalGrid(GridCells.Adaptive(230.dp), Modifier.fillMaxSize().testTag("shotPreview"),
+    StitchLazyVerticalGrid(GridCells.Adaptive(230.dp), Modifier.fillMaxSize().testTag("shotPreview"),
         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -562,7 +562,7 @@ private fun ScreenshotDetail(library: ScreenshotLibrary, files: BackupFiles, sho
             val original = checkNotNull(library.read(shot.id))
             withContext(Dispatchers.Default) { CoverDecoder().decode(inspectArtwork(original)) }
         }
-        if (!expanded) Column(Modifier.fillMaxWidth().fillMaxHeight(.55f).verticalScroll(rememberScrollState())
+        if (!expanded) Column(Modifier.fillMaxWidth().fillMaxHeight(.55f).stitchVerticalScroll(rememberScrollState())
             .padding(16.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
             Text(listOfNotNull(shot.draft.platform, shot.draft.edition, shot.draft.capturedAt,
                 "${shot.width} × ${shot.height}").joinToString(" · "))

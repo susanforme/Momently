@@ -2,13 +2,11 @@ package app.momently
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -308,7 +306,7 @@ internal fun ServerScreen(
                 page == Step.Index -> 768.dp
                 else -> 672.dp
             }
-            LazyColumn(
+            StitchLazyColumn(
                 Modifier.weight(1f).widthIn(max = contentWidth).fillMaxWidth().testTag("serverList")
                     .background(pageColor(if (page == Step.Index && !sources && LocalShellCompact.current)
                         MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLowest)),
@@ -420,7 +418,7 @@ internal fun ServerScreen(
         StitchAlertDialog(
             scrollBody = false,
             onDismissRequest = { flow.confirmation = null },
-            text = { Text(request.message, Modifier.verticalScroll(rememberScrollState())) },
+            text = { Text(request.message, Modifier.stitchVerticalScroll(rememberScrollState())) },
             confirmButton = {
                 StitchButton({ flow.confirmation = null; request.confirm() }, Modifier.testTag("serverConfirm")) {
                     Text(stringResource(request.action))
@@ -790,7 +788,7 @@ private fun LocalMatchDialog(
                     Box(Modifier.weight(1f, fill = false).heightIn(max = 400.dp)) {
                         RecordFeed(hits) { matches ->
                             if (matches.isEmpty()) Text(stringResource(Res.string.shelf_no_results))
-                            LazyColumn {
+                            StitchLazyColumn {
                                 items(matches, key = { it.id }) { match ->
                                     StitchOutlinedButton({ select(match) },
                                         Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("serverResult-" + match.id)) {

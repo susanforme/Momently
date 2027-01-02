@@ -3,7 +3,6 @@ package app.momently
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -71,7 +70,7 @@ internal fun ViewingHistory(
                 Text(stringResource(Res.string.back_library))
             }
             LaunchedEffect(Unit) { back.requestFocus() }
-            LazyColumn(
+            StitchLazyColumn(
                 Modifier.fillMaxSize().testTag("viewingTimeline"),
                 contentPadding = PaddingValues(bottom = Gutter),
             ) {

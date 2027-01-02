@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ImportTabs(content: @Composable RowScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.horizontalScroll(rememberScrollState())) {
+    Box(Modifier.stitchHorizontalScroll(rememberScrollState())) {
         Row(Modifier.selectableGroup().background(colors.surfaceContainerLow, PanelShape).padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
     }

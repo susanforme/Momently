@@ -3,7 +3,6 @@ package app.momently
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -145,7 +144,7 @@ internal fun CoverBatchReview(batch: CoverBatch, service: MetadataService, close
                     Text(stringResource(Res.string.fill_result, state.done.size, state.failures.size, selected.size),
                         Modifier.padding(horizontal = inset, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxWidth().weight(1f, fill = false).padding(start = inset, end = inset, bottom = inset)
+                    StitchLazyColumn(Modifier.widthIn(max = 1024.dp).fillMaxWidth().weight(1f, fill = false).padding(start = inset, end = inset, bottom = inset)
                         .clip(PanelShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, PanelShape)) {
                         item {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(Gap)) {
